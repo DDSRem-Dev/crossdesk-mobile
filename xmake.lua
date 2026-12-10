@@ -28,7 +28,7 @@ option("CROSSDESK_BUILD_CLI")
     set_description("Build the terminal controller")
 option_end()
 
-local build_desktop = desktop_platform and not is_config("CROSSDESK_BUILD_DESKTOP", false)
+local build_desktop = desktop_platform and has_config("CROSSDESK_BUILD_DESKTOP")
 local build_cli = has_config("CROSSDESK_BUILD_CLI")
 if build_cli and not desktop_platform then
     raise("CrossDesk CLI supports Windows, macOS and Linux")
