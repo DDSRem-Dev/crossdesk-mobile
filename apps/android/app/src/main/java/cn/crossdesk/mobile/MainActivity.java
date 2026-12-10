@@ -103,6 +103,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private final RemotePictureInPicture pictureInPicture=new RemotePictureInPicture();
     private RemoteVideoView video;
     private SessionControls controls;
+    private UuSessionRootView uuSession;
+    private boolean onboardingLandscapeLock;
     private Dialog passwordDialog, progressDialog, privacyDialog;
     private AlertDialog disconnectDialog;
     private TextView disconnectMessage, lockAction, disconnectAction, cancelDisconnect;
@@ -111,12 +113,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private AlertDialog remoteUpdateDialog;
     private AlertDialog privacyUnlockDialog;
     private RemoteVersionCheck remoteVersionCheck;
-    private String host, connectedRemote="", hostPlatform="", remoteClipboard="", pendingPassword="", page="home";
+    private String host, connectedRemote="", connectedHostName="", hostPlatform="", remoteClipboard="", pendingPassword="", page="home";
     private int port,selectedDisplay;
     private JSONArray displays=new JSONArray();
     private boolean muted,ready,rememberPassword;
     private boolean remoteServiceAvailable;
-    private static final int PICK_FILE=41,SAVE_FILE=42;
+    private static final int PICK_FILE=41,SAVE_FILE=42,PICK_MEDIA=45;
     private NativeSession documentSession;
     private java.io.File receivedFile,documentToSave;
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
@@ -135,6 +137,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         @Override public void onInputDeviceRemoved(int id) {
             physicalKeyboard.releaseDevice(id);
             if (video != null) video.inputDeviceRemoved(id);
+            if (uuSession != null) uuSession.onInputDeviceRemoved(id);
         }
     };
     private Runnable backAction;
@@ -199,7 +202,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(dark&&android.os.Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                if(controls!=null)controls.keyboardInsets(Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom),insets.isVisible(WindowInsets.Type.ime()),bars.bottom);
+                int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom);
+                boolean imeVis=insets.isVisible(WindowInsets.Type.ime());
+                if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,bars.bottom);
+                if(uuSession!=null)uuSession.onSystemImeInsets(imeHeight,imeVis);
             }else view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
         });
         root.setFocusableInTouchMode(true);pageHost.show(canvas,motion);
@@ -212,6 +218,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean immersive = sessionPage && !isInMultiWindowMode();
         if (video != null) {
             video.setSessionGestureExclusion(immersive && !isInPictureInPictureMode());
+        }
+        if (uuSession != null) {
+            uuSession.setSessionGestureExclusion(immersive && !isInPictureInPictureMode());
         }
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -604,71 +613,105 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));body.addView(spinner,ui.size(34,34));ui.gap(body,14);TextView title=text(L10n.tr("正在连接"),20,true);title.setGravity(Gravity.CENTER);body.addView(title);ui.gap(body,6);status=text(L10n.tr(connectedRemote.contains(":") ? "正在建立安全连接…" : "正在连接信令服务器…"),14,false);status.setGravity(Gravity.CENTER);status.setTextColor(SECONDARY);status.setMinHeight(dp(36));body.addView(status);card.addView(body,ui.size(-1,-2));ui.divider(card);card.addView(ui.action(L10n.tr("取消连接"),RED,()->end("")),ui.size(-1,46));
         dialog.setContentView(card);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->end(""));Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setDimAmount(.08f);}dialog.show();if(w!=null)w.setLayout(dp(292),-2);
     }
+    @android.annotation.SuppressLint("SourceLockedOrientationActivity")
     private void applySessionOrientation() {
+        if (onboardingLandscapeLock && !isInPictureInPictureMode()) {
+            if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+            return;
+        }
         RemoteOrientation.apply(this, RemoteOrientation.enabled(sessionDefaults, preferences),
                 !isTablet() && !isInMultiWindowMode());
     }
 
+    @android.annotation.SuppressLint("SourceLockedOrientationActivity")
+    private void toggleSessionOrientation() {
+        boolean currentlyLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        sessionDefaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, false).apply();
+        setRequestedOrientation(currentlyLandscape
+                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
     private void sessionScreen(){
+        if (uuSession != null) {
+            uuSession.close();
+            uuSession = null;
+        }
+        onboardingLandscapeLock = false;
         installRoot("session",true);
         applySessionOrientation();
-        video=new RemoteVideoView(this,session);
-        video.setCursor(session.cursorShape, session.cursorBitmap);
-        video.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
-        video.setRelative(sessionDefaults.getBoolean("relativeMouse",true));
-        video.setMouseBarFollowsPointer(sessionDefaults.getBoolean(MOUSE_BAR_FOLLOWS_POINTER, false));
-        video.setFixedPicture(sessionDefaults.getBoolean(FIXED_PICTURE, false));
-        VirtualMousePreference virtualMousePreference = new VirtualMousePreference(sessionDefaults);
-        // Video, cursor and touch input must share the area inside system bars
-        // and display cutouts; fitting to the outer canvas hides image edges.
-        safeArea.addView(video,0,new FrameLayout.LayoutParams(-1,-1));
-        controls=new SessionControls(this,ui,video::setKeyboardInset,new SessionControls.Actions(){
-            public void disconnect(){confirmDisconnect();}public void display(){selectDisplay();}public void clipboard(){MainActivity.this.clipboard();}
-            public void sendFile(){chooseFile();}public void saveFile(){saveReceivedFile();}public void secureAttention(){MainActivity.this.secureAttention();}
-            public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
-            public void releasePhysicalKeys(){ releaseKeys(); }
-            public void toggleMicrophone(){MainActivity.this.toggleMicrophone();}
-            public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
-            public void key(int code){sendKeyChord(code);}
-            public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
-            public void chord(int code,int[] modifiers){sendKeyChord(code,modifiers);}public void shortcut(int code){MainActivity.this.shortcut(code);}public void text(String value){sendText(value);}
-            public void mute(){muted=!muted;if(session!=null)session.control(2,muted?0:1);controls.setMuted(muted);}
-            public void mouse(){boolean relative=!sessionDefaults.getBoolean("relativeMouse",true);sessionDefaults.edit().putBoolean("relativeMouse",relative).apply();video.setRelative(relative);controls.setRelative(relative);}
-            public void virtualMouse(){controls.setVirtualMouseVisible(virtualMousePreference.toggle());}
-            public boolean autoRotate() { return RemoteOrientation.enabled(sessionDefaults, preferences); }
-            public void setAutoRotate(boolean enabled) {
-                sessionDefaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, enabled).apply();
+        String initialTitle = !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
+        uuSession = new UuSessionRootView(this, session, initialTitle, hostPlatform, new UuSessionRootView.HostCallbacks() {
+            @Override public void onRequestDisconnect() { confirmDisconnect(); }
+            @Override public void onToggleRotateScreen() { toggleSessionOrientation(); }
+            @Override public void onSetOnboardingLandscapeLock(boolean lockLandscape) {
+                onboardingLandscapeLock = lockLandscape;
                 applySessionOrientation();
             }
-            public void displayResolution(RemoteDisplayResolutions.Mode mode){updateDisplayResolution(mode);}
-            public void videoSettings(int field, int value) {
+            @Override public boolean isAudioMuted() { return muted; }
+            @Override public void onToggleAudioMute() {
+                muted = !muted;
+                if (session != null) session.control(2, muted ? 0 : 1);
+            }
+            @Override public void onEnterPictureInPicture() { enterRemotePictureInPicture(); }
+            @Override public void onToggleMicrophone() { MainActivity.this.toggleMicrophone(); }
+            @Override public void onSelectDisplay(int index) {
+                if (!ready || session == null) return;
+                selectedDisplay = index;
+                session.control(4, index);
+                if (uuSession != null) {
+                    uuSession.onHostInfoChanged(
+                            !connectedHostName.isEmpty() ? connectedHostName : connectedRemote,
+                            hostPlatform, displays, selectedDisplay, remoteServiceAvailable);
+                    uuSession.onDisplayResolutionsChanged(displayResolutions, selectedDisplay);
+                }
+            }
+            @Override public void onSelectResolution(RemoteDisplayResolutions.Mode mode) {
+                updateDisplayResolution(mode);
+            }
+            @Override public void onChangeVideoSetting(int field, int value) {
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
                 RemoteVideoSettings.Values requested = new RemoteVideoSettings.Values(
-                        field == 0 ? value : old.quality, field == 1 ? value : old.frameRate,
+                        field == 0 ? value : old.quality,
+                        field == 1 ? value : old.frameRate,
                         field == 2 ? value : old.preference);
                 int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY
                         : field == 1 ? RemoteVideoSettings.SAVE_FRAME_RATE : RemoteVideoSettings.SAVE_PREFERENCE;
                 updateVideoSettings(requested, saveFields);
             }
-            public void retryVideoSettings() {
+            @Override public void onRetryVideoSettings() {
                 if (videoSettings.failed) updateVideoSettings(videoSettings.lastRequested, videoSettings.lastSaveFields);
             }
-        });controls.setHostPlatform(hostPlatform);controls.setRelative(sessionDefaults.getBoolean("relativeMouse",true));controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);root.addView(controls,new LinearLayout.LayoutParams(-1,-1));getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        controls.setVirtualMouseVisible(virtualMousePreference.visible());
-        controls.attachGamePad(session,video,sessionDefaults);
-        video.videoBottomChanged = controls::videoBottomChanged;
-        controls.attachMouseBar(safeArea,safeArea.indexOfChild(root),new VirtualMouseBar(ui,video.mouseInput));
-        privacyChanged();
-        video.remoteFocusChanged = () -> {
-            physicalKeyboard.resetTextContext();
-            if (controls != null) controls.resetKeyboardContext();
-        };
-        controls.requestApplyInsets();
-        video.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
-            if(!pictureInPictureUi&&!isInPictureInPictureMode())updatePictureInPicture();
+            @Override public void onTogglePrivacyScreen() {
+                if (ready && session != null) session.togglePrivacy();
+            }
+            @Override public void onOpenManualClipboard() { MainActivity.this.clipboard(); }
+            @Override public void onPickPhotosAndVideos() { choosePhotosAndVideos(); }
+            @Override public void onPickAnyFile() { chooseFile(); }
+            @Override public void onSaveReceivedFile(java.io.File file) { saveSpecificReceivedFile(file); }
+            @Override public void onToast(String message) { toast(message); }
+            @Override public void onViewportLayoutChanged() {
+                if (!pictureInPictureUi && !isInPictureInPictureMode()) updatePictureInPicture();
+            }
+            @Override public void onOverlayStateChanged() { syncKeyboardCapture(); }
         });
-        pictureInPicture.connected();updatePictureInPicture();
+        uuSession.setSessionGestureExclusion(!isInMultiWindowMode() && !isInPictureInPictureMode());
+        uuSession.onHostInfoChanged(initialTitle, hostPlatform, displays, selectedDisplay, remoteServiceAvailable);
+        uuSession.onVideoSettingsChanged(videoSettings);
+        uuSession.onDisplayResolutionsChanged(displayResolutions, selectedDisplay);
+        if (videoWidth > 0 && videoHeight > 0) {
+            uuSession.onRemoteVideoSize(videoWidth, videoHeight);
+        }
+        root.addView(uuSession, new LinearLayout.LayoutParams(-1, -1));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        privacyChanged();
+        uuSession.requestApplyInsets();
+        pictureInPicture.connected();
+        updatePictureInPicture();
         syncKeyboardCapture();
+        uuSession.syncLocalClipboardToRemoteIfNeeded();
     }
     private void confirmDisconnect() {
         if (!ready || session == null || disconnectDialog != null) return;
@@ -724,6 +767,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean closeWindow=isInPictureInPictureMode();
         pictureInPicture.disconnect();updatePictureInPicture();
         if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();
+        if(uuSession!=null){uuSession.close();uuSession=null;}
+        onboardingLandscapeLock=false;
         mainHandler.removeCallbacks(documentTimeout);documentSession=null;documentToSave=null;receivedFile=null;remoteServiceAvailable=false;
         resetRemoteVersionCheck();
         sessionDefaults = preferences;
@@ -732,7 +777,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
         if(session!=null){session.close();session=null;}
         if(!foreground)stopSignaling();
-        pendingPassword="";remoteClipboard="";hostPlatform="";displays=new JSONArray();ready=false;video=null;controls=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        pendingPassword="";remoteClipboard="";connectedHostName="";hostPlatform="";displays=new JSONArray();ready=false;video=null;controls=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(closeWindow){finish();return;}
         home(reason);
         appUpdates.checkNow();
@@ -1042,15 +1087,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         for(Runnable card:previewCards)card.run();
     }
     private void capturePreviewIfNeeded(){
-        if(!ready||video==null||previewCapture==null||previewCopying||!previews.current(previewCapture))return;
+        if(!ready||(video==null&&uuSession==null)||previewCapture==null||previewCopying||!previews.current(previewCapture))return;
         if(!history.contains(serverKey(),connectedRemote)){previewCapture=null;return;}
         RemotePreviewStore.Capture capture=previewCapture;NativeSession source=session;previewCopying=true;
-        video.capturePreview(bitmap->{
+        java.util.function.Consumer<android.graphics.Bitmap> onCaptured = bitmap->{
             if(session!=source||previewCapture!=capture||!previews.current(capture)){if(bitmap!=null)bitmap.recycle();return;}
             previewCopying=false;
             if(bitmap!=null){previewCapture=null;previews.save(capture,bitmap);}
             else if(++previewAttempts>=3)previewCapture=null;
-        });
+        };
+        if(uuSession!=null)uuSession.capturePreview(onCaptured);
+        else video.capturePreview(onCaptured);
     }
     private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
         return new SegmentedControl(ui,titles,selected,enabled,changed);
@@ -1163,33 +1210,51 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!ready||session==null)return;
         openDocument(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK_FILE);
     }
+    private void choosePhotosAndVideos(){
+        if(!ready||session==null)return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        openDocument(intent, PICK_MEDIA);
+    }
     private void saveReceivedFile(){
         if(!ready||session==null||receivedFile==null)return;
-        documentToSave=receivedFile;
-        openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,receivedFile.getName()),SAVE_FILE);
+        saveSpecificReceivedFile(receivedFile);
+    }
+    private void saveSpecificReceivedFile(java.io.File targetFile){
+        if(!ready||session==null||targetFile==null)return;
+        documentToSave=targetFile;
+        openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,targetFile.getName()),SAVE_FILE);
     }
     private void openDocument(Intent intent,int request){
         if(documentSession!=null)return;
         documentSession=session;releaseKeys();
+        if(uuSession!=null)uuSession.onPauseOrFocusLost();
         pictureInPicture.choosingDocument(true);updatePictureInPicture();
         try{startActivityForResult(intent,request);mainHandler.postDelayed(documentTimeout,5*60*1000);}
         catch(android.content.ActivityNotFoundException error){documentSession=null;documentToSave=null;pictureInPicture.choosingDocument(false);updatePictureInPicture();controlFeedback(L10n.tr("此设备没有可用的文件选择器"));}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=PICK_FILE&&request!=SAVE_FILE)return;
+        if(request!=PICK_FILE&&request!=SAVE_FILE&&request!=PICK_MEDIA)return;
         NativeSession source=documentSession;java.io.File saved=documentToSave;
         documentSession=null;documentToSave=null;mainHandler.removeCallbacks(documentTimeout);
         pictureInPicture.choosingDocument(false);updatePictureInPicture();
         if(source==null||source!=session||!ready||result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==PICK_FILE)source.sendFile(data.getData());else if(saved!=null)source.saveFile(saved,data.getData());
+        if(request==PICK_FILE||request==PICK_MEDIA)source.sendFile(data.getData());else if(saved!=null)source.saveFile(saved,data.getData());
     }
     @Override public void fileTransfer(String name,double progress,boolean sending,java.io.File received){
         if(!ready)return;
         if(received!=null)receivedFile=received;
         String fileStatus=progress<0?L10n.format("{0} 传输失败",name):(sending?L10n.tr("发送 "):L10n.tr("接收 "))+name+(progress>=1?L10n.tr(" · 已完成"):" · "+(int)(progress*100)+"%");
         if(controls!=null)controls.fileStatus(fileStatus,receivedFile!=null);
+        if(uuSession!=null)uuSession.onFileTransfer(name,progress,sending,received);
         if(progress<0||progress>=1)toast(fileStatus);
+    }
+    @Override public void remoteFileBrowserEvent(JSONObject event){
+        if(!ready)return;
+        if(uuSession!=null)uuSession.onRemoteFileBrowserEvent(event);
     }
     @Override public void controlFeedback(String message){
         toast(message);
@@ -1364,13 +1429,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         RemoteDisplayResolutions.Request request=displayResolutions.begin(selectedDisplay,mode);if(request==null)return;
         cancelDisplayResolutionTimeout();session.displayResolution(request);
         if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
-        displayResolutionTimeout=()->{displayResolutions.expire(request.id);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);};
+        if(uuSession!=null)uuSession.onDisplayResolutionsChanged(displayResolutions,selectedDisplay);
+        displayResolutionTimeout=()->{displayResolutions.expire(request.id);if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);if(uuSession!=null)uuSession.onDisplayResolutionsChanged(displayResolutions,selectedDisplay);};
         mainHandler.postDelayed(displayResolutionTimeout,10000);
     }
     @Override public void displayResolutionFailed(long requestId){
         displayResolutions.expire(requestId);
         if(!displayResolutions.pending)cancelDisplayResolutionTimeout();
         if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
+        if(uuSession!=null)uuSession.onDisplayResolutionsChanged(displayResolutions,selectedDisplay);
     }
     private RemoteVideoSettings loadVideoDefaults(SharedPreferences defaults) {
         android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
@@ -1384,10 +1451,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void updateVideoSettings(RemoteVideoSettings.Values value, int saveFields){
         if(!ready||session==null||!hasNetworkConsent())return;
         long request=videoSettings.begin(value, saveFields);if(request<0)return;
-        cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);session.videoSettings(value,request);
-        videoSettingsTimeout=()->{videoSettings.expire(request);if(controls!=null)controls.videoSettings(videoSettings);};mainHandler.postDelayed(videoSettingsTimeout,5000);
+        cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);if(uuSession!=null)uuSession.onVideoSettingsChanged(videoSettings);session.videoSettings(value,request);
+        videoSettingsTimeout=()->{videoSettings.expire(request);if(controls!=null)controls.videoSettings(videoSettings);if(uuSession!=null)uuSession.onVideoSettingsChanged(videoSettings);};mainHandler.postDelayed(videoSettingsTimeout,5000);
     }
-    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap) { if (video != null) video.setCursor(shape, bitmap); }
+    @Override public void cursorChanged(int shape, RemoteCursorBitmap bitmap) {
+        if (video != null) video.setCursor(shape, bitmap);
+        if (uuSession != null) uuSession.onCursorChanged(shape, bitmap);
+    }
     @Override public void data(JSONObject message){
         if(session==null)return;
         if(message.optInt("type",-1)==3||message.optInt("type",-1)==16){
@@ -1395,13 +1465,29 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(confirmed!=null&&session!=null)session.rememberDisplayResolution(confirmed);
             if(!displayResolutions.pending)cancelDisplayResolutionTimeout();
             if(controls!=null)controls.displayResolutions(displayResolutions,selectedDisplay);
+            if(uuSession!=null)uuSession.onDisplayResolutionsChanged(displayResolutions,selectedDisplay);
             if(message.optInt("type",-1)==16)return;
         }
-        if(message.optInt("type",-1)==5){JSONObject service=message.optJSONObject("service_status");remoteServiceAvailable=service!=null&&service.optBoolean("available",false);return;}
-        if(message.optInt("type",-1)==12){if(!ready)return;videoSettings.receive(message);if(!videoSettings.pending)cancelVideoSettingsTimeout();if(controls!=null)controls.videoSettings(videoSettings);return;}
+        if(message.optInt("type",-1)==5){
+            JSONObject service=message.optJSONObject("service_status");
+            remoteServiceAvailable=service!=null&&service.optBoolean("available",false);
+            if(uuSession!=null)uuSession.onRemoteServiceStatusChanged(remoteServiceAvailable);
+            return;
+        }
+        if(message.optInt("type",-1)==12){
+            if(!ready)return;
+            videoSettings.receive(message);
+            if(!videoSettings.pending)cancelVideoSettingsTimeout();
+            if(controls!=null)controls.videoSettings(videoSettings);
+            if(uuSession!=null)uuSession.onVideoSettingsChanged(videoSettings);
+            return;
+        }
         JSONObject info=message.optJSONObject("host_info");
         if(info!=null){
-            hostPlatform=info.optString("platform","");JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
+            hostPlatform=info.optString("platform","");
+            String hn=info.optString("host_name","");
+            if(!hn.isEmpty())connectedHostName=hn;
+            JSONArray list=info.optJSONArray("displays");if(list!=null)displays=list;history.metadata(serverKey(),connectedRemote,info.optString("host_name"),hostPlatform);
             if(controls!=null)controls.setHostPlatform(hostPlatform);
             syncKeyboardCapture();
             if(video!=null)video.refreshCursorVisibility();
@@ -1409,6 +1495,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             boolean wasSupported=videoSettings.supported;videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));
             if(!videoSettings.supported)cancelVideoSettingsTimeout();
             if(controls!=null)controls.videoSettings(videoSettings);
+            if(uuSession!=null){
+                uuSession.onHostInfoChanged(!connectedHostName.isEmpty()?connectedHostName:connectedRemote,hostPlatform,displays,selectedDisplay,remoteServiceAvailable);
+                uuSession.onVideoSettingsChanged(videoSettings);
+            }
             if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
         }
@@ -1442,9 +1532,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void microphoneChanged() {
         if (controls != null) controls.refreshMicrophone();
+        if (uuSession != null) uuSession.onMicrophoneChanged();
     }
     @Override public void privacyChanged() {
         if (controls != null && session != null) controls.privacyScreen(session.privacyScreen);
+        if (uuSession != null) uuSession.onPrivacyChanged();
         if (!ready || session == null || !session.privacyScreen.unlockNotice) {
             dismissPrivacyUnlockDialog(); return;
         }
@@ -1453,6 +1545,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             releaseKeys();
             if (controls != null) { controls.closeKeyboard(); controls.cancelMouseInput(); }
             if (video != null) video.releaseMouse();
+            if (uuSession != null) uuSession.onPauseOrFocusLost();
             privacyUnlockDialog = new AlertDialog.Builder(this).setTitle(L10n.tr("隐私屏已被解锁"))
                 .setMessage(L10n.tr("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。"))
                 .setNegativeButton(L10n.tr("确认"), (dialog, which) -> {
@@ -1471,10 +1564,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         privacyUnlockDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(
             !session.isViewOnly() && session.privacyScreen.canLock(android.os.SystemClock.elapsedRealtime()));
     }
-    @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
-    @Override public void clipboard(String value){remoteClipboard=value;}
-    @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(value.fps>0)capturePreviewIfNeeded();}
+    @Override public void videoSize(int width,int height){videoWidth=width;videoHeight=height;if(video!=null)video.videoSize(width,height);if(controls!=null)controls.videoSize(width,height);if(uuSession!=null)uuSession.onRemoteVideoSize(width,height);pictureInPicture.videoSize(width,height);updatePictureInPicture();}
+    @Override public void clipboard(String value){remoteClipboard=value;if(uuSession!=null)uuSession.onRemoteClipboard(value);}
+    @Override public void statistics(RemoteNetworkStatistics.Snapshot value){if(controls!=null)controls.statistics(value);if(uuSession!=null)uuSession.onNetworkStatistics(value);if(value.fps>0)capturePreviewIfNeeded();}
     @Override public boolean onGenericMotionEvent(MotionEvent event) {
+        if (resumed && "session".equals(page) && uuSession != null && uuSession.forwardGenericMotion(event)) {
+            return true;
+        }
         // Position-class touchpad wheels follow keyboard focus. Give local controls first refusal.
         if (resumed && "session".equals(page) && video != null && controls != null && controls.acceptsTouchpadScroll()
                 && video.forwardRawTouchpadScroll(event)) return true;
@@ -1490,9 +1586,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void syncKeyboardCapture() {
         if (Build.VERSION.SDK_INT < 36 || Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) return;
         View focus = getCurrentFocus();
-        boolean capture = acceptsRemoteKeys() && "windows".equals(hostPlatform) &&
-                controls != null && !controls.menuOpen() &&
-                (!(focus instanceof EditText) || focus instanceof RemoteKeyboardInput);
+        boolean uuActive = uuSession != null && !uuSession.hasBlockingOverlayOpen()
+                && (!(focus instanceof EditText) || uuSession.isImeProxyFocused());
+        boolean legacyActive = uuSession == null && controls != null && !controls.menuOpen()
+                && (!(focus instanceof EditText) || focus instanceof RemoteKeyboardInput);
+        boolean capture = acceptsRemoteKeys() && "windows".equals(hostPlatform) && (uuActive || legacyActive);
         if (keyboardCaptureRequested == capture) return;
         keyboardCaptureRequested = capture;
         if (!capture) releaseKeys();
@@ -1507,6 +1605,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if ("session".equals(page) && uuSession != null && ready && session != null && !session.isClosed()) {
+            if (uuSession.dispatchPhysicalKeyEvent(event, getCurrentFocus())) {
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
@@ -1549,11 +1653,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return true;
     }
 
-    private void releaseKeys() { physicalKeyboard.releaseAll(); }
+    private void releaseKeys() {
+        physicalKeyboard.releaseAll();
+        if (uuSession != null) uuSession.onPauseOrFocusLost();
+    }
     private void navigateBack(){if(backAction==null)return;navigatingBack=true;try{backAction.run();}finally{navigatingBack=false;}}
     private void back() {
         if (session != null && ready) {
-            if (controls != null) controls.dismissPanelOnBack();
+            if (uuSession != null) {
+                uuSession.handleBackPressed();
+            } else if (controls != null) {
+                controls.dismissPanelOnBack();
+            }
             return;
         }
         pageHost.finish();
@@ -1566,6 +1677,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         syncKeyboardCapture();
         if (focus) {
             applySystemBars();
+            if (uuSession != null && ready) uuSession.syncLocalClipboardToRemoteIfNeeded();
         } else {
             releaseKeys();
             if (video != null) video.releaseMouse();
@@ -1587,6 +1699,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);
         if(video!=null)video.post(this::updatePictureInPicture);
+        if(uuSession!=null){
+            uuSession.onOrientationChanged(config);
+            uuSession.post(this::updatePictureInPicture);
+        }
     }
     private boolean supportsPictureInPicture(){return getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);}
     private boolean canUsePictureInPicture(){
@@ -1597,7 +1713,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void captureBackgroundSession(){
         BackgroundSession retained=backgroundSession;if(retained==null)return;
-        retained.identity=localIdentity;retained.signalState=signalState;retained.platform=hostPlatform;retained.displays=displays;
+        retained.identity=localIdentity;retained.signalState=signalState;retained.platform=hostPlatform;retained.hostName=connectedHostName;retained.displays=displays;
         retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
         retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;retained.receivedFile=receivedFile;
         retained.width=videoWidth;retained.height=videoHeight;
@@ -1630,7 +1746,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             retained.detach(this);retained.finish(L10n.tr("后台连接已结束，请重新连接"));backgroundSession=null;
             if(session==retained.session)end(retained.endReason);return false;
         }
-        boolean rebuild=session!=retained.session||video==null||!page.equals("session");
+        boolean rebuild=session!=retained.session||(video==null&&uuSession==null)||!page.equals("session");
         backgroundSession=retained;session=retained.session;
         if(retained.signaling!=null){
             signaling=retained.signaling;retained.signaling=null;signaling.setListener(this);
@@ -1638,18 +1754,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         connectedRemote=retained.remote;
         sessionDefaults = defaultsForDevice(connectedRemote);
-        hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
+        hostPlatform=retained.platform;connectedHostName=retained.hostName;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
         if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
+        if(uuSession!=null){
+            uuSession.onHostInfoChanged(!connectedHostName.isEmpty()?connectedHostName:connectedRemote,hostPlatform,displays,selectedDisplay,remoteServiceAvailable);
+            uuSession.onVideoSettingsChanged(videoSettings);
+            uuSession.onDisplayResolutionsChanged(displayResolutions,selectedDisplay);
+        }
         retained.setBackground(false);signaling(signalState,localIdentity);
         return true;
     }
     private android.app.PictureInPictureParams pictureInPictureParams(){
-        Rect source = video==null||pictureInPictureUi||isInPictureInPictureMode()?null:video.pictureInPictureBounds();
+        Rect source = null;
+        if (!pictureInPictureUi && !isInPictureInPictureMode()) {
+            if (uuSession != null) source = uuSession.pictureInPictureBounds();
+            else if (video != null) source = video.pictureInPictureBounds();
+        }
         return pictureInPicture.parameters(source, canUsePictureInPicture());
     }
     private void updatePictureInPicture(){
@@ -1677,6 +1802,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(value){releaseKeys();hideKeyboard();pageHost.finish();if(disconnectDialog!=null)disconnectDialog.dismiss();if(remoteUpdateDialog!=null)remoteUpdateDialog.dismiss();}
         if(controls!=null)controls.setPictureInPicture(value);
         if(video!=null)video.setPictureInPicture(value);
+        if(uuSession!=null)uuSession.setPictureInPicture(value);
         if(safeArea!=null)safeArea.requestApplyInsets();
     }
     @Override protected void onUserLeaveHint(){
@@ -1691,13 +1817,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         else if(resumed)verifySignaling();
         setPictureInPictureUi(active);
         if(!active&&video!=null)video.post(this::updatePictureInPicture);
+        if(!active&&uuSession!=null)uuSession.post(this::updatePictureInPicture);
     }
     @android.annotation.TargetApi(31)
     @Override public void onPictureInPictureUiStateChanged(android.app.PictureInPictureUiState state){
         super.onPictureInPictureUiStateChanged(state);
         if(android.os.Build.VERSION.SDK_INT>=35&&state.isTransitioningToPip())setPictureInPictureUi(true);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
+    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();if(uuSession!=null&&ready)uuSession.syncLocalClipboardToRemoteIfNeeded();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(preferences.getBoolean("networkConsent",false));if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);ensureSignaling();showConnectionMessage();}
@@ -1726,6 +1853,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             backgroundSession.detach(this);
             if(!retained)backgroundSession.finish("");
         }
-        if(!retained){if(session!=null)session.close();stopSignaling();}else{mainHandler.removeCallbacks(presenceTick);session=signaling=null;}
+        if(!retained){if(uuSession!=null){uuSession.close();uuSession=null;}if(session!=null)session.close();stopSignaling();}else{if(uuSession!=null){uuSession.close();uuSession=null;}mainHandler.removeCallbacks(presenceTick);session=signaling=null;}
         super.onDestroy();}
 }

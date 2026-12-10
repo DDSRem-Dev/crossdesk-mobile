@@ -30,6 +30,7 @@
 #include "../../../../libs/controller/include/mobile_device_trust.h"
 #include "../../../../libs/controller/include/mobile_direct_connection.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
+#include <uu_session/uu_remote_file_browser.h>
 
 namespace {
 
@@ -141,6 +142,7 @@ struct RTCState {
   std::string log_path;
   std::unordered_map<uint32_t, IncomingFile> incoming_files;
   std::unordered_map<uint32_t, OutgoingFile> outgoing_files;
+  std::unique_ptr<crossdesk::uu::UuRemoteFileBrowser> file_browser;
 };
 
 std::atomic<uint32_t> g_next_file_id{1};
@@ -677,6 +679,28 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     _state->controller_context.owner = self;
     _state->controller_context.role = PeerRole::Controller;
     _state->controller_context.direct = &_state->direct;
+    __weak CrossDeskRTCBridge *weakSelf = self;
+    _state->file_browser = std::make_unique<crossdesk::uu::UuRemoteFileBrowser>(
+        [weakSelf](const std::string &payload) -> bool {
+          CrossDeskRTCBridge *strongSelf = weakSelf;
+          if (!strongSelf || !strongSelf->_state->controller_peer || payload.empty()) return false;
+          return MiniRtcSendReliableDataFrame(strongSelf->_state->controller_peer, payload.data(),
+                                              payload.size(), kControlStream) == 0;
+        },
+        [weakSelf](const std::string &event_json) {
+          CrossDeskRTCBridge *strongSelf = weakSelf;
+          if (!strongSelf || event_json.empty()) return;
+          NSData *jsonData = [NSData dataWithBytes:event_json.data() length:event_json.size()];
+          const uint64_t gen = strongSelf->_activeControllerGeneration.load();
+          DispatchMain(^{
+            CrossDeskRTCBridge *s = weakSelf;
+            if (!s || ![s isControllerGenerationActive:gen]) return;
+            id<CrossDeskRTCBridgeDelegate> delegate = s.delegate;
+            if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveFileBrowserEvent:)]) {
+              [delegate rtcBridge:s didReceiveFileBrowserEvent:jsonData];
+            }
+          });
+        });
     _rtcQueue = dispatch_queue_create("cn.crossdesk.mobile.minirtc",
                                       DISPATCH_QUEUE_SERIAL);
     dispatch_queue_set_specific(_rtcQueue, &kRTCQueueSpecificKey,
@@ -1429,6 +1453,122 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)sendLockWorkstation {
+  if (self.viewOnly) return;
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer) return;
+    RemoteAction action{};
+    action.type = ControlType::service_command;
+    action.c.flag = ServiceCommandFlag::lock_workstation;
+    const auto message = action.to_json();
+    MiniRtcSendReliableDataFrame(self->_state->controller_peer, message.data(), message.size(),
+                                 kControlStream);
+  });
+}
+
+- (void)sendRawWireActionType:(NSInteger)actionType
+                      payload:(NSString *)jsonPayload
+               bypassViewOnly:(BOOL)bypassViewOnly {
+  if (self.viewOnly && !bypassViewOnly) return;
+  NSData *utf8 = [jsonPayload dataUsingEncoding:NSUTF8StringEncoding];
+  if (!utf8.length) return;
+  std::string payload(static_cast<const char *>(utf8.bytes), utf8.length);
+  const int display = _selectedDisplay.load();
+  if (actionType == static_cast<NSInteger>(ControlType::touch_frame) && display > 0) {
+    RemoteAction tf{};
+    if (tf.from_json(payload)) {
+      tf.touch_display = display;
+      payload = tf.to_json();
+    }
+  }
+  const char *stream = kControlStream;
+  if (actionType == static_cast<NSInteger>(ControlType::mouse) ||
+      actionType == static_cast<NSInteger>(ControlType::touch_frame)) {
+    stream = kMouseStream;
+  } else if (actionType == static_cast<NSInteger>(ControlType::keyboard) ||
+             actionType == static_cast<NSInteger>(ControlType::text_input) ||
+             actionType == static_cast<NSInteger>(ControlType::keyboard_state)) {
+    stream = kKeyboardStream;
+  }
+  [self sendMessage:payload reliable:YES stream:stream];
+}
+
+- (void)sendRelativeMouseFlag:(NSInteger)flag
+                           dx:(float)dx
+                           dy:(float)dy
+                        wheel:(NSInteger)wheel
+               bypassViewOnly:(BOOL)bypassViewOnly {
+  if (self.viewOnly && !bypassViewOnly) return;
+  if (flag < 0 || flag > static_cast<NSInteger>(MouseFlag::wheel_horizontal) ||
+      !std::isfinite(dx) || !std::isfinite(dy)) {
+    return;
+  }
+  RemoteAction action{};
+  action.type = ControlType::mouse;
+  action.m = {0.f, 0.f, static_cast<int>(wheel), static_cast<MouseFlag>(flag)};
+  action.m.relative = true;
+  if (action.m.flag == MouseFlag::move) {
+    action.m.dx = dx;
+    action.m.dy = dy;
+  }
+  [self sendMessage:action.to_json() reliable:YES stream:kMouseStream];
+}
+
+- (void)listRemoteDirectory:(NSString *)path
+                 completion:(void (^)(uint32_t requestID))completion {
+  const std::string remote_path = path.UTF8String ?: "";
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    uint32_t req_id = 0;
+    if ([self isControllerGenerationActive:generation] && self->_state->controller_peer &&
+        self->_state->file_browser) {
+      req_id = self->_state->file_browser->RequestList(remote_path);
+    }
+    if (completion) {
+      DispatchMain(^{
+        completion(req_id);
+      });
+    }
+  });
+}
+
+- (void)cancelRemoteDirectoryList:(uint32_t)requestID {
+  if (requestID == 0) return;
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if ([self isControllerGenerationActive:generation] && self->_state->file_browser) {
+      self->_state->file_browser->CancelList(requestID);
+    }
+  });
+}
+
+- (void)downloadRemotePaths:(NSArray<NSString *> *)paths
+                 completion:(void (^)(uint32_t requestID))completion {
+  if (self.viewOnly || paths.count == 0) {
+    if (completion) DispatchMain(^{ completion(0); });
+    return;
+  }
+  std::vector<std::string> remote_paths;
+  remote_paths.reserve(paths.count);
+  for (NSString *p in paths) {
+    if (p.length > 0 && p.UTF8String) remote_paths.emplace_back(p.UTF8String);
+  }
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    uint32_t req_id = 0;
+    if ([self isControllerGenerationActive:generation] && self->_state->controller_peer &&
+        self->_state->file_browser && !remote_paths.empty()) {
+      req_id = self->_state->file_browser->RequestDownload(remote_paths);
+    }
+    if (completion) {
+      DispatchMain(^{
+        completion(req_id);
+      });
+    }
+  });
+}
+
 - (void)sendMessage:(const std::string &)message
             reliable:(BOOL)reliable
               stream:(const char *)stream {
@@ -1578,6 +1718,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)destroyControllerPeer {
+  if (_state->file_browser) _state->file_browser->Reset();
   _state->microphone.Stop();
   _state->GameEvent(crossdesk::mobile_controller::GameControl::reset);
   _state->game_pointer = {};
@@ -2174,6 +2315,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       });
       return;
     }
+    if (_state->file_browser && _state->file_browser->TryHandleControlPacket(data, size)) {
+      return;
+    }
     RemoteAction action{};
     if (!action.from_json(std::string(data, size))) return;
     if (action.type == ControlType::microphone_status) {
@@ -2242,6 +2386,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_pen = action.i.supports_native_pen;
     const BOOL supports_touch = action.i.supports_native_touch;
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
+    const BOOL supports_file_browser = action.i.supports_file_browser;
+    const BOOL supports_precise_wheel = action.i.supports_precise_wheel;
     const auto host_platform = action.i.platform;
     dispatch_async(_rtcQueue, ^{
       if (![self isControllerGenerationActive:generation]) return;
@@ -2295,6 +2441,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
          supportsRelativeMouse:supports_relative_mouse supportsNativeTouch:supports_touch
              supportsNativePen:supports_pen supportsMicrophone:supports_microphone
                lockOnDisconnect:lock_policy otherControllersConnected:other_controllers];
+      }
+      if ([delegate respondsToSelector:
+              @selector(rtcBridge:didReceiveExtendedHostCapabilities:preciseWheel:)]) {
+        [delegate rtcBridge:self
+            didReceiveExtendedHostCapabilities:supports_file_browser
+                                  preciseWheel:supports_precise_wheel];
       }
     });
     return;

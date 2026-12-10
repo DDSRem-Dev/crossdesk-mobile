@@ -1,0 +1,950 @@
+package cn.crossdesk.mobile;
+
+import android.annotation.SuppressLint;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
+
+/**
+ * M7 Android UU Session Root Coordinator assembling all 8 strict Z-layers:
+ * - L1 + L2 + L8: {@link UuViewportCanvasView} (Video SurfaceView, Touch/Pen/Cursor, Virtual Mouse, Physical Mouse)
+ * - L3 (+ L7 VK Modals): {@link UuVkOverlayAndEditors} (Gaming VKWidget Runtime, Plan Library, Canvas/Macro/Folder Editors)
+ * - L4 (+ L7 Shortcut Modal): {@link UuKeyboardAndShortcutViews} (IME Bridge, 9/5-Col Shortcuts, Docked/Floating PC Keyboards)
+ * - L5 + L6: {@link UuNavAndControlCenter} (40dp Snap Floating Ball, Heterogeneous 4-Item Bar, Control Center Drawer)
+ * - L7: {@link UuFileTransferView}, 3-Step Landscape Onboarding Guide, Privacy Screen Banner, and Clipboard Auto-Sync Toast.
+ */
+@SuppressLint("ViewConstructor")
+final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Observer, AutoCloseable {
+
+    interface HostCallbacks {
+        void onRequestDisconnect();
+        void onToggleRotateScreen();
+        void onSetOnboardingLandscapeLock(boolean lockLandscape);
+        boolean isAudioMuted();
+        void onToggleAudioMute();
+        void onEnterPictureInPicture();
+        void onToggleMicrophone();
+        void onSelectDisplay(int index);
+        void onSelectResolution(RemoteDisplayResolutions.Mode mode);
+        void onChangeVideoSetting(int field, int value);
+        void onRetryVideoSettings();
+        void onTogglePrivacyScreen();
+        void onOpenManualClipboard();
+        void onPickPhotosAndVideos();
+        void onPickAnyFile();
+        void onSaveReceivedFile(File file);
+        void onToast(String message);
+        void onViewportLayoutChanged();
+        void onOverlayStateChanged();
+    }
+
+    private final NativeSession session;
+    private final UuPrefs prefs;
+    private final UuNativeEngine engine;
+    private final HostCallbacks hostCallbacks;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private final UuViewportCanvasView viewportCanvas;
+    private final UuVkOverlayAndEditors vkLayer;
+    private final UuKeyboardAndShortcutViews keyboardLayer;
+    private final UuNavAndControlCenter navAndDrawer;
+    private final LinearLayout privacyBanner;
+    private final TextView privacyBannerText;
+    private final TextView privacyBannerActionBtn;
+    private final LinearLayout clipboardBanner;
+    private final TextView clipboardBannerText;
+    private final UuFileTransferView fileTransferLayer;
+    private final FrameLayout onboardingOverlay;
+
+    private final Runnable hideClipboardBannerRunnable = this::hideClipboardBannerNow;
+
+    private int remoteWidth = 1920;
+    private int remoteHeight = 1080;
+    private int systemImeHeightPx = 0;
+    private boolean systemImeVisible = false;
+    private int keyboardPanelTopPx = 0;
+
+    private String hostDisplayName = "";
+    private String hostPlatform = "windows";
+    private boolean remoteServiceAvailable = false;
+    private boolean pictureInPicture = false;
+    private boolean onboardingOpen = false;
+    private int onboardingStep = 0;
+
+    // Loop-preventing clipboard auto-sync tracker
+    private String lastSyncedClipboard = "";
+
+    UuSessionRootView(Context context, NativeSession session, String initialHostName,
+                      String initialPlatform, HostCallbacks hostCallbacks) {
+        super(context);
+        this.session = session;
+        this.prefs = new UuPrefs(context);
+        this.hostCallbacks = hostCallbacks;
+        this.hostDisplayName = initialHostName == null ? "" : initialHostName;
+        this.hostPlatform = initialPlatform == null || initialPlatform.isEmpty() ? "windows" : initialPlatform;
+
+        this.engine = new UuNativeEngine(this);
+        this.engine.attachSession(session);
+
+        setBackgroundColor(Color.BLACK);
+        setClipChildren(true);
+
+        // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pen, Cursor & Virtual Mouse
+        viewportCanvas = new UuViewportCanvasView(
+                context,
+                session,
+                engine,
+                prefs,
+                () -> {},
+                this::onVirtualMouseClosedByUser);
+        addView(viewportCanvas, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Layer 3 (+ L7 VK Modals): Gaming VKWidget Runtime & Editors
+        vkLayer = new UuVkOverlayAndEditors(context, session, engine, prefs, new UuVkOverlayAndEditors.Callbacks() {
+            @Override
+            public void onToast(String message) {
+                hostCallbacks.onToast(message);
+            }
+
+            @Override
+            public void onActivePlanApplied() {
+                syncControlModeAndKeymapping();
+                navAndDrawer.applyAutoHideRuleOnModeChange();
+                navAndDrawer.refreshIfOpen();
+                hostCallbacks.onOverlayStateChanged();
+            }
+        });
+        addView(vkLayer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Layer 4 (+ L7 Shortcut Editor Modal): 3-Tab Keyboard & Shortcut System
+        keyboardLayer = new UuKeyboardAndShortcutViews(
+                context,
+                session,
+                engine,
+                prefs,
+                new UuKeyboardAndShortcutViews.Callbacks() {
+                    @Override
+                    public void onKeyboardOcclusionChanged(int keyboardTopPx) {
+                        keyboardPanelTopPx = Math.max(0, keyboardTopPx);
+                        pushMetricsToEngine();
+                    }
+
+                    @Override
+                    public void onPanelVisibilityChanged(boolean visible) {
+                        navAndDrawer.refreshIfOpen();
+                        hostCallbacks.onOverlayStateChanged();
+                    }
+
+                    @Override
+                    public void onToast(String message) {
+                        hostCallbacks.onToast(message);
+                    }
+                });
+        keyboardLayer.setHostPlatform(this.hostPlatform);
+        addView(keyboardLayer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Layer 5 + Layer 6: Snap Floating Ball, Heterogeneous 4-Item Bar & Control Center Drawer
+        navAndDrawer = new UuNavAndControlCenter(context, session, engine, prefs, new UuNavAndControlCenter.Actions() {
+            @Override
+            public void onRequestDisconnect() {
+                hostCallbacks.onRequestDisconnect();
+            }
+
+            @Override
+            public void onToggleRotateScreen() {
+                hostCallbacks.onToggleRotateScreen();
+            }
+
+            @Override
+            public boolean isAudioMuted() {
+                return hostCallbacks.isAudioMuted();
+            }
+
+            @Override
+            public void onToggleAudioMute() {
+                hostCallbacks.onToggleAudioMute();
+            }
+
+            @Override
+            public boolean isViewOnly() {
+                return session.isViewOnly();
+            }
+
+            @Override
+            public void onToggleViewOnly() {
+                setViewOnlyMode(!session.isViewOnly());
+            }
+
+            @Override
+            public void onEnterPictureInPicture() {
+                hostCallbacks.onEnterPictureInPicture();
+            }
+
+            @Override
+            public void onToggleMicrophone() {
+                hostCallbacks.onToggleMicrophone();
+            }
+
+            @Override
+            public void onToggleKeyboardPanel() {
+                keyboardLayer.togglePanel();
+            }
+
+            @Override
+            public void onControlModeUpdated() {
+                syncControlModeAndKeymapping();
+            }
+
+            @Override
+            public void onVirtualMouseToggled(boolean visible) {
+                viewportCanvas.setVirtualMouseVisible(visible);
+            }
+
+            @Override
+            public void onOpenVkPlanLibrary() {
+                vkLayer.openPlanLibraryModal();
+                hostCallbacks.onOverlayStateChanged();
+            }
+
+            @Override
+            public void onOpenVkCanvasEditor() {
+                vkLayer.openCanvasEditorForActivePlan();
+                hostCallbacks.onOverlayStateChanged();
+            }
+
+            @Override
+            public void onSelectDisplay(int index) {
+                engine.notifyPendingDisplayChange();
+                hostCallbacks.onSelectDisplay(index);
+            }
+
+            @Override
+            public void onSelectResolution(RemoteDisplayResolutions.Mode mode) {
+                engine.notifyPendingDisplayChange();
+                hostCallbacks.onSelectResolution(mode);
+            }
+
+            @Override
+            public void onChangeVideoSetting(int field, int value) {
+                hostCallbacks.onChangeVideoSetting(field, value);
+            }
+
+            @Override
+            public void onRetryVideoSettings() {
+                hostCallbacks.onRetryVideoSettings();
+            }
+
+            @Override
+            public void onTogglePrivacyScreen() {
+                hostCallbacks.onTogglePrivacyScreen();
+            }
+
+            @Override
+            public void onOpenManualClipboard() {
+                hostCallbacks.onOpenManualClipboard();
+            }
+
+            @Override
+            public void onOpenFileTransferPage() {
+                fileTransferLayer.openPage();
+                hostCallbacks.onOverlayStateChanged();
+            }
+
+            @Override
+            public void onOpenOnboardingGuide() {
+                openOnboardingGuide();
+            }
+
+            @Override
+            public void onEnhancementsUpdated() {
+                syncEnhancementsToEngine();
+                keyboardLayer.refreshPresentation();
+                viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+            }
+
+            @Override
+            public void onPhysicalKeySettingsUpdated() {
+                syncPhysicalKeySettingsToEngine();
+            }
+        });
+        addView(navAndDrawer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Top Privacy Screen Status Banner
+        privacyBanner = new LinearLayout(context);
+        privacyBanner.setOrientation(LinearLayout.HORIZONTAL);
+        privacyBanner.setGravity(Gravity.CENTER_VERTICAL);
+        privacyBanner.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 6),
+                UuTheme.dp(context, 12), UuTheme.dp(context, 6));
+        privacyBanner.setBackground(UuTheme.roundRect(0xE622232A, UuTheme.dpF(context, 18),
+                Math.max(1, UuTheme.dp(context, 1)), UuTheme.BRAND_BLUE));
+        privacyBanner.setElevation(UuTheme.dpF(context, 11));
+        privacyBanner.setVisibility(GONE);
+
+        ImageView privIcon = new ImageView(context);
+        privIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_safety, UuTheme.SELECTED_BORDER_BLUE));
+        privacyBanner.addView(privIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 16), UuTheme.dp(context, 16)));
+
+        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
+        privacyBannerText.setPadding(UuTheme.dp(context, 6), 0, UuTheme.dp(context, 8), 0);
+        privacyBanner.addView(privacyBannerText);
+
+        privacyBannerActionBtn = UuTheme.label(context, "退出隐私屏", 11.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+        privacyBannerActionBtn.setPadding(UuTheme.dp(context, 8), UuTheme.dp(context, 3),
+                UuTheme.dp(context, 8), UuTheme.dp(context, 3));
+        privacyBannerActionBtn.setBackground(UuTheme.rippleRoundRect(context, UuTheme.CARD_DARK_ELEVATED, 10, 0, 0));
+        privacyBannerActionBtn.setOnClickListener(v -> hostCallbacks.onTogglePrivacyScreen());
+        privacyBanner.addView(privacyBannerActionBtn);
+
+        LayoutParams pbLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        pbLp.topMargin = UuTheme.dp(context, 10);
+        addView(privacyBanner, pbLp);
+
+        // Top Clipboard Auto-Sync Toast Banner with "不再提示"
+        clipboardBanner = new LinearLayout(context);
+        clipboardBanner.setOrientation(LinearLayout.HORIZONTAL);
+        clipboardBanner.setGravity(Gravity.CENTER_VERTICAL);
+        clipboardBanner.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 7),
+                UuTheme.dp(context, 10), UuTheme.dp(context, 7));
+        clipboardBanner.setBackground(UuTheme.roundRect(0xEB20222A, UuTheme.dpF(context, 18),
+                Math.max(1, UuTheme.dp(context, 1)), UuTheme.DIVIDER_DARK));
+        clipboardBanner.setElevation(UuTheme.dpF(context, 12));
+        clipboardBanner.setVisibility(GONE);
+
+        ImageView clipIcon = new ImageView(context);
+        clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, UuTheme.SELECTED_BORDER_BLUE));
+        clipboardBanner.addView(clipIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 15), UuTheme.dp(context, 15)));
+
+        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪切板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
+        clipboardBannerText.setPadding(UuTheme.dp(context, 6), 0, UuTheme.dp(context, 10), 0);
+        clipboardBanner.addView(clipboardBannerText);
+
+        TextView suppressBtn = UuTheme.label(context, "不再提示", 11.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+        suppressBtn.setPadding(UuTheme.dp(context, 6), UuTheme.dp(context, 2),
+                UuTheme.dp(context, 6), UuTheme.dp(context, 2));
+        suppressBtn.setOnClickListener(v -> {
+            prefs.setSuppressClipboardToast(true);
+            mainHandler.removeCallbacks(hideClipboardBannerRunnable);
+            clipboardBanner.setVisibility(GONE);
+        });
+        clipboardBanner.addView(suppressBtn);
+
+        LayoutParams cbLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        cbLp.topMargin = UuTheme.dp(context, 48);
+        addView(clipboardBanner, cbLp);
+
+        // Layer 7A: Full-Screen Light-Theme File Transfer & Remote PC Directory Browser
+        fileTransferLayer = new UuFileTransferView(context, session, new UuFileTransferView.HostActions() {
+            @Override
+            public void onPickPhotosAndVideos() {
+                hostCallbacks.onPickPhotosAndVideos();
+            }
+
+            @Override
+            public void onPickAnyFile() {
+                hostCallbacks.onPickAnyFile();
+            }
+
+            @Override
+            public void onSaveReceivedFile(File file) {
+                hostCallbacks.onSaveReceivedFile(file);
+            }
+
+            @Override
+            public void onToast(String message) {
+                hostCallbacks.onToast(message);
+            }
+        });
+        fileTransferLayer.setHostDisplayName(this.hostDisplayName);
+        addView(fileTransferLayer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Layer 7B: 3-Step Landscape Onboarding Guide Overlay
+        onboardingOverlay = new FrameLayout(context);
+        onboardingOverlay.setBackgroundColor(0xD9101116);
+        onboardingOverlay.setElevation(UuTheme.dpF(context, 22));
+        onboardingOverlay.setClickable(true);
+        onboardingOverlay.setVisibility(GONE);
+        addView(onboardingOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Push initial configuration to C++ engine
+        syncEnhancementsToEngine();
+        syncPhysicalKeySettingsToEngine();
+        syncHostCapabilitiesToEngine();
+        vkLayer.reloadActivePlanIntoEngine();
+        syncControlModeAndKeymapping();
+        viewportCanvas.setCursor(session.cursorShape, session.cursorBitmap);
+        viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+
+        // Auto-open 3-Step Landscape Onboarding Guide on first-ever session
+        if (!prefs.onboardingSeen()) {
+            post(() -> {
+                if (!pictureInPicture && isAttachedToWindow()) {
+                    openOnboardingGuide();
+                }
+            });
+        }
+    }
+
+    // =========================================================================
+    // C++ Engine Configuration & Observer Callbacks
+    // =========================================================================
+    private void syncEnhancementsToEngine() {
+        engine.setEnhancements(
+                prefs.longPressRightClick(),
+                prefs.floatingPcKeyboard(),
+                prefs.persistentModifierLock(),
+                prefs.virtualMouseFollowsPointer(),
+                prefs.adaptiveAntiOcclusion());
+    }
+
+    private void syncPhysicalKeySettingsToEngine() {
+        engine.setPhysicalKeySettings(
+                prefs.rightCtrlToWin(),
+                prefs.rightAltToEsc(),
+                prefs.leftAltCapsToTab());
+    }
+
+    private void syncHostCapabilitiesToEngine() {
+        engine.setHostCapabilities(
+                hostPlatform,
+                session.supportsRelativeMouse(),
+                session.supportsPreciseWheel(),
+                session.supportsNativeTouch(),
+                session.supportsTextInput(),
+                remoteServiceAvailable);
+    }
+
+    private void syncControlModeAndKeymapping() {
+        boolean vo = session.isViewOnly();
+        engine.setViewOnly(vo);
+        if (vo) {
+            vkLayer.setRuntimeKeymappingActive(false);
+            keyboardLayer.hidePanel();
+            viewportCanvas.setVirtualMouseVisible(false);
+            return;
+        }
+        int baseMode = prefs.baseControlMode();
+        if (baseMode == UuNativeEngine.MODE_RAW_MULTI_TOUCH && !session.supportsNativeTouch()) {
+            baseMode = UuNativeEngine.MODE_NORMAL_TOUCH;
+            prefs.setBaseControlMode(baseMode);
+        }
+        boolean km = prefs.keymappingEnabled();
+        engine.setControlMode(baseMode);
+        engine.setKeymappingEnabled(km);
+        vkLayer.setRuntimeKeymappingActive(km);
+        viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+    }
+
+    private void setViewOnlyMode(boolean viewOnly) {
+        session.setViewOnly(viewOnly);
+        syncControlModeAndKeymapping();
+        onPrivacyChanged();
+        navAndDrawer.refreshIfOpen();
+        hostCallbacks.onOverlayStateChanged();
+    }
+
+    private void pushMetricsToEngine() {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        float density = getResources().getDisplayMetrics().density;
+        float slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        int effectiveKbTop = 0;
+        if (keyboardPanelTopPx > 0) {
+            effectiveKbTop = keyboardPanelTopPx;
+        } else if (systemImeVisible && systemImeHeightPx > 0) {
+            effectiveKbTop = Math.max(0, h - systemImeHeightPx);
+        }
+        engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, 0, 0, 0, 0, effectiveKbTop);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        pushMetricsToEngine();
+        hostCallbacks.onViewportLayoutChanged();
+    }
+
+    @Override
+    public void onViewportChanged(float scale, float tx, float ty, float frameLeft, float frameTop,
+                                  float frameWidth, float frameHeight, float cursorU, float cursorV,
+                                  float cursorX, float cursorY, boolean cursorVisible) {
+        viewportCanvas.applyViewport(frameLeft, frameTop, frameWidth, frameHeight, cursorX, cursorY, cursorVisible);
+        vkLayer.refreshRuntimeOverlay();
+        hostCallbacks.onViewportLayoutChanged();
+    }
+
+    @Override
+    public void onHapticRequested() {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+
+    @Override
+    public void onToggleKeyboardPanelRequested() {
+        keyboardLayer.togglePanel();
+    }
+
+    @Override
+    public void onToggleVkVisibilityRequested() {
+        vkLayer.refreshRuntimeOverlay();
+    }
+
+    @Override
+    public void onToastRequested(String message) {
+        if (message != null && !message.isEmpty()) {
+            hostCallbacks.onToast(message);
+        }
+    }
+
+    // =========================================================================
+    // MainActivity Event & Lifecycle Forwarding
+    // =========================================================================
+    void onHostInfoChanged(String displayName, String platform, JSONArray displays,
+                           int selectedDisplay, boolean serviceAvailable) {
+        if (displayName != null && !displayName.isEmpty()) {
+            this.hostDisplayName = displayName;
+        }
+        if (platform != null && !platform.isEmpty()) {
+            this.hostPlatform = platform;
+        }
+        this.remoteServiceAvailable = serviceAvailable;
+        syncHostCapabilitiesToEngine();
+        syncControlModeAndKeymapping();
+        keyboardLayer.setHostPlatform(this.hostPlatform);
+        navAndDrawer.updateHostInfo(this.hostDisplayName, this.hostPlatform, displays, selectedDisplay);
+        fileTransferLayer.setHostDisplayName(this.hostDisplayName);
+    }
+
+    void onRemoteServiceStatusChanged(boolean serviceAvailable) {
+        this.remoteServiceAvailable = serviceAvailable;
+        syncHostCapabilitiesToEngine();
+    }
+
+    void onRemoteVideoSize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        this.remoteWidth = width;
+        this.remoteHeight = height;
+        viewportCanvas.setRemoteVideoSize(width, height);
+        engine.onRemoteVideoSize(width, height);
+        pushMetricsToEngine();
+    }
+
+    void onCursorChanged(int shape, RemoteCursorBitmap bitmap) {
+        viewportCanvas.setCursor(shape, bitmap);
+    }
+
+    void onVideoSettingsChanged(RemoteVideoSettings settings) {
+        if (settings != null) {
+            viewportCanvas.setStreamFrameRate(settings.selection.frameRate);
+        }
+        navAndDrawer.updateVideoSettings(settings);
+    }
+
+    void onDisplayResolutionsChanged(RemoteDisplayResolutions resolutions, int selectedDisplay) {
+        navAndDrawer.updateDisplayResolutions(resolutions, selectedDisplay);
+    }
+
+    void onNetworkStatistics(RemoteNetworkStatistics.Snapshot snapshot) {
+        navAndDrawer.updateNetworkStatistics(snapshot);
+    }
+
+    void onMicrophoneChanged() {
+        navAndDrawer.refreshIfOpen();
+    }
+
+    void onPrivacyChanged() {
+        RemotePrivacyScreen ps = session.privacyScreen;
+        boolean showBanner = !pictureInPicture && (ps.active() || ps.pending);
+        if (!showBanner) {
+            privacyBanner.setVisibility(GONE);
+        } else {
+            privacyBannerText.setText(ps.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中");
+            boolean canDisable = ps.active() && !ps.pending && !session.isViewOnly();
+            privacyBannerActionBtn.setVisibility(canDisable ? VISIBLE : GONE);
+            privacyBanner.setVisibility(VISIBLE);
+        }
+        navAndDrawer.refreshIfOpen();
+    }
+
+    void onRemoteClipboard(String text) {
+        if (text == null || text.isEmpty() || session.isViewOnly()) return;
+        if (!prefs.clipboardAutoSync()) return;
+        if (text.equals(lastSyncedClipboard)) return;
+        try {
+            ClipboardManager cm = getContext().getSystemService(ClipboardManager.class);
+            if (cm != null) {
+                lastSyncedClipboard = text;
+                cm.setPrimaryClip(ClipData.newPlainText("CrossDesk", text));
+                if (!prefs.suppressClipboardToast() && !pictureInPicture) {
+                    showClipboardSyncBanner("已自动同步电脑剪切板内容到本机");
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    void syncLocalClipboardToRemoteIfNeeded() {
+        if (!prefs.clipboardAutoSync() || session.isViewOnly() || session.isClosed() || pictureInPicture) {
+            return;
+        }
+        try {
+            ClipboardManager cm = getContext().getSystemService(ClipboardManager.class);
+            if (cm == null) return;
+            ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                CharSequence cs = clip.getItemAt(i).getText();
+                if (!TextUtils.isEmpty(cs)) {
+                    String localText = cs.toString();
+                    if (localText.indexOf('\0') >= 0 || localText.equals(lastSyncedClipboard)) {
+                        return;
+                    }
+                    byte[] utf8 = localText.getBytes(StandardCharsets.UTF_8);
+                    if (utf8.length > 0 && utf8.length <= NativeSession.MAX_CLIPBOARD_BYTES) {
+                        lastSyncedClipboard = localText;
+                        session.sendClipboard(utf8);
+                    }
+                    return;
+                }
+            }
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    private void hideClipboardBannerNow() {
+        clipboardBanner.setVisibility(GONE);
+    }
+
+    private void onVirtualMouseClosedByUser() {
+        prefs.setVirtualMouseVisible(false);
+        navAndDrawer.refreshIfOpen();
+    }
+
+    private void showClipboardSyncBanner(String message) {
+        clipboardBannerText.setText(message);
+        clipboardBanner.setVisibility(VISIBLE);
+        mainHandler.removeCallbacks(hideClipboardBannerRunnable);
+        mainHandler.postDelayed(hideClipboardBannerRunnable, 3500L);
+    }
+
+    void onFileTransfer(String name, double progress, boolean sending, File received) {
+        fileTransferLayer.onFileTransferUpdate(name, progress, sending, received);
+    }
+
+    void onRemoteFileBrowserEvent(JSONObject event) {
+        fileTransferLayer.onRemoteFileBrowserEvent(event);
+    }
+
+    void onSystemImeInsets(int imeHeightPx, boolean imeVisible) {
+        this.systemImeHeightPx = Math.max(0, imeHeightPx);
+        this.systemImeVisible = imeVisible;
+        keyboardLayer.onSystemImeInsetsChanged(this.systemImeHeightPx, imeVisible);
+        pushMetricsToEngine();
+    }
+
+    void onOrientationChanged(Configuration config) {
+        boolean landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        navAndDrawer.onOrientationChanged(landscape);
+        keyboardLayer.onOrientationChanged(landscape);
+        pushMetricsToEngine();
+    }
+
+    void setSessionGestureExclusion(boolean enabled) {
+        viewportCanvas.setSessionGestureExclusion(enabled);
+    }
+
+    void setPictureInPicture(boolean pip) {
+        if (this.pictureInPicture == pip) return;
+        this.pictureInPicture = pip;
+        if (pip) {
+            onPauseOrFocusLost();
+            keyboardLayer.hidePanel();
+            navAndDrawer.closeControlCenter();
+            mainHandler.removeCallbacks(hideClipboardBannerRunnable);
+            clipboardBanner.setVisibility(GONE);
+        }
+        viewportCanvas.setPictureInPicture(pip);
+        vkLayer.setVisibility(pip ? GONE : VISIBLE);
+        keyboardLayer.setVisibility(pip ? GONE : VISIBLE);
+        navAndDrawer.setVisibility(pip ? GONE : VISIBLE);
+        fileTransferLayer.setVisibility(pip ? GONE : (fileTransferLayer.isPageOpen() ? VISIBLE : GONE));
+        onboardingOverlay.setVisibility(pip ? GONE : (onboardingOpen ? VISIBLE : GONE));
+        onPrivacyChanged();
+    }
+
+    Rect pictureInPictureBounds() {
+        return viewportCanvas.pictureInPictureBounds();
+    }
+
+    void capturePreview(Consumer<Bitmap> completion) {
+        viewportCanvas.capturePreview(completion);
+    }
+
+    boolean hasBlockingOverlayOpen() {
+        return onboardingOpen
+                || fileTransferLayer.isPageOpen()
+                || vkLayer.isModalOpen()
+                || keyboardLayer.isModalEditorOpen()
+                || navAndDrawer.isControlCenterOpen();
+    }
+
+    boolean isImeProxyFocused() {
+        return keyboardLayer.isImeProxyFocused();
+    }
+
+    boolean isOnboardingLandscapeLocked() {
+        return onboardingOpen;
+    }
+
+    boolean forwardGenericMotion(MotionEvent event) {
+        if (pictureInPicture || hasBlockingOverlayOpen()) return false;
+        return viewportCanvas.forwardGenericMotion(event);
+    }
+
+    boolean dispatchPhysicalKeyEvent(KeyEvent event, View currentFocus) {
+        if (pictureInPicture) return false;
+
+        // 1. Physical key capture inside Shortcut Editor Modal
+        if (keyboardLayer.capturePhysicalKeyInEditorIfOpen(event)) {
+            return true;
+        }
+
+        // 2. Yield to local text fields (e.g. Macro name, Plan import, Alias EditText) and blocking modals
+        if (onboardingOpen || fileTransferLayer.isPageOpen() || vkLayer.isModalOpen()
+                || navAndDrawer.isControlCenterOpen()) {
+            return false;
+        }
+        if (currentFocus instanceof EditText && !keyboardLayer.isImeProxyFocused()) {
+            return false;
+        }
+        if (session.isViewOnly()) {
+            return false;
+        }
+
+        int action = event.getAction();
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
+            return false;
+        }
+
+        int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_BACK && !RemotePhysicalKeyboard.isEscBack(event)) {
+            return false;
+        }
+
+        InputDevice device = event.getDevice();
+        boolean isHardwareKeyboard = device != null && !device.isVirtual()
+                && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                && (event.isFromSource(InputDevice.SOURCE_KEYBOARD) || RemotePhysicalKeyboard.isEscBack(event));
+        if (!isHardwareKeyboard) {
+            return false;
+        }
+
+        int effectiveKeyCode = (keyCode == KeyEvent.KEYCODE_BACK && RemotePhysicalKeyboard.isEscBack(event))
+                ? KeyEvent.KEYCODE_ESCAPE : keyCode;
+        String mapped = engine.androidKeyCodeToUiName(effectiveKeyCode);
+        if (mapped == null || mapped.isEmpty()) {
+            return false;
+        }
+
+        engine.onPhysicalKeyAndroid(
+                event.getDeviceId(),
+                effectiveKeyCode,
+                action == KeyEvent.ACTION_DOWN,
+                event.getRepeatCount() > 0);
+        return true;
+    }
+
+    void onInputDeviceRemoved(int deviceId) {
+        viewportCanvas.onInputDeviceRemoved(deviceId);
+    }
+
+    boolean handleBackPressed() {
+        if (onboardingOpen) {
+            closeOnboardingGuide();
+            return true;
+        }
+        if (fileTransferLayer.handleBackPressed()) {
+            hostCallbacks.onOverlayStateChanged();
+            return true;
+        }
+        if (vkLayer.handleBackPressed()) {
+            hostCallbacks.onOverlayStateChanged();
+            return true;
+        }
+        if (keyboardLayer.handleBackPressed()) {
+            hostCallbacks.onOverlayStateChanged();
+            return true;
+        }
+        if (navAndDrawer.handleBackPressed()) {
+            hostCallbacks.onOverlayStateChanged();
+            return true;
+        }
+        hostCallbacks.onRequestDisconnect();
+        return true;
+    }
+
+    void onPauseOrFocusLost() {
+        viewportCanvas.releaseAllInputs();
+        engine.onPauseOrBackground();
+    }
+
+    // =========================================================================
+    // Layer 7B: 3-Step Landscape Onboarding Guide
+    // =========================================================================
+    void openOnboardingGuide() {
+        onboardingOpen = true;
+        onboardingStep = 0;
+        onboardingOverlay.setVisibility(VISIBLE);
+        hostCallbacks.onSetOnboardingLandscapeLock(true);
+        hostCallbacks.onOverlayStateChanged();
+        renderOnboardingStep();
+    }
+
+    private void closeOnboardingGuide() {
+        if (!onboardingOpen) return;
+        onboardingOpen = false;
+        prefs.setOnboardingSeen(true);
+        onboardingOverlay.removeAllViews();
+        onboardingOverlay.setVisibility(GONE);
+        hostCallbacks.onSetOnboardingLandscapeLock(false);
+        hostCallbacks.onOverlayStateChanged();
+    }
+
+    private void renderOnboardingStep() {
+        Context ctx = getContext();
+        onboardingOverlay.removeAllViews();
+
+        String[] titles = {
+                "1 / 3  屏幕触控与双指无极缩放",
+                "2 / 3  四项导航栏、控制中心与悬浮球",
+                "3 / 3  三栏键盘、游戏虚拟按键与文件互传"
+        };
+        String[] descriptions = {
+                "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n"
+                        + "• 双指轻点触发右键；双指捏合支持 1.0x–5.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
+                "• 横屏右侧 / 竖屏底部提供「操作、键盘、显示桌面、显示所有窗口」高频入口。\n"
+                        + "• 点击「操作」可切换屏幕触控、鼠标指针、虚拟鼠标或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
+                "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n"
+                        + "• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"
+        };
+        int[] icons = {
+                R.drawable.uu_ic_touch_mode,
+                R.drawable.uu_ic_operations,
+                R.drawable.uu_ic_keymapping
+        };
+
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = UuTheme.dp(ctx, 22);
+        card.setPadding(pad, UuTheme.dp(ctx, 18), pad, UuTheme.dp(ctx, 18));
+        card.setBackground(UuTheme.roundRect(UuTheme.EDITOR_DARK_BG, UuTheme.dpF(ctx, 16),
+                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.SELECTED_BORDER_BLUE));
+
+        // Top row: Icon + Title + Skip button
+        LinearLayout topRow = new LinearLayout(ctx);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView stepIcon = new ImageView(ctx);
+        stepIcon.setImageDrawable(UuTheme.icon(ctx, icons[onboardingStep], UuTheme.SELECTED_BORDER_BLUE));
+        topRow.addView(stepIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 26), UuTheme.dp(ctx, 26)));
+
+        TextView titleTv = UuTheme.label(ctx, titles[onboardingStep], 16f, UuTheme.TEXT_PRIMARY_DARK, true);
+        titleTv.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10), 0);
+        topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView skipBtn = UuTheme.label(ctx, "跳过指南", 12.5f, UuTheme.TEXT_SECONDARY_DARK, true);
+        skipBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4));
+        skipBtn.setOnClickListener(v -> closeOnboardingGuide());
+        topRow.addView(skipBtn);
+        card.addView(topRow);
+
+        card.addView(UuTheme.divider(ctx, true));
+
+        TextView descTv = UuTheme.label(ctx, descriptions[onboardingStep], 13.5f, UuTheme.TEXT_PRIMARY_DARK, false);
+        descTv.setLineSpacing(UuTheme.dpF(ctx, 4), 1f);
+        descTv.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 14));
+        card.addView(descTv);
+
+        // Step indicator dots + Prev / Next buttons
+        LinearLayout bottomRow = new LinearLayout(ctx);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout dots = new LinearLayout(ctx);
+        dots.setOrientation(LinearLayout.HORIZONTAL);
+        dots.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 3; i++) {
+            View dot = new View(ctx);
+            boolean active = (i == onboardingStep);
+            dot.setBackground(UuTheme.roundRect(active ? UuTheme.BRAND_BLUE : 0x55FFFFFF, UuTheme.dpF(ctx, 4), 0, 0));
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    UuTheme.dp(ctx, active ? 18 : 7), UuTheme.dp(ctx, 7));
+            dLp.rightMargin = UuTheme.dp(ctx, 6);
+            dots.addView(dot, dLp);
+        }
+        bottomRow.addView(dots, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (onboardingStep > 0) {
+            TextView prevBtn = UuTheme.pillButton(ctx, "上一步", false, () -> {
+                onboardingStep = Math.max(0, onboardingStep - 1);
+                renderOnboardingStep();
+            });
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pLp.rightMargin = UuTheme.dp(ctx, 10);
+            bottomRow.addView(prevBtn, pLp);
+        }
+
+        boolean isLast = (onboardingStep == 2);
+        TextView nextBtn = UuTheme.pillButton(ctx, isLast ? "开始远控" : "下一步", true, () -> {
+            if (isLast) {
+                closeOnboardingGuide();
+            } else {
+                onboardingStep++;
+                renderOnboardingStep();
+            }
+        });
+        bottomRow.addView(nextBtn);
+        card.addView(bottomRow);
+
+        LayoutParams cLp = new LayoutParams(
+                Math.min(UuTheme.dp(ctx, 520), Math.max(UuTheme.dp(ctx, 320), getWidth() - UuTheme.dp(ctx, 48))),
+                LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        onboardingOverlay.addView(card, cLp);
+    }
+
+    @Override
+    public void close() {
+        mainHandler.removeCallbacks(hideClipboardBannerRunnable);
+        viewportCanvas.releaseAllInputs();
+        engine.close();
+    }
+}

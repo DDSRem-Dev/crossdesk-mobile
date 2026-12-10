@@ -38,6 +38,7 @@ final class NativeSession implements AutoCloseable {
         default void microphoneChanged() { }
         default void privacyChanged() { }
         default void displayResolutionFailed(long requestId) { }
+        default void remoteFileBrowserEvent(JSONObject event) { }
         default void signaling(int state, String deviceId) { }
         default void signalingEnded(String reason) { ended(reason); }
         default void presence(JSONObject message) { }
@@ -78,6 +79,8 @@ final class NativeSession implements AutoCloseable {
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
+    private volatile boolean supportsFileBrowser, supportsPrivacyScreen, supportsVideoSettings, supportsHighFrameRate, supportsPreciseWheel;
+    private volatile String hostPlatformName = "unknown";
     private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
     RemoteMouseInput.WheelBackend wheelBackend() { return wheelBackend; }
     // Checked on submission so releases queued before switching retain their RTC order.
@@ -403,6 +406,12 @@ final class NativeSession implements AutoCloseable {
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
                         supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
+                        supportsFileBrowser = info.optBoolean("supports_file_browser", false);
+                        supportsPrivacyScreen = info.optBoolean("supports_privacy_screen", false);
+                        supportsVideoSettings = info.optBoolean("supports_video_settings", false);
+                        supportsHighFrameRate = info.optBoolean("supports_high_frame_rate", false);
+                        supportsPreciseWheel = info.optBoolean("supports_precise_wheel", true);
+                        hostPlatformName = info.optString("platform", "unknown");
                         if ("linux".equals(info.optString("platform"))) {
                             // Linux hosts predating the backend hint use the X11 wheel convention here.
                             wheelBackend = info.optBoolean("uses_wayland_pointer")
@@ -449,6 +458,8 @@ final class NativeSession implements AutoCloseable {
                     double progress=event.getDouble("progress");boolean sending=event.getBoolean("sending");
                     ui(()->{if(sending&&(progress<0||progress>=1))sendingFile=false;
                         listener.fileTransfer(name,progress,sending,path.isEmpty()?null:new File(path));});
+                } else if (type == 13) {
+                    ui(() -> listener.remoteFileBrowserEvent(event));
                 }
             } catch (Exception error) {
                 if (type == 3) fail(L10n.tr("设备身份保存失败，请检查安全存储"));
@@ -519,9 +530,21 @@ final class NativeSession implements AutoCloseable {
         });
     }
     static native String gameLayout(byte[] request);
-    boolean supportsTextInput() { return supportsTextInput; }
-    boolean supportsNativeTouch() { return supportsNativeTouch; }
-    boolean supportsNativePen() { return supportsNativePen; }
+    public boolean supportsTextInput() { return supportsTextInput; }
+    public boolean supportsNativeTouch() { return supportsNativeTouch; }
+    public boolean supportsNativePen() { return supportsNativePen; }
+    public boolean supportsFileBrowser() { return supportsFileBrowser; }
+    public boolean supportsPrivacyScreen() { return supportsPrivacyScreen; }
+    public boolean supportsVideoSettings() { return supportsVideoSettings; }
+    public boolean supportsHighFrameRate() { return supportsHighFrameRate; }
+    public boolean supportsPreciseWheel() { return supportsPreciseWheel; }
+    public String hostPlatformName() { return hostPlatformName; }
+    public boolean isConnected() { return connected && !closed; }
+    public boolean supportsMicrophoneSharing() { return supportsMicrophone; }
+    public boolean isMicrophoneSharing() { return microphoneSharing; }
+    public RemotePrivacyScreen privacyScreenState() { return privacyScreen; }
+    public Boolean lockOnDisconnectPolicy() { return lockOnDisconnect; }
+    public boolean hasOtherControllers() { return otherControllersConnected; }
     void touch(float[] points, boolean pen) {
         if (viewOnly) return;
         execute(() -> {
@@ -529,7 +552,50 @@ final class NativeSession implements AutoCloseable {
                 nTouch(handle, touchDisplay, points, pen);
         });
     }
-    boolean supportsRelativeMouse() { return supportsRelativeMouse; }
+    public boolean supportsRelativeMouse() { return supportsRelativeMouse; }
+    public void sendRawAction(int actionType, String payloadJson, boolean bypassViewOnly) {
+        if (viewOnly && !bypassViewOnly) return;
+        execute(() -> {
+            if (connected && handle != 0) nSendRawAction(handle, actionType, payloadJson);
+        });
+    }
+    public void sendRelativeMouseAction(int flag, float dx, float dy, int wheel, boolean bypassViewOnly) {
+        if (viewOnly && !bypassViewOnly) return;
+        execute(() -> {
+            if (connected && supportsRelativeMouse && handle != 0)
+                nPointerRelative(handle, flag, dx, dy, wheel);
+        });
+    }
+    public void lockWorkstation() {
+        if (viewOnly) return;
+        execute(() -> {
+            boolean sent = connected && handle != 0 && nLockWorkstation(handle);
+            ui(() -> listener.controlFeedback(sent ? L10n.tr("已发送锁定桌面指令") : L10n.tr("指令发送失败，请重试")));
+        });
+    }
+    public void listRemoteDirectory(String remotePath, java.util.function.IntConsumer onRequestId) {
+        execute(() -> {
+            int reqId = (connected && handle != 0 && supportsFileBrowser)
+                    ? nListRemoteFiles(handle, remotePath == null ? "" : remotePath) : 0;
+            if (onRequestId != null) ui(() -> onRequestId.accept(reqId));
+        });
+    }
+    public void cancelRemoteDirectoryList(int requestId) {
+        if (requestId <= 0) return;
+        execute(() -> { if (handle != 0) nCancelListRemoteFiles(handle, requestId); });
+    }
+    public void downloadRemoteFiles(java.util.List<String> remotePaths, java.util.function.IntConsumer onRequestId) {
+        if (viewOnly || remotePaths == null || remotePaths.isEmpty()) {
+            if (onRequestId != null) ui(() -> onRequestId.accept(0));
+            return;
+        }
+        String json = new JSONArray(remotePaths).toString();
+        execute(() -> {
+            int reqId = (!viewOnly && connected && handle != 0 && supportsFileBrowser)
+                    ? nDownloadRemoteFiles(handle, json) : 0;
+            if (onRequestId != null) ui(() -> onRequestId.accept(reqId));
+        });
+    }
     void gameInput(int control, float x, float y, int binding) {
         if (viewOnly) return;
         execute(() -> {
@@ -668,6 +734,11 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nPresenceRequest(long handle,byte[] data);
     private static native boolean nClipboard(long handle, byte[] data);
     private static native boolean nSecureAttention(long handle);
+    private static native boolean nLockWorkstation(long handle);
+    private static native int nListRemoteFiles(long handle, String path);
+    private static native void nCancelListRemoteFiles(long handle, int requestId);
+    private static native int nDownloadRemoteFiles(long handle, String pathsJson);
+    private static native void nSendRawAction(long handle, int actionType, String payloadJson);
     private static native boolean nPrivacy(long handle,int flag,boolean blockLocalInput);
     private static native void nFileDirectory(long handle,String directory);
     private static native boolean nSendFile(long handle,String path,byte[] name);

@@ -39,7 +39,7 @@ struct ContentView: View {
     var body: some View {
         Group {
             if session.sessionVisible {
-                RemoteSessionView(session: session)
+                UuRemoteSessionView(session: session)
                     .transition(.opacity)
             } else {
                 NavigationStack {

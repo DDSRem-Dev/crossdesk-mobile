@@ -16,7 +16,7 @@ final class BackgroundSession implements NativeSession.Listener {
     final String host, remote;
     final int port;
     NativeSession.Listener view;
-    String identity = "", platform = "", clipboard = "", fileStatus = "", endReason = "";
+    String identity = "", platform = "", hostName = "", clipboard = "", fileStatus = "", endReason = "";
     JSONArray displays = new JSONArray();
     RemoteVideoSettings videoSettings;
     RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
@@ -73,6 +73,8 @@ final class BackgroundSession implements NativeSession.Listener {
         JSONObject info = message.optJSONObject("host_info");
         if (info != null) {
             platform = info.optString("platform", "");
+            String hn = info.optString("host_name", "");
+            if (!hn.isEmpty()) hostName = hn;
             JSONArray values = info.optJSONArray("displays"); if (values != null) displays = values;
             if (videoSettings != null) videoSettings.setSupported(info.optBoolean("supports_video_settings", false), info.optBoolean("supports_high_frame_rate", false));
         }
@@ -93,6 +95,7 @@ final class BackgroundSession implements NativeSession.Listener {
     @Override public void displayResolutionFailed(long requestId) { if(view!=null)view.displayResolutionFailed(requestId);else displayResolutions.expire(requestId); }
     @Override public void microphoneChanged() { if (view != null) view.microphoneChanged(); }
     @Override public void privacyChanged() { if (view != null) view.privacyChanged(); }
+    @Override public void remoteFileBrowserEvent(JSONObject event) { if (view != null) view.remoteFileBrowserEvent(event); }
     @Override public void presence(JSONObject message) { if (view != null) view.presence(message); }
     @Override public void announcement(JSONObject message) { if (view != null) view.announcement(message); }
     @Override public void announcementFailed(String id) { if (view != null) view.announcementFailed(id); }

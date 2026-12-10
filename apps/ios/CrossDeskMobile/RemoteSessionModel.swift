@@ -182,6 +182,16 @@ struct RemoteVideoFrame {
     let captureUptime: TimeInterval
 }
 
+struct UuFileTransferRecord: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var progress: Double
+    var sending: Bool
+    var failed: Bool
+    var completedURL: URL?
+    var updatedAt: Date
+}
+
 /// Only the native video view observes individual foreground frames.
 final class RemoteVideoFrames: ObservableObject {
     @Published fileprivate(set) var latest: RemoteVideoFrame?
@@ -527,6 +537,19 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
+    @Published private(set) var supportsFileBrowser = false
+    @Published private(set) var supportsPreciseWheel = true
+    @Published private(set) var latestFileBrowserEvent: Data?
+    @Published private(set) var fileBrowserEventRevision: UInt64 = 0
+    @Published private(set) var fileTransferRecords: [UuFileTransferRecord] = []
+    @Published var clipboardAutoSync: Bool = UserDefaults.standard.object(forKey: "uu.clipboard.autosync") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(clipboardAutoSync, forKey: "uu.clipboard.autosync") }
+    }
+    @Published var suppressClipboardToast: Bool = UserDefaults.standard.bool(forKey: "uu.clipboard.no_toast") {
+        didSet { UserDefaults.standard.set(suppressClipboardToast, forKey: "uu.clipboard.no_toast") }
+    }
+    @Published var latestClipboardToast: String?
+    private var lastSyncedRemoteClipboard = ""
     @Published private(set) var controlStatus = ""
     @Published private(set) var transferStatus = ""
     @Published private(set) var transferProgress = 0.0
@@ -1012,6 +1035,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         transferStatus = ""
         transferProgress = 0
         receivedFileURL = nil
+        fileTransferRecords.removeAll()
+        latestFileBrowserEvent = nil
+        latestClipboardToast = nil
+        lastSyncedRemoteClipboard = ""
         resetRemoteHostInfo()
         activeProfileKey = nil
         preferences = .global
@@ -1070,6 +1097,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         supportsNativePen = false
         supportsRelativeMouse = false
         supportsTextInput = false
+        supportsFileBrowser = false
+        supportsPreciseWheel = true
         keyboardInputStatus = ""
         remoteHostInfoReceived = false
         remoteUpdateMessage = nil
@@ -1574,6 +1603,59 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         updateAudioPlayback()
     }
 
+    var currentHostDisplayName: String {
+        activeDisplayName.isEmpty ? activeRemoteID : activeDisplayName
+    }
+
+    var isWindowsServiceAvailable: Bool {
+        remoteServiceAvailable
+    }
+
+    func sendRawWireAction(type: Int, payload: String, bypassViewOnly: Bool) {
+        guard hasNetworkConsent, isConnected else { return }
+        bridge.sendRawWireAction(type: type, payload: payload, bypassViewOnly: bypassViewOnly)
+    }
+
+    func sendRelativeMouse(flag: Int, dx: Float, dy: Float, wheel: Int, bypassViewOnly: Bool) {
+        guard hasNetworkConsent, isConnected, supportsRelativeMouse else { return }
+        bridge.sendRelativeMouse(flag: flag, dx: dx, dy: dy, wheel: wheel, bypassViewOnly: bypassViewOnly)
+    }
+
+    func lockWorkstation() {
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        bridge.sendLockWorkstation()
+    }
+
+    func listRemoteDirectory(_ path: String, completion: @escaping (UInt32) -> Void) {
+        guard hasNetworkConsent, isConnected, supportsFileBrowser else {
+            completion(0)
+            return
+        }
+        bridge.listRemoteDirectory(path, completion: completion)
+    }
+
+    func cancelRemoteDirectoryList(_ requestID: UInt32) {
+        guard requestID > 0 else { return }
+        bridge.cancelRemoteDirectoryList(requestID)
+    }
+
+    func downloadRemotePaths(_ paths: [String], completion: @escaping (UInt32) -> Void) {
+        guard hasNetworkConsent, isConnected, !viewOnly, supportsFileBrowser, !paths.isEmpty else {
+            completion(0)
+            return
+        }
+        bridge.downloadRemotePaths(paths, completion: completion)
+    }
+
+    func syncLocalClipboardOnForegroundIfNeeded() {
+        guard clipboardAutoSync, hasNetworkConsent, isConnected, !viewOnly else { return }
+        guard let text = UIPasteboard.general.string, !text.isEmpty,
+              text != lastSyncedRemoteClipboard,
+              text.lengthOfBytes(using: .utf8) <= 128 * 1024 else { return }
+        lastSyncedRemoteClipboard = text
+        bridge.sendClipboardText(text)
+    }
+
     func sendClipboard() {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
@@ -1991,9 +2073,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveClipboardText text: String) {
-        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        guard hasNetworkConsent, isConnected, !viewOnly, clipboardAutoSync else { return }
+        guard text != lastSyncedRemoteClipboard else { return }
+        lastSyncedRemoteClipboard = text
         UIPasteboard.general.string = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
+        if !suppressClipboardToast {
+            latestClipboardToast = NSLocalizedString("已自动同步电脑剪切板内容到本机", comment: "")
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge,
+                   didReceiveExtendedHostCapabilities supportsFileBrowser: Bool,
+                   preciseWheel supportsPreciseWheel: Bool) {
+        self.supportsFileBrowser = supportsFileBrowser
+        self.supportsPreciseWheel = supportsPreciseWheel
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileBrowserEvent eventJSON: Data) {
+        guard hasNetworkConsent, isConnected else { return }
+        latestFileBrowserEvent = eventJSON
+        fileBrowserEventRevision &+= 1
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveServiceAvailable available: Bool,
@@ -2014,6 +2114,28 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    progress: Double,
                    sending: Bool) {
         guard hasNetworkConsent, isConnected else { return }
+        let now = Date()
+        if let idx = fileTransferRecords.firstIndex(where: {
+            $0.name == fileName && $0.sending == sending && !$0.failed && $0.progress < 1.0
+        }) {
+            if progress < 0 {
+                fileTransferRecords[idx].failed = true
+                fileTransferRecords[idx].progress = 0
+            } else {
+                fileTransferRecords[idx].progress = min(max(progress, 0), 1)
+            }
+            fileTransferRecords[idx].updatedAt = now
+        } else {
+            fileTransferRecords.insert(UuFileTransferRecord(
+                id: UUID(),
+                name: fileName,
+                progress: progress < 0 ? 0 : min(max(progress, 0), 1),
+                sending: sending,
+                failed: progress < 0,
+                completedURL: nil,
+                updatedAt: now
+            ), at: 0)
+        }
         if progress < 0 {
             transferStatus = String(format: NSLocalizedString("%1$@ 传输失败", comment: ""), String(describing: fileName))
             transferProgress = 0
@@ -2027,6 +2149,24 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileAt fileURL: URL) {
         guard hasNetworkConsent, isConnected else { return }
         receivedFileURL = fileURL
+        let fname = fileURL.lastPathComponent
+        if let idx = fileTransferRecords.firstIndex(where: {
+            $0.name == fname && !$0.sending && !$0.failed
+        }) {
+            fileTransferRecords[idx].progress = 1.0
+            fileTransferRecords[idx].completedURL = fileURL
+            fileTransferRecords[idx].updatedAt = Date()
+        } else {
+            fileTransferRecords.insert(UuFileTransferRecord(
+                id: UUID(),
+                name: fname,
+                progress: 1.0,
+                sending: false,
+                failed: false,
+                completedURL: fileURL,
+                updatedAt: Date()
+            ), at: 0)
+        }
         transferStatus = String(format: NSLocalizedString("已接收 %1$@", comment: ""), String(describing: fileURL.lastPathComponent))
         transferProgress = 1
     }

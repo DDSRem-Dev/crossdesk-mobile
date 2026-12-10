@@ -1,0 +1,695 @@
+import Combine
+import GameController
+import SwiftUI
+import UIKit
+
+enum UuColors {
+    static let brandBlue = Color(red: 0x3A / 255.0, green: 0x7B / 255.0, blue: 0xFC / 255.0)
+    static let selectedBorderBlue = Color(red: 0x63 / 255.0, green: 0x9C / 255.0, blue: 1.0)
+    static let navBarBg = Color.black.opacity(0.70)
+    static let drawerBg = Color(red: 0x18 / 255.0, green: 0x19 / 255.0, blue: 0x1E / 255.0).opacity(0.88)
+    static let cardDarkBg = Color(red: 0x25 / 255.0, green: 0x26 / 255.0, blue: 0x2E / 255.0)
+    static let cardDarkElevated = Color(red: 0x2F / 255.0, green: 0x31 / 255.0, blue: 0x3B / 255.0)
+    static let editorDarkBg = Color(red: 0x28 / 255.0, green: 0x28 / 255.0, blue: 0x2F / 255.0)
+    static let keyboardDarkBg = Color(red: 0x1B / 255.0, green: 0x1C / 255.0, blue: 0x22 / 255.0).opacity(0.94)
+    static let keycapBg = Color(red: 0x32 / 255.0, green: 0x34 / 255.0, blue: 0x3F / 255.0)
+    static let keycapSpecialBg = Color(red: 0x27 / 255.0, green: 0x29 / 255.0, blue: 0x32 / 255.0)
+    static let floatingBallBg = Color(red: 0x1E / 255.0, green: 0x20 / 255.0, blue: 0x28 / 255.0).opacity(0.82)
+    static let vkCapsuleFill = Color(red: 0x14 / 255.0, green: 0x16 / 255.0, blue: 0x1C / 255.0).opacity(0.35)
+
+    static let textPrimaryDark = Color.white
+    static let textSecondaryDark = Color(red: 0xA6 / 255.0, green: 0xAA / 255.0, blue: 0xB8 / 255.0)
+    static let textMutedDark = Color(red: 0x6E / 255.0, green: 0x72 / 255.0, blue: 0x82 / 255.0)
+    static let dividerDark = Color.white.opacity(0.14)
+
+    static let lightPageBg = Color(red: 0xF5 / 255.0, green: 0xF6 / 255.0, blue: 0xFA / 255.0)
+    static let lightCardBg = Color.white
+    static let lightSubtleBg = Color(red: 0xEE / 255.0, green: 0xF1 / 255.0, blue: 0xF7 / 255.0)
+    static let textPrimaryLight = Color(red: 0x1A / 255.0, green: 0x1C / 255.0, blue: 0x24 / 255.0)
+    static let textSecondaryLight = Color(red: 0x6B / 255.0, green: 0x70 / 255.0, blue: 0x80 / 255.0)
+    static let dangerRed = Color(red: 1.0, green: 0x4D / 255.0, blue: 0x4F / 255.0)
+    static let warningYellowBg = Color(red: 0x3D / 255.0, green: 0x2E / 255.0, blue: 0x08 / 255.0).opacity(0.92)
+    static let warningYellowText = Color(red: 1.0, green: 0xC5 / 255.0, blue: 0x3D / 255.0)
+}
+
+struct UuIconView: View {
+    let name: String
+    var size: CGFloat = 20
+    var tint: Color = .white
+
+    var body: some View {
+        if UIImage(named: name) != nil {
+            Image(name)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: "circle.grid.2x2")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+struct UuViewportSnapshot: Equatable {
+    var scale: CGFloat = 1.0
+    var tx: CGFloat = 0.0
+    var ty: CGFloat = 0.0
+    var frameLeft: CGFloat = 0.0
+    var frameTop: CGFloat = 0.0
+    var frameWidth: CGFloat = 1.0
+    var frameHeight: CGFloat = 1.0
+    var cursorU: CGFloat = 0.5
+    var cursorV: CGFloat = 0.5
+    var cursorX: CGFloat = 0.0
+    var cursorY: CGFloat = 0.0
+    var cursorVisible: Bool = true
+}
+
+final class UuPrefsStore: ObservableObject {
+    static let autoHideWhenVk = 0
+    static let autoHideAlways = 1
+    static let autoHideNever = 2
+
+    private let ud = UserDefaults.standard
+
+    @Published var baseControlMode: Int {
+        didSet { ud.set(baseControlMode, forKey: "uu.ios.base_control_mode") }
+    }
+    @Published var keymappingEnabled: Bool {
+        didSet { ud.set(keymappingEnabled, forKey: "uu.ios.keymapping_enabled") }
+    }
+    @Published var virtualMouseVisible: Bool {
+        didSet { ud.set(virtualMouseVisible, forKey: "uu.ios.virtual_mouse_visible") }
+    }
+    @Published var toolbarAutoHidePolicy: Int {
+        didSet { ud.set(toolbarAutoHidePolicy, forKey: "uu.ios.toolbar_auto_hide") }
+    }
+    @Published var pinMicrophoneToTopBar: Bool {
+        didSet { ud.set(pinMicrophoneToTopBar, forKey: "uu.ios.pin_mic_top_bar") }
+    }
+
+    // D5 Optional Enhancements + Advanced Options
+    @Published var longPressRightClick: Bool {
+        didSet { ud.set(longPressRightClick, forKey: "uu.ios.d5_long_press_right") }
+    }
+    @Published var floatingPcKeyboard: Bool {
+        didSet { ud.set(floatingPcKeyboard, forKey: "uu.ios.d5_floating_kb") }
+    }
+    @Published var floatingKeyboardScale: Double {
+        didSet { ud.set(floatingKeyboardScale, forKey: "uu.ios.d5_floating_kb_scale") }
+    }
+    @Published var persistentModifierLock: Bool {
+        didSet { ud.set(persistentModifierLock, forKey: "uu.ios.d5_persistent_mod") }
+    }
+    @Published var virtualMouseFollowsPointer: Bool {
+        didSet { ud.set(virtualMouseFollowsPointer, forKey: "uu.ios.mouse_follows_ptr") }
+    }
+    @Published var adaptiveAntiOcclusion: Bool {
+        didSet { ud.set(adaptiveAntiOcclusion, forKey: "uu.ios.anti_occlusion") }
+    }
+
+    // Physical Keyboard Remapping
+    @Published var rightCtrlToWin: Bool {
+        didSet { ud.set(rightCtrlToWin, forKey: "uu.ios.phys_rctrl_win") }
+    }
+    @Published var rightAltToEsc: Bool {
+        didSet { ud.set(rightAltToEsc, forKey: "uu.ios.phys_ralt_esc") }
+    }
+    @Published var leftAltCapsToTab: Bool {
+        didSet { ud.set(leftAltCapsToTab, forKey: "uu.ios.phys_alt_caps_tab") }
+    }
+
+    // Floating Ball Placement
+    @Published var floatingBallEdge: Int {
+        didSet { ud.set(floatingBallEdge, forKey: "uu.ios.ball_edge") }
+    }
+    @Published var floatingBallRatio: Double {
+        didSet { ud.set(floatingBallRatio, forKey: "uu.ios.ball_ratio") }
+    }
+    @Published var onboardingSeen: Bool {
+        didSet { ud.set(onboardingSeen, forKey: "uu.ios.onboarding_seen") }
+    }
+
+    // Global VK Settings
+    @Published var vkOpacityPct: Int {
+        didSet { ud.set(vkOpacityPct, forKey: "uu.ios.vk_opacity") }
+    }
+    @Published var vkDisplayScale: Double {
+        didSet { ud.set(vkDisplayScale, forKey: "uu.ios.vk_scale") }
+    }
+    @Published var vkCameraSensitivity: Int {
+        didSet { ud.set(vkCameraSensitivity, forKey: "uu.ios.vk_cam_sens") }
+    }
+    @Published var vkPinchZoomEnabled: Bool {
+        didSet { ud.set(vkPinchZoomEnabled, forKey: "uu.ios.vk_pinch") }
+    }
+    @Published var vkClickVibrate: Bool {
+        didSet { ud.set(vkClickVibrate, forKey: "uu.ios.vk_vibrate") }
+    }
+    @Published var activeVkPlanId: String {
+        didSet { ud.set(activeVkPlanId, forKey: "uu.ios.active_vk_plan_id") }
+    }
+    @Published var shortcutsRevision: Int = 0
+    @Published var vkPlansRevision: Int = 0
+
+    init() {
+        baseControlMode = min(2, max(0, ud.object(forKey: "uu.ios.base_control_mode") as? Int ?? 0))
+        keymappingEnabled = ud.bool(forKey: "uu.ios.keymapping_enabled")
+        virtualMouseVisible = ud.bool(forKey: "uu.ios.virtual_mouse_visible")
+        toolbarAutoHidePolicy = min(2, max(0, ud.object(forKey: "uu.ios.toolbar_auto_hide") as? Int ?? 0))
+        pinMicrophoneToTopBar = ud.object(forKey: "uu.ios.pin_mic_top_bar") as? Bool ?? true
+
+        longPressRightClick = ud.bool(forKey: "uu.ios.d5_long_press_right")
+        floatingPcKeyboard = ud.bool(forKey: "uu.ios.d5_floating_kb")
+        floatingKeyboardScale = min(1.0, max(0.75, ud.object(forKey: "uu.ios.d5_floating_kb_scale") as? Double ?? 0.90))
+        persistentModifierLock = ud.bool(forKey: "uu.ios.d5_persistent_mod")
+        virtualMouseFollowsPointer = ud.bool(forKey: "uu.ios.mouse_follows_ptr")
+        adaptiveAntiOcclusion = ud.object(forKey: "uu.ios.anti_occlusion") as? Bool ?? true
+
+        rightCtrlToWin = ud.object(forKey: "uu.ios.phys_rctrl_win") as? Bool ?? true
+        rightAltToEsc = ud.bool(forKey: "uu.ios.phys_ralt_esc")
+        leftAltCapsToTab = ud.object(forKey: "uu.ios.phys_alt_caps_tab") as? Bool ?? true
+
+        floatingBallEdge = ud.object(forKey: "uu.ios.ball_edge") as? Int ?? 1
+        floatingBallRatio = min(0.92, max(0.08, ud.object(forKey: "uu.ios.ball_ratio") as? Double ?? 0.35))
+        onboardingSeen = ud.bool(forKey: "uu.ios.onboarding_seen")
+
+        vkOpacityPct = min(100, max(10, ud.object(forKey: "uu.ios.vk_opacity") as? Int ?? 85))
+        vkDisplayScale = min(3.0, max(0.5, ud.object(forKey: "uu.ios.vk_scale") as? Double ?? 1.0))
+        vkCameraSensitivity = min(100, max(0, ud.object(forKey: "uu.ios.vk_cam_sens") as? Int ?? 50))
+        vkPinchZoomEnabled = ud.bool(forKey: "uu.ios.vk_pinch")
+        vkClickVibrate = ud.object(forKey: "uu.ios.vk_vibrate") as? Bool ?? true
+        activeVkPlanId = ud.string(forKey: "uu.ios.active_vk_plan_id") ?? "default_pc"
+    }
+
+    static func normalizePlatformKey(_ platform: String) -> String {
+        let low = platform.lowercased()
+        if low.contains("mac") { return "macos" }
+        if low.contains("linux") { return "linux" }
+        return "windows"
+    }
+
+    func loadShortcuts(for platform: String) -> [[String: Any]] {
+        let key = "uu.ios.shortcuts." + Self.normalizePlatformKey(platform)
+        if let raw = ud.string(forKey: key),
+           let data = raw.data(using: .utf8),
+           let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
+           !arr.isEmpty {
+            return arr
+        }
+        let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: Self.normalizePlatformKey(platform))
+        if let data = catStr.data(using: .utf8),
+           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let defaults = obj["defaultShortcuts"] as? [[String: Any]] {
+            return defaults
+        }
+        return []
+    }
+
+    func saveShortcuts(_ items: [[String: Any]], for platform: String) {
+        let key = "uu.ios.shortcuts." + Self.normalizePlatformKey(platform)
+        if let data = try? JSONSerialization.data(withJSONObject: items),
+           let raw = String(data: data, encoding: .utf8) {
+            ud.set(raw, forKey: key)
+        }
+        shortcutsRevision &+= 1
+    }
+
+    func resetShortcuts(for platform: String) {
+        ud.removeObject(forKey: "uu.ios.shortcuts." + Self.normalizePlatformKey(platform))
+        shortcutsRevision &+= 1
+    }
+
+    func loadAllVkPlans() -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: "windows")
+        if let data = catStr.data(using: .utf8),
+           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           var builtin = obj["defaultVkPlan"] as? [String: Any] {
+            builtin["plan_id"] = "default_pc"
+            var info = (builtin["config_info"] as? [String: Any]) ?? [:]
+            info["name"] = "默认键鼠方案"
+            info["source"] = "builtin"
+            builtin["config_info"] = info
+            out.append(builtin)
+        }
+        if let raw = ud.string(forKey: "uu.ios.user_vk_plans_v1"),
+           let data = raw.data(using: .utf8),
+           let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+            for p in arr where (p["plan_id"] as? String) != "default_pc" {
+                out.append(p)
+            }
+        }
+        return out
+    }
+
+    func saveUserVkPlans(_ allPlans: [[String: Any]]) {
+        let userPlans = allPlans.filter { p in
+            let id = p["plan_id"] as? String ?? ""
+            let src = (p["config_info"] as? [String: Any])?["source"] as? String ?? ""
+            return id != "default_pc" && src != "builtin"
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: userPlans),
+           let raw = String(data: data, encoding: .utf8) {
+            ud.set(raw, forKey: "uu.ios.user_vk_plans_v1")
+        }
+        vkPlansRevision &+= 1
+    }
+
+    func findVkPlan(id: String) -> [String: Any] {
+        let all = loadAllVkPlans()
+        if let found = all.first(where: { ($0["plan_id"] as? String) == id }) {
+            return found
+        }
+        return all.first ?? [:]
+    }
+
+    @discardableResult
+    func upsertUserVkPlan(_ plan: [String: Any]) -> [String: Any] {
+        var copy = plan
+        var id = copy["plan_id"] as? String ?? ""
+        var info = (copy["config_info"] as? [String: Any]) ?? [:]
+        if id.isEmpty || id == "default_pc" || (info["source"] as? String) == "builtin" {
+            id = "plan_" + String(UUID().uuidString.prefix(8)).lowercased()
+            copy["plan_id"] = id
+            let curName = info["name"] as? String ?? ""
+            if curName.isEmpty || curName == "默认键鼠方案" {
+                info["name"] = "我的方案"
+            }
+        }
+        info["source"] = "custom"
+        copy["config_info"] = info
+
+        var all = loadAllVkPlans()
+        if let idx = all.firstIndex(where: { ($0["plan_id"] as? String) == id }) {
+            all[idx] = copy
+        } else {
+            all.append(copy)
+        }
+        saveUserVkPlans(all)
+        return copy
+    }
+
+    func deleteUserVkPlan(id: String) {
+        guard id != "default_pc" else { return }
+        var all = loadAllVkPlans()
+        all.removeAll { ($0["plan_id"] as? String) == id }
+        saveUserVkPlans(all)
+        if activeVkPlanId == id {
+            activeVkPlanId = "default_pc"
+        }
+    }
+}
+
+/// SwiftUI coordinator driving UuSessionBridge, wakeup timer, haptics, and outbound wire dispatch.
+final class UuSessionController: ObservableObject {
+    static let modeNormalTouch = 0
+    static let modeNormalPointer = 1
+    static let modeRawMultiTouch = 2
+    static let modeKeymappingVk = 3
+    static let modeViewOnly = 4
+
+    static let sysShowDesktop = 0
+    static let sysShowAllWindows = 1
+    static let sysTaskManager = 2
+    static let sysLockWorkstation = 3
+    static let sysCtrlAltDel = 4
+
+    let bridge = UuSessionBridge()
+    @Published var viewport = UuViewportSnapshot()
+    @Published var keyboardPanelVisible = false
+    @Published var keyboardTabIndex = 0 // 0=输入法, 1=快捷键, 2=电脑键盘
+    @Published var controlCenterVisible = false
+    @Published var toastMessage: String?
+    @Published var vkRuntimeRevision: UInt64 = 0
+    @Published var modifierStateRevision: UInt64 = 0
+    @Published var hardwareMouseConnected = false
+    @Published var connectedPeripheralNames: [String] = []
+
+    private weak var session: RemoteSessionModel?
+    private weak var prefs: UuPrefsStore?
+    private var tickTimer: Timer?
+    private var toastClearWork: DispatchWorkItem?
+    private let hapticGen = UIImpactFeedbackGenerator(style: .light)
+    private var gcObservers: [NSObjectProtocol] = []
+
+    static func nowMs() -> Int64 {
+        Int64(ProcessInfo.processInfo.systemUptime * 1000.0)
+    }
+
+    func attach(session: RemoteSessionModel, prefs: UuPrefsStore) {
+        self.session = session
+        self.prefs = prefs
+        hapticGen.prepare()
+        syncSettingsFromPrefs()
+        syncHostCapabilities()
+        loadActivePlanFromPrefs()
+        setupGameControllerObservers()
+    }
+
+    func detach() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+        for obs in gcObservers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        gcObservers.removeAll()
+        dispatchBatch(bridge.onPauseOrBackground(Self.nowMs()))
+    }
+
+    func syncSettingsFromPrefs() {
+        guard let prefs else { return }
+        bridge.setEnhancementsWithLongPressRight(
+            prefs.longPressRightClick,
+            floatingKeyboard: prefs.floatingPcKeyboard,
+            persistentModifier: prefs.persistentModifierLock,
+            mouseFollow: prefs.virtualMouseFollowsPointer,
+            antiOcclusion: prefs.adaptiveAntiOcclusion
+        )
+        bridge.setPhysicalKeySettingsWithRightCtrlToWin(
+            prefs.rightCtrlToWin,
+            rightAltToEsc: prefs.rightAltToEsc,
+            leftAltCapsToTab: prefs.leftAltCapsToTab
+        )
+        bridge.setVkGlobalSettingsWithOpacity(
+            prefs.vkOpacityPct,
+            scale: Float(prefs.vkDisplayScale),
+            cameraSensitivity: prefs.vkCameraSensitivity,
+            pinchZoom: prefs.vkPinchZoomEnabled,
+            clickVibrate: prefs.vkClickVibrate
+        )
+        if let session, session.viewOnly {
+            dispatchBatch(bridge.setViewOnly(true, nowMs: Self.nowMs()))
+        } else {
+            dispatchBatch(bridge.setViewOnly(false, nowMs: Self.nowMs()))
+            if prefs.keymappingEnabled {
+                dispatchBatch(bridge.setControlMode(prefs.baseControlMode, nowMs: Self.nowMs()))
+                dispatchBatch(bridge.setKeymappingEnabled(true, nowMs: Self.nowMs()))
+            } else {
+                dispatchBatch(bridge.setKeymappingEnabled(false, nowMs: Self.nowMs()))
+                dispatchBatch(bridge.setControlMode(prefs.baseControlMode, nowMs: Self.nowMs()))
+            }
+        }
+    }
+
+    func syncHostCapabilities() {
+        guard let session else { return }
+        bridge.setHostCapabilitiesForPlatform(
+            session.remotePlatform.rawValue,
+            relativeMouse: session.supportsRelativeMouse,
+            preciseWheel: session.supportsPreciseWheel,
+            nativeTouch: session.supportsNativeTouch,
+            textInput: session.supportsTextInput,
+            windowsService: session.isWindowsServiceAvailable
+        )
+    }
+
+    func loadActivePlanFromPrefs() {
+        guard let prefs else { return }
+        let planObj = prefs.findVkPlan(id: prefs.activeVkPlanId)
+        if let data = try? JSONSerialization.data(withJSONObject: planObj),
+           let raw = String(data: data, encoding: .utf8) {
+            dispatchBatch(bridge.loadVkPlan(raw))
+        } else {
+            dispatchBatch(bridge.loadVkPlan(""))
+        }
+        vkRuntimeRevision &+= 1
+    }
+
+    func updateContainerMetrics(size: CGSize, safeInsets: EdgeInsets, remoteSize: CGSize, keyboardTopPt: CGFloat) {
+        let scale = UIScreen.main.scale
+        let cw = max(1, Int((size.width * scale).rounded()))
+        let ch = max(1, Int((size.height * scale).rounded()))
+        let rw = max(1, Int(remoteSize.width > 0 ? remoteSize.width : 1920))
+        let rh = max(1, Int(remoteSize.height > 0 ? remoteSize.height : 1080))
+        let inL = Int((safeInsets.leading * scale).rounded())
+        let inT = Int((safeInsets.top * scale).rounded())
+        let inR = Int((safeInsets.trailing * scale).rounded())
+        let inB = Int((safeInsets.bottom * scale).rounded())
+        let kbTopPx = keyboardTopPt > 0 ? Int((keyboardTopPt * scale).rounded()) : 0
+        let batch = bridge.updateMetrics(
+            withDensity: Float(scale),
+            slop: Float(8.0 * scale),
+            containerWidth: cw,
+            containerHeight: ch,
+            remoteWidth: rw,
+            remoteHeight: rh,
+            insetLeft: inL,
+            insetTop: inT,
+            insetRight: inR,
+            insetBottom: inB,
+            keyboardTop: kbTopPx
+        )
+        dispatchBatch(batch)
+    }
+
+    func onRemoteVideoSizeChanged(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        dispatchBatch(bridge.onRemoteVideoSize(withWidth: Int(size.width), height: Int(size.height)))
+    }
+
+    func resetZoom() {
+        dispatchBatch(bridge.resetViewportZoom())
+    }
+
+    func onPauseOrBackground() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+        dispatchBatch(bridge.onPauseOrBackground(Self.nowMs()))
+    }
+
+    func onTouchEvent(action: Int, changedId: Int, packedPointsPt: [NSNumber], count: Int) {
+        let scale = Float(UIScreen.main.scale)
+        var scaled: [NSNumber] = []
+        scaled.reserveCapacity(count * 4)
+        for i in 0..<min(count, packedPointsPt.count / 4) {
+            let base = i * 4
+            scaled.append(packedPointsPt[base])
+            scaled.append(NSNumber(value: packedPointsPt[base + 1].floatValue * scale))
+            scaled.append(NSNumber(value: packedPointsPt[base + 2].floatValue * scale))
+            scaled.append(packedPointsPt[base + 3])
+        }
+        dispatchBatch(bridge.onTouchEvent(action, changedPointerId: changedId, packedPoints: scaled, pointCount: count, nowMs: Self.nowMs()))
+        pumpTick()
+    }
+
+    func onVirtualMouseMove(dxPt: CGFloat, dyPt: CGFloat) {
+        let s = Float(UIScreen.main.scale)
+        dispatchBatch(bridge.onVirtualMouseMoveDx(Float(dxPt) * s, dy: Float(dyPt) * s))
+    }
+
+    func onVirtualMouseButton(_ button: Int, isDown: Bool) {
+        dispatchBatch(bridge.onVirtualMouseButton(button, isDown: isDown))
+    }
+
+    func onVirtualMouseScroll(dyPt: CGFloat) {
+        let s = Float(UIScreen.main.scale)
+        dispatchBatch(bridge.onVirtualMouseScrollDy(Float(dyPt) * s))
+    }
+
+    func onVirtualMouseHidden() {
+        dispatchBatch(bridge.onVirtualMouseHidden())
+    }
+
+    func onScreenKey(_ name: String, isDown: Bool, lockGesture: Bool = false) {
+        dispatchBatch(bridge.onScreenKey(name, isDown: isDown, lockGesture: lockGesture))
+        modifierStateRevision &+= 1
+    }
+
+    func setComboMode(_ enabled: Bool) {
+        dispatchBatch(bridge.setComboMode(enabled))
+        modifierStateRevision &+= 1
+    }
+
+    func executeShortcut(_ chord: String) {
+        dispatchBatch(bridge.executeShortcut(chord))
+    }
+
+    func triggerSystemAction(_ kind: Int) {
+        dispatchBatch(bridge.triggerSystemAction(kind))
+    }
+
+    func onVkTouch(action: Int, widgetId: Int, xPt: CGFloat, yPt: CGFloat, dxPt: CGFloat, dyPt: CGFloat, wheelRadiusPt: CGFloat) {
+        let s = Float(UIScreen.main.scale)
+        dispatchBatch(bridge.onVkTouchAction(
+            action,
+            widgetId: widgetId,
+            x: Float(xPt) * s,
+            y: Float(yPt) * s,
+            dx: Float(dxPt) * s,
+            dy: Float(dyPt) * s,
+            wheelRadius: Float(wheelRadiusPt) * s,
+            nowMs: Self.nowMs()
+        ))
+        vkRuntimeRevision &+= 1
+        pumpTick()
+    }
+
+    func showToast(_ message: String) {
+        guard !message.isEmpty else { return }
+        toastMessage = message
+        toastClearWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.toastMessage = nil
+        }
+        toastClearWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: work)
+    }
+
+    private func pumpTick() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+        var nextWake: Int64 = 0
+        let batch = bridge.tick(Self.nowMs(), nextWakeMs: &nextWake)
+        dispatchBatch(batch)
+        if (prefs?.keymappingEnabled == true) {
+            vkRuntimeRevision &+= 1
+        }
+        if nextWake > 0 {
+            let delaySec = max(0.012, Double(nextWake - Self.nowMs()) / 1000.0)
+            tickTimer = Timer.scheduledTimer(withTimeInterval: delaySec, repeats: false) { [weak self] _ in
+                self?.pumpTick()
+            }
+        }
+    }
+
+    func dispatchBatch(_ jsonString: String) {
+        guard jsonString.count > 2,
+              let data = jsonString.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+            return
+        }
+        let scale = max(1.0, UIScreen.main.scale)
+        for cmd in arr {
+            guard let kind = cmd["kind"] as? String else { continue }
+            switch kind {
+            case "wire":
+                let actionType = cmd["actionType"] as? Int ?? -1
+                let payload = cmd["payload"] as? String ?? ""
+                let bypass = cmd["bypassViewOnly"] as? Bool ?? false
+                session?.sendRawWireAction(type: actionType, payload: payload, bypassViewOnly: bypass)
+            case "rel_mouse":
+                let flag = cmd["flag"] as? Int ?? 0
+                let dx = Float(cmd["dx"] as? Double ?? 0)
+                let dy = Float(cmd["dy"] as? Double ?? 0)
+                let wheel = cmd["wheel"] as? Int ?? 0
+                let bypass = cmd["bypassViewOnly"] as? Bool ?? false
+                session?.sendRelativeMouse(flag: flag, dx: dx, dy: dy, wheel: wheel, bypassViewOnly: bypass)
+            case "viewport":
+                var snap = viewport
+                snap.scale = CGFloat(cmd["scale"] as? Double ?? 1.0)
+                snap.tx = CGFloat(cmd["tx"] as? Double ?? 0.0) / scale
+                snap.ty = CGFloat(cmd["ty"] as? Double ?? 0.0) / scale
+                snap.frameLeft = CGFloat(cmd["frameLeft"] as? Double ?? 0.0) / scale
+                snap.frameTop = CGFloat(cmd["frameTop"] as? Double ?? 0.0) / scale
+                snap.frameWidth = max(1.0, CGFloat(cmd["frameWidth"] as? Double ?? 1.0) / scale)
+                snap.frameHeight = max(1.0, CGFloat(cmd["frameHeight"] as? Double ?? 1.0) / scale)
+                snap.cursorU = CGFloat(cmd["cursorU"] as? Double ?? 0.5)
+                snap.cursorV = CGFloat(cmd["cursorV"] as? Double ?? 0.5)
+                snap.cursorX = CGFloat(cmd["cursorX"] as? Double ?? 0.0) / scale
+                snap.cursorY = CGFloat(cmd["cursorY"] as? Double ?? 0.0) / scale
+                snap.cursorVisible = cmd["cursorVisible"] as? Bool ?? true
+                if viewport != snap {
+                    viewport = snap
+                }
+            case "haptic":
+                if prefs?.vkClickVibrate ?? true {
+                    hapticGen.impactOccurred()
+                }
+            case "toggle_keyboard":
+                keyboardPanelVisible.toggle()
+            case "toggle_vk_visibility":
+                vkRuntimeRevision &+= 1
+            case "toast":
+                if let msg = cmd["message"] as? String {
+                    showToast(msg)
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    // L8 GameController Physical Mouse & Keyboard Discovery
+    private func setupGameControllerObservers() {
+        refreshConnectedPeripherals()
+        let center = NotificationCenter.default
+        for name in [Notification.Name.GCMouseDidConnect,
+                     Notification.Name.GCMouseDidDisconnect,
+                     Notification.Name.GCKeyboardDidConnect,
+                     Notification.Name.GCKeyboardDidDisconnect] {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let self else { return }
+                if name == .GCMouseDidDisconnect || name == .GCKeyboardDidDisconnect {
+                    self.dispatchBatch(self.bridge.onDeviceDisconnected(1))
+                }
+                self.refreshConnectedPeripherals()
+            }
+            gcObservers.append(token)
+        }
+    }
+
+    private func refreshConnectedPeripherals() {
+        var names: [String] = []
+        let mice = GCMouse.mice()
+        hardwareMouseConnected = !mice.isEmpty
+        for m in mice {
+            names.append((m.vendorName ?? "外接鼠标") + " (鼠标)")
+            bindGCMouse(m)
+        }
+        if let kb = GCKeyboard.coalesced {
+            names.append((kb.vendorName ?? "外接键盘") + " (键盘)")
+            bindGCKeyboard(kb)
+        }
+        connectedPeripheralNames = names
+    }
+
+    private func bindGCMouse(_ mouse: GCMouse) {
+        guard let input = mouse.mouseInput else { return }
+        input.mouseMovedHandler = { [weak self] _, dx, dy in
+            guard let self else { return }
+            // GCMouse dy is positive-up; screen/desktop dy is positive-down
+            DispatchQueue.main.async {
+                self.dispatchBatch(self.bridge.onPhysicalMouseKind(0, deviceId: 1, a: dx, b: -dy, flag: true))
+            }
+        }
+        input.leftButton.pressedChangedHandler = { [weak self] _, _, pressed in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 1, b: 0, flag: pressed))
+            }
+        }
+        input.rightButton?.pressedChangedHandler = { [weak self] _, _, pressed in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 2, b: 0, flag: pressed))
+            }
+        }
+        input.middleButton?.pressedChangedHandler = { [weak self] _, _, pressed in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 3, b: 0, flag: pressed))
+            }
+        }
+        input.scroll.valueChangedHandler = { [weak self] _, xValue, yValue in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.dispatchBatch(self.bridge.onPhysicalMouseKind(2, deviceId: 1, a: xValue, b: yValue, flag: false))
+            }
+        }
+    }
+
+    private func bindGCKeyboard(_ keyboard: GCKeyboard) {
+        keyboard.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.dispatchBatch(self.bridge.onPhysicalKeyIosHid(Int(keyCode.rawValue), deviceId: 1, isDown: pressed))
+            }
+        }
+    }
+}

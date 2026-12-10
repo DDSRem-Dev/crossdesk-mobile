@@ -156,6 +156,7 @@ WIRE_WORK_DIR="${IOS_DIR}/.xmake/wire-work${CACHE_SUFFIX}"
 WIRE_MANIFEST_FILE="${WIRE_WORK_DIR}/xmake.lua"
 WIRE_LIBRARY="${WIRE_BUILD_DIR}/iphoneos/arm64/${MODE}/libcrossdesk_wire.a"
 TRUST_LIBRARY="${WIRE_BUILD_DIR}/iphoneos/arm64/${MODE}/libcrossdesk_mobile_trust.a"
+UU_SESSION_LIBRARY="${WIRE_BUILD_DIR}/iphoneos/arm64/${MODE}/libuu_session.a"
 
 mkdir -p "${OUTPUT_DIR}" "${WIRE_WORK_DIR}"
 if ! cmp -s "${REPO_DIR}/xmake.lua" "${WIRE_MANIFEST_FILE}"; then
@@ -230,10 +231,15 @@ fi
   print "Building CrossDesk wire for ${SDK_NAME} (${MODE})"
   run_xmake b -P "${WIRE_WORK_DIR}" "${XMAKE_LOG_FLAGS[@]}" crossdesk_wire
   run_xmake b -P "${WIRE_WORK_DIR}" "${XMAKE_LOG_FLAGS[@]}" crossdesk_mobile_trust
+  run_xmake b -P "${WIRE_WORK_DIR}" "${XMAKE_LOG_FLAGS[@]}" uu_session
 )
 
 if [[ ! -f "${WIRE_LIBRARY}" ]]; then
   print -u2 "CrossDesk wire archive was not produced at ${WIRE_LIBRARY}."
+  exit 66
+fi
+if [[ ! -f "${UU_SESSION_LIBRARY}" ]]; then
+  print -u2 "CrossDesk uu_session archive was not produced at ${UU_SESSION_LIBRARY}."
   exit 66
 fi
 
@@ -306,7 +312,7 @@ verify_native_symbols() {
 # timestamp tick cannot leave a stale merged library. Preserve the output mtime
 # on no-op builds to avoid relinking the Xcode app.
 shasum -a 256 "${SCRIPT_DIR}/build_minirtc_ios.sh" "${MINIRTC_LIBRARY}" \
-  "${DEPENDENCY_ARCHIVES[@]}" "${WIRE_LIBRARY}" "${TRUST_LIBRARY}" > "${TEMP_MANIFEST}"
+  "${DEPENDENCY_ARCHIVES[@]}" "${WIRE_LIBRARY}" "${TRUST_LIBRARY}" "${UU_SESSION_LIBRARY}" > "${TEMP_MANIFEST}"
 if [[ -f "${OUTPUT_LIBRARY}" ]] && cmp -s "${TEMP_MANIFEST}" "${MERGE_MANIFEST}"; then
   verify_native_symbols "${OUTPUT_LIBRARY}"
   print "Up to date: ${OUTPUT_LIBRARY}"
@@ -317,7 +323,7 @@ fi
 # Suppress only that diagnostic; retain the members and other warnings.
 /usr/bin/libtool -static -no_warning_for_no_symbols -o "${TEMP_LIBRARY}" \
   "${MINIRTC_LIBRARY}" "${MERGE_ARCHIVES[@]}" \
-  "${WIRE_LIBRARY}" "${TRUST_LIBRARY}"
+  "${WIRE_LIBRARY}" "${TRUST_LIBRARY}" "${UU_SESSION_LIBRARY}"
 verify_native_symbols "${TEMP_LIBRARY}"
 mv -f "${TEMP_LIBRARY}" "${OUTPUT_LIBRARY}"
 mv -f "${TEMP_MANIFEST}" "${MERGE_MANIFEST}"

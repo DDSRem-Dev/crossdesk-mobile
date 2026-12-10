@@ -1,0 +1,1125 @@
+import SwiftUI
+import UIKit
+
+/// M4 Layer 5 + Layer 6 on iOS:
+/// - 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball
+/// - Orientation-Adaptive Heterogeneous 4-Item Primary Nav Bar (#B3000000)
+/// - Control Center Drawer Stack (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项)
+struct UuNavAndControlCenterOverlay: View {
+    @ObservedObject var session: RemoteSessionModel
+    @ObservedObject var controller: UuSessionController
+    @ObservedObject var prefs: UuPrefsStore
+
+    let isLandscape: Bool
+    let containerSize: CGSize
+    let onRequestDisconnect: () -> Void
+    let onOpenVkPlanLibrary: () -> Void
+    let onOpenVkCanvasEditor: () -> Void
+    let onOpenFileTransfer: () -> Void
+    let onOpenOnboardingGuide: () -> Void
+    let onOpenManualClipboard: () -> Void
+
+    private enum DrawerPage: Hashable {
+        case main, display, security, peripherals, more, networkStats, advanced
+    }
+
+    @State private var navCollapsedToBall = false
+    @State private var pageStack: [DrawerPage] = []
+    @State private var currentPage: DrawerPage = .main
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Outside-tap scrim when Control Center is open
+            if controller.controlCenterVisible {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        closeControlCenter()
+                    }
+            }
+
+            // Control Center Drawer (Layer 6)
+            if controller.controlCenterVisible {
+                drawerContainer
+                    .transition(.opacity)
+            }
+
+            // Primary 4-Item Navigation Bar (Layer 5)
+            if !navCollapsedToBall {
+                primaryNavigationBar
+            }
+
+            // 40pt Floating Ball (Layer 5 collapsed state)
+            if navCollapsedToBall {
+                UuFloatingBallView(
+                    prefs: prefs,
+                    containerSize: containerSize,
+                    onTap: {
+                        openControlCenter()
+                    }
+                )
+            }
+        }
+        .onAppear {
+            applyAutoHideRule()
+        }
+        .onValueChange(of: prefs.keymappingEnabled) { _ in
+            applyAutoHideRule()
+        }
+        .onValueChange(of: prefs.toolbarAutoHidePolicy) { _ in
+            applyAutoHideRule()
+        }
+    }
+
+    private func openControlCenter() {
+        pageStack.removeAll()
+        currentPage = .main
+        navCollapsedToBall = false
+        controller.controlCenterVisible = true
+    }
+
+    private func closeControlCenter() {
+        guard controller.controlCenterVisible else { return }
+        controller.controlCenterVisible = false
+        pageStack.removeAll()
+        currentPage = .main
+        let policy = prefs.toolbarAutoHidePolicy
+        if policy == UuPrefsStore.autoHideAlways
+            || (policy == UuPrefsStore.autoHideWhenVk && prefs.keymappingEnabled) {
+            navCollapsedToBall = true
+        }
+    }
+
+    private func collapseToBall() {
+        controller.controlCenterVisible = false
+        pageStack.removeAll()
+        currentPage = .main
+        navCollapsedToBall = true
+    }
+
+    private func applyAutoHideRule() {
+        let policy = prefs.toolbarAutoHidePolicy
+        if policy == UuPrefsStore.autoHideAlways {
+            if !controller.controlCenterVisible { navCollapsedToBall = true }
+        } else if policy == UuPrefsStore.autoHideWhenVk {
+            if prefs.keymappingEnabled && !controller.controlCenterVisible {
+                navCollapsedToBall = true
+            } else if !prefs.keymappingEnabled {
+                navCollapsedToBall = false
+            }
+        } else {
+            navCollapsedToBall = false
+        }
+    }
+
+    private func pushPage(_ page: DrawerPage) {
+        pageStack.append(currentPage)
+        currentPage = page
+    }
+
+    private func popPage() {
+        if let prev = pageStack.popLast() {
+            currentPage = prev
+        } else {
+            closeControlCenter()
+        }
+    }
+
+    // =========================================================================
+    // Heterogeneous 4-Item Primary Navigation Bar
+    // Landscape (right vertical, top->bottom): 操作, 键盘, 显示桌面, 显示所有窗口
+    // Portrait (bottom horizontal, left->right): 显示所有窗口, 显示桌面, 键盘, 操作
+    // =========================================================================
+    private var primaryNavigationBar: some View {
+        struct NavItem: Identifiable {
+            let id: String
+            let title: String
+            let icon: String
+            let active: Bool
+            let action: () -> Void
+        }
+
+        let opItem = NavItem(id: "op", title: "操作", icon: "uu_ic_nav_operate", active: controller.controlCenterVisible) {
+            if controller.controlCenterVisible { closeControlCenter() } else { openControlCenter() }
+        }
+        let kbItem = NavItem(id: "kb", title: "键盘", icon: "uu_ic_nav_keyboard", active: controller.keyboardPanelVisible) {
+            closeControlCenter()
+            controller.keyboardPanelVisible.toggle()
+        }
+        let deskItem = NavItem(id: "desk", title: "显示桌面", icon: "uu_ic_nav_desktop", active: false) {
+            closeControlCenter()
+            controller.triggerSystemAction(UuSessionController.sysShowDesktop)
+        }
+        let winItem = NavItem(id: "win", title: "显示所有窗口", icon: "uu_ic_nav_windows", active: false) {
+            closeControlCenter()
+            controller.triggerSystemAction(UuSessionController.sysShowAllWindows)
+        }
+
+        let items = isLandscape ? [opItem, kbItem, deskItem, winItem] : [winItem, deskItem, kbItem, opItem]
+
+        return Group {
+            if isLandscape {
+                VStack(spacing: 4) {
+                    ForEach(items) { item in
+                        navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
+                    }
+                    Button {
+                        collapseToBall()
+                    } label: {
+                        UuIconView(name: "uu_ic_chevron_right", size: 16, tint: UuColors.textSecondaryDark)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(width: 54, height: containerSize.height)
+                .background(UuColors.navBarBg)
+                .position(x: containerSize.width - 27, y: containerSize.height / 2)
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(items) { item in
+                        navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(width: containerSize.width, height: 56)
+                .background(UuColors.navBarBg)
+                .position(x: containerSize.width / 2, y: containerSize.height - 28)
+            }
+        }
+    }
+
+    private func navButton(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                UuIconView(name: icon, size: 20, tint: active ? UuColors.brandBlue : .white)
+                Text(title)
+                    .font(.system(size: 9.5, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? UuColors.brandBlue : .white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(active ? UuColors.brandBlue.opacity(0.20) : Color.clear)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // =========================================================================
+    // Control Center Drawer Container & Sub-Pages
+    // =========================================================================
+    private var drawerContainer: some View {
+        let navOffset: CGFloat = navCollapsedToBall ? 8 : (isLandscape ? 58 : 60)
+        let drawerW: CGFloat = isLandscape
+            ? min(340, max(260, containerSize.width - navOffset - 16))
+            : max(260, containerSize.width - 12)
+        let drawerH: CGFloat = isLandscape
+            ? max(220, containerSize.height - 12)
+            : min(containerSize.height * 0.68, max(280, containerSize.height - navOffset - 16))
+
+        let posX: CGFloat = isLandscape
+            ? (containerSize.width - navOffset - drawerW / 2)
+            : (containerSize.width / 2)
+        let posY: CGFloat = isLandscape
+            ? (containerSize.height / 2)
+            : (containerSize.height - navOffset - drawerH / 2)
+
+        return VStack(spacing: 0) {
+            // Drawer Header
+            HStack(spacing: 8) {
+                if currentPage != .main {
+                    Button {
+                        popPage()
+                    } label: {
+                        UuIconView(name: "uu_ic_back", size: 18, tint: .white)
+                            .frame(width: 28, height: 28)
+                    }
+                }
+                Text(drawerHeaderTitle)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer()
+                if currentPage == .main {
+                    Button {
+                        collapseToBall()
+                    } label: {
+                        Text("收起工具栏")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(UuColors.textSecondaryDark)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                Button {
+                    closeControlCenter()
+                } label: {
+                    UuIconView(name: "uu_ic_close", size: 18, tint: UuColors.textSecondaryDark)
+                        .frame(width: 28, height: 28)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    switch currentPage {
+                    case .main: mainDrawerBody
+                    case .display: displayDrawerBody
+                    case .security: securityDrawerBody
+                    case .peripherals: peripheralsDrawerBody
+                    case .more: moreDrawerBody
+                    case .networkStats: networkStatsDrawerBody
+                    case .advanced: advancedDrawerBody
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+            }
+        }
+        .frame(width: drawerW, height: drawerH)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(UuColors.drawerBg)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(UuColors.dividerDark, lineWidth: 1)
+                )
+        )
+        .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
+        .position(x: posX, y: posY)
+    }
+
+    private var drawerHeaderTitle: String {
+        switch currentPage {
+        case .main:
+            let name = session.currentHostDisplayName
+            return name.isEmpty ? "远控操作中心" : name
+        case .display: return "显示设置"
+        case .security: return "安全与剪切板"
+        case .peripherals: return "外设与麦克风"
+        case .more: return "更多功能"
+        case .networkStats: return "实时网络状态"
+        case .advanced: return "高级选项"
+        }
+    }
+
+    private var mainDrawerBody: some View {
+        VStack(spacing: 10) {
+            // 1. Horizontal Quick Action Strip
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    quickTile(title: "退出远控", icon: "uu_ic_exit", tint: UuColors.dangerRed, active: false) {
+                        closeControlCenter()
+                        onRequestDisconnect()
+                    }
+                    quickTile(title: "旋转屏幕", icon: "uu_ic_rotate", tint: .white, active: false) {
+                        AppOrientation.forceSessionOrientation(isLandscape ? .portrait : .landscapeRight)
+                    }
+                    quickTile(
+                        title: session.audioEnabled ? "声音" : "已静音",
+                        icon: session.audioEnabled ? "uu_ic_audio_on" : "uu_ic_audio_off",
+                        tint: .white,
+                        active: session.audioEnabled
+                    ) {
+                        session.toggleAudio()
+                    }
+                    quickTile(title: "仅观看", icon: "uu_ic_view_only", tint: .white, active: session.viewOnly) {
+                        session.viewOnly.toggle()
+                        controller.syncSettingsFromPrefs()
+                    }
+                    quickTile(
+                        title: "小窗模式",
+                        icon: "uu_ic_pip",
+                        tint: .white,
+                        active: session.pictureInPicture.automaticStartEnabled
+                    ) {
+                        session.pictureInPicture.automaticStartEnabled.toggle()
+                        controller.showToast(session.pictureInPicture.automaticStartEnabled
+                            ? "已开启切后台自动小窗画中画" : "已关闭自动小窗画中画")
+                    }
+                    if session.supportsMicrophone && prefs.pinMicrophoneToTopBar {
+                        let micOn = session.microphoneSharing || session.microphoneRequest != 0
+                        quickTile(
+                            title: "麦克风",
+                            icon: micOn ? "uu_ic_mic_on" : "uu_ic_mic_off",
+                            tint: .white,
+                            active: micOn
+                        ) {
+                            session.toggleMicrophone()
+                        }
+                    }
+                }
+            }
+
+            // 2. Input & Keymapping Card
+            VStack(alignment: .leading, spacing: 8) {
+                toggleRow(
+                    title: "启用按键映射",
+                    subtitle: "开启游戏虚拟按键与轮盘操控",
+                    isOn: Binding(
+                        get: { prefs.keymappingEnabled },
+                        set: { val in
+                            prefs.keymappingEnabled = val
+                            controller.syncSettingsFromPrefs()
+                        }
+                    ),
+                    disabled: session.viewOnly
+                )
+
+                let plan = prefs.findVkPlan(id: prefs.activeVkPlanId)
+                let planName = ((plan["config_info"] as? [String: Any])?["name"] as? String) ?? "默认键鼠方案"
+                HStack(spacing: 8) {
+                    Button {
+                        closeControlCenter()
+                        onOpenVkPlanLibrary()
+                    } label: {
+                        HStack {
+                            Text("当前方案：\(planName)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(UuColors.selectedBorderBlue)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text("›")
+                                .foregroundStyle(UuColors.selectedBorderBlue)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    Button {
+                        closeControlCenter()
+                        onOpenVkCanvasEditor()
+                    } label: {
+                        Text("编辑布局")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(UuColors.brandBlue, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+
+                Divider().overlay(UuColors.dividerDark)
+
+                Text("触屏交互模式")
+                    .font(.system(size: 12))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+
+                segmentedRow(
+                    options: ["屏幕触控", "鼠标指针"],
+                    selectedIndex: prefs.baseControlMode == UuSessionController.modeNormalPointer ? 1 : 0,
+                    disabled: session.viewOnly
+                ) { idx in
+                    prefs.baseControlMode = (idx == 1) ? UuSessionController.modeNormalPointer : UuSessionController.modeNormalTouch
+                    if prefs.keymappingEnabled { prefs.keymappingEnabled = false }
+                    controller.syncSettingsFromPrefs()
+                }
+
+                toggleRow(
+                    title: "虚拟鼠标面板",
+                    subtitle: "悬浮触控板与独立左/中/右键及滚轮条",
+                    isOn: Binding(
+                        get: { prefs.virtualMouseVisible },
+                        set: { val in
+                            prefs.virtualMouseVisible = val
+                            if !val { controller.onVirtualMouseHidden() }
+                        }
+                    ),
+                    disabled: session.viewOnly
+                )
+
+                if session.supportsNativeTouch {
+                    toggleRow(
+                        title: "原生多点触控直通",
+                        subtitle: "将最多 10 指触控直接注入被控系统",
+                        isOn: Binding(
+                            get: { prefs.baseControlMode == UuSessionController.modeRawMultiTouch },
+                            set: { val in
+                                prefs.baseControlMode = val ? UuSessionController.modeRawMultiTouch : UuSessionController.modeNormalTouch
+                                controller.syncSettingsFromPrefs()
+                            }
+                        ),
+                        disabled: session.viewOnly
+                    )
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            // 3. Sub-Drawer Navigation Rows
+            VStack(spacing: 0) {
+                let qLabel: String = {
+                    switch session.videoSettings.selection.quality {
+                    case 0: return "流畅"
+                    case 2: return "原画"
+                    default: return "高清"
+                    }
+                }()
+                navRow(icon: "uu_ic_display", title: "显示", detail: "\(qLabel) · \(session.videoSettings.selection.frameRate)FPS") {
+                    pushPage(.display)
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(icon: "uu_ic_security", title: "安全", detail: session.privacyScreen.active ? "隐私屏已开启" : "剪切板同步") {
+                    pushPage(.security)
+                }
+                Divider().overlay(UuColors.dividerDark)
+                let pCount = controller.connectedPeripheralNames.count
+                navRow(icon: "uu_ic_peripheral", title: "外设", detail: pCount > 0 ? "\(pCount) 个设备" : "键鼠映射 / 麦克风") {
+                    pushPage(.peripherals)
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(icon: "uu_ic_more", title: "更多", detail: "文件传输 / 网络 / 高级") {
+                    pushPage(.more)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var displayDrawerBody: some View {
+        VStack(spacing: 10) {
+            if session.displays.count > 1 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("远端显示器")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(UuColors.textSecondaryDark)
+                    segmentedRow(
+                        options: session.displays.enumerated().map { "\($0.offset + 1): \($0.element)" },
+                        selectedIndex: min(session.selectedDisplay, session.displays.count - 1),
+                        disabled: false
+                    ) { idx in
+                        controller.bridge.notifyPendingDisplayChange()
+                        session.selectDisplay(idx)
+                    }
+                }
+                .padding(11)
+                .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                let canEdit = session.canChangeVideoSettings
+                Text("画面质量")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                segmentedRow(
+                    options: ["流畅", "高清", "原画"],
+                    selectedIndex: min(2, max(0, session.videoSettings.selection.quality)),
+                    disabled: !canEdit
+                ) { idx in
+                    session.updateVideoSettings(quality: idx)
+                }
+
+                Text("采集帧率")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                let rates = session.videoSettings.frameRates
+                let rateIdx = rates.firstIndex(of: session.videoSettings.selection.frameRate) ?? 0
+                segmentedRow(
+                    options: rates.map { "\($0)" },
+                    selectedIndex: rateIdx,
+                    disabled: !canEdit
+                ) { idx in
+                    session.updateVideoSettings(frameRate: rates[idx])
+                }
+
+                Text("编码自适应策略")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                segmentedRow(
+                    options: ["帧率优先", "画质优先", "均衡"],
+                    selectedIndex: min(2, max(0, session.videoSettings.selection.preference)),
+                    disabled: !canEdit
+                ) { idx in
+                    session.updateVideoSettings(preference: idx)
+                }
+
+                if session.videoSettings.failed {
+                    Button {
+                        session.retryVideoSettings()
+                    } label: {
+                        Text("画质调整失败，点击重试")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            if let disp = session.displayResolutions.display(session.selectedDisplay), !disp.modes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("被控端屏幕分辨率")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(UuColors.textSecondaryDark)
+                    ForEach(Array(disp.modes.prefix(12)), id: \.label) { mode in
+                        let isCur = (disp.current == mode)
+                        Button {
+                            if !session.viewOnly {
+                                controller.bridge.notifyPendingDisplayChange()
+                                session.updateDisplayResolution(mode, displayID: session.selectedDisplay, displayKey: disp.display_key)
+                            }
+                        } label: {
+                            HStack {
+                                Text("\(mode.width) × \(mode.height)")
+                                    .font(.system(size: 13, weight: isCur ? .bold : .regular))
+                                    .foregroundStyle(isCur ? UuColors.selectedBorderBlue : .white)
+                                Spacer()
+                                if isCur {
+                                    Text("当前")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(UuColors.selectedBorderBlue)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(isCur ? UuColors.brandBlue.opacity(0.20) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                        }
+                    }
+                }
+                .padding(11)
+                .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+            }
+
+            VStack(spacing: 8) {
+                toggleRow(
+                    title: "键盘弹出自动上移防遮挡",
+                    subtitle: "根据光标位置智能上移画面",
+                    isOn: Binding(
+                        get: { prefs.adaptiveAntiOcclusion },
+                        set: { val in
+                            prefs.adaptiveAntiOcclusion = val
+                            controller.syncSettingsFromPrefs()
+                        }
+                    ),
+                    disabled: false
+                )
+                Button {
+                    controller.resetZoom()
+                } label: {
+                    Text("重置画面缩放至 100%")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var securityDrawerBody: some View {
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                if (session.privacyScreen.snapshot?.supported ?? false) || session.privacyScreen.active {
+                    toggleRow(
+                        title: "开启被控端隐私屏",
+                        subtitle: "黑屏隐藏远端显示器画面并阻止被控端本地操作",
+                        isOn: Binding(
+                            get: { session.privacyScreen.active },
+                            set: { _ in session.togglePrivacyScreen() }
+                        ),
+                        disabled: session.viewOnly
+                    )
+                    if !session.visiblePrivacyWarning.isEmpty {
+                        Text(session.visiblePrivacyWarning)
+                            .font(.system(size: 12))
+                            .foregroundStyle(UuColors.warningYellowText)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(UuColors.warningYellowBg, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    Divider().overlay(UuColors.dividerDark)
+                }
+                let lockText = (session.lockOnDisconnect == true)
+                    ? "被控端已开启“断开连接后自动锁屏”"
+                    : "可在点击“退出远控”时选择“锁屏并断开”"
+                Text("断开连接锁屏策略：\(lockText)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            VStack(spacing: 8) {
+                toggleRow(
+                    title: "自动同步双端剪切板",
+                    subtitle: "远端复制或本机切回前台时自动同步文本",
+                    isOn: $session.clipboardAutoSync,
+                    disabled: false
+                )
+                Button {
+                    closeControlCenter()
+                    onOpenManualClipboard()
+                } label: {
+                    Text("手动编辑 / 发送本机剪切板文本")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var peripheralsDrawerBody: some View {
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("已连接的实体键鼠外设")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                if controller.connectedPeripheralNames.isEmpty {
+                    Text("当前未检测到外接 USB / 蓝牙键盘或鼠标")
+                        .font(.system(size: 12))
+                        .foregroundStyle(UuColors.textMutedDark)
+                } else {
+                    ForEach(controller.connectedPeripheralNames, id: \.self) { name in
+                        Text("• \(name)")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("实体键盘按键映射")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                toggleRow(
+                    title: "右 Ctrl 映射为 Win / Cmd",
+                    subtitle: "方便无 Win 键的外接便携键盘",
+                    isOn: Binding(
+                        get: { prefs.rightCtrlToWin },
+                        set: { prefs.rightCtrlToWin = $0; controller.syncSettingsFromPrefs() }
+                    ),
+                    disabled: false
+                )
+                toggleRow(
+                    title: "右 Alt 映射为 Esc",
+                    subtitle: "快速触发远端 Esc 键",
+                    isOn: Binding(
+                        get: { prefs.rightAltToEsc },
+                        set: { prefs.rightAltToEsc = $0; controller.syncSettingsFromPrefs() }
+                    ),
+                    disabled: false
+                )
+                toggleRow(
+                    title: "左 Alt + Caps 映射为 Tab",
+                    subtitle: "在 Windows / Linux 被控端替代系统拦截的 Alt+Tab",
+                    isOn: Binding(
+                        get: { prefs.leftAltCapsToTab },
+                        set: { prefs.leftAltCapsToTab = $0; controller.syncSettingsFromPrefs() }
+                    ),
+                    disabled: false
+                )
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            if session.supportsMicrophone {
+                VStack(spacing: 8) {
+                    toggleRow(
+                        title: "转发本机麦克风到电脑",
+                        subtitle: "用于远端语音输入或通话",
+                        isOn: Binding(
+                            get: { session.microphoneSharing || session.microphoneRequest != 0 },
+                            set: { _ in session.toggleMicrophone() }
+                        ),
+                        disabled: session.viewOnly
+                    )
+                    toggleRow(
+                        title: "固定麦克风到顶部快捷栏",
+                        subtitle: "在控制中心顶部快捷栏常驻显示",
+                        isOn: $prefs.pinMicrophoneToTopBar,
+                        disabled: false
+                    )
+                }
+                .padding(11)
+                .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    private var moreDrawerBody: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 0) {
+                navRow(icon: "uu_ic_file_transfer", title: "文件传输", detail: "发送照片/文件 · 从电脑下载") {
+                    closeControlCenter()
+                    onOpenFileTransfer()
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(icon: "uu_ic_network", title: "网络状态", detail: "RTT 延迟 · 帧率 · 码率") {
+                    pushPage(.networkStats)
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(icon: "uu_ic_settings", title: "高级选项", detail: "长按右键 · 悬浮键盘 · 持久锁定") {
+                    pushPage(.advanced)
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(icon: "uu_ic_guide", title: "操控指南", detail: "触控与指针手势图解") {
+                    closeControlCenter()
+                    onOpenOnboardingGuide()
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("工具栏自动收起为悬浮球")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                segmentedRow(
+                    options: ["启用按键映射时", "始终收起", "从不收起"],
+                    selectedIndex: prefs.toolbarAutoHidePolicy,
+                    disabled: false
+                ) { idx in
+                    prefs.toolbarAutoHidePolicy = idx
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+
+            VStack(alignment: .leading, spacing: 7) {
+                Text("系统快捷操作")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                actionButtonRow("锁定电脑桌面") {
+                    closeControlCenter()
+                    controller.triggerSystemAction(UuSessionController.sysLockWorkstation)
+                }
+                let isMac = (session.remotePlatform.rawValue == "macos")
+                actionButtonRow(isMac ? "打开强制退出应用窗口" : "打开任务管理器 (Ctrl+Shift+Esc)") {
+                    closeControlCenter()
+                    controller.triggerSystemAction(UuSessionController.sysTaskManager)
+                }
+                if session.remotePlatform == .windows {
+                    actionButtonRow("发送 Ctrl + Alt + Del 安全指令") {
+                        closeControlCenter()
+                        controller.triggerSystemAction(UuSessionController.sysCtrlAltDel)
+                    }
+                }
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var networkStatsDrawerBody: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+            let snap = session.networkSnapshot
+            let srtp = snap.report?.srtpActive ?? false
+            VStack(alignment: .leading, spacing: 8) {
+                statLine("连接方式", "\(snap.connectionMode)\(srtp ? " · SRTP 加密" : "")")
+                statLine("网络往返延迟 (RTT)", RemoteNetworkSnapshot.latency(snap.rttMilliseconds))
+                statLine("实时渲染帧率", "\(snap.framesPerSecond) FPS")
+                statLine("端到端画面延迟", RemoteNetworkSnapshot.latency(snap.videoLatencyMilliseconds))
+                statLine("视频接收码率", RemoteNetworkSnapshot.bitrate(snap.report?.video.inboundBitrate))
+                statLine("总下行 / 上行码率",
+                         "\(RemoteNetworkSnapshot.bitrate(snap.report?.total.inboundBitrate)) / \(RemoteNetworkSnapshot.bitrate(snap.report?.total.outboundBitrate))")
+                statLine("视频丢包率", RemoteNetworkSnapshot.lossRate(snap.report?.video.lossRate))
+                statLine("远端编码 / 本地解码", "\(snap.remoteVideoEncoder.isEmpty ? "—" : snap.remoteVideoEncoder) / \(snap.localVideoDecoder.isEmpty ? "—" : snap.localVideoDecoder)")
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var advancedDrawerBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("交互增强开关")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(UuColors.textSecondaryDark)
+            toggleRow(
+                title: "单指长按 (300ms) 触发右键",
+                subtitle: "关闭时保持 UU 默认单指长按左键拖拽，双指短按触发右键",
+                isOn: Binding(
+                    get: { prefs.longPressRightClick },
+                    set: { prefs.longPressRightClick = $0; controller.syncSettingsFromPrefs() }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
+                title: "启用悬浮可缩放电脑键盘",
+                subtitle: "在“电脑键盘”页使用可自由拖动与 75%–100% 缩放的悬浮比例键盘",
+                isOn: Binding(
+                    get: { prefs.floatingPcKeyboard },
+                    set: { prefs.floatingPcKeyboard = $0; controller.syncSettingsFromPrefs() }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
+                title: "修饰键双击或上滑持久锁定",
+                subtitle: "组合键模式下支持双击或上滑 48pt 持久锁定 Ctrl/Shift/Alt/Win",
+                isOn: Binding(
+                    get: { prefs.persistentModifierLock },
+                    set: { prefs.persistentModifierLock = $0; controller.syncSettingsFromPrefs() }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
+                title: "虚拟鼠标面板跟随光标",
+                subtitle: "开启后虚拟鼠标自动停靠在远程光标旁，关闭后可自由拖动位置",
+                isOn: Binding(
+                    get: { prefs.virtualMouseFollowsPointer },
+                    set: { prefs.virtualMouseFollowsPointer = $0; controller.syncSettingsFromPrefs() }
+                ),
+                disabled: false
+            )
+        }
+        .padding(11)
+        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // =========================================================================
+    // Drawer Reusable Building Blocks
+    // =========================================================================
+    private func quickTile(title: String, icon: String, tint: Color, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                UuIconView(name: icon, size: 21, tint: tint)
+                Text(title)
+                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                    .foregroundStyle(tint == UuColors.dangerRed ? UuColors.dangerRed : .white)
+                    .lineLimit(1)
+            }
+            .frame(width: 64, height: 58)
+            .background(active ? UuColors.brandBlue : UuColors.cardDarkBg,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, disabled: Bool) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(disabled ? UuColors.textMutedDark : .white)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+            }
+            Spacer(minLength: 4)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(UuColors.brandBlue)
+                .disabled(disabled)
+        }
+    }
+
+    private func navRow(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                UuIconView(name: icon, size: 19, tint: .white)
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                    .lineLimit(1)
+                UuIconView(name: "uu_ic_chevron_right", size: 15, tint: UuColors.textMutedDark)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func segmentedRow(options: [String], selectedIndex: Int, disabled: Bool, onSelect: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(options.enumerated()), id: \.offset) { idx, label in
+                let sel = (idx == selectedIndex)
+                Button {
+                    if !disabled && idx != selectedIndex { onSelect(idx) }
+                } label: {
+                    Text(label)
+                        .font(.system(size: 12, weight: sel ? .bold : .medium))
+                        .foregroundStyle(disabled ? UuColors.textMutedDark : .white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(sel ? UuColors.brandBlue : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func actionButtonRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func statLine(_ key: String, _ val: String) -> some View {
+        HStack {
+            Text(key)
+                .font(.system(size: 12.5))
+                .foregroundStyle(UuColors.textSecondaryDark)
+            Spacer()
+            Text(val)
+                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+        }
+    }
+}
+
+/// 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball
+struct UuFloatingBallView: View {
+    @ObservedObject var prefs: UuPrefsStore
+    let containerSize: CGSize
+    let onTap: () -> Void
+
+    private let ballSize: CGFloat = 40
+    private let dragThresholdPt: CGFloat = 50.0 / max(1.0, UIScreen.main.scale)
+
+    @State private var dragOffset: CGSize = .zero
+    @State private var isDragging = false
+    @State private var isIdlePeeking = false
+    @State private var idleWork: DispatchWorkItem?
+
+    var body: some View {
+        let baseCenter = dockedCenter(peeking: isIdlePeeking && !isDragging)
+        let curX = min(max(ballSize / 2, baseCenter.x + dragOffset.width), max(ballSize / 2, containerSize.width - ballSize / 2))
+        let curY = min(max(ballSize / 2, baseCenter.y + dragOffset.height), max(ballSize / 2, containerSize.height - ballSize / 2))
+
+        ZStack {
+            Circle()
+                .fill(UuColors.floatingBallBg)
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.40), lineWidth: 1.5))
+            UuIconView(name: "uu_ic_floating_ball", size: 22, tint: .white)
+        }
+        .frame(width: ballSize, height: ballSize)
+        .opacity((isIdlePeeking && !isDragging) ? 0.45 : 1.0)
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        .position(x: isDragging ? curX : baseCenter.x, y: isDragging ? curY : baseCenter.y)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { val in
+                    wakeIdle()
+                    let dist = hypot(val.translation.width, val.translation.height)
+                    if !isDragging && dist > dragThresholdPt {
+                        isDragging = true
+                    }
+                    if isDragging {
+                        dragOffset = val.translation
+                    }
+                }
+                .onEnded { val in
+                    if !isDragging {
+                        onTap()
+                    } else {
+                        let base = dockedCenter(peeking: false)
+                        let endX = min(max(ballSize / 2, base.x + val.translation.width), max(ballSize / 2, containerSize.width - ballSize / 2))
+                        let endY = min(max(ballSize / 2, base.y + val.translation.height), max(ballSize / 2, containerSize.height - ballSize / 2))
+                        let dL = endX
+                        let dR = containerSize.width - endX
+                        let dT = endY
+                        let dB = containerSize.height - endY
+                        let minD = min(min(dL, dR), min(dT, dB))
+                        let newEdge: Int
+                        let newRatio: Double
+                        if minD == dL {
+                            newEdge = 0
+                            newRatio = Double((endY - ballSize / 2) / max(1, containerSize.height - ballSize))
+                        } else if minD == dR {
+                            newEdge = 1
+                            newRatio = Double((endY - ballSize / 2) / max(1, containerSize.height - ballSize))
+                        } else if minD == dT {
+                            newEdge = 2
+                            newRatio = Double((endX - ballSize / 2) / max(1, containerSize.width - ballSize))
+                        } else {
+                            newEdge = 3
+                            newRatio = Double((endX - ballSize / 2) / max(1, containerSize.width - ballSize))
+                        }
+                        withAnimation(.easeOut(duration: 0.40)) {
+                            isDragging = false
+                            dragOffset = .zero
+                            prefs.floatingBallEdge = newEdge
+                            prefs.floatingBallRatio = min(0.92, max(0.08, newRatio))
+                        }
+                        scheduleIdle()
+                    }
+                }
+        )
+        .onAppear {
+            scheduleIdle()
+        }
+    }
+
+    private func dockedCenter(peeking: Bool) -> CGPoint {
+        let w = max(ballSize + 8, containerSize.width)
+        let h = max(ballSize + 8, containerSize.height)
+        let half = ballSize / 2
+        let margin: CGFloat = 4
+        let peekShift: CGFloat = peeking ? (ballSize * 0.48) : 0
+        let r = CGFloat(min(0.92, max(0.08, prefs.floatingBallRatio)))
+
+        switch prefs.floatingBallEdge {
+        case 0: // Left
+            return CGPoint(x: half + margin - peekShift, y: half + r * (h - ballSize))
+        case 2: // Top
+            return CGPoint(x: half + r * (w - ballSize), y: half + margin - peekShift)
+        case 3: // Bottom
+            return CGPoint(x: half + r * (w - ballSize), y: h - half - margin + peekShift)
+        default: // Right (1)
+            return CGPoint(x: w - half - margin + peekShift, y: half + r * (h - ballSize))
+        }
+    }
+
+    private func wakeIdle() {
+        idleWork?.cancel()
+        if isIdlePeeking {
+            withAnimation(.easeOut(duration: 0.16)) {
+                isIdlePeeking = false
+            }
+        }
+    }
+
+    private func scheduleIdle() {
+        idleWork?.cancel()
+        let work = DispatchWorkItem {
+            withAnimation(.easeInOut(duration: 0.24)) {
+                isIdlePeeking = true
+            }
+        }
+        idleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
+    }
+}

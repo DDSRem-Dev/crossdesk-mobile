@@ -31,6 +31,7 @@
 #include "latest_frame_worker.h"
 #include "video_picture.h"
 #include "video_timing.h"
+#include <uu_session/uu_remote_file_browser.h>
 
 namespace {
 using namespace crossdesk;
@@ -148,6 +149,14 @@ struct Session {
       },
       [this](const std::string& name, double progress, bool sending, const std::string& path) {
         Event(10, {{"name", name}, {"progress", progress}, {"sending", sending}, {"path", path}});
+      }};
+  uu::UuRemoteFileBrowser file_browser{
+      [this](const std::string& payload) {
+        return controller && !stopping && !payload.empty() &&
+               MiniRtcSendReliableDataFrame(controller, payload.data(), payload.size(), kControlStream) == 0;
+      },
+      [this](const std::string& ev) {
+        Event(13, ev.data(), ev.size());
       }};
 
   void Event(int type, const char* data, size_t size) {
@@ -289,6 +298,9 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
     if (auto proof = ctx->owner->trust->ChallengeResponse(std::string_view(data, size),
             ctx->owner->controller_login.substr(2), "CrossDesk Android")) {
       ctx->owner->Send(kControlStream, *proof);
+      return;
+    }
+    if (ctx->owner->file_browser.TryHandleControlPacket(data, size)) {
       return;
     }
     RemoteAction action{};
@@ -729,6 +741,63 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSecureAttention)(JNIEnv*, jcla
   if (!s || !s->controller || s->stopping) return false;
   const auto data = android_controller::SecureAttentionMessage();
   return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nLockWorkstation)(JNIEnv*, jclass, jlong handle) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  RemoteAction action{};
+  action.type = service_command;
+  action.c.flag = lock_workstation;
+  const auto data = action.to_json();
+  return MiniRtcSendReliableDataFrame(s->controller, data.data(), data.size(), kControlStream) == 0;
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nListRemoteFiles)(JNIEnv* env, jclass, jlong handle, jstring path) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return 0;
+  return static_cast<jint>(s->file_browser.RequestList(String(env, path)));
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nCancelListRemoteFiles)(JNIEnv*, jclass, jlong handle, jint req_id) {
+  auto* s = From(handle);
+  if (s && req_id > 0) s->file_browser.CancelList(static_cast<uint32_t>(req_id));
+}
+extern "C" JNIEXPORT jint JNICALL JNI_METHOD(nDownloadRemoteFiles)(JNIEnv* env, jclass, jlong handle, jstring paths_json) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !paths_json) return 0;
+  auto arr = json::parse(String(env, paths_json), nullptr, false);
+  if (!arr.is_array()) return 0;
+  std::vector<std::string> paths;
+  for (const auto& p : arr) {
+    if (p.is_string()) paths.push_back(p.get<std::string>());
+  }
+  return static_cast<jint>(s->file_browser.RequestDownload(paths));
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSendRawAction)(
+    JNIEnv* env, jclass, jlong handle, jint action_type, jstring payload_json) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !payload_json) return;
+  std::string payload = String(env, payload_json);
+  if (payload.empty()) return;
+  const char* stream = kControlStream;
+  if (action_type == static_cast<jint>(ControlType::mouse)) {
+    stream = kMouseStream;
+    s->NotePointerInput();
+  } else if (action_type == static_cast<jint>(ControlType::touch_frame)) {
+    stream = kMouseStream;
+    const int disp = s->display.load();
+    if (disp > 0) {
+      RemoteAction tf{};
+      if (tf.from_json(payload)) {
+        tf.touch_display = disp;
+        payload = tf.to_json();
+      }
+    }
+    s->NotePointerInput();
+  } else if (action_type == static_cast<jint>(ControlType::keyboard) ||
+             action_type == static_cast<jint>(ControlType::text_input) ||
+             action_type == static_cast<jint>(ControlType::keyboard_state)) {
+    stream = kKeyboardStream;
+  }
+  s->Send(stream, payload);
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nPrivacy)(
     JNIEnv*, jclass, jlong handle, jint flag, jboolean block_input) {

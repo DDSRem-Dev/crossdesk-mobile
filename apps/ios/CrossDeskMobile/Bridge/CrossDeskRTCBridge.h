@@ -162,6 +162,11 @@ typedef struct {
     NS_SWIFT_NAME(rtcBridge(_:didUpdateNetworkStats:localDecoder:localEndpoint:remoteEndpoint:));
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didUpdateRemoteVideoEncoder:(NSString *)encoder captureMethod:(NSString *)captureMethod;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveExtendedHostCapabilities:(BOOL)supportsFileBrowser
+                         preciseWheel:(BOOL)supportsPreciseWheel;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveFileBrowserEvent:(NSData *)eventJSON;
 @end
 
 /// Objective-C++ boundary around the native MiniRTC C API.
@@ -248,6 +253,22 @@ typedef struct {
 - (void)sendClipboardText:(NSString *)text;
 - (void)sendFileAtURL:(NSURL *)fileURL;
 - (void)sendSecureAttentionSequence;
+- (void)sendLockWorkstation;
+- (void)sendRawWireActionType:(NSInteger)actionType
+                      payload:(NSString *)jsonPayload
+               bypassViewOnly:(BOOL)bypassViewOnly
+    NS_SWIFT_NAME(sendRawWireAction(type:payload:bypassViewOnly:));
+- (void)sendRelativeMouseFlag:(NSInteger)flag
+                           dx:(float)dx
+                           dy:(float)dy
+                        wheel:(NSInteger)wheel
+               bypassViewOnly:(BOOL)bypassViewOnly
+    NS_SWIFT_NAME(sendRelativeMouse(flag:dx:dy:wheel:bypassViewOnly:));
+- (void)listRemoteDirectory:(NSString *)path
+                 completion:(void (^)(uint32_t requestID))completion;
+- (void)cancelRemoteDirectoryList:(uint32_t)requestID;
+- (void)downloadRemotePaths:(NSArray<NSString *> *)paths
+                 completion:(void (^)(uint32_t requestID))completion;
 - (void)sendPrivacyCommand:(BOOL)enable
                       lock:(BOOL)lock
            blockLocalInput:(BOOL)blockLocalInput

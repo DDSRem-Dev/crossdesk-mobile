@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#2E7ADB</item>
@@ -7,6 +7,6 @@
         <item name="android:windowBackground">#F2F2F7</item>
     </style>
     <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
     </style>
 </resources>

@@ -50,6 +50,7 @@ if build_desktop then
 end
 
 local wire_dir = path.join(source_dir, "libs/wire")
+local uu_dir = path.join(source_dir, "libs/uu_session")
 
 target("crossdesk_wire")
     set_kind("static")
@@ -59,6 +60,25 @@ target("crossdesk_wire")
         "include/(*.h)"))
     add_includedirs(path.join(wire_dir, "include"), {public = true})
 target_end()
+
+target("uu_session")
+    set_kind("static")
+    set_languages("c++17")
+    add_deps("crossdesk_wire")
+    add_packages("nlohmann_json", {public = true})
+    add_files(path.join(uu_dir, "src/*.cpp"))
+    add_headerfiles(path.join(uu_dir, "include/(uu_session/*.h)"))
+    add_includedirs(path.join(uu_dir, "include"), {public = true})
+target_end()
+
+if os.isdir(path.join(uu_dir, "tests")) then
+    target("uu_session_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("uu_session")
+        add_files(path.join(uu_dir, "tests/uu_session_test.cpp"))
+    target_end()
+end
 
 -- iOS packages this controller helper alongside the wire and MiniRTC archives.
 -- Keep crypto headers out of the Objective-C++ bridge's public include paths.

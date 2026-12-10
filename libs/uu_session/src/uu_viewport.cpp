@@ -1,0 +1,313 @@
+#include "uu_session/uu_viewport.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace crossdesk::uu {
+
+namespace {
+constexpr float kMinPinchScale = 0.8f;
+constexpr float kMaxPinchScale = 6.0f;
+constexpr float kNearOneEpsilon = 0.001f;
+constexpr float kCursorInnerMarginDp = 8.0f;
+}  // namespace
+
+void UuViewport::SetDeviceMetrics(const DeviceMetrics& metrics) {
+  const int prev_remote_w = metrics_.remote_frame_width;
+  const int prev_remote_h = metrics_.remote_frame_height;
+  metrics_ = metrics;
+  if (awaiting_new_geometry_) {
+    metrics_.remote_frame_width = prev_remote_w > 0 ? prev_remote_w : metrics.remote_frame_width;
+    metrics_.remote_frame_height = prev_remote_h > 0 ? prev_remote_h : metrics.remote_frame_height;
+  }
+  RecomputeBaseFitSize();
+  if (scale_ > 1.0f + kNearOneEpsilon) {
+    ClampTranslationToBounds(metrics_.keyboard_occluded_top_px > 0);
+  } else {
+    tx_px_ = 0.0f;
+    ty_px_ = -keyboard_lift_ty_px_;
+  }
+}
+
+void UuViewport::NotifyPendingDisplayOrResolutionChange() {
+  awaiting_new_geometry_ = true;
+}
+
+void UuViewport::OnRemoteVideoSizeChanged(int width, int height) {
+  if (width <= 0 || height <= 0) return;
+  awaiting_new_geometry_ = false;
+  const bool changed = (width != metrics_.remote_frame_width ||
+                        height != metrics_.remote_frame_height);
+  metrics_.remote_frame_width = width;
+  metrics_.remote_frame_height = height;
+  RecomputeBaseFitSize();
+  if (changed) {
+    ResetZoom();
+  }
+}
+
+void UuViewport::RecomputeBaseFitSize() {
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float rw = static_cast<float>(std::max(1, metrics_.remote_frame_width));
+  const float rh = static_cast<float>(std::max(1, metrics_.remote_frame_height));
+
+  const float container_aspect = cw / ch;
+  const float remote_aspect = rw / rh;
+  if (remote_aspect >= container_aspect) {
+    base_fit_width_px_ = cw;
+    base_fit_height_px_ = cw / remote_aspect;
+  } else {
+    base_fit_height_px_ = ch;
+    base_fit_width_px_ = ch * remote_aspect;
+  }
+}
+
+bool UuViewport::ApplyPinchScaleFactor(float factor, float focus_x_px, float focus_y_px) {
+  if (!std::isfinite(factor) || factor <= 0.0f) return false;
+  const float candidate = scale_ * factor;
+  // UU Spec §2.3: Accepted range [0.8, 6.0]; out-of-range steps are discarded, not clamped.
+  if (candidate < kMinPinchScale || candidate > kMaxPinchScale) {
+    return false;
+  }
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float center_x = cw * 0.5f + tx_px_;
+  const float center_y = ch * 0.5f + ty_px_;
+  const float ratio = candidate / scale_;
+  tx_px_ = focus_x_px - (focus_x_px - center_x) * ratio - cw * 0.5f;
+  ty_px_ = focus_y_px - (focus_y_px - center_y) * ratio - ch * 0.5f;
+  scale_ = candidate;
+  return true;
+}
+
+void UuViewport::ApplyPanDelta(float dx_px, float dy_px, bool clamp_bounds) {
+  if (!std::isfinite(dx_px) || !std::isfinite(dy_px)) return;
+  tx_px_ += dx_px;
+  ty_px_ += dy_px;
+  if (clamp_bounds) {
+    ClampTranslationToBounds(metrics_.keyboard_occluded_top_px > 0);
+  }
+}
+
+void UuViewport::FinishScaleOrPanGesture() {
+  if (scale_ < 1.0f || std::abs(scale_ - 1.0f) < kNearOneEpsilon) {
+    scale_ = 1.0f;
+    quick_zoom_active_ = false;
+    tx_px_ = 0.0f;
+    ty_px_ = -keyboard_lift_ty_px_;
+    return;
+  }
+  if (metrics_.keyboard_occluded_top_px > 0) {
+    // Spec §2.3: early return on vertical clamp when soft keyboard is visible.
+    ClampTranslationToBounds(true);
+    return;
+  }
+  ClampTranslationToBounds(false);
+}
+
+void UuViewport::ToggleQuickZoom(float zoom_factor) {
+  const float target = std::clamp(zoom_factor, 1.1f, 2.5f);
+  if (quick_zoom_active_ || scale_ > 1.0f + kNearOneEpsilon) {
+    ResetZoom();
+  } else {
+    quick_zoom_active_ = true;
+    const auto [sx, sy] = NormalizedDesktopToScreen(cursor_u_, cursor_v_);
+    ApplyPinchScaleFactor(target / scale_, sx, sy);
+    ClampTranslationToBounds(metrics_.keyboard_occluded_top_px > 0);
+  }
+}
+
+void UuViewport::ResetZoom() {
+  scale_ = 1.0f;
+  quick_zoom_active_ = false;
+  tx_px_ = 0.0f;
+  ty_px_ = -keyboard_lift_ty_px_;
+}
+
+void UuViewport::SetKeyboardOcclusionTop(int keyboard_top_px, bool adaptive_enabled) {
+  metrics_.keyboard_occluded_top_px = std::max(0, keyboard_top_px);
+  if (!adaptive_enabled || metrics_.keyboard_occluded_top_px <= 0) {
+    if (keyboard_lift_ty_px_ != 0.0f) {
+      ty_px_ += keyboard_lift_ty_px_;
+      keyboard_lift_ty_px_ = 0.0f;
+      if (scale_ <= 1.0f + kNearOneEpsilon) {
+        tx_px_ = 0.0f;
+        ty_px_ = 0.0f;
+      } else {
+        ClampTranslationToBounds(false);
+      }
+    }
+    return;
+  }
+
+  // Ensure last_focus_v_ stays visible above keyboard_top_px - 12dp margin.
+  ty_px_ += keyboard_lift_ty_px_;
+  keyboard_lift_ty_px_ = 0.0f;
+  const auto [fx, fy] = NormalizedDesktopToScreen(last_focus_u_, last_focus_v_);
+  (void)fx;
+  const float margin = 12.0f * std::max(1.0f, metrics_.density);
+  const float visible_bottom = static_cast<float>(metrics_.keyboard_occluded_top_px) - margin;
+  if (fy > visible_bottom) {
+    keyboard_lift_ty_px_ = fy - visible_bottom;
+    ty_px_ -= keyboard_lift_ty_px_;
+  }
+}
+
+void UuViewport::ClampTranslationToBounds(bool allow_keyboard_bottom_slack) {
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fw = base_fit_width_px_ * scale_;
+  const float fh = base_fit_height_px_ * scale_;
+
+  const float max_tx = std::max(0.0f, (fw - cw) * 0.5f);
+  tx_px_ = std::clamp(tx_px_, -max_tx, max_tx);
+
+  const float extra_bottom = (allow_keyboard_bottom_slack && metrics_.keyboard_occluded_top_px > 0)
+                                 ? std::max(0.0f, ch - static_cast<float>(metrics_.keyboard_occluded_top_px))
+                                 : 0.0f;
+  const float max_ty_down = std::max(0.0f, (fh - ch) * 0.5f);
+  const float max_ty_up = std::max(0.0f, (fh - ch) * 0.5f + extra_bottom);
+  ty_px_ = std::clamp(ty_px_, -max_ty_up, max_ty_down);
+}
+
+std::optional<std::pair<float, float>> UuViewport::ScreenToNormalizedDesktop(
+    float screen_x_px, float screen_y_px) const {
+  if (!std::isfinite(screen_x_px) || !std::isfinite(screen_y_px)) {
+    return std::nullopt;
+  }
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fw = std::max(1.0f, base_fit_width_px_ * scale_);
+  const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
+  const float frame_left = tx_px_ + (cw - fw) * 0.5f;
+  const float frame_top = ty_px_ + (ch - fh) * 0.5f;
+
+  const float u = (screen_x_px - frame_left) / fw;
+  const float v = (screen_y_px - frame_top) / fh;
+  // UU Spec §2.2B: strict [0, 1] check; taps in letterbox black margins are rejected!
+  if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f) {
+    return std::nullopt;
+  }
+  return std::make_pair(u, v);
+}
+
+std::pair<float, float> UuViewport::NormalizedDesktopToScreen(float u, float v) const {
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fw = std::max(1.0f, base_fit_width_px_ * scale_);
+  const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
+  const float frame_left = tx_px_ + (cw - fw) * 0.5f;
+  const float frame_top = ty_px_ + (ch - fh) * 0.5f;
+  return {frame_left + u * fw, frame_top + v * fh};
+}
+
+std::pair<float, float> UuViewport::MoveCursorByScreenDelta(float dx_px, float dy_px) {
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fw = std::max(1.0f, base_fit_width_px_ * scale_);
+  const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
+
+  auto [sx, sy] = NormalizedDesktopToScreen(cursor_u_, cursor_v_);
+  sx += dx_px;
+  sy += dy_px;
+
+  // Edge panning when zoomed in or occluded by keyboard (UU Spec §2.3: 8dp inner margin).
+  const float margin = kCursorInnerMarginDp * std::max(1.0f, metrics_.density);
+  const float min_vis_x = static_cast<float>(metrics_.safe_inset_left) + margin;
+  const float max_vis_x = std::max(min_vis_x, cw - static_cast<float>(metrics_.safe_inset_right) - margin);
+  const float min_vis_y = static_cast<float>(metrics_.safe_inset_top) + margin;
+  const float bottom_bound = (metrics_.keyboard_occluded_top_px > 0)
+                                 ? std::min(ch - static_cast<float>(metrics_.safe_inset_bottom),
+                                            static_cast<float>(metrics_.keyboard_occluded_top_px))
+                                 : (ch - static_cast<float>(metrics_.safe_inset_bottom));
+  const float max_vis_y = std::max(min_vis_y, bottom_bound - margin);
+
+  if (scale_ > 1.0f + kNearOneEpsilon || metrics_.keyboard_occluded_top_px > 0) {
+    float pan_x = 0.0f;
+    float pan_y = 0.0f;
+    if (sx < min_vis_x && dx_px < 0.0f) {
+      pan_x = min_vis_x - sx;
+    } else if (sx > max_vis_x && dx_px > 0.0f) {
+      pan_x = max_vis_x - sx;
+    }
+    if (sy < min_vis_y && dy_px < 0.0f) {
+      pan_y = min_vis_y - sy;
+    } else if (sy > max_vis_y && dy_px > 0.0f) {
+      pan_y = max_vis_y - sy;
+    }
+    if (pan_x != 0.0f || pan_y != 0.0f) {
+      const float old_tx = tx_px_;
+      const float old_ty = ty_px_;
+      ApplyPanDelta(pan_x, pan_y, true);
+      sx += (tx_px_ - old_tx);
+      sy += (ty_px_ - old_ty);
+    }
+  }
+
+  const float frame_left = tx_px_ + (cw - fw) * 0.5f;
+  const float frame_top = ty_px_ + (ch - fh) * 0.5f;
+  cursor_u_ = std::clamp((sx - frame_left) / fw, 0.0f, 1.0f);
+  cursor_v_ = std::clamp((sy - frame_top) / fh, 0.0f, 1.0f);
+  last_focus_u_ = cursor_u_;
+  last_focus_v_ = cursor_v_;
+  return {cursor_u_, cursor_v_};
+}
+
+void UuViewport::SetCursorNormalized(float u, float v) {
+  cursor_u_ = std::clamp(u, 0.0f, 1.0f);
+  cursor_v_ = std::clamp(v, 0.0f, 1.0f);
+  last_focus_u_ = cursor_u_;
+  last_focus_v_ = cursor_v_;
+}
+
+std::pair<float, float> UuViewport::VkPercentToTopLeftPx(
+    float rel_x_pct, float rel_y_pct, float widget_width_px, float widget_height_px,
+    float parent_width_px, float parent_height_px) {
+  const float pw = std::max(1.0f, parent_width_px);
+  const float ph = std::max(1.0f, parent_height_px);
+  const float rate_x = std::clamp(rel_x_pct / 100.0f, 0.0f, 1.0f);
+  const float rate_y = std::clamp(rel_y_pct / 100.0f, 0.0f, 1.0f);
+  const float raw_left = pw * rate_x - widget_width_px * 0.5f;
+  const float raw_top = ph * rate_y - widget_height_px * 0.5f;
+  const float max_left = std::max(0.0f, pw - widget_width_px);
+  const float max_top = std::max(0.0f, ph - widget_height_px);
+  return {std::clamp(raw_left, 0.0f, max_left), std::clamp(raw_top, 0.0f, max_top)};
+}
+
+std::pair<float, float> UuViewport::VkTopLeftPxToPercent(
+    float left_px, float top_px, float widget_width_px, float widget_height_px,
+    float parent_width_px, float parent_height_px) {
+  const float pw = std::max(1.0f, parent_width_px);
+  const float ph = std::max(1.0f, parent_height_px);
+  const float cx = left_px + widget_width_px * 0.5f;
+  const float cy = top_px + widget_height_px * 0.5f;
+  return {std::clamp((cx / pw) * 100.0f, 0.0f, 100.0f),
+          std::clamp((cy / ph) * 100.0f, 0.0f, 100.0f)};
+}
+
+ViewportSnapshot UuViewport::Snapshot() const {
+  const float cw = static_cast<float>(std::max(1, metrics_.container_width_px));
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fw = std::max(1.0f, base_fit_width_px_ * scale_);
+  const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
+  const float fl = tx_px_ + (cw - fw) * 0.5f;
+  const float ft = ty_px_ + (ch - fh) * 0.5f;
+  ViewportSnapshot snap;
+  snap.scale = scale_;
+  snap.translation_x_px = tx_px_;
+  snap.translation_y_px = ty_px_;
+  snap.frame_left_px = fl;
+  snap.frame_top_px = ft;
+  snap.frame_width_px = fw;
+  snap.frame_height_px = fh;
+  snap.cursor_norm_u = cursor_u_;
+  snap.cursor_norm_v = cursor_v_;
+  snap.cursor_screen_x_px = fl + cursor_u_ * fw;
+  snap.cursor_screen_y_px = ft + cursor_v_ * fh;
+  snap.cursor_visible = cursor_visible_;
+  snap. awaiting_new_frame_geometry = awaiting_new_geometry_;
+  return snap;
+}
+
+}  // namespace crossdesk::uu

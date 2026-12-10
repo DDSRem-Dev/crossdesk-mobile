@@ -25,6 +25,13 @@ enum AppOrientation {
         }
     }
 
+    nonisolated static func forceSessionOrientation(_ mask: UIInterfaceOrientationMask) {
+        DispatchQueue.main.async {
+            sessionOrientations = mask
+            apply(to: mask)
+        }
+    }
+
     nonisolated static func endSession() {
         DispatchQueue.main.async {
             sessionOrientations = nil
