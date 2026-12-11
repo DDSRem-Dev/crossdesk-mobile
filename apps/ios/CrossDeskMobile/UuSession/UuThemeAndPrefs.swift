@@ -4,32 +4,33 @@ import SwiftUI
 import UIKit
 
 enum UuColors {
-    static let brandBlue = Color(red: 0x3A / 255.0, green: 0x7B / 255.0, blue: 0xFC / 255.0)
-    static let selectedBorderBlue = Color(red: 0x63 / 255.0, green: 0x9C / 255.0, blue: 1.0)
-    static let navBarBg = Color.black.opacity(0.70)
-    static let drawerBg = Color(red: 0x18 / 255.0, green: 0x19 / 255.0, blue: 0x1E / 255.0).opacity(0.88)
-    static let cardDarkBg = Color(red: 0x25 / 255.0, green: 0x26 / 255.0, blue: 0x2E / 255.0)
-    static let cardDarkElevated = Color(red: 0x2F / 255.0, green: 0x31 / 255.0, blue: 0x3B / 255.0)
-    static let editorDarkBg = Color(red: 0x28 / 255.0, green: 0x28 / 255.0, blue: 0x2F / 255.0)
-    static let keyboardDarkBg = Color(red: 0x1B / 255.0, green: 0x1C / 255.0, blue: 0x22 / 255.0).opacity(0.94)
-    static let keycapBg = Color(red: 0x32 / 255.0, green: 0x34 / 255.0, blue: 0x3F / 255.0)
-    static let keycapSpecialBg = Color(red: 0x27 / 255.0, green: 0x29 / 255.0, blue: 0x32 / 255.0)
-    static let floatingBallBg = Color(red: 0x1E / 255.0, green: 0x20 / 255.0, blue: 0x28 / 255.0).opacity(0.82)
-    static let vkCapsuleFill = Color(red: 0x14 / 255.0, green: 0x16 / 255.0, blue: 0x1C / 255.0).opacity(0.35)
+    static let brandBlue = LGColors.blue
+    static let selectedBorderBlue = Color(red: 0x7C / 255.0, green: 0xAB / 255.0, blue: 1.0)
+    static let navBarBg = Color(red: 0x0B / 255.0, green: 0x0E / 255.0, blue: 0x16 / 255.0).opacity(0.74)
+    static let drawerBg = Color(red: 0x0C / 255.0, green: 0x0F / 255.0, blue: 0x18 / 255.0).opacity(0.84)
+    static let cardDarkBg = LGColors.drawerInsetCard
+    static let cardDarkElevated = Color.white.opacity(0.10)
+    static let editorDarkBg = LGColors.canvasBase
+    static let keyboardDarkBg = Color(red: 0x0D / 255.0, green: 0x10 / 255.0, blue: 0x1A / 255.0).opacity(0.88)
+    static let keycapBg = Color.white.opacity(0.12)
+    static let keycapSpecialBg = Color.white.opacity(0.06)
+    static let floatingBallBg = Color(red: 0x10 / 255.0, green: 0x14 / 255.0, blue: 0x20 / 255.0).opacity(0.76)
+    static let vkCapsuleFill = Color(red: 0x0E / 255.0, green: 0x12 / 255.0, blue: 0x1E / 255.0).opacity(0.38)
 
-    static let textPrimaryDark = Color.white
-    static let textSecondaryDark = Color(red: 0xA6 / 255.0, green: 0xAA / 255.0, blue: 0xB8 / 255.0)
-    static let textMutedDark = Color(red: 0x6E / 255.0, green: 0x72 / 255.0, blue: 0x82 / 255.0)
-    static let dividerDark = Color.white.opacity(0.14)
+    static let textPrimaryDark = LGColors.inkPrimary
+    static let textSecondaryDark = LGColors.inkSecondary
+    static let textMutedDark = LGColors.inkTertiary
+    static let dividerDark = LGColors.hairlineDivider
 
-    static let lightPageBg = Color(red: 0xF5 / 255.0, green: 0xF6 / 255.0, blue: 0xFA / 255.0)
-    static let lightCardBg = Color.white
-    static let lightSubtleBg = Color(red: 0xEE / 255.0, green: 0xF1 / 255.0, blue: 0xF7 / 255.0)
-    static let textPrimaryLight = Color(red: 0x1A / 255.0, green: 0x1C / 255.0, blue: 0x24 / 255.0)
-    static let textSecondaryLight = Color(red: 0x6B / 255.0, green: 0x70 / 255.0, blue: 0x80 / 255.0)
-    static let dangerRed = Color(red: 1.0, green: 0x4D / 255.0, blue: 0x4F / 255.0)
-    static let warningYellowBg = Color(red: 0x3D / 255.0, green: 0x2E / 255.0, blue: 0x08 / 255.0).opacity(0.92)
-    static let warningYellowText = Color(red: 1.0, green: 0xC5 / 255.0, blue: 0x3D / 255.0)
+    // Unified Dark Micro-Aurora Fullscreen Page Tokens (Plan Library & File Transfer)
+    static let lightPageBg = LGColors.canvasBase
+    static let lightCardBg = LGColors.insetCard
+    static let lightSubtleBg = LGColors.segmentTrack
+    static let textPrimaryLight = LGColors.inkPrimary
+    static let textSecondaryLight = LGColors.inkSecondary
+    static let dangerRed = LGColors.coral
+    static let warningYellowBg = Color(red: 0x29 / 255.0, green: 0x1D / 255.0, blue: 0x08 / 255.0).opacity(0.88)
+    static let warningYellowText = LGColors.amber
 }
 
 struct UuIconView: View {

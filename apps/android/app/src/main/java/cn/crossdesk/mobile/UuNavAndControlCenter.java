@@ -119,23 +119,24 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Control Center Drawer container (Layer 6)
         drawerHost = new FrameLayout(context);
-        drawerHost.setBackground(UuTheme.roundRect(UuTheme.DRAWER_BG, UuTheme.dpF(context, 14),
-                Math.max(1, UuTheme.dp(context, 1)), UuTheme.DIVIDER_DARK));
+        drawerHost.setBackground(LiquidGlass.drawerGlass(context, LiquidGlass.R_3XL));
+        drawerHost.setClipToOutline(true);
         drawerHost.setElevation(UuTheme.dpF(context, 10));
         drawerHost.setVisibility(GONE);
         drawerHost.setClickable(true);
-        addView(drawerHost, new LayoutParams(UuTheme.dp(context, 330), LayoutParams.MATCH_PARENT));
+        addView(drawerHost, new LayoutParams(UuTheme.dp(context, 336), LayoutParams.MATCH_PARENT));
 
         // Primary 4-item Navigation Bar (Layer 5)
         primaryNavContainer = new LinearLayout(context);
-        primaryNavContainer.setBackgroundColor(UuTheme.NAV_BAR_BG);
+        primaryNavContainer.setBackground(LiquidGlass.dockGlass(context, LiquidGlass.R_XL));
+        primaryNavContainer.setClipToOutline(true);
         primaryNavContainer.setElevation(UuTheme.dpF(context, 8));
         primaryNavContainer.setClickable(true);
         addView(primaryNavContainer);
 
-        // 40dp Floating Ball (Layer 5 collapsed state)
+        // 42dp Liquid Glass Floating Ball (Layer 5 collapsed state)
         floatingBall = new FloatingBallView(context);
-        int ballPx = UuTheme.dp(context, 40);
+        int ballPx = UuTheme.dp(context, 42);
         addView(floatingBall, new LayoutParams(ballPx, ballPx, Gravity.TOP | Gravity.LEFT));
 
         applyAutoHideRuleOnModeChange();
@@ -297,24 +298,30 @@ final class UuNavAndControlCenter extends FrameLayout {
         if (isLandscape) {
             int navW = UuTheme.dp(ctx, 64);
             LayoutParams navLp = new LayoutParams(navW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
+            navLp.topMargin = UuTheme.dp(ctx, 8);
+            navLp.bottomMargin = UuTheme.dp(ctx, 8);
+            navLp.rightMargin = UuTheme.dp(ctx, 6);
             primaryNavContainer.setOrientation(LinearLayout.VERTICAL);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int drawerW = Math.min(UuTheme.dp(ctx, 348), Math.max(UuTheme.dp(ctx, 270), getWidth() - navW - UuTheme.dp(ctx, 24)));
+            int drawerW = Math.min(UuTheme.dp(ctx, 352), Math.max(UuTheme.dp(ctx, 276), getWidth() - navW - UuTheme.dp(ctx, 28)));
             LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
-            dLp.rightMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : (navW + UuTheme.dp(ctx, 4));
+            dLp.rightMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navW + UuTheme.dp(ctx, 12));
             dLp.topMargin = UuTheme.dp(ctx, 8);
             dLp.bottomMargin = UuTheme.dp(ctx, 8);
             drawerHost.setLayoutParams(dLp);
         } else {
             int navH = UuTheme.dp(ctx, 56);
             LayoutParams navLp = new LayoutParams(LayoutParams.MATCH_PARENT, navH, Gravity.BOTTOM | Gravity.LEFT);
+            navLp.leftMargin = UuTheme.dp(ctx, 8);
+            navLp.rightMargin = UuTheme.dp(ctx, 8);
+            navLp.bottomMargin = UuTheme.dp(ctx, 6);
             primaryNavContainer.setOrientation(LinearLayout.HORIZONTAL);
             primaryNavContainer.setLayoutParams(navLp);
 
             int maxH = getHeight() > 0 ? Math.min(Math.round(getHeight() * 0.48f), UuTheme.dp(ctx, 430)) : UuTheme.dp(ctx, 360);
             LayoutParams dLp = new LayoutParams(LayoutParams.MATCH_PARENT, maxH, Gravity.BOTTOM | Gravity.LEFT);
-            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : (navH + UuTheme.dp(ctx, 4));
+            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navH + UuTheme.dp(ctx, 12));
             dLp.leftMargin = UuTheme.dp(ctx, 8);
             dLp.rightMargin = UuTheme.dp(ctx, 8);
             drawerHost.setLayoutParams(dLp);
@@ -342,7 +349,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_DESKTOP);
         });
-        NavSpec winItem = new NavSpec("显示所有窗口", R.drawable.uu_ic_nav_windows, false, () -> {
+        NavSpec winItem = new NavSpec(isLandscape ? "显示所有\n窗口" : "显示所有窗口", R.drawable.uu_ic_nav_windows, false, () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_ALL_WINDOWS);
         });
@@ -1094,19 +1101,20 @@ final class UuNavAndControlCenter extends FrameLayout {
     private LinearLayout makeCard(Context ctx) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
-        int p = UuTheme.dp(ctx, 11);
-        card.setPadding(p, UuTheme.dp(ctx, 8), p, UuTheme.dp(ctx, 8));
-        card.setBackground(UuTheme.roundRect(UuTheme.CARD_DARK_BG, UuTheme.dpF(ctx, 10), 0, 0));
+        int p = UuTheme.dp(ctx, 12);
+        card.setPadding(p, UuTheme.dp(ctx, 9), p, UuTheme.dp(ctx, 9));
+        card.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_LG));
+        card.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = UuTheme.dp(ctx, 9);
+        lp.topMargin = UuTheme.dp(ctx, 10);
         card.setLayoutParams(lp);
         return card;
     }
 
     private TextView sectionTitle(Context ctx, String text) {
-        TextView tv = UuTheme.label(ctx, text, 12, UuTheme.TEXT_SECONDARY_DARK, true);
-        tv.setPadding(0, UuTheme.dp(ctx, 4), 0, UuTheme.dp(ctx, 6));
+        TextView tv = UuTheme.label(ctx, text, 11.5f, UuTheme.TEXT_SECONDARY_DARK, true);
+        tv.setPadding(0, UuTheme.dp(ctx, 3), 0, UuTheme.dp(ctx, 7));
         return tv;
     }
 
@@ -1115,23 +1123,27 @@ final class UuNavAndControlCenter extends FrameLayout {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        int bg = active ? UuTheme.BRAND_BLUE : UuTheme.CARD_DARK_BG;
-        box.setBackground(UuTheme.rippleRoundRect(ctx, bg, 10, 0, 0));
+        boolean danger = (iconTint == UuTheme.DANGER_RED);
+        box.setBackground(active
+                ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_MD)
+                : (danger ? LiquidGlass.coralGlassButtonDrawable(ctx, LiquidGlass.R_MD)
+                        : LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_MD)));
         int p = UuTheme.dp(ctx, 8);
         box.setPadding(p, p, p, p);
 
-        box.addView(UuTheme.iconView(ctx, iconRes, iconTint, 21));
+        box.addView(UuTheme.iconView(ctx, iconRes, active ? Color.WHITE : iconTint, 21));
         TextView tv = UuTheme.label(ctx, title, 10.5f,
-                iconTint == UuTheme.DANGER_RED ? UuTheme.DANGER_RED : Color.WHITE, active);
+                danger ? UuTheme.DANGER_RED : LiquidGlass.INK_PRIMARY, active);
         tv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tLp.topMargin = UuTheme.dp(ctx, 4);
+        tLp.topMargin = UuTheme.dp(ctx, 5);
         box.addView(tv, tLp);
+        LiquidGlass.attachPressFeedback(box, false);
         box.setOnClickListener(v -> onClick.run());
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 64), UuTheme.dp(ctx, 60));
-        lp.setMarginEnd(UuTheme.dp(ctx, 7));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 66), UuTheme.dp(ctx, 62));
+        lp.setMarginEnd(UuTheme.dp(ctx, 8));
         box.setLayoutParams(lp);
         return box;
     }
@@ -1141,18 +1153,21 @@ final class UuNavAndControlCenter extends FrameLayout {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, UuTheme.dp(ctx, 7), 0, UuTheme.dp(ctx, 7));
+        row.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(UuTheme.label(ctx, title, 13.5f, enabled ? Color.WHITE : UuTheme.TEXT_MUTED_DARK, true));
+        col.addView(UuTheme.label(ctx, title, 13.5f, enabled ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_MUTED_DARK, true));
         if (subtitle != null && !subtitle.isEmpty()) {
-            col.addView(UuTheme.label(ctx, subtitle, 11f, UuTheme.TEXT_SECONDARY_DARK, false));
+            TextView sub = UuTheme.label(ctx, subtitle, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
+            sub.setPadding(0, UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 8), 0);
+            col.addView(sub);
         }
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Switch sw = new Switch(ctx);
-        sw.setChecked(checked);
+        LiquidGlass.GlassSwitch sw = new LiquidGlass.GlassSwitch(ctx);
+        sw.setContentDescription(title);
+        sw.setChecked(checked, false, false);
         sw.setEnabled(enabled);
         sw.setOnCheckedChangeListener((btn, val) -> onToggle.accept(val));
         row.addView(sw);
@@ -1202,17 +1217,18 @@ final class UuNavAndControlCenter extends FrameLayout {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         int p = UuTheme.dp(ctx, 3);
         bar.setPadding(p, p, p, p);
-        bar.setBackground(UuTheme.roundRect(UuTheme.CARD_DARK_ELEVATED, UuTheme.dpF(ctx, 8), 0, 0));
+        bar.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
 
         for (int i = 0; i < options.length; i++) {
             final int idx = i;
             boolean sel = (i == selectedIdx);
             TextView chip = UuTheme.label(ctx, options[i], 12,
-                    !enabled ? UuTheme.TEXT_MUTED_DARK : Color.WHITE, sel);
+                    !enabled ? UuTheme.TEXT_MUTED_DARK : (sel ? LiquidGlass.INK_PRIMARY : LiquidGlass.INK_SECONDARY), sel);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 7));
             if (sel) {
-                chip.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
+                chip.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
             }
             if (enabled) {
                 chip.setOnClickListener(v -> {
@@ -1228,7 +1244,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     // =========================================================================
-    // 40dp Draggable 4-Edge Snap & Idle-Peek Floating Ball (Report 27 §7.1)
+    // 42dp Draggable 4-Edge Snap & Idle-Peek Liquid Glass Floating Ball
     // =========================================================================
     private final class FloatingBallView extends FrameLayout {
         private static final float DRAG_THRESHOLD_PX = 50f;
@@ -1244,11 +1260,11 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         FloatingBallView(Context ctx) {
             super(ctx);
-            setBackground(UuTheme.circle(UuTheme.FLOATING_BALL_BG,
-                    Math.max(1, UuTheme.dp(ctx, 1.5f)), UuTheme.FLOATING_BALL_RING));
-            setElevation(UuTheme.dpF(ctx, 9));
+            setBackground(LiquidGlass.opticalOrb(ctx, 999, LiquidGlass.ACCENT_BLUE, 0.24f));
+            setClipToOutline(true);
+            setElevation(UuTheme.dpF(ctx, 10));
 
-            ImageView ic = UuTheme.iconView(ctx, R.drawable.uu_ic_floating_ball, Color.WHITE, 22);
+            ImageView ic = UuTheme.iconView(ctx, R.drawable.uu_ic_floating_ball, LiquidGlass.INK_PRIMARY, 22);
             LayoutParams lp = new LayoutParams(UuTheme.dp(ctx, 22), UuTheme.dp(ctx, 22), Gravity.CENTER);
             addView(ic, lp);
         }
@@ -1277,7 +1293,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
             isPeeking = true;
             int edge = prefs.floatingBallEdge();
-            float half = size * 0.48f;
+            float half = size * 0.34f;
             float targetX = getTranslationX();
             float targetY = getTranslationY();
             switch (edge) {
@@ -1286,7 +1302,7 @@ final class UuNavAndControlCenter extends FrameLayout {
                 case 2 -> targetY = -half;
                 case 3 -> targetY = parentH - size + half;
             }
-            animate().alpha(0.45f).translationX(targetX).translationY(targetY).setDuration(240).start();
+            animate().alpha(0.62f).translationX(targetX).translationY(targetY).setDuration(240).start();
         }
 
         void snapToSavedEdge(boolean animated) {

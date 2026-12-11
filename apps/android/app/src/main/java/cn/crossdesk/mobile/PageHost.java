@@ -23,7 +23,7 @@ final class PageHost extends FrameLayout {
     private float distance;
     private long generation;
 
-    PageHost(Context context){super(context);setBackgroundColor(MobileUi.BACKGROUND);}
+    PageHost(Context context){super(context);setBackgroundColor(LiquidGlass.CANVAS_BASE);}
 
     void show(FrameLayout page,Motion requested){
         finish();

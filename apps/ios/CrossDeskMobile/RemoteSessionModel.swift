@@ -2079,7 +2079,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         UIPasteboard.general.string = text
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
         if !suppressClipboardToast {
-            latestClipboardToast = NSLocalizedString("已自动同步电脑剪切板内容到本机", comment: "")
+            latestClipboardToast = NSLocalizedString("已自动同步电脑剪贴板内容到本机", comment: "")
         }
     }
 

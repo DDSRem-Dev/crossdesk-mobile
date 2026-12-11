@@ -1,8 +1,8 @@
 package cn.crossdesk.mobile;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -85,7 +85,7 @@ final class UuFileTransferView extends FrameLayout {
         super(context);
         this.session = session;
         this.hostActions = hostActions;
-        setBackgroundColor(UuTheme.LIGHT_PAGE_BG);
+        setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.BRAND_BLUE));
         setClickable(true);
         setElevation(UuTheme.dpF(context, 18));
         setVisibility(GONE);
@@ -313,7 +313,8 @@ final class UuFileTransferView extends FrameLayout {
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         int tp = UuTheme.dp(ctx, 3);
         tabRow.setPadding(tp, tp, tp, tp);
-        tabRow.setBackground(UuTheme.roundRect(UuTheme.LIGHT_SUBTLE_BG, UuTheme.dpF(ctx, 8), 0, 0));
+        tabRow.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_MD),
+                Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
         String[] tabNames = {
                 "传输中 (" + transferring.size() + ")",
                 "已接收 (" + received.size() + ")",
@@ -323,11 +324,12 @@ final class UuFileTransferView extends FrameLayout {
             final int idx = i;
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, tabNames[i], 12.5f,
-                    sel ? Color.WHITE : UuTheme.TEXT_SECONDARY_LIGHT, sel);
+                    sel ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_SECONDARY_LIGHT, sel);
+            LiquidGlass.setTabular(tab);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, UuTheme.dp(ctx, 7), 0, UuTheme.dp(ctx, 7));
+            tab.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
             if (sel) {
-                tab.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
+                tab.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM));
             }
             tab.setOnClickListener(v -> {
                 activeTab = idx;
@@ -367,9 +369,9 @@ final class UuFileTransferView extends FrameLayout {
         card.setGravity(Gravity.CENTER);
         int p = UuTheme.dp(ctx, 10);
         card.setPadding(p, UuTheme.dp(ctx, 12), p, UuTheme.dp(ctx, 12));
-        card.setBackground(UuTheme.roundRect(UuTheme.LIGHT_CARD_BG, UuTheme.dpF(ctx, 10),
-                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.DIVIDER_LIGHT));
-        card.setAlpha(enabled ? 1.0f : 0.45f);
+        card.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_LG));
+        card.setAlpha(enabled ? 1.0f : 0.42f);
+        if (enabled) LiquidGlass.attachPressFeedback(card, false);
 
         card.addView(UuTheme.iconView(ctx, iconRes, UuTheme.BRAND_BLUE, 24));
         TextView t = UuTheme.label(ctx, title, 12.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
@@ -393,8 +395,7 @@ final class UuFileTransferView extends FrameLayout {
         card.setGravity(Gravity.CENTER_VERTICAL);
         int p = UuTheme.dp(ctx, 11);
         card.setPadding(p, p, p, p);
-        card.setBackground(UuTheme.roundRect(UuTheme.LIGHT_CARD_BG, UuTheme.dpF(ctx, 9),
-                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.DIVIDER_LIGHT));
+        card.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = UuTheme.dp(ctx, 7);
@@ -425,11 +426,11 @@ final class UuFileTransferView extends FrameLayout {
         if (!rec.sending && rec.receivedFile != null && rec.receivedFile.exists()) {
             TextView saveBtn = UuTheme.pillButton(ctx, rec.savedOnce ? "再次保存" : "保存到本机", true, () -> {
                 if (rec.savedOnce) {
-                    new AlertDialog.Builder(ctx)
+                    new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                             .setTitle("重复导出确认")
                             .setMessage("该文件已导出保存过一次，是否再次保存到本机目录？")
-                            .setNegativeButton("取消", null)
-                            .setPositiveButton("再次保存", (d, w) -> hostActions.onSaveReceivedFile(rec.receivedFile))
+                            .setNegative("取消", null)
+                            .setPositive("再次保存", () -> hostActions.onSaveReceivedFile(rec.receivedFile))
                             .show();
                 } else {
                     rec.savedOnce = true;
@@ -549,8 +550,7 @@ final class UuFileTransferView extends FrameLayout {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 int rp = UuTheme.dp(ctx, 10);
                 row.setPadding(rp, UuTheme.dp(ctx, 9), rp, UuTheme.dp(ctx, 9));
-                row.setBackground(UuTheme.roundRect(UuTheme.LIGHT_CARD_BG, UuTheme.dpF(ctx, 8),
-                        Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.DIVIDER_LIGHT));
+                row.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_MD));
                 LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 rowLp.bottomMargin = UuTheme.dp(ctx, 6);
@@ -558,6 +558,7 @@ final class UuFileTransferView extends FrameLayout {
 
                 if (!isDir && !targetPath.isEmpty()) {
                     CheckBox cb = new CheckBox(ctx);
+                    cb.setButtonTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
                     cb.setChecked(selectedRemotePaths.contains(targetPath));
                     cb.setOnCheckedChangeListener((b, checked) -> {
                         if (checked) selectedRemotePaths.add(targetPath);

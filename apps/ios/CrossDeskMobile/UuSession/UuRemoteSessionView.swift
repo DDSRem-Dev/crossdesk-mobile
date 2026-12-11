@@ -118,18 +118,14 @@ struct UuRemoteSessionView: View {
                     && !onboardingOpen && !controller.shortcutEditorOpen {
                     TimelineView(.periodic(from: .now, by: 1.0)) { _ in
                         let snap = session.networkSnapshot
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(Color(red: 0.30, green: 0.86, blue: 0.56))
-                                .frame(width: 6, height: 6)
-                            Text("\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS")
-                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.96))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.45), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                        let rtt = snap.rttMilliseconds ?? 0
+                        let dotColor: Color = rtt > 120 ? LGColors.coral
+                            : (rtt > 60 ? LGColors.amber : LGColors.emerald)
+                        LGStatusPill(
+                            text: "\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS",
+                            dotColor: dotColor,
+                            compact: true
+                        )
                     }
                     .padding(.leading, 12)
                     .padding(.top, 10)
@@ -278,28 +274,25 @@ struct UuRemoteSessionView: View {
             // Privacy Screen Active / Pending Pill
             if session.privacyScreen.active || session.privacyScreen.pending {
                 HStack(spacing: 8) {
-                    UuIconView(name: "uu_ic_safety", size: 15, tint: UuColors.selectedBorderBlue)
+                    UuIconView(name: "uu_ic_safety", size: 15, tint: LGColors.amber)
                     Text(session.privacyScreen.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .lgGlassTextShadow()
                     if session.privacyScreen.active && !session.privacyScreen.pending && !session.viewOnly {
                         Button {
                             session.togglePrivacyScreen()
                         } label: {
                             Text("退出隐私屏")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(UuColors.selectedBorderBlue)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(UuColors.cardDarkElevated, in: Capsule())
+                                .font(.system(size: 11, weight: .semibold))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
+                        .frame(height: 26)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color(red: 0.13, green: 0.14, blue: 0.17).opacity(0.92), in: Capsule())
-                .overlay(Capsule().stroke(UuColors.brandBlue, lineWidth: 1))
+                .background(LGCapsuleGlassBackground(feather: .dock, accentTint: LGColors.amber))
             }
 
             // Privacy Screen Warning Banner
@@ -307,10 +300,10 @@ struct UuRemoteSessionView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(UuColors.warningYellowText)
+                        .foregroundStyle(LGColors.amber)
                     Text(session.visiblePrivacyWarning)
                         .font(.system(size: 12))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(LGColors.inkPrimary)
                         .lineLimit(2)
                     Button {
                         session.dismissPrivacyWarning()
@@ -321,41 +314,41 @@ struct UuRemoteSessionView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(UuColors.warningYellowBg, in: RoundedRectangle(cornerRadius: 12))
+                .background(LGCapsuleGlassBackground(feather: .dock, accentTint: LGColors.amber))
             }
 
             // Clipboard Auto-Sync Toast Banner with "不再提示"
             if let clipToast = session.latestClipboardToast, !session.suppressClipboardToast {
                 HStack(spacing: 8) {
-                    UuIconView(name: "uu_ic_clipboard", size: 14, tint: UuColors.selectedBorderBlue)
+                    UuIconView(name: "uu_ic_clipboard", size: 14, tint: LGColors.blue)
                     Text(clipToast)
                         .font(.system(size: 12))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .lgGlassTextShadow()
                     Button {
                         session.suppressClipboardToast = true
                         session.latestClipboardToast = nil
                     } label: {
                         Text("不再提示")
                             .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(UuColors.selectedBorderBlue)
+                            .foregroundStyle(LGColors.blue)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Color(red: 0.12, green: 0.13, blue: 0.17).opacity(0.94), in: Capsule())
-                .overlay(Capsule().stroke(UuColors.dividerDark, lineWidth: 1))
+                .background(LGCapsuleGlassBackground(feather: .dock, accentTint: LGColors.blue))
             }
 
             // Transient Controller Toast Pill
             if let toast = controller.toastMessage {
                 Text(toast)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .lgGlassTextShadow()
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.82), in: Capsule())
-                    .overlay(Capsule().stroke(UuColors.dividerDark, lineWidth: 1))
+                    .background(LGCapsuleGlassBackground(feather: .dock))
                     .allowsHitTesting(false)
             }
         }
@@ -457,79 +450,79 @@ struct UuRemoteSessionView: View {
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    UuIconView(name: icons[onboardingStep], size: 24, tint: UuColors.selectedBorderBlue)
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                            .fill(LGColors.blue.opacity(0.20))
+                            .overlay(RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous).strokeBorder(LGColors.blue.opacity(0.45), lineWidth: 0.7))
+                        UuIconView(name: icons[onboardingStep], size: 20, tint: LGColors.blue)
+                    }
+                    .frame(width: 36, height: 36)
+
                     Text(titles[onboardingStep])
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(LGColors.inkPrimary)
                     Spacer()
                     Button {
                         closeOnboardingGuide()
                     } label: {
                         Text("跳过指南")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(UuColors.textSecondaryDark)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(LGColors.inkSecondary)
                     }
                     .buttonStyle(.plain)
                 }
 
-                Divider().overlay(UuColors.dividerDark)
-
-                Text(descriptions[onboardingStep])
-                    .font(.system(size: 13.5))
-                    .lineSpacing(4)
-                    .foregroundStyle(.white)
+                LGInsetCard(cornerRadius: LGRadius.lg, padding: 14) {
+                    Text(descriptions[onboardingStep])
+                        .font(.system(size: 13.5))
+                        .lineSpacing(4)
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 HStack(spacing: 10) {
                     HStack(spacing: 6) {
                         ForEach(0..<3, id: \.self) { idx in
                             Capsule()
-                                .fill(idx == onboardingStep ? UuColors.brandBlue : Color.white.opacity(0.32))
+                                .fill(idx == onboardingStep ? LGColors.blue : Color.white.opacity(0.28))
                                 .frame(width: idx == onboardingStep ? 18 : 7, height: 7)
                         }
                     }
 
                     Spacer()
 
-                    if onboardingStep > 0 {
-                        Button {
-                            onboardingStep = max(0, onboardingStep - 1)
-                        } label: {
-                            Text("上一步")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    LGGlassGroup(spacing: 10) {
+                        HStack(spacing: 10) {
+                            if onboardingStep > 0 {
+                                Button("上一步") {
+                                    onboardingStep = max(0, onboardingStep - 1)
+                                }
+                                .buttonStyle(LGSecondaryGlassButtonStyle(compact: true))
+                            }
 
-                    let isLast = (onboardingStep == 2)
-                    Button {
-                        if isLast {
-                            closeOnboardingGuide()
-                        } else {
-                            onboardingStep += 1
+                            let isLast = (onboardingStep == 2)
+                            Button(isLast ? "开始远控" : "下一步") {
+                                if isLast {
+                                    closeOnboardingGuide()
+                                } else {
+                                    onboardingStep += 1
+                                }
+                            }
+                            .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
                         }
-                    } label: {
-                        Text(isLast ? "开始远控" : "下一步")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(UuColors.brandBlue, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(20)
+            .padding(22)
             .frame(width: min(520, max(300, containerSize.width - 40)))
-            .background(UuColors.editorDarkBg, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(UuColors.selectedBorderBlue, lineWidth: 1)
-            )
+            .background {
+                ZStack {
+                    LGAuroraBackground(preset: .brandBlue)
+                    LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
+            }
         }
     }
 
@@ -537,44 +530,49 @@ struct UuRemoteSessionView: View {
 
     private var privacyUnlockModal: some View {
         ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(NSLocalizedString("隐私屏已被解锁", comment: ""))
-                        .font(.headline)
-                    Text(NSLocalizedString("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", comment: ""))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    let feedback = session.privacyScreen.feedback(at: session.privacyClock)
-                    if !feedback.isEmpty {
-                        Text(feedback)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            Color.black.opacity(0.58).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Text(NSLocalizedString("隐私屏已被解锁", comment: ""))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(LGColors.inkPrimary)
+                Text(NSLocalizedString("被控端已通过组合键解除隐私屏。点击“锁定”将重新开启隐私屏，并禁止本机使用组合键解锁。", comment: ""))
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(LGColors.inkSecondary)
+                let feedback = session.privacyScreen.feedback(at: session.privacyClock)
+                if !feedback.isEmpty {
+                    Text(feedback)
+                        .font(.caption)
+                        .foregroundStyle(LGColors.amber)
                 }
-                .padding(22)
 
-                Divider()
+                LGGlassGroup(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button {
+                            session.privacyScreen.unlockNotice = false
+                        } label: {
+                            Text(NSLocalizedString("确认", comment: "")).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle())
 
-                HStack(spacing: 0) {
-                    Button(NSLocalizedString("确认", comment: "")) {
-                        session.privacyScreen.unlockNotice = false
+                        Button {
+                            session.lockPrivacyScreen()
+                        } label: {
+                            Text(NSLocalizedString("锁定", comment: "")).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGPrimaryGlassButtonStyle())
+                        .disabled(session.viewOnly || !session.privacyScreen.canLock(at: session.privacyClock))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
-
-                    Divider().frame(height: 48)
-
-                    Button(NSLocalizedString("锁定", comment: "")) {
-                        session.lockPrivacyScreen()
-                    }
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .disabled(session.viewOnly || !session.privacyScreen.canLock(at: session.privacyClock))
                 }
             }
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding(22)
             .frame(maxWidth: 380)
+            .background {
+                ZStack {
+                    LGAuroraBackground(preset: .warningAmber)
+                    LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.amber)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
+            }
             .padding(20)
         }
     }
@@ -592,71 +590,63 @@ struct UuRemoteSessionView: View {
     private func disconnectConfirmationModal(containerSize: CGSize) -> some View {
         let pending = (session.disconnectLockRequest != 0)
         return ZStack {
-            Color.black.opacity(0.45)
+            Color.black.opacity(0.56)
                 .ignoresSafeArea()
                 .onTapGesture {
                     if !pending { disconnectConfirmOpen = false }
                 }
 
-            VStack(spacing: 0) {
+            VStack(spacing: 12) {
                 VStack(spacing: 6) {
                     Text("断开远程连接？")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(LGColors.inkPrimary)
                     Text(disconnectSubtitle)
                         .font(.system(size: 13))
-                        .foregroundStyle(UuColors.textSecondaryDark)
+                        .foregroundStyle(LGColors.inkSecondary)
                         .multilineTextAlignment(.center)
                 }
-                .padding(18)
+                .padding(.bottom, 4)
 
-                Divider().overlay(UuColors.dividerDark)
+                LGGlassGroup(spacing: 10) {
+                    VStack(spacing: 10) {
+                        Button {
+                            disconnectConfirmOpen = false
+                            session.disconnect()
+                        } label: {
+                            Text("断开连接").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
 
-                Button {
-                    disconnectConfirmOpen = false
-                    session.disconnect()
-                } label: {
-                    Text("断开连接")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(UuColors.dangerRed)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                        if session.lockOnDisconnect == false && !session.viewOnly {
+                            Button {
+                                session.requestDisconnectLock()
+                            } label: {
+                                Text("锁屏并断开").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.blue))
+                            .disabled(session.otherControllersConnected)
+                        }
 
-                if session.lockOnDisconnect == false && !session.viewOnly {
-                    Divider().overlay(UuColors.dividerDark)
-                    Button {
-                        session.requestDisconnectLock()
-                    } label: {
-                        Text("锁屏并断开")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(UuColors.selectedBorderBlue)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .contentShape(Rectangle())
+                        Button {
+                            disconnectConfirmOpen = false
+                        } label: {
+                            Text("取消").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle())
                     }
-                    .buttonStyle(.plain)
-                    .disabled(session.otherControllersConnected)
-                    .opacity(session.otherControllersConnected ? 0.45 : 1.0)
                 }
-
-                Divider().overlay(UuColors.dividerDark)
-
-                Button {
-                    disconnectConfirmOpen = false
-                } label: {
-                    Text("取消")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
+            .padding(20)
             .disabled(pending)
-            .frame(width: min(320, max(240, containerSize.width - 36)))
-            .background(UuColors.editorDarkBg, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(UuColors.dividerDark, lineWidth: 1))
+            .frame(width: min(332, max(260, containerSize.width - 36)))
+            .background {
+                ZStack {
+                    LGAuroraBackground(preset: .warningAmber)
+                    LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.amber)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
+            }
         }
     }
 }

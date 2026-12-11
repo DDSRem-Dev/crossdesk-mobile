@@ -97,10 +97,11 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         imeProxyEdit.setAlpha(0f);
         addView(imeProxyEdit, imeLp);
 
-        // Docked 3-Tab Bottom Panel (Layer 4)
+        // Docked 3-Tab Bottom Panel (Layer 4 - Liquid Glass Dock)
         dockedPanel = new LinearLayout(context);
         dockedPanel.setOrientation(LinearLayout.VERTICAL);
-        dockedPanel.setBackgroundColor(UuTheme.KEYBOARD_DARK_BG);
+        dockedPanel.setBackground(LiquidGlass.glassShell(context, LiquidGlass.R_2XL, 0.90f, 0.80f, LiquidGlass.ACCENT_BLUE));
+        dockedPanel.setClipToOutline(true);
         dockedPanel.setElevation(UuTheme.dpF(context, 7));
         dockedPanel.setClickable(true);
         dockedPanel.setVisibility(GONE);
@@ -110,16 +111,16 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         // D5 Floating Proportional JSON PC Keyboard Card (Layer 4 floating)
         floatingKbCard = new FrameLayout(context);
-        floatingKbCard.setBackground(UuTheme.roundRect(UuTheme.KEYBOARD_DARK_BG, UuTheme.dpF(context, 12),
-                Math.max(1, UuTheme.dp(context, 1)), UuTheme.DIVIDER_DARK));
+        floatingKbCard.setBackground(LiquidGlass.drawerGlass(context, LiquidGlass.R_2XL));
+        floatingKbCard.setClipToOutline(true);
         floatingKbCard.setElevation(UuTheme.dpF(context, 8));
         floatingKbCard.setClickable(true);
         floatingKbCard.setVisibility(GONE);
         addView(floatingKbCard, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
 
-        // Full-Screen #FF28282F Shortcut Editor Modal (Layer 7)
+        // Full-Screen Dark Micro-Aurora Shortcut Editor Modal (Layer 7)
         modalEditorHost = new FrameLayout(context);
-        modalEditorHost.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+        modalEditorHost.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         modalEditorHost.setElevation(UuTheme.dpF(context, 20));
         modalEditorHost.setClickable(true);
         modalEditorHost.setVisibility(GONE);
@@ -299,6 +300,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             case TAB_SHORTCUTS -> buildShortcutsTabBody(ctx, tabBodyHost);
             case TAB_PC_KEYBOARD -> buildDockedLegacyPcKeyboardBody(ctx, tabBodyHost);
         }
+        if (tabBodyHost.getParent() instanceof ViewGroup prevParent) {
+            prevParent.removeView(tabBodyHost);
+        }
         dockedPanel.addView(tabBodyHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -320,17 +324,18 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         tabsWrap.setOrientation(LinearLayout.HORIZONTAL);
         int p = UuTheme.dp(ctx, 2);
         tabsWrap.setPadding(p, p, p, p);
-        tabsWrap.setBackground(UuTheme.roundRect(UuTheme.CARD_DARK_ELEVATED, UuTheme.dpF(ctx, 8), 0, 0));
+        tabsWrap.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
 
         for (int i = 0; i < 3; i++) {
             final int tabIdx = i;
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, titles[i], 12.5f,
-                    sel ? Color.WHITE : UuTheme.TEXT_SECONDARY_DARK, sel);
+                    sel ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_SECONDARY_DARK, sel);
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6));
             if (sel) {
-                tab.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
+                tab.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
             }
             tab.setOnClickListener(v -> {
                 if (activeTab != tabIdx) {
@@ -998,15 +1003,20 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             @SuppressLint("ClickableViewAccessibility")
             @Override
             public boolean onTouchEvent(MotionEvent ev) {
-                if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_UP) {
                     float dx = ev.getX() - downX;
-                    if (swiping && Math.abs(dx) >= UuTheme.dpF(ctx, 40)) {
+                    boolean wasSwiping = swiping;
+                    swiping = false;
+                    if (wasSwiping && Math.abs(dx) >= UuTheme.dpF(ctx, 40)) {
                         int target = dx < 0 ? 1 : 0;
                         if (target != legacyPcPage) {
                             legacyPcPage = target;
-                            renderActivePanel();
+                            post(UuKeyboardAndShortcutViews.this::renderActivePanel);
                         }
                     }
+                    return true;
+                } else if (act == MotionEvent.ACTION_CANCEL) {
                     swiping = false;
                     return true;
                 }
@@ -1105,7 +1115,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                         return true;
                     } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                         boolean lockGesture = false;
-                        if (prefs.persistentModifierLock() && comboOn) {
+                        if (act == MotionEvent.ACTION_UP && prefs.persistentModifierLock() && comboOn) {
                             long now = ev.getEventTime();
                             boolean swipeUp = (downY - ev.getY()) >= UuTheme.dpF(ctx, 48);
                             boolean doubleTap = (now - modLastTapTime[modIdx]) <= 320;
@@ -1113,7 +1123,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                             lockGesture = swipeUp || doubleTap;
                         }
                         engine.onScreenKey(canon, false, lockGesture);
-                        refreshPresentation();
+                        post(UuKeyboardAndShortcutViews.this::refreshPresentation);
                         return true;
                     }
                     return false;

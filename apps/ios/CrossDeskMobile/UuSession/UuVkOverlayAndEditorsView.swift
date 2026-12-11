@@ -22,8 +22,9 @@ struct UuVkOverlayAndEditorsContainer: View {
 
     var body: some View {
         ZStack {
-            // Layer 3: Multi-Touch Runtime VKWidget Overlay
-            if prefs.keymappingEnabled && !session.viewOnly && modalMode == .none {
+            // Layer 3: Multi-Touch Runtime VKWidget Overlay (yields cleanly while docked keyboard is open)
+            if prefs.keymappingEnabled && !session.viewOnly && modalMode == .none
+                && !(controller.keyboardPanelVisible && !prefs.floatingPcKeyboard) {
                 UuVkRuntimeRepresentable(
                     controller: controller,
                     prefs: prefs,
@@ -780,7 +781,7 @@ private struct UuVkPlanLibraryModalView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UuColors.lightPageBg.ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .brandBlue))
         .sheet(isPresented: $showGlobalSettings) {
             globalSettingsSheet
         }
@@ -1093,7 +1094,7 @@ private struct UuVkCanvasEditorModalView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(UuColors.drawerBg, in: RoundedRectangle(cornerRadius: 10))
+                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
                 }
                 .padding(.top, 8)
 
@@ -1177,7 +1178,7 @@ private struct UuVkCanvasEditorModalView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(UuColors.drawerBg, in: RoundedRectangle(cornerRadius: 10))
+            .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
         }
     }
 
@@ -1271,7 +1272,7 @@ private struct UuVkCanvasEditorModalView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UuColors.editorDarkBg.ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
     }
 
     // MARK: Sub-Editor 2: Combination Key (2..4 Keys)
@@ -1367,7 +1368,7 @@ private struct UuVkCanvasEditorModalView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UuColors.editorDarkBg.ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
     }
 
     // MARK: Sub-Editor 3: Macro Timeline Editor (C++ MacroEditorDraft Backed)
@@ -1559,7 +1560,7 @@ private struct UuVkCanvasEditorModalView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UuColors.editorDarkBg.ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .alert("清空宏步骤", isPresented: $showMacroClearConfirm) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) {
@@ -1714,7 +1715,7 @@ private struct UuVkCanvasEditorModalView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(UuColors.editorDarkBg.ignoresSafeArea())
+                .background(LGAuroraBackground(preset: .substageIndigo))
             } else {
                 // Stage 2: #28282F Arrangement Page (42pt Top Bar + 100ms Animated 42pt Secondary Bar!)
                 let selSlot = folderState["selectedSlot"] as? Int ?? -1
@@ -1816,7 +1817,7 @@ private struct UuVkCanvasEditorModalView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(UuColors.editorDarkBg.ignoresSafeArea())
+                .background(LGAuroraBackground(preset: .substageIndigo))
                 .confirmationDialog("选择放入此栏位的按键", isPresented: $showFolderSlotKeyPicker) {
                     ForEach(["1", "2", "3", "4", "5", "6", "Q", "E", "R", "F", "G", "C", "V", "Tab", "Space", "F1", "F2"], id: \.self) { k in
                         Button(k) {

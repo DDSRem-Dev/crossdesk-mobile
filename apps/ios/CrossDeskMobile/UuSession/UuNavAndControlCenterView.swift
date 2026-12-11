@@ -150,7 +150,7 @@ struct UuNavAndControlCenterOverlay: View {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowDesktop)
         }
-        let winItem = NavItem(id: "win", title: "显示所有窗口", icon: "uu_ic_nav_windows", active: false) {
+        let winItem = NavItem(id: "win", title: isLandscape ? "显示所有\n窗口" : "显示所有窗口", icon: "uu_ic_nav_windows", active: false) {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowAllWindows)
         }
@@ -164,10 +164,11 @@ struct UuNavAndControlCenterOverlay: View {
                         navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
                     }
                 }
-                .padding(.vertical, 6)
-                .frame(width: 64, height: containerSize.height)
-                .background(UuColors.navBarBg)
-                .position(x: containerSize.width - 32, y: containerSize.height / 2)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 4)
+                .frame(width: 64, height: max(120, containerSize.height - 16))
+                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
+                .position(x: containerSize.width - 38, y: containerSize.height / 2)
             } else {
                 HStack(spacing: 4) {
                     ForEach(items) { item in
@@ -175,9 +176,10 @@ struct UuNavAndControlCenterOverlay: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .frame(width: containerSize.width, height: 56)
-                .background(UuColors.navBarBg)
-                .position(x: containerSize.width / 2, y: containerSize.height - 28)
+                .padding(.vertical, 4)
+                .frame(width: max(200, containerSize.width - 16), height: 56)
+                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
+                .position(x: containerSize.width / 2, y: containerSize.height - 34)
             }
         }
     }
@@ -185,18 +187,23 @@ struct UuNavAndControlCenterOverlay: View {
     private func navButton(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                UuIconView(name: icon, size: 20, tint: active ? UuColors.brandBlue : .white)
+                UuIconView(name: icon, size: 20, tint: active ? LGColors.blue : LGColors.inkPrimary)
                 Text(title)
                     .font(.system(size: 10, weight: active ? .bold : .medium))
-                    .foregroundStyle(active ? UuColors.brandBlue : .white)
+                    .foregroundStyle(active ? LGColors.blue : LGColors.inkPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(isLandscape ? 2 : 1)
                     .minimumScaleFactor(0.78)
+                    .lgGlassTextShadow()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(active ? UuColors.brandBlue.opacity(0.20) : Color.clear)
+                RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                    .fill(active ? LGColors.blue.opacity(0.22) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                    .strokeBorder(active ? LGColors.blue.opacity(0.45) : Color.clear, lineWidth: 0.75)
             )
         }
         .buttonStyle(.plain)
@@ -206,9 +213,9 @@ struct UuNavAndControlCenterOverlay: View {
     // Control Center Drawer Container & Sub-Pages
     // =========================================================================
     private var drawerContainer: some View {
-        let navOffset: CGFloat = navCollapsedToBall ? 8 : (isLandscape ? 68 : 60)
+        let navOffset: CGFloat = navCollapsedToBall ? 10 : (isLandscape ? 76 : 68)
         let drawerW: CGFloat = isLandscape
-            ? min(348, max(270, containerSize.width - navOffset - 16))
+            ? min(352, max(276, containerSize.width - navOffset - 16))
             : max(260, containerSize.width - 16)
         let drawerH: CGFloat = isLandscape
             ? max(220, containerSize.height - 16)
@@ -280,15 +287,8 @@ struct UuNavAndControlCenterOverlay: View {
             }
         }
         .frame(width: drawerW, height: drawerH)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(UuColors.drawerBg)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(UuColors.dividerDark, lineWidth: 1)
-                )
-        )
-        .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
+        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxxl, feather: .drawer, accentGlow: LGColors.blue))
+        .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
         .position(x: posX, y: posY)
     }
 
@@ -1090,19 +1090,16 @@ struct UuNavAndControlCenterOverlay: View {
             }
         }
         .padding(3)
-        .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous).strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.5))
     }
 
     private func actionButtonRow(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LGSecondaryGlassButtonStyle(compact: true))
     }
 
     private func statLine(_ key: String, _ val: String) -> some View {
@@ -1124,7 +1121,7 @@ struct UuFloatingBallView: View {
     let containerSize: CGSize
     let onTap: () -> Void
 
-    private let ballSize: CGFloat = 40
+    private let ballSize: CGFloat = 42
     private let dragThresholdPt: CGFloat = 50.0 / max(1.0, UIScreen.main.scale)
 
     @State private var dragOffset: CGSize = .zero
@@ -1138,13 +1135,12 @@ struct UuFloatingBallView: View {
         let curY = min(max(ballSize / 2, baseCenter.y + dragOffset.height), max(ballSize / 2, containerSize.height - ballSize / 2))
 
         ZStack {
-            Circle()
-                .fill(UuColors.floatingBallBg)
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.40), lineWidth: 1.5))
-            UuIconView(name: "uu_ic_floating_ball", size: 22, tint: .white)
+            LGCircleGlassBackground(accentTint: LGColors.blue, active: false)
+            UuIconView(name: "uu_ic_floating_ball", size: 22, tint: LGColors.inkPrimary)
+                .lgGlassTextShadow()
         }
         .frame(width: ballSize, height: ballSize)
-        .opacity((isIdlePeeking && !isDragging) ? 0.45 : 1.0)
+        .opacity((isIdlePeeking && !isDragging) ? 0.62 : 1.0)
         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
         .position(x: isDragging ? curX : baseCenter.x, y: isDragging ? curY : baseCenter.y)
         .gesture(
@@ -1206,7 +1202,7 @@ struct UuFloatingBallView: View {
         let h = max(ballSize + 8, containerSize.height)
         let half = ballSize / 2
         let margin: CGFloat = 4
-        let peekShift: CGFloat = peeking ? (ballSize * 0.48) : 0
+        let peekShift: CGFloat = peeking ? (ballSize * 0.34) : 0
         let r = CGFloat(min(0.92, max(0.08, prefs.floatingBallRatio)))
 
         switch prefs.floatingBallEdge {

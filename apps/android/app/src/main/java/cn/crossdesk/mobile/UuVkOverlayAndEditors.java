@@ -1,7 +1,6 @@
 package cn.crossdesk.mobile;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -362,18 +361,32 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         private void drawStandardWidget(Canvas canvas, JSONObject w, String type, float cx, float cy, float r,
                                         int alpha255, float density, boolean pressed, boolean locked,
                                         boolean macroRunning, float macroProgress) {
-            fillPaint.setColor((pressed || locked) ? UuTheme.VK_LOCKED_FILL : UuTheme.VK_CAPSULE_FILL);
-            fillPaint.setAlpha(Math.min(255, pressed ? Math.max(180, alpha255) : alpha255));
-
-            strokePaint.setColor((pressed || locked) ? UuTheme.SELECTED_BORDER_BLUE : UuTheme.VK_CAPSULE_STROKE);
-            strokePaint.setStrokeWidth((locked ? 2.4f : 1.4f) * density);
-            strokePaint.setAlpha(alpha255);
-
             boolean isPill = "combination_key".equals(type) || "collection_table".equals(type)
                     || "directional_mouse_scroll".equals(type);
+            float hw = isPill ? r * 1.32f : r;
+            float hh = isPill ? r * 0.88f : r;
+            float aScale = alpha255 / 255f;
+
+            // Optical Liquid Glass smoked gradient fill (brighter top refraction, deeper bottom floor)
+            int topCol = (pressed || locked)
+                    ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.56f * aScale + 0.14f))
+                    : LiquidGlass.withAlpha(0xFF1A2236, Math.min(1f, 0.52f * aScale));
+            int botCol = (pressed || locked)
+                    ? LiquidGlass.withAlpha(0xFF2855B8, Math.min(1f, 0.44f * aScale + 0.12f))
+                    : LiquidGlass.withAlpha(0xFF0A0D16, Math.min(1f, 0.40f * aScale));
+            fillPaint.setShader(new LinearGradient(cx, cy - hh, cx, cy + hh, topCol, botCol, Shader.TileMode.CLAMP));
+
+            // Top-lit continuous optical rim gradient
+            int rimTop = (pressed || locked)
+                    ? LiquidGlass.withAlpha(0xFF9AC0FF, Math.min(1f, 0.90f * aScale))
+                    : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.42f * aScale));
+            int rimBot = (pressed || locked)
+                    ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.50f * aScale))
+                    : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.14f * aScale));
+            strokePaint.setShader(new LinearGradient(cx, cy - hh, cx, cy + hh, rimTop, rimBot, Shader.TileMode.CLAMP));
+            strokePaint.setStrokeWidth((locked ? 2.2f : 1.25f) * density);
+
             if (isPill) {
-                float hw = r * 1.32f;
-                float hh = r * 0.88f;
                 ovalRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
                 canvas.drawRoundRect(ovalRect, hh, hh, fillPaint);
                 canvas.drawRoundRect(ovalRect, hh, hh, strokePaint);
@@ -381,10 +394,13 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 canvas.drawCircle(cx, cy, r, fillPaint);
                 canvas.drawCircle(cx, cy, r, strokePaint);
                 if (locked) {
-                    strokePaint.setAlpha(alpha255 / 2);
+                    strokePaint.setShader(null);
+                    strokePaint.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.48f * aScale));
                     canvas.drawCircle(cx, cy, r + 4f * density, strokePaint);
                 }
             }
+            fillPaint.setShader(null);
+            strokePaint.setShader(null);
 
             if (macroRunning) {
                 arcPaint.setColor(UuTheme.BRAND_BLUE);
@@ -395,6 +411,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
             String text = shortDisplayForWidget(w);
             textPaint.setTextSize(Math.max(10f * density, Math.min(14f * density, r * 0.54f)));
+            textPaint.setShadowLayer(2f * density, 0f, 0.5f * density, LiquidGlass.GLASS_TEXT_SHADOW);
             textPaint.setAlpha(Math.min(255, alpha255 + 40));
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float ty = cy - (fm.ascent + fm.descent) / 2f;
@@ -403,14 +420,19 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         private void draw8WayWheelWidget(Canvas canvas, JSONObject w, float cx, float cy, float r,
                                          int alpha255, float density, ActivePointerBinding bind) {
-            fillPaint.setColor(0x3814161C);
-            fillPaint.setAlpha(Math.min(255, alpha255));
+            float aScale = alpha255 / 255f;
+            fillPaint.setShader(new android.graphics.RadialGradient(cx, cy - r * 0.3f, r * 1.2f,
+                    LiquidGlass.withAlpha(0xFF1C2438, 0.46f * aScale),
+                    LiquidGlass.withAlpha(0xFF0A0D16, 0.34f * aScale), Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, r, fillPaint);
+            fillPaint.setShader(null);
 
-            strokePaint.setColor(UuTheme.VK_CAPSULE_STROKE);
-            strokePaint.setStrokeWidth(1.5f * density);
-            strokePaint.setAlpha(alpha255);
+            strokePaint.setShader(new LinearGradient(cx, cy - r, cx, cy + r,
+                    LiquidGlass.withAlpha(Color.WHITE, 0.42f * aScale),
+                    LiquidGlass.withAlpha(Color.WHITE, 0.12f * aScale), Shader.TileMode.CLAMP));
+            strokePaint.setStrokeWidth(1.35f * density);
             canvas.drawCircle(cx, cy, r, strokePaint);
+            strokePaint.setShader(null);
 
             // Active sector arc + thumb knob
             float knobX = cx, knobY = cy;
@@ -910,9 +932,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Context ctx = getContext();
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(UuTheme.LIGHT_PAGE_BG);
-        int pad = UuTheme.dp(ctx, 14);
-        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.BRAND_BLUE));
+        int pad = UuTheme.dp(ctx, 16);
+        page.setPadding(pad, UuTheme.dp(ctx, 12), pad, UuTheme.dp(ctx, 12));
 
         // Top Bar
         LinearLayout top = new LinearLayout(ctx);
@@ -986,9 +1008,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             card.setGravity(Gravity.CENTER_VERTICAL);
             int cp = UuTheme.dp(ctx, 12);
             card.setPadding(cp, cp, cp, cp);
-            card.setBackground(UuTheme.roundRect(UuTheme.LIGHT_CARD_BG, UuTheme.dpF(ctx, 10),
-                    Math.max(1, UuTheme.dp(ctx, isCurrent ? 1.6f : 1f)),
-                    isCurrent ? UuTheme.BRAND_BLUE : UuTheme.DIVIDER_LIGHT));
+            card.setBackground(isCurrent
+                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_LG)
+                    : LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cLp.bottomMargin = UuTheme.dp(ctx, 8);
@@ -996,11 +1018,26 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
             LinearLayout metaCol = new LinearLayout(ctx);
             metaCol.setOrientation(LinearLayout.VERTICAL);
-            metaCol.addView(UuTheme.label(ctx, name + (isCurrent ? "  [当前使用]" : ""),
-                    14.5f, isCurrent ? UuTheme.BRAND_BLUE : UuTheme.TEXT_PRIMARY_LIGHT, true));
-            metaCol.addView(UuTheme.label(ctx,
+            LinearLayout titleRow = new LinearLayout(ctx);
+            titleRow.setOrientation(LinearLayout.HORIZONTAL);
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+            titleRow.addView(UuTheme.label(ctx, name, 14.5f, LiquidGlass.INK_PRIMARY, true));
+            if (isCurrent) {
+                TextView badge = LiquidGlass.microBadge(ctx, "使用中",
+                        LiquidGlass.ACCENT_EMERALD_GLASS,
+                        LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.55f),
+                        LiquidGlass.INK_PRIMARY);
+                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-2, -2);
+                bLp.leftMargin = UuTheme.dp(ctx, 8);
+                titleRow.addView(badge, bLp);
+            }
+            metaCol.addView(titleRow);
+            TextView subLabel = UuTheme.label(ctx,
                     (builtin ? "内置官方默认方案" : "自定义方案") + " · 共 " + keyCount + " 个控件",
-                    12f, UuTheme.TEXT_SECONDARY_LIGHT, false));
+                    12f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            LiquidGlass.setTabular(subLabel);
+            subLabel.setPadding(0, UuTheme.dp(ctx, 3), 0, 0);
+            metaCol.addView(subLabel);
             card.addView(metaCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView applyBtn = UuTheme.pillButton(ctx, isCurrent ? "使用中" : "应用", !isCurrent, () -> {
@@ -1040,9 +1077,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         items.add("导出 JSON 到剪贴板");
         if (!builtin) items.add("删除此方案");
 
-        new AlertDialog.Builder(ctx)
+        new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle(name)
                 .setItems(items.toArray(new String[0]), (d, which) -> {
+                    d.dismiss();
                     if (which == 0) {
                         try {
                             JSONObject dup = new JSONObject(plan.toString());
@@ -1057,7 +1095,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     } else if (which == 1) {
                         ClipboardManager cm = ctx.getSystemService(ClipboardManager.class);
                         if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("UU_VK_Plan", plan.toString()));
+                            cm.setPrimaryClip(ClipData.newPlainText("CrossDesk_VK_Plan", plan.toString()));
                             callbacks.onToast("方案 JSON 已复制到本机剪贴板");
                         }
                     } else if (which == 2 && !builtin) {
@@ -1067,20 +1105,21 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                         openPlanLibraryModal();
                     }
                 })
+                .setNegative("取消", null)
                 .show();
     }
 
     private void showImportPlanDialog() {
         Context ctx = getContext();
-        EditText input = new EditText(ctx);
-        input.setHint("粘贴虚拟按键方案 JSON…");
+        EditText input = LiquidGlass.styledInput(ctx, "粘贴虚拟按键方案 JSON…",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setMinLines(4);
         input.setMaxLines(8);
-        new AlertDialog.Builder(ctx)
+        new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle("导入虚拟按键方案")
                 .setView(input)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("导入", (d, w) -> {
+                .setNegative("取消", null)
+                .setPositive("导入", () -> {
                     String raw = input.getText().toString().trim();
                     try {
                         JSONObject parsed = new JSONObject(raw);
@@ -1107,11 +1146,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Context ctx = getContext();
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        int p = UuTheme.dp(ctx, 18);
-        col.setPadding(p, UuTheme.dp(ctx, 10), p, UuTheme.dp(ctx, 6));
 
         // Opacity Slider (10..100%)
-        TextView opLabel = UuTheme.label(ctx, "全局按键不透明度：" + prefs.vkOpacityPct() + "%", 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        TextView opLabel = UuTheme.label(ctx, "全局按键不透明度：" + prefs.vkOpacityPct() + "%", 13.5f, LiquidGlass.INK_PRIMARY, true);
+        LiquidGlass.setTabular(opLabel);
         col.addView(opLabel);
         SeekBar opBar = new SeekBar(ctx);
         opBar.setMax(90);
@@ -1126,7 +1164,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         // Scale Slider (0.5x..2.5x)
         TextView scLabel = UuTheme.label(ctx, String.format(java.util.Locale.ROOT, "全局按键尺寸缩放：%.2fx", prefs.vkDisplayScale()),
-                13.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
+                13.5f, LiquidGlass.INK_PRIMARY, true);
+        LiquidGlass.setTabular(scLabel);
         scLabel.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
         col.addView(scLabel);
         SeekBar scBar = new SeekBar(ctx);
@@ -1141,7 +1180,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         col.addView(scBar);
 
         // Camera Sensitivity (0..100)
-        TextView camLabel = UuTheme.label(ctx, "拖动视角灵敏度：" + prefs.vkCameraSensitivity(), 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        TextView camLabel = UuTheme.label(ctx, "拖动视角灵敏度：" + prefs.vkCameraSensitivity(), 13.5f, LiquidGlass.INK_PRIMARY, true);
+        LiquidGlass.setTabular(camLabel);
         camLabel.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
         col.addView(camLabel);
         SeekBar camBar = new SeekBar(ctx);
@@ -1154,30 +1194,41 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }));
         col.addView(camBar);
 
-        Switch pinchSw = new Switch(ctx);
-        pinchSw.setText("按键映射模式下允许双指缩放画面");
-        pinchSw.setChecked(prefs.vkPinchZoomEnabled());
-        pinchSw.setPadding(0, UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 6));
-        pinchSw.setOnCheckedChangeListener((b, v) -> {
-            prefs.setVkPinchZoomEnabled(v);
-            syncGlobalVkSettingsToEngine();
-        });
-        col.addView(pinchSw);
+        LinearLayout swCard = new LinearLayout(ctx);
+        swCard.setOrientation(LinearLayout.VERTICAL);
+        swCard.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
+        swCard.setPadding(UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6));
+        LinearLayout.LayoutParams swCardLp = new LinearLayout.LayoutParams(-1, -2);
+        swCardLp.topMargin = UuTheme.dp(ctx, 12);
 
-        Switch vibSw = new Switch(ctx);
-        vibSw.setText("点击虚拟按键触觉震动反馈");
-        vibSw.setChecked(prefs.vkClickVibrate());
-        vibSw.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 6));
-        vibSw.setOnCheckedChangeListener((b, v) -> {
-            prefs.setVkClickVibrate(v);
-            syncGlobalVkSettingsToEngine();
-        });
-        col.addView(vibSw);
+        LinearLayout pinchRow = new LinearLayout(ctx);
+        pinchRow.setGravity(Gravity.CENTER_VERTICAL);
+        pinchRow.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
+        pinchRow.addView(UuTheme.label(ctx, "按键映射下允许双指缩放画面", 13f, LiquidGlass.INK_PRIMARY, false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        LiquidGlass.GlassSwitch pinchSw = new LiquidGlass.GlassSwitch(ctx);
+        pinchSw.setChecked(prefs.vkPinchZoomEnabled(), false, false);
+        pinchSw.setOnCheckedChangeListener((b, v) -> { prefs.setVkPinchZoomEnabled(v); syncGlobalVkSettingsToEngine(); });
+        pinchRow.addView(pinchSw);
+        swCard.addView(pinchRow);
+        swCard.addView(LiquidGlass.hairlineDivider(ctx, 0));
 
-        new AlertDialog.Builder(ctx)
+        LinearLayout vibRow = new LinearLayout(ctx);
+        vibRow.setGravity(Gravity.CENTER_VERTICAL);
+        vibRow.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
+        vibRow.addView(UuTheme.label(ctx, "点击虚拟按键触觉震动反馈", 13f, LiquidGlass.INK_PRIMARY, false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        LiquidGlass.GlassSwitch vibSw = new LiquidGlass.GlassSwitch(ctx);
+        vibSw.setChecked(prefs.vkClickVibrate(), false, false);
+        vibSw.setOnCheckedChangeListener((b, v) -> { prefs.setVkClickVibrate(v); syncGlobalVkSettingsToEngine(); });
+        vibRow.addView(vibSw);
+        swCard.addView(vibRow);
+        col.addView(swCard, swCardLp);
+
+        new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle("按键映射全局设置")
                 .setView(col)
-                .setPositiveButton("完成", null)
+                .setPositive("完成", null)
                 .show();
     }
 
@@ -1246,10 +1297,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             closeModal();
             return;
         }
-        new AlertDialog.Builder(getContext())
-                .setMessage("是否退出当前设置？退出将不会保留按键方案的改动。")
-                .setNegativeButton("继续编辑", null)
-                .setPositiveButton("退出", (d, w) -> closeModal())
+        new LiquidGlass.GlassDialog(getContext(), LiquidGlass.AuroraPreset.WARNING_AMBER)
+                .setTitle("退出编辑？")
+                .setMessage("退出将不会保留按键方案的未保存改动。")
+                .setNegative("继续编辑", null)
+                .setDestructive("退出", this::closeModal)
                 .show();
     }
 
@@ -1272,20 +1324,18 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         int tp = UuTheme.dp(ctx, 8);
         topBar.setPadding(tp, UuTheme.dp(ctx, 6), tp, UuTheme.dp(ctx, 6));
-        topBar.setBackground(UuTheme.roundRect(UuTheme.DRAWER_BG, UuTheme.dpF(ctx, 10),
-                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.DIVIDER_DARK));
+        topBar.setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_XL));
 
         JSONObject info = editorDraftPlan.optJSONObject("config_info");
         String curName = info != null ? info.optString("name", "自定义方案") : "自定义方案";
         TextView renameBtn = UuTheme.pillButton(ctx, "✎ " + curName, false, () -> {
-            EditText et = new EditText(ctx);
+            EditText et = LiquidGlass.styledInput(ctx, "方案名称", InputType.TYPE_CLASS_TEXT);
             et.setText(curName);
-            et.setSingleLine(true);
-            new AlertDialog.Builder(ctx)
+            new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                     .setTitle("重命名按键方案")
                     .setView(et)
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("确定", (d, w) -> {
+                    .setNegative("取消", null)
+                    .setPositive("确定", () -> {
                         String nn = et.getText().toString().trim();
                         if (!nn.isEmpty()) {
                             try {
@@ -1309,10 +1359,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         addToolbarGapButton(ctx, topBar, "＋组合键", false, () -> openComboKeyEditorModal(null));
         addToolbarGapButton(ctx, topBar, "＋宏按键", false, () -> openMacroTimelineEditorModal(null));
         addToolbarGapButton(ctx, topBar, "＋收纳夹", false, this::promptCreateFolderKind);
-        addToolbarGapButton(ctx, topBar, "清空", false, () -> new AlertDialog.Builder(ctx)
+        addToolbarGapButton(ctx, topBar, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                .setTitle("清空画布？")
                 .setMessage("确定清空画布上的全部按键吗？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("清空", (d, w) -> {
+                .setNegative("取消", null)
+                .setDestructive("清空", () -> {
                     try {
                         editorDraftPlan.put("virtual_keys", new JSONArray());
                         editorSelectedWidgetId = -1;
@@ -1470,7 +1521,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                             return true;
                         }
                         case MotionEvent.ACTION_UP -> {
-                            renderCanvasEditor();
+                            post(UuVkOverlayAndEditors.this::renderCanvasEditor);
                             return true;
                         }
                     }
@@ -1507,8 +1558,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         int p = UuTheme.dp(ctx, 10);
         bar.setPadding(p, UuTheme.dp(ctx, 7), p, UuTheme.dp(ctx, 7));
-        bar.setBackground(UuTheme.roundRect(UuTheme.DRAWER_BG, UuTheme.dpF(ctx, 10),
-                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.DIVIDER_DARK));
+        bar.setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_XL));
 
         String type = w.optString("type", "single_key");
         JSONObject icon = w.optJSONObject("icon");
@@ -1706,7 +1756,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 Context ctx = getContext();
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -1833,7 +1883,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 Context ctx = getContext();
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -1979,7 +2029,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+        page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         int pad = UuTheme.dp(ctx, 14);
         page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -2007,10 +2057,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         tLp.setMargins(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10), 0);
         top.addView(titleEt, tLp);
 
-        top.addView(UuTheme.pillButton(ctx, "清空", false, () -> new AlertDialog.Builder(ctx)
+        top.addView(UuTheme.pillButton(ctx, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                .setTitle("清空宏步骤？")
                 .setMessage("确定清空全部宏步骤吗？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("清空", (d, w) -> {
+                .setNegative("取消", null)
+                .setDestructive("清空", () -> {
                     try {
                         JSONObject next = engine.macroDraftCommand(new JSONObject().put("op", "clear"));
                         renderMacroEditorState(editingWidget, macroTitle, next);
@@ -2261,10 +2312,13 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     // Layer 7F: 2-Stage Wheel (2..6) & Table (2..10) Folder Editor (#FF28282F)
     // =========================================================================
     private void promptCreateFolderKind() {
-        new AlertDialog.Builder(getContext())
+        new LiquidGlass.GlassDialog(getContext(), LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle("新建按键收纳夹")
-                .setItems(new String[]{"轮盘收纳夹 (2–6 个扇区栏位)", "表格收纳夹 (2–10 个双列栏位)"}, (d, which) ->
-                        openFolderEditorModal(which == 0, null))
+                .setItems(new String[]{"轮盘收纳夹 (2–6 个扇区栏位)", "表格收纳夹 (2–10 个双列栏位)"}, (d, which) -> {
+                    d.dismiss();
+                    openFolderEditorModal(which == 0, null);
+                })
+                .setNegative("取消", null)
                 .show();
     }
 
@@ -2354,7 +2408,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -2478,7 +2532,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
+        page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         int pad = UuTheme.dp(ctx, 12);
         page.setPadding(pad, UuTheme.dp(ctx, 8), pad, UuTheme.dp(ctx, 10));
 
@@ -2609,9 +2663,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Context ctx = getContext();
         String kind = isWheel ? "wheel" : "table";
         String[] quickKeys = {"1", "2", "3", "4", "5", "6", "Q", "E", "R", "F", "G", "Z", "X", "C", "V", "Tab", "Space", "F1", "F2", "F3"};
-        new AlertDialog.Builder(ctx)
+        new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle("选择放入此栏位的按键")
                 .setItems(quickKeys, (d, which) -> {
+                    d.dismiss();
                     String k = quickKeys[which];
                     JSONObject child = createDefaultWidgetObject("single_key", k, k, "");
                     upsertWidgetInDraft(child);
@@ -2627,6 +2682,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     } catch (Exception ignored) {
                     }
                 })
+                .setNegative("取消", null)
                 .show();
     }
 

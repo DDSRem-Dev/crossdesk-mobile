@@ -43,7 +43,7 @@ struct UuFileTransferModalView: View {
 
     var body: some View {
         ZStack {
-            UuColors.lightPageBg.ignoresSafeArea()
+            LGAuroraBackground(preset: .brandBlue)
 
             if browsingRemotePC {
                 remoteDirectoryBrowserView

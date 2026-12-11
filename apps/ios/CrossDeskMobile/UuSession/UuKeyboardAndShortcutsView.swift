@@ -133,7 +133,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             }
         }
         .frame(width: containerSize.width)
-        .background(UuColors.keyboardDarkBg)
+        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .drawer))
     }
 
     private var threeTabHeaderBar: some View {
@@ -146,17 +146,22 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     } label: {
                         Text(title)
                             .font(.system(size: 12.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? .white : UuColors.textSecondaryDark)
+                            .foregroundStyle(sel ? LGColors.inkPrimary : LGColors.inkSecondary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(sel ? UuColors.brandBlue : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 6))
+                            .background(sel ? LGColors.blue.opacity(0.28) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: LGRadius.xs, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: LGRadius.xs, style: .continuous)
+                                    .strokeBorder(sel ? LGColors.blue.opacity(0.55) : Color.clear, lineWidth: 0.7)
+                            )
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(2)
-            .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 8))
+            .padding(3)
+            .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous).strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.5))
 
             Spacer()
 
@@ -569,7 +574,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UuColors.editorDarkBg.ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
     }
 
     // =========================================================================
@@ -896,12 +901,8 @@ struct UuKeyboardAndShortcutsOverlay: View {
         }
         .padding(8)
         .frame(width: cardW)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(UuColors.keyboardDarkBg)
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(UuColors.dividerDark, lineWidth: 1))
-        )
-        .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .drawer))
+        .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
         .position(resolvedCenter)
     }
 

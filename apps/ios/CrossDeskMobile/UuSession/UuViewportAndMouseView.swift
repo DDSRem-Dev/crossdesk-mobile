@@ -335,12 +335,12 @@ struct UuVirtualMousePanelView: View {
                 if !collapsed {
                     VStack(spacing: 6) {
                         HStack(spacing: 5) {
-                            // Mini Touchpad
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(red: 0x28 / 255.0, green: 0x2A / 255.0, blue: 0x34 / 255.0))
+                            // Mini Touchpad (single-layer dark inset)
+                            RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                                .fill(LGColors.drawerInsetCard)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                                        .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
                                 )
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
@@ -366,8 +366,8 @@ struct UuVirtualMousePanelView: View {
                                 )
 
                             // Vertical Wheel Strip
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(red: 0x28 / 255.0, green: 0x2A / 255.0, blue: 0x34 / 255.0))
+                            RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                                .fill(LGColors.drawerInsetCard)
                                 .frame(width: 30)
                                 .overlay(
                                     VStack(spacing: 7) {
@@ -379,8 +379,8 @@ struct UuVirtualMousePanelView: View {
                                     }
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                                        .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
                                 )
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
@@ -411,15 +411,8 @@ struct UuVirtualMousePanelView: View {
                 }
             }
             .frame(width: cardW)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(red: 0x1E / 255.0, green: 0x20 / 255.0, blue: 0x28 / 255.0).opacity(0.90))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
-                    )
-            )
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+            .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
+            .shadow(color: .black.opacity(0.38), radius: 10, y: 4)
             .position(resolvedPos)
             .onDisappear {
                 releaseAllButtons()

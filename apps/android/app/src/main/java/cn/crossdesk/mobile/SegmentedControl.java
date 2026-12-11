@@ -4,24 +4,27 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
-import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.animation.PathInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.function.IntConsumer;
 
-/** A single sliding selection highlight, matching the iOS segmented settings pickers. */
-@android.annotation.SuppressLint("ViewConstructor") // Programmatic control with labels and a change callback.
+/** Liquid Glass sliding segmented control (dark segmentTrack + concentric glass thumb). */
+@android.annotation.SuppressLint("ViewConstructor")
 final class SegmentedControl extends LinearLayout {
-    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF highlight=new RectF(), destination=new RectF();
-    private final float radius;
+    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF highlight = new RectF(), destination = new RectF();
+    private final float innerRadius;
     private final IntConsumer changed;
     private int selected;
     private ValueAnimator animator;
@@ -29,19 +32,46 @@ final class SegmentedControl extends LinearLayout {
     private float downX, downY;
     private boolean sliding;
 
-    SegmentedControl(MobileUi ui,String[] titles,int selection,boolean enabled,IntConsumer changed){
-        super(ui.context);this.changed=changed;selected=Math.max(-1,Math.min(titles.length-1,selection));
-        int inset=ui.dp(MobileUi.SEGMENT_INSET),height=ui.dp(MobileUi.SEGMENT_HEIGHT)-inset*2;
-        radius=height/2f;
-        setGravity(Gravity.CENTER_VERTICAL);setPadding(inset,inset,inset,inset);setBackground(ui.background(0xFFE9E9EF,MobileUi.SEGMENT_HEIGHT/2));paint.setColor(Color.WHITE);
-        for(int i=0;i<titles.length;i++){
-            final int index=i;TextView choice=ui.action(titles[i],MobileUi.INK,()->select(index));
-            choice.setTextSize(13);choice.setSingleLine();choice.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);choice.setMinHeight(height);choice.setSelected(i==selected);choice.setEnabled(enabled);choice.setAlpha(enabled?1:.45f);
-            addView(choice,new LayoutParams(0,height,1));
+    SegmentedControl(MobileUi ui, String[] titles, int selection, boolean enabled, IntConsumer changed) {
+        super(ui.context);
+        this.changed = changed;
+        selected = Math.max(-1, Math.min(titles.length - 1, selection));
+        int inset = ui.dp(MobileUi.SEGMENT_INSET);
+        int height = ui.dp(MobileUi.SEGMENT_HEIGHT) - inset * 2;
+        innerRadius = ui.dp(LiquidGlass.R_SM); // 10dp concentric inside 12dp track
+        setGravity(Gravity.CENTER_VERTICAL);
+        setPadding(inset, inset, inset, inset);
+        GradientDrawable track = new GradientDrawable();
+        track.setColor(LiquidGlass.SEGMENT_TRACK);
+        track.setCornerRadius(ui.dp(LiquidGlass.R_MD)); // 12dp
+        track.setStroke(Math.max(1, ui.dp(0.5f)), LiquidGlass.CARD_STROKE);
+        setBackground(track);
+
+        fillPaint.setColor(0x28FFFFFF);
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(Math.max(1f, ui.dp(0.65f)));
+
+        for (int i = 0; i < titles.length; i++) {
+            final int index = i;
+            TextView choice = ui.action(titles[i], i == selected ? LiquidGlass.INK_PRIMARY : LiquidGlass.INK_SECONDARY, () -> select(index));
+            choice.setTextSize(12.5f);
+            choice.setSingleLine();
+            choice.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            choice.setMinHeight(height);
+            choice.setSelected(i == selected);
+            choice.setTypeface(Typeface.create("sans-serif-medium", i == selected ? Typeface.BOLD : Typeface.NORMAL));
+            choice.setEnabled(enabled);
+            choice.setAlpha(enabled ? 1f : 0.42f);
+            addView(choice, new LayoutParams(0, height, 1));
         }
     }
 
-    private RectF selectedBounds(){if(selected<0)return new RectF();View choice=getChildAt(selected);return new RectF(choice.getLeft(),choice.getTop(),choice.getRight(),choice.getBottom());}
+    private RectF selectedBounds() {
+        if (selected < 0 || selected >= getChildCount()) return new RectF();
+        View choice = getChildAt(selected);
+        return new RectF(choice.getLeft(), choice.getTop(), choice.getRight(), choice.getBottom());
+    }
+
     void enableSliding() {
         slideThreshold = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
@@ -68,7 +98,6 @@ final class SegmentedControl extends LinearLayout {
         return super.onInterceptTouchEvent(event);
     }
 
-    // Each segment handles its own clicks and accessibility actions. The parent only handles slides.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (!sliding) return super.onTouchEvent(event);
@@ -93,37 +122,100 @@ final class SegmentedControl extends LinearLayout {
         return true;
     }
 
-    private void select(int index){
-        if(index==selected)return;
-        setSelection(index);changed.accept(index);
+    private void select(int index) {
+        if (index == selected) return;
+        setSelection(index);
+        changed.accept(index);
     }
-    void setSelection(int index){
-        if(index==selected)return;
-        selected=index;for(int i=0;i<getChildCount();i++)getChildAt(i).setSelected(i==selected);
-        cancelAnimation();destination.set(selectedBounds());
-        if(destination.isEmpty()||!isAttachedToWindow()||!isLaidOut()||highlight.isEmpty()||!ValueAnimator.areAnimatorsEnabled()){
-            highlight.set(destination);invalidate();
-        }else{
-            // Restart from the displayed position, including when the user reverses mid-animation.
-            RectF start=new RectF(highlight),end=new RectF(destination);ValueAnimator next=ValueAnimator.ofFloat(0,1);animator=next;
-            next.setDuration(200);next.setInterpolator(new PathInterpolator(.25f,.1f,.25f,1));
-            next.addUpdateListener(value->{
-                if(animator!=value)return;float fraction=(float)value.getAnimatedValue();
-                highlight.set(start.left+(end.left-start.left)*fraction,start.top+(end.top-start.top)*fraction,start.right+(end.right-start.right)*fraction,start.bottom+(end.bottom-start.bottom)*fraction);invalidate();
+
+    void setSelection(int index) {
+        if (index == selected) return;
+        selected = index;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            child.setSelected(i == selected);
+            if (child instanceof TextView) {
+                TextView tv = (TextView) child;
+                tv.setTextColor(i == selected ? LiquidGlass.INK_PRIMARY : LiquidGlass.INK_SECONDARY);
+                tv.setTypeface(Typeface.create("sans-serif-medium", i == selected ? Typeface.BOLD : Typeface.NORMAL));
+            }
+        }
+        cancelAnimation();
+        destination.set(selectedBounds());
+        if (destination.isEmpty() || !isAttachedToWindow() || !isLaidOut() || highlight.isEmpty() || !ValueAnimator.areAnimatorsEnabled()) {
+            highlight.set(destination);
+            invalidate();
+        } else {
+            RectF start = new RectF(highlight), end = new RectF(destination);
+            ValueAnimator next = ValueAnimator.ofFloat(0, 1);
+            animator = next;
+            next.setDuration(220);
+            next.setInterpolator(LiquidGlass.DISCLOSURE_EASE);
+            next.addUpdateListener(value -> {
+                if (animator != value) return;
+                float f = (float) value.getAnimatedValue();
+                highlight.set(start.left + (end.left - start.left) * f,
+                        start.top + (end.top - start.top) * f,
+                        start.right + (end.right - start.right) * f,
+                        start.bottom + (end.bottom - start.bottom) * f);
+                invalidate();
             });
-            next.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator value){if(animator==value){animator=null;highlight.set(destination);invalidate();}}});next.start();
+            next.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator value) {
+                    if (animator == value) {
+                        animator = null;
+                        highlight.set(destination);
+                        invalidate();
+                    }
+                }
+            });
+            next.start();
         }
     }
-    void setOptionsEnabled(boolean enabled){
-        for(int i=0;i<getChildCount();i++){getChildAt(i).setEnabled(enabled);getChildAt(i).setAlpha(enabled?1:.45f);}
-        if(!enabled){cancelAnimation();highlight.set(destination);invalidate();}
+
+    void setOptionsEnabled(boolean enabled) {
+        for (int i = 0; i < getChildCount(); i++) {
+            getChildAt(i).setEnabled(enabled);
+            getChildAt(i).setAlpha(enabled ? 1f : 0.42f);
+        }
+        if (!enabled) {
+            cancelAnimation();
+            highlight.set(destination);
+            invalidate();
+        }
     }
-    private void cancelAnimation(){ValueAnimator old=animator;animator=null;if(old!=null)old.cancel();}
-    @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
-        super.onLayout(changed,left,top,right,bottom);RectF bounds=selectedBounds();
-        // Text below the picker can reflow without interrupting an unchanged highlight path.
-        if(!destination.equals(bounds)){cancelAnimation();destination.set(bounds);highlight.set(bounds);}
+
+    private void cancelAnimation() {
+        ValueAnimator old = animator;
+        animator = null;
+        if (old != null) old.cancel();
     }
-    @Override protected void dispatchDraw(Canvas canvas){canvas.drawRoundRect(highlight,radius,radius,paint);super.dispatchDraw(canvas);}
-    @Override protected void onDetachedFromWindow(){cancelAnimation();highlight.set(destination);super.onDetachedFromWindow();}
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        RectF bounds = selectedBounds();
+        if (!destination.equals(bounds)) {
+            cancelAnimation();
+            destination.set(bounds);
+            highlight.set(bounds);
+        }
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        if (!highlight.isEmpty()) {
+            fillPaint.setShader(new LinearGradient(0, highlight.top, 0, highlight.bottom,
+                    0x30FFFFFF, 0x1AFFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(highlight, innerRadius, innerRadius, fillPaint);
+            rimPaint.setShader(new LinearGradient(0, highlight.top, 0, highlight.bottom,
+                    0x44FFFFFF, 0x10FFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(highlight, innerRadius, innerRadius, rimPaint);
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelAnimation();
+        highlight.set(destination);
+        super.onDetachedFromWindow();
+    }
 }

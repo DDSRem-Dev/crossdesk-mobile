@@ -60,14 +60,14 @@ struct ContentView: View {
                             }
                         }
                 }
-                .toolbarBackground(Color(.systemGroupedBackground), for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarBackground(.hidden, for: .navigationBar)
                 .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: session.sessionVisible)
         .environmentObject(session.appUpdates)
-        .preferredColorScheme(session.sessionVisible ? .dark : .light)
+        .tint(LGColors.blue)
+        .preferredColorScheme(.dark)
         .sheet(isPresented: Binding(
             get: { session.privacyNoticeVisible },
             set: { if !$0 { session.dismissPrivacyNotice() } }
@@ -226,9 +226,9 @@ private struct ConnectionHomeView: View {
     private var signalHasError: Bool { session.signalHasError }
 
     private var signalTint: Color {
-        if signalIsConnected { return .green }
-        if signalHasError { return .red }
-        return .orange
+        if signalIsConnected { return LGColors.emerald }
+        if signalHasError { return LGColors.coral }
+        return LGColors.amber
     }
 
     private var signalSymbol: String {
@@ -268,7 +268,7 @@ private struct ConnectionHomeView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground).ignoresSafeArea()
+            LGAuroraBackground(preset: .brandBlue)
 
             GeometryReader { proxy in
                 let isWide = proxy.size.width >= MobileLayout.twoColumnBreakpoint
@@ -406,25 +406,33 @@ private struct ConnectionHomeView: View {
         }
         ToolbarItem(placement: .navigationBarTrailing) {
             NavigationLink(value: HomeDestination.settings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 40, height: 40)
-                    .background(Color(.secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 10,
-                                                     style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if appUpdates.updateAvailable {
-                            Text("!")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 16, height: 16)
-                                .background(.red, in: Circle())
-                                .offset(x: 5, y: -3)
-                                .accessibilityHidden(true)
-                        }
+                Group {
+                    if #available(iOS 26.0, *) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                    } else {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .frame(width: 38, height: 38)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay { Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6) }
                     }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if appUpdates.updateAvailable {
+                        Text("!")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 16, height: 16)
+                            .background(LGColors.coral, in: Circle())
+                            .offset(x: 6, y: -5)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(LGColors.inkPrimary)
             .disabled(session.isConnecting)
             .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("设置，有新版本", comment: "") : NSLocalizedString("设置", comment: ""))
         }
@@ -436,32 +444,17 @@ private struct ConnectionHomeView: View {
     }
 
     private var signalStatusBadge: some View {
-        HStack(spacing: 6) {
-            if session.hasNetworkConsent {
-                Image(systemName: signalSymbol)
-                    .font(.caption.weight(.bold))
-            }
-            Text(session.signalStatus)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(signalTint)
-        .padding(.horizontal, 11)
-        // Leave room for both toolbar actions even when the status is an error.
-        .frame(maxWidth: 160, minHeight: 34, maxHeight: 34, alignment: .leading)
-        .background(signalTint.opacity(0.11), in: Capsule())
-        .overlay {
-            Capsule()
-                .stroke(signalTint.opacity(0.22), lineWidth: 1)
-        }
-        .contentShape(Capsule())
+        LGStatusPill(text: session.signalStatus, dotColor: signalTint)
+            .frame(maxWidth: 180, alignment: .leading)
     }
 
     private var remoteConnectionPanel: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(NSLocalizedString("远程桌面", comment: ""))
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.35)
+                    .foregroundStyle(LGColors.inkPrimary)
                 Spacer()
             }
 
@@ -471,57 +464,30 @@ private struct ConnectionHomeView: View {
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .font(.system(size: 16, weight: .medium))
                     .monospacedDigit()
+                    .foregroundStyle(LGColors.inkPrimary)
                     .focused($remoteIDFocused)
-                    .padding(.horizontal, 15)
-                    .frame(height: 54)
-                    .background(Color(.systemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 12,
-                                                     style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(remoteIDFocused
-                                    ? connectionAccent
-                                    : Color(.separator).opacity(0.4),
-                                    lineWidth: remoteIDFocused ? 2 : 1)
-                    }
-                    .shadow(color: remoteIDFocused
-                            ? connectionAccent.opacity(0.12) : .clear,
-                            radius: 8, y: 2)
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .lgInputFieldSurface(focused: remoteIDFocused, cornerRadius: LGRadius.md)
 
                 Button {
                     connectOrPromptForPassword(for: trimmedRemoteID)
                 } label: {
                     Text(NSLocalizedString("连接", comment: ""))
-                        .font(.system(size: 16, weight: .bold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                        .frame(width: 96, height: 54)
-                        .foregroundStyle(.white)
-                        .background(LinearGradient(colors: [
-                            connectionAccent,
-                            connectionAccentEnd
-                        ], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .clipShape(RoundedRectangle(cornerRadius: 12,
-                                                    style: .continuous))
-                        .shadow(color: connectionAccent.opacity(0.24),
-                                radius: 8, y: 4)
+                        .minimumScaleFactor(0.75)
+                        .frame(minWidth: 52)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LGPrimaryGlassButtonStyle())
+                .frame(height: 48)
                 .disabled(trimmedRemoteID.isEmpty || session.isConnecting)
-                .opacity(trimmedRemoteID.isEmpty || session.isConnecting ? 0.45 : 1)
                 .accessibilityLabel(NSLocalizedString("连接", comment: ""))
             }
         }
         .padding(18)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(.separator).opacity(0.28), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.055), radius: 14, y: 5)
+        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue))
     }
 
     private var recentGroupPicker: some View {
@@ -631,17 +597,12 @@ private struct ConnectionHomeView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(.separator).opacity(0.35), lineWidth: 1)
-        }
+        .lgInsetSurface(cornerRadius: LGRadius.xl)
     }
 
     private var connectionProgressOverlay: some View {
         ZStack {
-            Color.clear
+            Color.black.opacity(0.54)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { }
@@ -650,15 +611,15 @@ private struct ConnectionHomeView: View {
                 VStack(spacing: 14) {
                     ProgressView()
                         .controlSize(.large)
-                        .tint(connectionAccent)
+                        .tint(LGColors.blue)
 
                     VStack(spacing: 6) {
                         Text(NSLocalizedString("正在连接", comment: ""))
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
                         Text(session.connectionStatus)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 13))
+                            .foregroundStyle(LGColors.inkSecondary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                             .frame(minHeight: 36)
@@ -666,28 +627,24 @@ private struct ConnectionHomeView: View {
                 }
                 .padding(.horizontal, 26)
                 .padding(.top, 24)
-                .padding(.bottom, 20)
-
-                Divider()
+                .padding(.bottom, 18)
 
                 Button(role: .cancel, action: session.disconnect) {
                     Text(NSLocalizedString("取消连接", comment: ""))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.red)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 46)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
-            .frame(width: 292)
-            .background(Color.white,
-                        in: RoundedRectangle(cornerRadius: 24,
-                                             style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color(.separator).opacity(0.24), lineWidth: 0.8)
+            .frame(width: 300)
+            .background {
+                ZStack {
+                    LGAuroraBackground(preset: .brandBlue)
+                    LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
-            .shadow(color: .black.opacity(0.22), radius: 28, y: 10)
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
@@ -743,20 +700,20 @@ private struct RecentConnectionCard: View {
     private var platformColors: [Color] {
         switch connection.platform {
         case .windows:
-            return [Color(red: 0.12, green: 0.38, blue: 0.70),
-                    Color(red: 0.20, green: 0.48, blue: 0.77)]
+            return [Color(red: 0.11, green: 0.25, blue: 0.53),
+                    Color(red: 0.07, green: 0.14, blue: 0.29)]
         case .linux:
-            return [Color(red: 0.63, green: 0.31, blue: 0.08),
-                    Color(red: 0.73, green: 0.39, blue: 0.12)]
+            return [Color(red: 0.48, green: 0.26, blue: 0.10),
+                    Color(red: 0.20, green: 0.11, blue: 0.04)]
         case .macos:
-            return [Color(red: 0.43, green: 0.29, blue: 0.68),
-                    Color(red: 0.55, green: 0.39, blue: 0.77)]
+            return [Color(red: 0.30, green: 0.18, blue: 0.52),
+                    Color(red: 0.13, green: 0.08, blue: 0.26)]
         case .ios:
-            return [Color(red: 0.08, green: 0.43, blue: 0.40),
-                    Color(red: 0.12, green: 0.51, blue: 0.47)]
+            return [Color(red: 0.06, green: 0.32, blue: 0.31),
+                    Color(red: 0.04, green: 0.16, blue: 0.18)]
         case .unknown, .android, .harmonyos:
-            return [Color(red: 0.35, green: 0.40, blue: 0.46),
-                    Color(red: 0.45, green: 0.49, blue: 0.55)]
+            return [Color(red: 0.16, green: 0.20, blue: 0.27),
+                    Color(red: 0.08, green: 0.11, blue: 0.15)]
         }
     }
 
@@ -796,32 +753,30 @@ private struct RecentConnectionCard: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    HStack(spacing: 5) {
+                    HStack(spacing: 3) {
                         Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        Spacer(minLength: 4)
+                            .minimumScaleFactor(0.80)
+                        Spacer(minLength: 2)
                         if connection.remembersPassword {
                             Image(systemName: "key.fill")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(LGColors.blue)
                                 .accessibilityLabel(NSLocalizedString("已保存密码", comment: ""))
                         }
-                        Text(connection.remoteID.contains(":") ? "IP" : online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: ""))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(online ? Color.green : Color.secondary)
-                            .accessibilityLabel(connection.remoteID.contains(":") ? "IP" : online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: ""))
+                        LGMicroBadge(
+                            text: connection.remoteID.contains(":") ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")),
+                            active: online,
+                            accent: LGColors.emerald
+                        )
                     }
                 }
-                .padding(9)
+                .padding(10)
             }
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color(.separator).opacity(0.35), lineWidth: 1)
-            }
+            .lgInsetSurface(cornerRadius: LGRadius.lg)
+            .clipShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu { actions }
@@ -829,13 +784,10 @@ private struct RecentConnectionCard: View {
             Menu { actions } label: {
                 Image(systemName: "ellipsis")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color(uiColor: .label))
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 26, minHeight: 17)
-                    .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
-                    .overlay {
-                        Capsule().strokeBorder(Color(uiColor: .separator), lineWidth: 0.75)
-                    }
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 28, minHeight: 20)
+                    .background(LGCapsuleGlassBackground(feather: .dock))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -934,79 +886,78 @@ private struct PasswordPromptView: View {
     @State private var passwordVisible = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(NSLocalizedString("连接远程桌面", comment: ""))
-                        .font(.title2.bold())
-                    Text(remoteID.contains(":") ? remoteID : String(format: NSLocalizedString("对端 ID  %1$@", comment: ""), remoteID))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel(NSLocalizedString("关闭", comment: ""))
-            }
-
-            HStack(spacing: 10) {
-                Group {
-                    if passwordVisible {
-                        TextField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
-                    } else {
-                        SecureField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
+        ZStack {
+            LGAuroraBackground(preset: .brandBlue)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(NSLocalizedString("连接远程桌面", comment: ""))
+                            .font(.system(size: 20, weight: .semibold))
+                            .tracking(-0.35)
+                            .foregroundStyle(LGColors.inkPrimary)
+                        Text(remoteID.contains(":") ? remoteID : String(format: NSLocalizedString("对端 ID  %1$@", comment: ""), remoteID))
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(LGColors.inkSecondary)
                     }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                    }
+                    .buttonStyle(LGCircularGlassIconStyle(size: 34))
+                    .accessibilityLabel(NSLocalizedString("关闭", comment: ""))
                 }
-                .keyboardType(.asciiCapable)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($passwordFocused)
 
-                Button {
-                    passwordVisible.toggle()
-                } label: {
-                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Group {
+                        if passwordVisible {
+                            TextField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
+                        } else {
+                            SecureField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
+                        }
+                    }
+                    .keyboardType(.asciiCapable)
+                    .textContentType(.password)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .focused($passwordFocused)
+
+                    Button { passwordVisible.toggle() } label: {
+                        Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                            .foregroundStyle(LGColors.inkSecondary)
+                    }
+                    .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
                 }
-                .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
-            }
-            .padding(.horizontal, 13)
-            .frame(height: 50)
-            .background(Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 10,
-                                             style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color(.separator).opacity(0.5), lineWidth: 1)
-            }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .lgInputFieldSurface(focused: passwordFocused, cornerRadius: LGRadius.md)
 
-            Toggle(isOn: $rememberPassword) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(NSLocalizedString("保存密码", comment: ""))
-                        .font(.subheadline.weight(.semibold))
-                    Text(NSLocalizedString("密码将安全保存在本机 Keychain 中", comment: ""))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                LGInsetCard(cornerRadius: LGRadius.lg, padding: 13) {
+                    Toggle(isOn: $rememberPassword) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(NSLocalizedString("保存密码", comment: ""))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(LGColors.inkPrimary)
+                            Text(NSLocalizedString("密码将安全保存在本机 Keychain 中", comment: ""))
+                                .font(.system(size: 11))
+                                .foregroundStyle(LGColors.inkSecondary)
+                        }
+                    }
+                    .tint(LGColors.blue)
                 }
-            }
 
-            Button(action: connect) {
-                Text(NSLocalizedString("连接", comment: ""))
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                Button(action: connect) {
+                    Text(NSLocalizedString("连接", comment: ""))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(LGPrimaryGlassButtonStyle())
+                .disabled(remoteID.contains(":") && password.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) == nil)
             }
-            .disabled(remoteID.contains(":") && password.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) == nil)
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.roundedRectangle(radius: 10))
+            .padding(22)
         }
-        .padding(22)
+        .preferredColorScheme(.dark)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 passwordFocused = true
@@ -1039,6 +990,9 @@ private struct DevicePairingView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .readableContentWidth()
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("本机配对信息", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
@@ -1338,12 +1292,13 @@ private struct ServerSettingsView: View {
             if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
             if profileKey == nil { applicationSettings }
         }
+        .scrollContentBackground(.hidden)
         .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
             get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {
             Button(NSLocalizedString("知道了", comment: "")) { toggleHelp = nil }
         } message: { Text(toggleHelp ?? "") }
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("设置", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)

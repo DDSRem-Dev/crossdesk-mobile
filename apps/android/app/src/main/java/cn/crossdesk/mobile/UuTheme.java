@@ -15,50 +15,51 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Shared NetEase UU Remote v4.50.1 visual design tokens and geometric UI builders.
+ * Shared in-session Liquid Glass & Dark Micro-Aurora visual design tokens and builders.
  */
 final class UuTheme {
-    // Core UU Brand & Dark Session Palette
-    static final int BRAND_BLUE = 0xFF3A7BFC;
-    static final int BRAND_BLUE_PRESSED = 0xFF2B64D9;
-    static final int SELECTED_BORDER_BLUE = 0xFF639CFF;
-    static final int BRAND_BLUE_TRANSLUCENT = 0x333A7BFC;
+    // Canonical Liquid Glass Luminous Accents
+    static final int BRAND_BLUE = LiquidGlass.ACCENT_BLUE;             // #5C94FA
+    static final int BRAND_BLUE_PRESSED = 0xFF427CE8;
+    static final int SELECTED_BORDER_BLUE = 0xFF7CABFF;
+    static final int BRAND_BLUE_TRANSLUCENT = 0x335C94FA;
 
-    static final int NAV_BAR_BG = 0xB3000000;          // 70% black primary nav strip
-    static final int DRAWER_BG = 0xD918191E;           // 85% dark control center drawer
-    static final int CARD_DARK_BG = 0xFF25262E;        // Control center card fill
-    static final int CARD_DARK_ELEVATED = 0xFF2F313B;  // Segmented / button fill
-    static final int EDITOR_DARK_BG = 0xFF28282F;      // Fullscreen key/macro/folder editor bg
-    static final int KEYBOARD_DARK_BG = 0xEB1B1C22;    // Docked & floating PC keyboard panel
-    static final int KEYCAP_BG = 0xFF32343F;
-    static final int KEYCAP_SPECIAL_BG = 0xFF272932;
-    static final int KEYCAP_ACTIVE_BG = 0xFF3A7BFC;
+    // Translucent Dark Glass & Inset Surface Palette
+    static final int NAV_BAR_BG = 0xBF0B0E16;                          // Feathered dark dock fallback
+    static final int DRAWER_BG = 0xE00C0F18;                           // Translucent dark glass drawer fallback
+    static final int CARD_DARK_BG = 0x42000000;                        // Single-layer dark inset card inside drawer
+    static final int CARD_DARK_ELEVATED = 0x1AFFFFFF;                  // Subtle glass button / segment fill
+    static final int EDITOR_DARK_BG = LiquidGlass.CANVAS_BASE;         // Fullscreen editor aurora base
+    static final int KEYBOARD_DARK_BG = 0xEB0E111B;                    // Docked & floating PC keyboard shell
+    static final int KEYCAP_BG = 0x1EFFFFFF;                           // Luminous translucent alphanumeric keycap
+    static final int KEYCAP_SPECIAL_BG = 0x10FFFFFF;                   // Subtle translucent modifier keycap
+    static final int KEYCAP_ACTIVE_BG = LiquidGlass.ACCENT_BLUE;
 
-    static final int FLOATING_BALL_BG = 0xCC1E2028;
-    static final int FLOATING_BALL_RING = 0x66FFFFFF;
-    static final int VK_CAPSULE_FILL = 0x4D14161C;
-    static final int VK_CAPSULE_STROKE = 0xB3FFFFFF;
-    static final int VK_LOCKED_FILL = 0x803A7BFC;
+    static final int FLOATING_BALL_BG = 0xB8101420;
+    static final int FLOATING_BALL_RING = 0x4DFFFFFF;
+    static final int VK_CAPSULE_FILL = 0x5C0E121E;                     // Optical smoked glass VK capsule
+    static final int VK_CAPSULE_STROKE = 0x80FFFFFF;
+    static final int VK_LOCKED_FILL = 0x8C5C94FA;
 
-    // Text & Divider Tokens (Dark)
-    static final int TEXT_PRIMARY_DARK = 0xFFFFFFFF;
-    static final int TEXT_SECONDARY_DARK = 0xFFA6AAB8;
-    static final int TEXT_MUTED_DARK = 0xFF6E7282;
-    static final int DIVIDER_DARK = 0x24FFFFFF;
+    // Canonical Dark Ink & Hairline Tokens
+    static final int TEXT_PRIMARY_DARK = LiquidGlass.INK_PRIMARY;      // white 0.96
+    static final int TEXT_SECONDARY_DARK = LiquidGlass.INK_SECONDARY;  // white 0.62
+    static final int TEXT_MUTED_DARK = LiquidGlass.INK_TERTIARY;       // white 0.46
+    static final int DIVIDER_DARK = LiquidGlass.HAIRLINE;              // white 0.07
 
-    // Light Theme Tokens (Plan Library & File Transfer Page)
-    static final int LIGHT_PAGE_BG = 0xFFF5F6FA;
-    static final int LIGHT_CARD_BG = 0xFFFFFFFF;
-    static final int LIGHT_SUBTLE_BG = 0xFFEEF1F7;
-    static final int TEXT_PRIMARY_LIGHT = 0xFF1A1C24;
-    static final int TEXT_SECONDARY_LIGHT = 0xFF6B7080;
-    static final int DIVIDER_LIGHT = 0xFFE3E6EE;
+    // Unified Dark Micro-Aurora Fullscreen Page Tokens (Plan Library & File Transfer)
+    static final int LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
+    static final int LIGHT_CARD_BG = LiquidGlass.INSET_CARD;           // rgba(0, 0, 0, 0.22) single-layer inset card
+    static final int LIGHT_SUBTLE_BG = LiquidGlass.SEGMENT_TRACK;      // rgba(0, 0, 0, 0.28)
+    static final int TEXT_PRIMARY_LIGHT = LiquidGlass.INK_PRIMARY;
+    static final int TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
+    static final int DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
 
-    // Semantic Status Colors
-    static final int DANGER_RED = 0xFFFF4D4F;
-    static final int WARNING_YELLOW_BG = 0xE63D2E08;
-    static final int WARNING_YELLOW_TEXT = 0xFFFFC53D;
-    static final int SUCCESS_GREEN = 0xFF36CFC9;
+    // Luminous Semantic Status Colors
+    static final int DANGER_RED = LiquidGlass.ACCENT_CORAL;            // #FF7A75
+    static final int WARNING_YELLOW_BG = 0xE0291D08;
+    static final int WARNING_YELLOW_TEXT = LiquidGlass.ACCENT_AMBER;   // #FABE52
+    static final int SUCCESS_GREEN = LiquidGlass.ACCENT_EMERALD;       // #4CDB90
 
     private UuTheme() {}
 
@@ -96,14 +97,14 @@ final class UuTheme {
         gd.setShape(GradientDrawable.RECTANGLE);
         gd.setColor(fillColor);
         gd.setCornerRadius(dpF(ctx, radiusDp));
-        gd.setStroke(Math.max(1, dp(ctx, 1.2f)), strokeColor, dpF(ctx, 4), dpF(ctx, 3));
+        gd.setStroke(Math.max(1, dp(ctx, 1.1f)), strokeColor, dpF(ctx, 4), dpF(ctx, 3));
         return gd;
     }
 
     static Drawable rippleRoundRect(Context ctx, int fillColor, float radiusDp, int strokeWidthPx, int strokeColor) {
         GradientDrawable content = roundRect(fillColor, dpF(ctx, radiusDp), strokeWidthPx, strokeColor);
         GradientDrawable mask = roundRect(Color.WHITE, dpF(ctx, radiusDp), 0, 0);
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), content, mask);
+        return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), content, mask);
     }
 
     static Drawable icon(Context ctx, int drawableRes, int tintColor) {
@@ -128,32 +129,23 @@ final class UuTheme {
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTextColor(color);
-        tv.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        tv.setIncludeFontPadding(false);
+        tv.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif",
+                bold ? Typeface.BOLD : Typeface.NORMAL));
         return tv;
     }
 
+    /** Compact Liquid Glass CTA: Primary white-tinted glass (#0F0F0F ink) or Secondary clear glass. */
     static TextView pillButton(Context ctx, String text, boolean primary, Runnable onClick) {
-        TextView btn = label(ctx, text, 13, Color.WHITE, true);
-        btn.setGravity(Gravity.CENTER);
-        int padH = dp(ctx, 14);
-        int padV = dp(ctx, 7);
-        btn.setPadding(padH, padV, padH, padV);
-        btn.setBackground(rippleRoundRect(ctx,
-                primary ? BRAND_BLUE : CARD_DARK_ELEVATED,
-                8,
-                primary ? 0 : Math.max(1, dp(ctx, 1)),
-                primary ? 0 : DIVIDER_DARK));
-        btn.setOnClickListener(v -> {
-            if (onClick != null) onClick.run();
-        });
+        TextView btn = primary
+                ? LiquidGlass.primaryButton(ctx, text, true, onClick)
+                : LiquidGlass.secondaryButton(ctx, text, true, onClick);
+        btn.setMinHeight(dp(ctx, 32));
+        btn.setPadding(dp(ctx, 14), dp(ctx, 6), dp(ctx, 14), dp(ctx, 6));
         return btn;
     }
 
     static View divider(Context ctx, boolean dark) {
-        View v = new View(ctx);
-        v.setBackgroundColor(dark ? DIVIDER_DARK : DIVIDER_LIGHT);
-        v.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.8f))));
-        return v;
+        return LiquidGlass.hairlineDivider(ctx, 10);
     }
 }

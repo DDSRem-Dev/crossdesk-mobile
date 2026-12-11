@@ -1,12 +1,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2E7ADB</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#5C94FA</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:windowBackground">#0A0C12</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
     </style>
-    <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
     </style>
 </resources>

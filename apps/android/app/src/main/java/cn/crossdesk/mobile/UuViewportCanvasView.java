@@ -116,10 +116,25 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         int targetW = Math.max(1, Math.round(this.frameWidth));
         int targetH = Math.max(1, Math.round(this.frameHeight));
         ViewGroup.LayoutParams lp = surfaceView.getLayoutParams();
-        if (lp.width != targetW || lp.height != targetH) {
+        boolean sizeChanged = (lp.width != targetW || lp.height != targetH);
+        if (sizeChanged) {
             lp.width = targetW;
             lp.height = targetH;
             surfaceView.setLayoutParams(lp);
+        }
+        // Guard against Android swallowing requestLayout() when applyViewport runs inside onSizeChanged/inLayout
+        if (isInLayout() || surfaceView.getWidth() != targetW || surfaceView.getHeight() != targetH) {
+            surfaceView.post(() -> {
+                ViewGroup.LayoutParams cur = surfaceView.getLayoutParams();
+                if (cur != null && (cur.width != targetW || cur.height != targetH
+                        || surfaceView.getWidth() != targetW || surfaceView.getHeight() != targetH)) {
+                    cur.width = targetW;
+                    cur.height = targetH;
+                    surfaceView.setLayoutParams(cur);
+                    surfaceView.requestLayout();
+                    requestLayout();
+                }
+            });
         }
         surfaceView.setTranslationX(fLeft);
         surfaceView.setTranslationY(fTop);
@@ -611,9 +626,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         VirtualMouseCard(Context ctx) {
             super(ctx);
             setOrientation(VERTICAL);
-            setBackground(UuTheme.roundRect(0xE01E2028, UuTheme.dpF(ctx, 12),
-                    Math.max(1, UuTheme.dp(ctx, 1)), 0x40FFFFFF));
-            setElevation(UuTheme.dpF(ctx, 6));
+            setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_XL));
+            setClipToOutline(true);
+            setElevation(UuTheme.dpF(ctx, 8));
             bodyContainer = new LinearLayout(ctx);
 
             // Header bar (Drag handle + Collapse + Close)
@@ -691,10 +706,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             LinearLayout padRow = new LinearLayout(ctx);
             padRow.setOrientation(HORIZONTAL);
 
-            // Mini-touchpad surface
+            // Mini-touchpad surface (single-layer dark inset)
             View touchPad = new View(ctx);
-            touchPad.setBackground(UuTheme.roundRect(0xFF282A34, UuTheme.dpF(ctx, 8),
-                    Math.max(1, UuTheme.dp(ctx, 1)), 0x26FFFFFF));
+            touchPad.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_SM));
             touchPad.setOnTouchListener(new OnTouchListener() {
                 float downX, downY, prevX, prevY;
                 long downAt;
@@ -757,8 +771,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                     }
                 }
             };
-            wheelStrip.setBackground(UuTheme.roundRect(0xFF282A34, UuTheme.dpF(ctx, 8),
-                    Math.max(1, UuTheme.dp(ctx, 1)), 0x26FFFFFF));
+            wheelStrip.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_SM));
             wheelStrip.setOnTouchListener(new OnTouchListener() {
                 float prevY;
                 @SuppressLint("ClickableViewAccessibility")
@@ -766,8 +779,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 public boolean onTouch(View v, MotionEvent ev) {
                     if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                         prevY = ev.getY();
-                        v.setBackground(UuTheme.roundRect(0xFF343846, UuTheme.dpF(ctx, 8),
-                                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.SELECTED_BORDER_BLUE));
+                        v.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM));
                         return true;
                     } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
                         float dy = ev.getY() - prevY;
@@ -775,8 +787,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                         if (dy != 0f) engine.onVirtualMouseScroll(dy);
                         return true;
                     } else if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                        v.setBackground(UuTheme.roundRect(0xFF282A34, UuTheme.dpF(ctx, 8),
-                                Math.max(1, UuTheme.dp(ctx, 1)), 0x26FFFFFF));
+                        v.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_SM));
                         return true;
                     }
                     return false;
@@ -798,20 +809,20 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 final int btnCode = ledgerCodes[i];
                 TextView btn = UuTheme.label(ctx, labels[i], 12, Color.WHITE, true);
                 btn.setGravity(Gravity.CENTER);
-                btn.setBackground(UuTheme.roundRect(UuTheme.KEYCAP_BG, UuTheme.dpF(ctx, 6), 0, 0));
+                btn.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
                 btn.setOnTouchListener((v, ev) -> {
                     int act = ev.getActionMasked();
                     if (act == MotionEvent.ACTION_DOWN) {
                         if (!btnHeld[slot]) {
                             btnHeld[slot] = true;
-                            btn.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
+                            btn.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
                             engine.onVirtualMouseButton(btnCode, true);
                         }
                         return true;
                     } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                         if (btnHeld[slot]) {
                             btnHeld[slot] = false;
-                            btn.setBackground(UuTheme.roundRect(UuTheme.KEYCAP_BG, UuTheme.dpF(ctx, 6), 0, 0));
+                            btn.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
                             engine.onVirtualMouseButton(btnCode, false);
                         }
                         return true;
@@ -833,7 +844,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 if (btnHeld[i]) {
                     btnHeld[i] = false;
                     if (mouseBtns[i] != null) {
-                        mouseBtns[i].setBackground(UuTheme.roundRect(UuTheme.KEYCAP_BG, UuTheme.dpF(getContext(), 6), 0, 0));
+                        mouseBtns[i].setBackground(LiquidGlass.secondaryGlassButtonDrawable(getContext(), LiquidGlass.R_XS));
                     }
                     engine.onVirtualMouseButton(ledgerCodes[i], false);
                 }

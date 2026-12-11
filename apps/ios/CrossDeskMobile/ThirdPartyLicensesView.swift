@@ -149,8 +149,9 @@ struct ThirdPartyLicensesView: View {
                 .padding()
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("关于 CrossDesk", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .onValueChange(of: session.hasNetworkConsent) { allowed in
@@ -162,8 +163,9 @@ struct ThirdPartyLicensesView: View {
 struct UpdateDot: View {
     var body: some View {
         Circle()
-            .fill(.red)
-            .frame(width: 8, height: 8)
+            .fill(LGColors.coral)
+            .frame(width: 7, height: 7)
+            .shadow(color: LGColors.coral.opacity(0.65), radius: 3)
             .accessibilityHidden(true)
     }
 }
@@ -202,8 +204,9 @@ private struct OpenSourceComponentsView: View {
                 Text(NSLocalizedString("各组件遵循所列开源许可证，其授予的权利不受本应用普通使用条款限制。查看源码需要网络连接。", comment: ""))
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("开源组件", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -232,8 +235,9 @@ private struct SourceCodeView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("源码与构建说明", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -266,8 +270,9 @@ private struct ComponentLicenseView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(component.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -293,8 +298,8 @@ private struct LicenseTextView: UIViewRepresentable {
         view.dataDetectorTypes = [.link]
         view.adjustsFontForContentSizeCategory = true
         view.font = .preferredFont(forTextStyle: .body)
-        view.textColor = .label
-        view.backgroundColor = .systemBackground
+        view.textColor = UIColor.white.withAlphaComponent(0.90)
+        view.backgroundColor = UIColor(red: 0.039, green: 0.047, blue: 0.071, alpha: 1.0)
         view.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         return view
     }

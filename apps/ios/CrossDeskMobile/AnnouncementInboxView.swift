@@ -4,22 +4,31 @@ struct AnnouncementBadge: View {
     @ObservedObject var inbox: AnnouncementInbox
 
     var body: some View {
-        Image(systemName: "envelope")
-            .font(.system(size: 18, weight: .semibold))
-            .frame(width: 40, height: 40)
-            .background(Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                if inbox.state.unread > 0 {
-                    Text(inbox.state.unread > 99 ? "99+" : "\(inbox.state.unread)")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: 16, minHeight: 16)
-                        .background(.red, in: Capsule())
-                        .offset(x: 5, y: -3)
-                }
+        Group {
+            if #available(iOS 26.0, *) {
+                Image(systemName: "envelope")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(LGColors.inkPrimary)
+            } else {
+                Image(systemName: "envelope")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .frame(width: 38, height: 38)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay { Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6) }
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            if inbox.state.unread > 0 {
+                Text(inbox.state.unread > 99 ? "99+" : "\(inbox.state.unread)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 16, minHeight: 16)
+                    .background(LGColors.coral, in: Capsule())
+                    .offset(x: 6, y: -5)
+            }
+        }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(NSLocalizedString("通知公告", comment: ""))
             .accessibilityValue(inbox.state.unread > 0 ? String(format: NSLocalizedString("%1$@ 条未读", comment: ""), String(describing: inbox.state.unread)) : NSLocalizedString("无未读公告", comment: ""))
@@ -128,8 +137,9 @@ struct AnnouncementInboxView: View {
                 .textCase(nil)
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("通知公告", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -212,6 +222,7 @@ struct AnnouncementDetailView: View {
                     .readableContentWidth()
             }
         }
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("公告详情", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

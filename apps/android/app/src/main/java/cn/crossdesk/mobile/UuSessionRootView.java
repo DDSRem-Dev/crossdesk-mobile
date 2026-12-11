@@ -327,26 +327,26 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         privacyBanner = new LinearLayout(context);
         privacyBanner.setOrientation(LinearLayout.HORIZONTAL);
         privacyBanner.setGravity(Gravity.CENTER_VERTICAL);
-        privacyBanner.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 6),
-                UuTheme.dp(context, 12), UuTheme.dp(context, 6));
-        privacyBanner.setBackground(UuTheme.roundRect(0xE622232A, UuTheme.dpF(context, 18),
-                Math.max(1, UuTheme.dp(context, 1)), UuTheme.BRAND_BLUE));
+        privacyBanner.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 7),
+                UuTheme.dp(context, 10), UuTheme.dp(context, 7));
+        privacyBanner.setBackground(LiquidGlass.glassShell(context, 999, 0.84f, 0.72f, LiquidGlass.ACCENT_AMBER));
         privacyBanner.setElevation(UuTheme.dpF(context, 11));
         privacyBanner.setVisibility(GONE);
 
         ImageView privIcon = new ImageView(context);
-        privIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_safety, UuTheme.SELECTED_BORDER_BLUE));
+        privIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_safety, LiquidGlass.ACCENT_AMBER));
         privacyBanner.addView(privIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 16), UuTheme.dp(context, 16)));
 
-        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
-        privacyBannerText.setPadding(UuTheme.dp(context, 6), 0, UuTheme.dp(context, 8), 0);
+        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, LiquidGlass.INK_PRIMARY, true);
+        LiquidGlass.applyGlassTextShadow(context, privacyBannerText);
+        privacyBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         privacyBanner.addView(privacyBannerText);
 
-        privacyBannerActionBtn = UuTheme.label(context, "退出隐私屏", 11.5f, UuTheme.SELECTED_BORDER_BLUE, true);
-        privacyBannerActionBtn.setPadding(UuTheme.dp(context, 8), UuTheme.dp(context, 3),
-                UuTheme.dp(context, 8), UuTheme.dp(context, 3));
-        privacyBannerActionBtn.setBackground(UuTheme.rippleRoundRect(context, UuTheme.CARD_DARK_ELEVATED, 10, 0, 0));
-        privacyBannerActionBtn.setOnClickListener(v -> hostCallbacks.onTogglePrivacyScreen());
+        privacyBannerActionBtn = LiquidGlass.primaryButton(context, "退出隐私屏", true, () -> hostCallbacks.onTogglePrivacyScreen());
+        privacyBannerActionBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
+        privacyBannerActionBtn.setMinHeight(UuTheme.dp(context, 26));
+        privacyBannerActionBtn.setPadding(UuTheme.dp(context, 10), UuTheme.dp(context, 3),
+                UuTheme.dp(context, 10), UuTheme.dp(context, 3));
         privacyBanner.addView(privacyBannerActionBtn);
 
         LayoutParams pbLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
@@ -360,20 +360,20 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         clipboardBanner.setGravity(Gravity.CENTER_VERTICAL);
         clipboardBanner.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 7),
                 UuTheme.dp(context, 10), UuTheme.dp(context, 7));
-        clipboardBanner.setBackground(UuTheme.roundRect(0xEB20222A, UuTheme.dpF(context, 18),
-                Math.max(1, UuTheme.dp(context, 1)), UuTheme.DIVIDER_DARK));
+        clipboardBanner.setBackground(LiquidGlass.glassShell(context, 999, 0.82f, 0.68f, LiquidGlass.ACCENT_BLUE));
         clipboardBanner.setElevation(UuTheme.dpF(context, 12));
         clipboardBanner.setVisibility(GONE);
 
         ImageView clipIcon = new ImageView(context);
-        clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, UuTheme.SELECTED_BORDER_BLUE));
+        clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, LiquidGlass.ACCENT_BLUE));
         clipboardBanner.addView(clipIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 15), UuTheme.dp(context, 15)));
 
-        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
-        clipboardBannerText.setPadding(UuTheme.dp(context, 6), 0, UuTheme.dp(context, 10), 0);
+        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, LiquidGlass.INK_PRIMARY, false);
+        LiquidGlass.applyGlassTextShadow(context, clipboardBannerText);
+        clipboardBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         clipboardBanner.addView(clipboardBannerText);
 
-        TextView suppressBtn = UuTheme.label(context, "不再提示", 11.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+        TextView suppressBtn = UuTheme.label(context, "不再提示", 11.5f, LiquidGlass.ACCENT_BLUE, true);
         suppressBtn.setPadding(UuTheme.dp(context, 6), UuTheme.dp(context, 2),
                 UuTheme.dp(context, 6), UuTheme.dp(context, 2));
         suppressBtn.setOnClickListener(v -> {
@@ -388,23 +388,22 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         cbLp.topMargin = UuTheme.dp(context, 48);
         addView(clipboardBanner, cbLp);
 
-        // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
+        // Top-Left Persistent Network Status HUD Pill
         networkHudPill = new LinearLayout(context);
         networkHudPill.setOrientation(LinearLayout.HORIZONTAL);
         networkHudPill.setGravity(Gravity.CENTER_VERTICAL);
-        networkHudPill.setPadding(UuTheme.dp(context, 10), UuTheme.dp(context, 4),
-                UuTheme.dp(context, 10), UuTheme.dp(context, 4));
-        networkHudPill.setBackground(UuTheme.roundRect(0xB814161E, UuTheme.dpF(context, 12),
-                Math.max(1, UuTheme.dp(context, 0.8f)), 0x26FFFFFF));
+        networkHudPill.setPadding(UuTheme.dp(context, 10), UuTheme.dp(context, 5),
+                UuTheme.dp(context, 11), UuTheme.dp(context, 5));
+        networkHudPill.setBackground(LiquidGlass.opticalOrb(context, LiquidGlass.R_SM, LiquidGlass.ACCENT_EMERALD, 0.14f));
         networkHudPill.setElevation(UuTheme.dpF(context, 6));
         networkHudPill.setVisibility(GONE);
-        View hudDot = new View(context);
-        hudDot.setBackground(UuTheme.circle(0xFF4CDB90, 0, 0));
-        LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 6), UuTheme.dp(context, 6));
+        View hudDot = LiquidGlass.semanticDot(context, LiquidGlass.ACCENT_EMERALD);
+        LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 9), UuTheme.dp(context, 9));
         hdLp.rightMargin = UuTheme.dp(context, 6);
         networkHudPill.addView(hudDot, hdLp);
-        networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, UuTheme.TEXT_PRIMARY_DARK, true);
-        networkHudText.setFontFeatureSettings("tnum");
+        networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, LiquidGlass.INK_PRIMARY, true);
+        LiquidGlass.setTabular(networkHudText);
+        LiquidGlass.applyGlassTextShadow(context, networkHudText);
         networkHudPill.addView(networkHudText);
         LayoutParams nhLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.LEFT);
@@ -519,6 +518,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean allowVm = prefs.virtualMouseVisible() && !session.isViewOnly()
                 && !fullModalOpen && !keyboardLayer.isPanelVisible();
         viewportCanvas.setVirtualMouseVisible(allowVm);
+        boolean allowVkRuntime = prefs.keymappingEnabled() && !session.isViewOnly()
+                && !fullModalOpen && !kbDockedOpen;
+        vkLayer.setRuntimeKeymappingActive(allowVkRuntime);
         updateNetworkHudVisibility();
     }
 
@@ -583,7 +585,10 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         pushMetricsToEngine();
-        hostCallbacks.onViewportLayoutChanged();
+        post(() -> {
+            pushMetricsToEngine();
+            hostCallbacks.onViewportLayoutChanged();
+        });
     }
 
     @Override
@@ -770,7 +775,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE;
         navAndDrawer.onOrientationChanged(landscape);
         keyboardLayer.onOrientationChanged(landscape);
-        pushMetricsToEngine();
+        post(this::pushMetricsToEngine);
     }
 
     void setSessionGestureExclusion(boolean enabled) {
@@ -964,35 +969,44 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         int pad = UuTheme.dp(ctx, 22);
-        card.setPadding(pad, UuTheme.dp(ctx, 18), pad, UuTheme.dp(ctx, 18));
-        card.setBackground(UuTheme.roundRect(UuTheme.EDITOR_DARK_BG, UuTheme.dpF(ctx, 16),
-                Math.max(1, UuTheme.dp(ctx, 1)), UuTheme.SELECTED_BORDER_BLUE));
+        card.setPadding(pad, UuTheme.dp(ctx, 20), pad, UuTheme.dp(ctx, 20));
+        card.setBackground(LiquidGlass.auroraModalShell(ctx, LiquidGlass.AuroraPreset.BRAND_BLUE, LiquidGlass.R_2XL));
+        card.setClipToOutline(true);
 
         // Top row: Icon + Title + Skip button
         LinearLayout topRow = new LinearLayout(ctx);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        FrameLayout iconChip = new FrameLayout(ctx);
+        iconChip.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM));
         ImageView stepIcon = new ImageView(ctx);
-        stepIcon.setImageDrawable(UuTheme.icon(ctx, icons[onboardingStep], UuTheme.SELECTED_BORDER_BLUE));
-        topRow.addView(stepIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 26), UuTheme.dp(ctx, 26)));
+        stepIcon.setImageDrawable(UuTheme.icon(ctx, icons[onboardingStep], LiquidGlass.ACCENT_BLUE));
+        iconChip.addView(stepIcon, new FrameLayout.LayoutParams(UuTheme.dp(ctx, 20), UuTheme.dp(ctx, 20), Gravity.CENTER));
+        topRow.addView(iconChip, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 36)));
 
-        TextView titleTv = UuTheme.label(ctx, titles[onboardingStep], 16f, UuTheme.TEXT_PRIMARY_DARK, true);
-        titleTv.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10), 0);
+        TextView titleTv = UuTheme.label(ctx, titles[onboardingStep], 16.5f, LiquidGlass.INK_PRIMARY, true);
+        titleTv.setLetterSpacing(-0.015f);
+        titleTv.setPadding(UuTheme.dp(ctx, 12), 0, UuTheme.dp(ctx, 10), 0);
         topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView skipBtn = UuTheme.label(ctx, "跳过指南", 12.5f, UuTheme.TEXT_SECONDARY_DARK, true);
+        TextView skipBtn = UuTheme.label(ctx, "跳过指南", 12.5f, LiquidGlass.INK_SECONDARY, true);
         skipBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4));
         skipBtn.setOnClickListener(v -> closeOnboardingGuide());
         topRow.addView(skipBtn);
         card.addView(topRow);
 
-        card.addView(UuTheme.divider(ctx, true));
-
-        TextView descTv = UuTheme.label(ctx, descriptions[onboardingStep], 13.5f, UuTheme.TEXT_PRIMARY_DARK, false);
-        descTv.setLineSpacing(UuTheme.dpF(ctx, 4), 1f);
-        descTv.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 14));
-        card.addView(descTv);
+        LinearLayout descCard = new LinearLayout(ctx);
+        descCard.setOrientation(LinearLayout.VERTICAL);
+        descCard.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 12));
+        descCard.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
+        TextView descTv = UuTheme.label(ctx, descriptions[onboardingStep], 13.5f, 0xE6FFFFFF, false);
+        descTv.setLineSpacing(UuTheme.dpF(ctx, 4.5f), 1f);
+        descCard.addView(descTv);
+        LinearLayout.LayoutParams dcLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dcLp.topMargin = UuTheme.dp(ctx, 14);
+        dcLp.bottomMargin = UuTheme.dp(ctx, 16);
+        card.addView(descCard, dcLp);
 
         // Step indicator dots + Prev / Next buttons
         LinearLayout bottomRow = new LinearLayout(ctx);

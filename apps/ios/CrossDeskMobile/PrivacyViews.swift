@@ -7,60 +7,62 @@ struct PrivacyConsentView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                PrivacyPolicyDocument()
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 20)
-                    .readableContentWidth()
+                LGInsetCard(cornerRadius: LGRadius.lg, padding: 18) {
+                    PrivacyPolicyDocument()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .readableContentWidth()
             }
-            .background(Color(.systemBackground))
+            .background(LGAuroraBackground(preset: .brandBlue))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 consentActions
             }
             .navigationTitle(NSLocalizedString("隐私政策", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
         }
+        .preferredColorScheme(.dark)
     }
 
     private var consentActions: some View {
         VStack(spacing: 0) {
-            Divider()
+            LGHairlineDivider(horizontalInset: 0)
 
             VStack(spacing: 12) {
                 Toggle(isOn: $hasReadPolicy) {
                     Text(NSLocalizedString("我已阅读并同意《隐私政策》", comment: ""))
                         .font(.subheadline)
+                        .foregroundStyle(LGColors.inkPrimary)
                 }
                 .toggleStyle(ConsentCheckboxStyle())
 
-                Button {
-                    guard hasReadPolicy else { return }
-                    session.acceptNetworkConsent()
-                } label: {
-                    Text(NSLocalizedString("同意并继续", comment: ""))
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 24)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(.blue)
-                .disabled(!hasReadPolicy || !PrivacyPolicyDocument.isAvailable)
+                LGGlassGroup(spacing: 10) {
+                    VStack(spacing: 10) {
+                        Button {
+                            guard hasReadPolicy else { return }
+                            session.acceptNetworkConsent()
+                        } label: {
+                            Text(NSLocalizedString("同意并继续", comment: ""))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGPrimaryGlassButtonStyle())
+                        .disabled(!hasReadPolicy || !PrivacyPolicyDocument.isAvailable)
 
-                Button {
-                    session.declineNetworkConsent()
-                } label: {
-                    Text(NSLocalizedString("暂不同意", comment: ""))
-                        .font(.body)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+                        Button {
+                            session.declineNetworkConsent()
+                        } label: {
+                            Text(NSLocalizedString("暂不同意", comment: ""))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle())
+                    }
                 }
-                .foregroundStyle(.secondary)
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .readableContentWidth()
         }
-        .background(Color(.systemBackground))
+        .background(LGColors.canvasBase.opacity(0.92))
     }
 }
 
@@ -163,8 +165,9 @@ private struct PrivacyAuthorizationView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("隐私与授权", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .alert(NSLocalizedString("是否撤回隐私授权？", comment: ""), isPresented: $confirmWithdrawal) {
@@ -226,8 +229,13 @@ private struct PrivacyPolicyDocument: View {
 struct PrivacyPolicyView: View {
     var body: some View {
         ScrollView {
-            PrivacyPolicyDocument().padding().readableContentWidth()
+            LGInsetCard(cornerRadius: LGRadius.lg, padding: 18) {
+                PrivacyPolicyDocument()
+            }
+            .padding()
+            .readableContentWidth()
         }
+        .background(LGAuroraBackground(preset: .substageIndigo))
         .navigationTitle(NSLocalizedString("隐私政策", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }
