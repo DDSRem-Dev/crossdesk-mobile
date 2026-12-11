@@ -23,8 +23,9 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
     @State private var legacyPcPage: Int = 0
     @State private var floatingLayerKey: String = "main"
+    @State private var floatingLandscapePad: String = "main" // "main" | "control" | "number"
     @State private var floatingCenter: CGPoint?
-    @State private var floatingDragBase: CGPoint?
+    @State private var floatingDragOffset: CGSize = .zero
     @State private var imeComposingHint: String = ""
     @State private var systemImeHeightPt: CGFloat = 0
     @State private var measuredDockedPanelHeight: CGFloat = 0
@@ -84,6 +85,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     .zIndex(50)
             }
         }
+        .coordinateSpace(name: "uuKbSpace")
         .frame(width: containerSize.width, height: containerSize.height, alignment: .bottom)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard controller.keyboardPanelVisible && controller.keyboardTabIndex == 0 else { return }
@@ -655,60 +657,92 @@ struct UuKeyboardAndShortcutsOverlay: View {
     // =========================================================================
     // Tab 3A: Docked 2-Page Legacy PC Keyboard + Persistent Modifier Bar
     // =========================================================================
+    private struct PcKeyCell {
+        let key: String
+        let weight: CGFloat
+        init(_ key: String, _ weight: CGFloat = 1.0) {
+            self.key = key
+            self.weight = weight
+        }
+    }
+
     private var dockedLegacyPcKeyboardBody: some View {
-        let pages: [[[String]]] = isLandscape ? [
+        let pages: [[[PcKeyCell]]] = isLandscape ? [
+            // Landscape Page 0 (13.0u grid; Up sits directly above Down in inverted-T!)
             [
-                ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Back"],
-                ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-                ["Caps Lock", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Enter"],
-                ["Shift", "Z", "X", "C", "V", "B", "N", "M", "Up", "Del"],
-                ["Ctrl", "Win", "Alt", "Space", "Left", "Down", "Right"]
+                [PcKeyCell("Esc"), PcKeyCell("1"), PcKeyCell("2"), PcKeyCell("3"), PcKeyCell("4"), PcKeyCell("5"),
+                 PcKeyCell("6"), PcKeyCell("7"), PcKeyCell("8"), PcKeyCell("9"), PcKeyCell("0"), PcKeyCell("Back", 2.0)],
+                [PcKeyCell("Tab", 1.5), PcKeyCell("Q"), PcKeyCell("W"), PcKeyCell("E"), PcKeyCell("R"), PcKeyCell("T"),
+                 PcKeyCell("Y"), PcKeyCell("U"), PcKeyCell("I"), PcKeyCell("O"), PcKeyCell("P"), PcKeyCell("Del", 1.5)],
+                [PcKeyCell("Caps Lock", 1.75), PcKeyCell("A"), PcKeyCell("S"), PcKeyCell("D"), PcKeyCell("F"), PcKeyCell("G"),
+                 PcKeyCell("H"), PcKeyCell("J"), PcKeyCell("K"), PcKeyCell("L"), PcKeyCell("Enter", 2.25)],
+                [PcKeyCell("Shift", 2.0), PcKeyCell("Z"), PcKeyCell("X"), PcKeyCell("C"), PcKeyCell("V"), PcKeyCell("B"),
+                 PcKeyCell("N"), PcKeyCell("M"), PcKeyCell(","), PcKeyCell("."), PcKeyCell("Up"), PcKeyCell("/")],
+                [PcKeyCell("Ctrl", 1.5), PcKeyCell("Win", 1.5), PcKeyCell("Alt", 1.5), PcKeyCell("Space", 5.5),
+                 PcKeyCell("Left"), PcKeyCell("Down"), PcKeyCell("Right")]
             ],
+            // Landscape Page 1 (12.0u grid; F1-F12, nav/editing cluster, all symbols, inverted-T arrows)
             [
-                ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"],
-                ["Ins", "Home", "PgUp", "Del", "End", "PgDn", "PrtScr", "ScrLK", "Pause"],
-                ["`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"],
-                ["Tab", "Caps Lock", "Shift", "Space", "Up", "Back"],
-                ["Ctrl", "Win", "Alt", "Enter", "Left", "Down", "Right"]
+                ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"].map { PcKeyCell($0) },
+                ["Ins", "Home", "PgUp", "Del", "End", "PgDn", "PrtScr", "ScrLK", "Pause"].map { PcKeyCell($0) },
+                ["`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/", "Back"].map { PcKeyCell($0) },
+                [PcKeyCell("Esc", 1.5), PcKeyCell("Tab", 1.5), PcKeyCell("Caps Lock", 1.8), PcKeyCell("Shift", 1.8),
+                 PcKeyCell("Enter", 3.4), PcKeyCell("Up"), PcKeyCell("Del")],
+                [PcKeyCell("Ctrl", 1.5), PcKeyCell("Win", 1.5), PcKeyCell("Alt", 1.5), PcKeyCell("Space", 4.5),
+                 PcKeyCell("Left"), PcKeyCell("Down"), PcKeyCell("Right")]
             ]
         ] : [
+            // Portrait Page 0 (6 rows, 10.0u grid; full symbols, digits, QWERTY, Space, Enter & inverted-T arrows)
             [
-                ["-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"],
-                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-                ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-                ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Back"],
-                ["Shift", "Z", "X", "C", "V", "B", "N", "M", "Space", "Enter"]
+                ["-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"].map { PcKeyCell($0) },
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { PcKeyCell($0) },
+                ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"].map { PcKeyCell($0) },
+                [PcKeyCell("A", 0.95), PcKeyCell("S", 0.95), PcKeyCell("D", 0.95), PcKeyCell("F", 0.95), PcKeyCell("G", 0.95),
+                 PcKeyCell("H", 0.95), PcKeyCell("J", 0.95), PcKeyCell("K", 0.95), PcKeyCell("L", 0.95), PcKeyCell("Back", 1.45)],
+                [PcKeyCell("Shift", 1.35), PcKeyCell("Z", 0.95), PcKeyCell("X", 0.95), PcKeyCell("C", 0.95), PcKeyCell("V", 0.95),
+                 PcKeyCell("B", 0.95), PcKeyCell("N", 0.95), PcKeyCell("M", 0.95), PcKeyCell("Up", 1.0), PcKeyCell("Del", 1.0)],
+                [PcKeyCell("Esc", 1.1), PcKeyCell("Tab", 1.1), PcKeyCell("Space", 3.4), PcKeyCell("Enter", 1.4),
+                 PcKeyCell("Left", 1.0), PcKeyCell("Down", 1.0), PcKeyCell("Right", 1.0)]
             ],
+            // Portrait Page 1 (6 rows; F1-F12, editing cluster, modifiers & inverted-T arrows)
             [
-                ["Esc", "Tab", "`", "PrtScr", "ScrLK", "Pause"],
-                ["F1", "F2", "F3", "F4", "F5", "F6"],
-                ["F7", "F8", "F9", "F10", "F11", "F12"],
-                ["Ins", "Home", "PgUp", "Del", "End", "PgDn"],
-                ["Caps Lock", "Ctrl", "Win", "Alt", "Up", "Back"],
-                ["Space", "Enter", "Left", "Down", "Right"]
+                ["Esc", "Tab", "`", "PrtScr", "ScrLK", "Pause"].map { PcKeyCell($0) },
+                ["F1", "F2", "F3", "F4", "F5", "F6"].map { PcKeyCell($0) },
+                ["F7", "F8", "F9", "F10", "F11", "F12"].map { PcKeyCell($0) },
+                ["Ins", "Home", "PgUp", "Del", "End", "PgDn"].map { PcKeyCell($0) },
+                [PcKeyCell("Caps Lock", 1.8), PcKeyCell("Ctrl", 1.4), PcKeyCell("Win", 1.4), PcKeyCell("Alt", 1.4),
+                 PcKeyCell("Back", 2.0), PcKeyCell("Up", 1.0), PcKeyCell("Del", 1.0)],
+                [PcKeyCell("Space", 5.0), PcKeyCell("Enter", 2.0),
+                 PcKeyCell("Left", 1.0), PcKeyCell("Down", 1.0), PcKeyCell("Right", 1.0)]
             ]
         ]
 
-        let rowH: CGFloat = isLandscape ? 32 : (legacyPcPage == 1 ? 30 : 36)
+        let horizInset = isLandscape ? max(safeInsets.leading, safeInsets.trailing) : 0
+        let rowInnerW = max(120, containerSize.width - horizInset * 2 - 12)
+        let rowH: CGFloat = isLandscape ? 32 : 33
+        let spacing: CGFloat = 4
+
         return VStack(spacing: 4) {
             persistentModifierBar(includePageFlip: true)
 
             VStack(spacing: 4) {
                 ForEach(Array(pages[legacyPcPage].enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 4) {
-                        ForEach(row, id: \.self) { key in
+                    let totalWeight = max(1.0, row.reduce(CGFloat(0)) { $0 + $1.weight })
+                    let usableW = max(1, rowInnerW - spacing * CGFloat(max(0, row.count - 1)))
+                    HStack(spacing: spacing) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                            let cellW = max(16, usableW * (cell.weight / totalWeight))
                             UuScreenKeyCapView(
-                                canonicalKey: key,
-                                label: displayLabelForPcKey(key),
-                                isSpecial: key.count > 1 && !key.hasPrefix("F"),
+                                canonicalKey: cell.key,
+                                label: displayLabelForPcKey(cell.key),
+                                isSpecial: cell.key.count > 1 && !cell.key.hasPrefix("F"),
                                 shiftRequired: false,
                                 controller: controller
                             )
-                            .frame(maxWidth: key == "Space" ? .infinity : nil)
-                            .layoutPriority(key == "Space" ? 3 : 1)
+                            .frame(width: cellW, height: rowH)
                         }
                     }
-                    .frame(height: rowH)
+                    .frame(width: rowInnerW, height: rowH)
                 }
             }
             .gesture(
@@ -850,11 +884,12 @@ struct UuKeyboardAndShortcutsOverlay: View {
         let usableW = max(270, containerSize.width - safeL - safeR)
         let baseW = min(usableW, isLandscape ? 600 : 390)
         let cardW = max(270, min(usableW, baseW * scale))
-        let rowH = max(25, (isLandscape ? 31 : 36) * scale)
+        let rowH = max(25, (isLandscape ? 30 : 35) * scale)
         let minCX = safeL + cardW / 2
         let maxCX = max(minCX, containerSize.width - safeR - cardW / 2)
-        let minCY = safeT + 90
-        let maxCY = max(minCY, containerSize.height - safeB - 90)
+        let estHalfH = max(90, (rowH * 6 + 92) * 0.5)
+        let minCY = safeT + estHalfH
+        let maxCY = max(minCY, containerSize.height - safeB - estHalfH)
         let resolvedCenter: CGPoint = {
             if let c = floatingCenter {
                 return CGPoint(
@@ -864,11 +899,19 @@ struct UuKeyboardAndShortcutsOverlay: View {
             }
             return CGPoint(
                 x: min(max(minCX, containerSize.width / 2), maxCX),
-                y: min(max(minCY, containerSize.height - safeB - 140), maxCY)
+                y: min(max(minCY, containerSize.height - safeB - estHalfH - 10), maxCY)
             )
         }()
 
-        let rows = loadFloatingRows()
+        let platformKey = session.remotePlatform.rawValue
+        let activeLayer = isLandscape ? floatingLandscapePad : floatingLayerKey
+        let cacheId = "\(platformKey)|\(isLandscape ? "L" : "P")|\(activeLayer)"
+        let rows = UuFloatingLayoutCache.rows(
+            platform: platformKey,
+            isLandscape: isLandscape,
+            layerKey: activeLayer,
+            bridge: controller.bridge
+        )
 
         return VStack(spacing: 5) {
             // Drag Handle + Layer Switcher + Scale + Dock + Close
@@ -876,8 +919,25 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 Text("⠿ 悬浮键盘")
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
+                    .fixedSize(horizontal: true, vertical: false)
 
-                if !isLandscape {
+                if isLandscape {
+                    ForEach([("main", "主键"), ("control", "方向/编辑"), ("number", "小键盘")], id: \.0) { key, title in
+                        let sel = (floatingLandscapePad == key)
+                        Button {
+                            floatingLandscapePad = key
+                        } label: {
+                            Text(title)
+                                .font(.system(size: 11, weight: sel ? .bold : .regular))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
+                                            in: RoundedRectangle(cornerRadius: 5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
                     ForEach([("main", "主键"), ("symbol", "符号"), ("fn", "Fn")], id: \.0) { key, title in
                         let sel = (floatingLayerKey == key)
                         Button {
@@ -891,10 +951,11 @@ struct UuKeyboardAndShortcutsOverlay: View {
                                 .background(sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
                                             in: RoundedRectangle(cornerRadius: 5))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Button {
                     let s = prefs.floatingKeyboardScale
@@ -907,6 +968,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         .padding(.vertical, 3)
                         .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 5))
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     prefs.floatingPcKeyboard = false
@@ -920,6 +982,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         .padding(.vertical, 3)
                         .background(UuColors.cardDarkElevated, in: RoundedRectangle(cornerRadius: 5))
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     controller.keyboardPanelVisible = false
@@ -927,114 +990,224 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     UuIconView(name: "uu_ic_close", size: 16, tint: UuColors.textSecondaryDark)
                         .frame(width: 22, height: 22)
                 }
+                .buttonStyle(.plain)
             }
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 2)
+                DragGesture(minimumDistance: 3, coordinateSpace: .named("uuKbSpace"))
                     .onChanged { val in
-                        let base = floatingDragBase ?? resolvedCenter
-                        if floatingDragBase == nil { floatingDragBase = resolvedCenter }
-                        floatingCenter = CGPoint(
-                            x: min(max(minCX, base.x + val.translation.width), maxCX),
-                            y: min(max(minCY, base.y + val.translation.height), maxCY)
-                        )
+                        let dx = min(max(minCX - resolvedCenter.x, val.translation.width), maxCX - resolvedCenter.x)
+                        let dy = min(max(minCY - resolvedCenter.y, val.translation.height), maxCY - resolvedCenter.y)
+                        floatingDragOffset = CGSize(width: dx, height: dy)
                     }
-                    .onEnded { _ in floatingDragBase = nil }
+                    .onEnded { val in
+                        let nx = min(max(minCX, resolvedCenter.x + val.translation.width), maxCX)
+                        let ny = min(max(minCY, resolvedCenter.y + val.translation.height), maxCY)
+                        floatingCenter = CGPoint(x: nx, y: ny)
+                        floatingDragOffset = .zero
+                    }
             )
 
             persistentModifierBar(includePageFlip: false)
 
-            VStack(spacing: 3) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, items in
-                    let totalUnits = max(1.0, items.reduce(0.0) { $0 + $1.width })
-                    GeometryReader { rGeo in
-                        HStack(spacing: 2) {
-                            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                                let itemW = max(14, (rGeo.size.width - CGFloat(max(0, items.count - 1)) * 2) * CGFloat(item.width / totalUnits))
-                                if item.isDisabled {
-                                    Color.clear.frame(width: itemW, height: rowH)
-                                } else if item.keyCode < 0 {
-                                    Button {
-                                        if item.keyCode == -2 {
-                                            floatingLayerKey = (floatingLayerKey == "symbol") ? "main" : "symbol"
-                                        } else if item.keyCode == -3 {
-                                            floatingLayerKey = (floatingLayerKey == "fn") ? "main" : "fn"
-                                        } else {
-                                            floatingLayerKey = "main"
-                                        }
-                                    } label: {
-                                        Text(item.display.isEmpty ? "主键" : item.display)
-                                            .font(.system(size: 10.5, weight: .bold))
-                                            .foregroundStyle(UuColors.selectedBorderBlue)
-                                            .frame(width: itemW, height: rowH)
-                                            .background(UuColors.keycapSpecialBg, in: RoundedRectangle(cornerRadius: 5))
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    UuScreenKeyCapView(
-                                        canonicalKey: item.canonicalKey,
-                                        label: item.display,
-                                        isSpecial: item.isFunctional,
-                                        shiftRequired: item.shiftRequired,
-                                        controller: controller
-                                    )
-                                    .frame(width: itemW, height: rowH)
-                                }
-                            }
-                        }
+            UuFloatingKeyRowsView(
+                cacheId: cacheId,
+                rows: rows,
+                innerWidth: max(120, cardW - 16),
+                rowHeight: rowH,
+                controller: controller,
+                onSwitchLayer: { code in
+                    if isLandscape {
+                        floatingLandscapePad = "main"
+                    } else if code == -2 {
+                        floatingLayerKey = (floatingLayerKey == "symbol") ? "main" : "symbol"
+                    } else if code == -3 {
+                        floatingLayerKey = (floatingLayerKey == "fn") ? "main" : "fn"
+                    } else {
+                        floatingLayerKey = "main"
                     }
-                    .frame(height: rowH)
                 }
-            }
+            )
+            .equatable()
         }
         .padding(8)
         .frame(width: cardW)
         .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .drawer))
         .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
         .position(resolvedCenter)
+        .offset(floatingDragOffset)
     }
+}
 
-    private struct FloatingKeySpec {
-        let keyCode: Int
-        let canonicalKey: String
-        let display: String
-        let width: Double
-        let isFunctional: Bool
-        let isDisabled: Bool
-        let shiftRequired: Bool
-    }
+private struct UuFloatingKeySpec: Equatable {
+    let keyCode: Int
+    let canonicalKey: String
+    let display: String
+    let width: Double
+    let isFunctional: Bool
+    let isDisabled: Bool
+    let shiftRequired: Bool
+}
 
-    private func loadFloatingRows() -> [[FloatingKeySpec]] {
-        let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: session.remotePlatform.rawValue)
+private enum UuFloatingLayoutCache {
+    private static var cache: [String: [[UuFloatingKeySpec]]] = [:]
+
+    static func rows(platform: String, isLandscape: Bool, layerKey: String, bridge: UuSessionBridge) -> [[UuFloatingKeySpec]] {
+        let cacheKey = "\(platform)|\(isLandscape ? "L" : "P")|\(layerKey)"
+        if let hit = cache[cacheKey] { return hit }
+
+        let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: platform)
         guard let data = catStr.data(using: .utf8),
               let cat = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let layouts = cat["floatingLayouts"] as? [String: Any] else {
             return []
         }
-        let key = isLandscape ? "landscape" : floatingLayerKey
-        guard let doc = layouts[key] as? [String: Any],
-              let rowList = doc["keyRowList"] as? [[String: Any]] else {
-            return []
+        let isMac = (platform == "macos")
+
+        func localizeDisplay(_ disp: String, canonical: String, keyCode: Int) -> String {
+            if keyCode == -1 { return "主键" }
+            if keyCode == -2 { return "符号" }
+            if disp == "Space" || canonical == "Space" { return "空格" }
+            if isMac {
+                if disp == "Win" || canonical == "Win" || canonical == "Right Win" { return "⌘" }
+                if disp == "Alt" || canonical == "Alt" || canonical == "Right Alt" { return "Opt" }
+            }
+            return disp.isEmpty ? canonical : disp
         }
-        return rowList.compactMap { rowObj in
-            guard let items = rowObj["keyItemList"] as? [[String: Any]] else { return nil }
-            return items.map { it in
-                let code = it["keyCode"] as? Int ?? 0
-                let disp = it["displayName"] as? String ?? ""
-                let style = it["style"] as? String ?? ""
-                let shiftReq = it["shiftRequired"] as? Bool ?? false
-                let w = it["width"] as? Double ?? 1.0
-                let mapped = code > 0 ? controller.bridge.androidKeyCode(toUiName: code) : ""
-                let canon = mapped.isEmpty ? disp : mapped
-                return FloatingKeySpec(
-                    keyCode: code,
-                    canonicalKey: canon,
-                    display: disp.isEmpty ? canon : disp,
-                    width: max(0.3, w),
-                    isFunctional: style == "functional",
-                    isDisabled: style == "disabled" || (code == 0 && disp.isEmpty),
-                    shiftRequired: shiftReq
-                )
+
+        var result: [[UuFloatingKeySpec]] = []
+
+        if isLandscape && (layerKey == "control" || layerKey == "number") {
+            if let doc = layouts["landscape"] as? [String: Any],
+               let sidebar = doc["sidebar"] as? [String: Any],
+               let segments = sidebar["segments"] as? [[String: Any]] {
+                let segIdx = (layerKey == "control") ? 0 : 1
+                if segments.indices.contains(segIdx),
+                   let items = segments[segIdx]["items"] as? [[String: Any]] {
+                    let cols = max(1, segments[segIdx]["columns"] as? Int ?? 3)
+                    let maxRow = items.compactMap { $0["row"] as? Int }.max() ?? 4
+                    for r in 0...maxRow {
+                        let rowItems = items.filter { ($0["row"] as? Int ?? -1) == r }
+                            .sorted { ($0["column"] as? Int ?? 0) < ($1["column"] as? Int ?? 0) }
+                        if rowItems.isEmpty { continue }
+                        var specs: [UuFloatingKeySpec] = []
+                        var colCursor = 0
+                        for it in rowItems {
+                            let col = it["column"] as? Int ?? colCursor
+                            if col > colCursor {
+                                for _ in colCursor..<col {
+                                    specs.append(UuFloatingKeySpec(keyCode: 0, canonicalKey: "", display: "", width: 1.0, isFunctional: false, isDisabled: true, shiftRequired: false))
+                                }
+                            }
+                            let span = max(1, it["columnSpan"] as? Int ?? 1)
+                            let code = it["keyCode"] as? Int ?? 0
+                            let disp = it["displayName"] as? String ?? ""
+                            let style = it["style"] as? String ?? ""
+                            let mapped = code > 0 ? bridge.androidKeyCode(toUiName: code) : ""
+                            let canon = mapped.isEmpty ? disp : mapped
+                            specs.append(UuFloatingKeySpec(
+                                keyCode: code,
+                                canonicalKey: canon,
+                                display: localizeDisplay(disp, canonical: canon, keyCode: code),
+                                width: Double(span),
+                                isFunctional: style == "functional",
+                                isDisabled: style == "disabled" || (code == 0 && disp.isEmpty),
+                                shiftRequired: false
+                            ))
+                            colCursor = col + span
+                        }
+                        while colCursor < cols {
+                            specs.append(UuFloatingKeySpec(keyCode: 0, canonicalKey: "", display: "", width: 1.0, isFunctional: false, isDisabled: true, shiftRequired: false))
+                            colCursor += 1
+                        }
+                        result.append(specs)
+                    }
+                }
+            }
+        } else {
+            let docKey = isLandscape ? "landscape" : layerKey
+            if let doc = layouts[docKey] as? [String: Any],
+               let rowList = doc["keyRowList"] as? [[String: Any]] {
+                result = rowList.compactMap { rowObj in
+                    guard let items = rowObj["keyItemList"] as? [[String: Any]] else { return nil }
+                    return items.map { it in
+                        let code = it["keyCode"] as? Int ?? 0
+                        let disp = it["displayName"] as? String ?? ""
+                        let style = it["style"] as? String ?? ""
+                        let shiftReq = it["shiftRequired"] as? Bool ?? false
+                        let w = it["width"] as? Double ?? 1.0
+                        let mapped = code > 0 ? bridge.androidKeyCode(toUiName: code) : ""
+                        let canon = mapped.isEmpty ? disp : mapped
+                        return UuFloatingKeySpec(
+                            keyCode: code,
+                            canonicalKey: canon,
+                            display: localizeDisplay(disp, canonical: canon, keyCode: code),
+                            width: max(0.3, w),
+                            isFunctional: style == "functional",
+                            isDisabled: style == "disabled" || (code == 0 && disp.isEmpty),
+                            shiftRequired: shiftReq
+                        )
+                    }
+                }
+            }
+        }
+
+        cache[cacheKey] = result
+        return result
+    }
+}
+
+private struct UuFloatingKeyRowsView: View, Equatable {
+    let cacheId: String
+    let rows: [[UuFloatingKeySpec]]
+    let innerWidth: CGFloat
+    let rowHeight: CGFloat
+    let controller: UuSessionController
+    let onSwitchLayer: (Int) -> Void
+
+    static func == (lhs: UuFloatingKeyRowsView, rhs: UuFloatingKeyRowsView) -> Bool {
+        lhs.cacheId == rhs.cacheId
+            && abs(lhs.innerWidth - rhs.innerWidth) < 0.5
+            && abs(lhs.rowHeight - rhs.rowHeight) < 0.5
+    }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, items in
+                let totalUnits = max(1.0, items.reduce(0.0) { $0 + $1.width })
+                let usableW = max(1, innerWidth - CGFloat(max(0, items.count - 1)) * 2)
+                HStack(spacing: 2) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        let itemW = max(14, usableW * CGFloat(item.width / totalUnits))
+                        if item.isDisabled {
+                            Color.clear.frame(width: itemW, height: rowHeight)
+                        } else if item.keyCode < 0 {
+                            Button {
+                                onSwitchLayer(item.keyCode)
+                            } label: {
+                                Text(item.display.isEmpty ? "主键" : item.display)
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(UuColors.selectedBorderBlue)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .frame(width: itemW, height: rowHeight)
+                                    .background(UuColors.keycapSpecialBg, in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            UuScreenKeyCapView(
+                                canonicalKey: item.canonicalKey,
+                                label: item.display,
+                                isSpecial: item.isFunctional,
+                                shiftRequired: item.shiftRequired,
+                                controller: controller
+                            )
+                            .frame(width: itemW, height: rowHeight)
+                        }
+                    }
+                }
+                .frame(width: innerWidth, height: rowHeight)
             }
         }
     }

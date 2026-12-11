@@ -234,11 +234,17 @@ UuKeyMapper::UuKeyMapper() {
   }
   // Additional legacy/display aliases recognized by screen keyboard & VK labels
   const std::pair<const char*, int32_t> aliases[] = {
-      {"Back", 0x08},     {"Backspace", 0x08}, {"Del", 0x2E},        {"Delete", 0x2E},
-      {"Caps Lock", 0x14},{"Caps", 0x14},      {"PrtScr", 0x2C},     {"ScrLK", 0x91},
-      {"Pause", 0x13},    {"Ins", 0x2D},       {"PgUp", 0x21},       {"PgDn", 0x22},
-      {"Control", 0x11},  {"Option", 0x12},    {"Command", 0x5B},    {"⌘", 0x5B},
-      {"~  `", 0xC0},     {"\" '", 0xDE},
+      {"Back", 0x08},     {"Backspace", 0x08}, {"⌫", 0x08},          {"Del", 0x2E},
+      {"Delete", 0x2E},   {"Caps Lock", 0x14}, {"Caps", 0x14},       {"PrtScr", 0x2C},
+      {"PrtSc", 0x2C},    {"ScrLK", 0x91},     {"Scrl", 0x91},       {"Pause", 0x13},
+      {"Ins", 0x2D},      {"Insert", 0x2D},    {"PgUp", 0x21},       {"PgUP", 0x21},
+      {"PageUp", 0x21},   {"PgDn", 0x22},      {"PageDown", 0x22},   {"Control", 0x11},
+      {"Option", 0x12},   {"Command", 0x5B},   {"⌘", 0x5B},          {"⏎", 0x0D},
+      {"~  `", 0xC0},     {"\" '", 0xDE},      {"`", 0xC0},          {"~", 0xC0},
+      {"=", 0xBB},        {"[", 0xDB},         {"]", 0xDD},          {"\\", 0xDC},
+      {";", 0xBA},        {"'", 0xDE},         {",", 0xBC},
+      {"Num/", 0x6F},     {"Num*", 0x6A},      {"Num-", 0x6D},       {"Num+", 0x6B},
+      {"Num.", 0x6E},     {"NumEnter", 0x0D},
   };
   for (const auto& [alias, vk] : aliases) {
     if (ui_name_to_vk_.find(alias) == ui_name_to_vk_.end()) {
@@ -246,6 +252,17 @@ UuKeyMapper::UuKeyMapper() {
       sorted_ui_names_desc_.emplace_back(alias);
     }
   }
+  // Ensure main-keyboard punctuation '-', '.', '/' emit OEM VKs (so Shift produces '_', '>', '?'),
+  // while keeping dedicated numpad Android keycodes mapped to their distinct Num* UI names.
+  ui_name_to_vk_["-"] = 0xBD;
+  ui_name_to_vk_["."] = 0xBE;
+  ui_name_to_vk_["/"] = 0xBF;
+  android_to_ui_name_[154] = "Num/";
+  android_to_ui_name_[155] = "Num*";
+  android_to_ui_name_[156] = "Num-";
+  android_to_ui_name_[157] = "Num+";
+  android_to_ui_name_[158] = "Num.";
+  android_to_ui_name_[160] = "NumEnter";
 
   std::sort(sorted_ui_names_desc_.begin(), sorted_ui_names_desc_.end(),
             [](const std::string& a, const std::string& b) {

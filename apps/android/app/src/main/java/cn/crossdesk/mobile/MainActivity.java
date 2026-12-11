@@ -207,17 +207,34 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         safeArea.addView(root,new FrameLayout.LayoutParams(-1,-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         safeArea.setOnApplyWindowInsetsListener((view,insets)->{
             if(dark&&(pictureInPictureUi||isInPictureInPictureMode())){view.setPadding(0,0,0,0);return insets;}
+            boolean isLand=getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
             if(android.os.Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                int padL=bars.left,padT=bars.top,padR=bars.right,padB=bars.bottom;
+                if(isLand&&android.os.Build.VERSION.SDK_INT>=31){
+                    android.view.RoundedCorner tl=insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+                    android.view.RoundedCorner bl=insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT);
+                    android.view.RoundedCorner tr=insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+                    android.view.RoundedCorner br=insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT);
+                    int rL=Math.max(tl!=null?tl.getRadius():0,bl!=null?bl.getRadius():0);
+                    int rR=Math.max(tr!=null?tr.getRadius():0,br!=null?br.getRadius():0);
+                    padL=Math.max(padL,Math.round(rL*0.48f));
+                    padR=Math.max(padR,Math.round(rR*0.48f));
+                }
                 if(dark){
-                    view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                    int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom);
+                    if(isLand){
+                        int minSide=dp(12);
+                        padL=Math.max(padL,minSide);
+                        padR=Math.max(padR,minSide);
+                    }
+                    view.setPadding(padL,padT,padR,padB);
+                    int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-padB);
                     boolean imeVis=insets.isVisible(WindowInsets.Type.ime());
-                    if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,bars.bottom);
+                    if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,padB);
                     if(uuSession!=null)uuSession.onSystemImeInsets(imeHeight,imeVis);
                 }else{
                     android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
-                    view.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));
+                    view.setPadding(padL,padT,padR,Math.max(padB,ime.bottom));
                 }
             }else{
                 int l=insets.getSystemWindowInsetLeft();
@@ -232,6 +249,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         r=Math.max(r,cutout.getSafeInsetRight());
                         b=Math.max(b,cutout.getSafeInsetBottom());
                     }
+                }
+                if(dark&&isLand){
+                    int minSide=dp(12);
+                    l=Math.max(l,minSide);
+                    r=Math.max(r,minSide);
                 }
                 view.setPadding(l,t,r,b);
             }

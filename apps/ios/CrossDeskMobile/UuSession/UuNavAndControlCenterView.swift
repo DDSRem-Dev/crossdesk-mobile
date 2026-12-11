@@ -3,7 +3,7 @@ import UIKit
 
 /// M4 Layer 5 + Layer 6 on iOS:
 /// - 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball
-/// - Orientation-Adaptive Heterogeneous 4-Item Primary Nav Bar (#B3000000)
+/// - Orientation-Adaptive Compact 5-Item Primary Nav Bar (操作/鼠标/键盘/桌面/窗口)
 /// - Control Center Drawer Stack (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项)
 struct UuNavAndControlCenterOverlay: View {
     @ObservedObject var session: RemoteSessionModel
@@ -45,7 +45,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .transition(.opacity)
             }
 
-            // Primary 4-Item Navigation Bar (Layer 5)
+            // Primary 5-Item Compact Navigation Bar (Layer 5)
             if !navCollapsedToBall {
                 primaryNavigationBar
             }
@@ -128,10 +128,27 @@ struct UuNavAndControlCenterOverlay: View {
     }
 
     // =========================================================================
-    // Heterogeneous 4-Item Primary Navigation Bar
-    // Landscape (right vertical, top->bottom): 操作, 键盘, 显示桌面, 显示所有窗口
-    // Portrait (bottom horizontal, left->right): 显示所有窗口, 显示桌面, 键盘, 操作
+    // Compact 5-Item Primary Navigation Bar (all 2-char Chinese labels)
+    // Landscape (right vertical, top->bottom): 操作, 鼠标, 键盘, 桌面, 窗口
+    // Portrait (bottom horizontal, left->right): 窗口, 桌面, 键盘, 鼠标, 操作
     // =========================================================================
+    private var landscapeDynamicIslandOnRight: Bool {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { return true }
+        return scene.interfaceOrientation == .landscapeLeft
+    }
+
+    private var landscapeRightEdgeInset: CGFloat {
+        // When the Dynamic Island / notch is on the left (.landscapeRight), keep the compact
+        // vertically-centered right strip tucked into the right letterbox margin (12pt) instead
+        // of pushing it 59pt inward over the desktop canvas. When flipped (.landscapeLeft),
+        // honor the full trailing safe area so the strip clears the Dynamic Island cleanly.
+        landscapeDynamicIslandOnRight ? max(10, safeInsets.trailing) : 12
+    }
+
     private var primaryNavigationBar: some View {
         struct NavItem: Identifiable {
             let id: String
@@ -141,75 +158,99 @@ struct UuNavAndControlCenterOverlay: View {
             let action: () -> Void
         }
 
+        let isVmShowing = prefs.virtualMouseVisible && !session.viewOnly && !controller.keyboardPanelVisible
+
         let opItem = NavItem(id: "op", title: "操作", icon: "uu_ic_nav_operate", active: controller.controlCenterVisible) {
             if controller.controlCenterVisible { closeControlCenter() } else { openControlCenter() }
+        }
+        let mouseItem = NavItem(id: "mouse", title: "鼠标", icon: "uu_ic_virtual_mouse", active: isVmShowing) {
+            closeControlCenter()
+            if session.viewOnly {
+                controller.showToast("仅观看模式下无法开启虚拟鼠标")
+                return
+            }
+            if isVmShowing {
+                prefs.virtualMouseVisible = false
+                controller.onVirtualMouseHidden()
+            } else {
+                if controller.keyboardPanelVisible {
+                    controller.keyboardPanelVisible = false
+                }
+                prefs.virtualMouseVisible = true
+            }
         }
         let kbItem = NavItem(id: "kb", title: "键盘", icon: "uu_ic_nav_keyboard", active: controller.keyboardPanelVisible) {
             closeControlCenter()
             controller.keyboardPanelVisible.toggle()
         }
-        let deskItem = NavItem(id: "desk", title: "显示桌面", icon: "uu_ic_nav_desktop", active: false) {
+        let deskItem = NavItem(id: "desk", title: "桌面", icon: "uu_ic_nav_desktop", active: false) {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowDesktop)
         }
-        let winItem = NavItem(id: "win", title: isLandscape ? "显示所有\n窗口" : "显示所有窗口", icon: "uu_ic_nav_windows", active: false) {
+        let winItem = NavItem(id: "win", title: "窗口", icon: "uu_ic_nav_windows", active: false) {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowAllWindows)
         }
 
-        let items = isLandscape ? [opItem, kbItem, deskItem, winItem] : [winItem, deskItem, kbItem, opItem]
+        let items = isLandscape
+            ? [opItem, mouseItem, kbItem, deskItem, winItem]
+            : [winItem, deskItem, kbItem, mouseItem, opItem]
 
         return Group {
             if isLandscape {
-                let rightEdge = max(6, safeInsets.trailing)
+                let navW: CGFloat = 48
+                let rightEdge = landscapeRightEdgeInset
                 let topEdge = max(8, safeInsets.top)
                 let bottomEdge = max(8, safeInsets.bottom)
-                let barH = max(120, containerSize.height - topEdge - bottomEdge)
-                VStack(spacing: 4) {
+                let availH = max(200, containerSize.height - topEdge - bottomEdge)
+                let barH = min(availH, 260)
+                VStack(spacing: 2) {
                     ForEach(items) { item in
                         navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
                     }
                 }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 4)
-                .frame(width: 64, height: barH)
-                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
-                .position(x: containerSize.width - rightEdge - 32, y: topEdge + barH / 2)
+                .padding(.vertical, 5)
+                .padding(.horizontal, 3)
+                .frame(width: navW, height: barH)
+                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .dock))
+                .position(x: containerSize.width - rightEdge - navW / 2, y: topEdge + availH / 2)
             } else {
                 let bottomEdge = max(8, safeInsets.bottom)
-                HStack(spacing: 4) {
+                let hEdge = max(12, max(safeInsets.leading, safeInsets.trailing))
+                let barH: CGFloat = 50
+                HStack(spacing: 2) {
                     ForEach(items) { item in
                         navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
                     }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 5)
                 .padding(.vertical, 4)
-                .frame(width: max(200, containerSize.width - 16), height: 56)
-                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
-                .position(x: containerSize.width / 2, y: containerSize.height - bottomEdge - 28)
+                .frame(width: max(220, containerSize.width - hEdge * 2), height: barH)
+                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .dock))
+                .position(x: containerSize.width / 2, y: containerSize.height - bottomEdge - barH / 2)
             }
         }
     }
 
     private func navButton(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                UuIconView(name: icon, size: 20, tint: active ? LGColors.blue : LGColors.inkPrimary)
+            VStack(spacing: 2) {
+                UuIconView(name: icon, size: 17, tint: active ? LGColors.blue : LGColors.inkPrimary)
                 Text(title)
-                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .font(.system(size: 9.5, weight: active ? .bold : .medium))
                     .foregroundStyle(active ? LGColors.blue : LGColors.inkPrimary)
                     .multilineTextAlignment(.center)
-                    .lineLimit(isLandscape ? 2 : 1)
-                    .minimumScaleFactor(0.78)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .lgGlassTextShadow()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
                     .fill(active ? LGColors.blue.opacity(0.22) : Color.clear)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
                     .strokeBorder(active ? LGColors.blue.opacity(0.45) : Color.clear, lineWidth: 0.75)
             )
         }
@@ -220,16 +261,16 @@ struct UuNavAndControlCenterOverlay: View {
     // Control Center Drawer Container & Sub-Pages
     // =========================================================================
     private var drawerContainer: some View {
-        let rightEdge = isLandscape ? max(6, safeInsets.trailing) : 8
-        let leftEdge = isLandscape ? max(8, safeInsets.leading) : 8
+        let rightEdge = isLandscape ? landscapeRightEdgeInset : max(12, safeInsets.trailing)
+        let leftEdge = isLandscape ? max(12, safeInsets.leading) : max(12, safeInsets.leading)
         let topEdge = max(8, safeInsets.top)
         let bottomEdge = max(8, safeInsets.bottom)
         let navOffset: CGFloat = navCollapsedToBall
             ? (isLandscape ? rightEdge + 4 : bottomEdge + 4)
-            : (isLandscape ? (rightEdge + 72) : (bottomEdge + 64))
+            : (isLandscape ? (rightEdge + 56) : (bottomEdge + 58))
         let drawerW: CGFloat = isLandscape
-            ? min(352, max(276, containerSize.width - navOffset - leftEdge - 8))
-            : max(260, containerSize.width - 16)
+            ? min(348, max(260, containerSize.width - navOffset - leftEdge - 8))
+            : max(260, containerSize.width - leftEdge - rightEdge)
         let drawerH: CGFloat = isLandscape
             ? max(220, containerSize.height - topEdge - bottomEdge)
             : min(containerSize.height * 0.48, min(430, max(260, containerSize.height - navOffset - topEdge - 12)))

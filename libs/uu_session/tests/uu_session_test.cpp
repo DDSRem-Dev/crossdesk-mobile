@@ -406,6 +406,40 @@ void TestTouchCursorSafetyZoneRotationAndKeyboard() {
     assert(saw_win && saw_d);
     assert(!win_session.Ledger().HasAnyHeld());
   }
+
+  // 6. All docked PC keyboard punctuation/arrows/modifiers & floating numpad keys map to valid VKs
+  {
+    UuKeyMapper km;
+    const char* docked_keys[] = {
+        "Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Back",
+        "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "Del",
+        "Caps Lock", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Enter",
+        "Shift", "Z", "X", "C", "V", "B", "N", "M", "Up", "Down", "Left", "Right",
+        "Ctrl", "Win", "Alt", "Space",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+        "Ins", "Home", "PgUp", "End", "PgDn", "PrtScr", "ScrLK", "Pause",
+        "`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"
+    };
+    for (const char* k : docked_keys) {
+      assert(km.UiKeyNameToWindowsVk(k) > 0);
+    }
+    assert(km.UiKeyNameToWindowsVk("-") == 0xBD);
+    assert(km.UiKeyNameToWindowsVk(".") == 0xBE);
+    assert(km.UiKeyNameToWindowsVk("/") == 0xBF);
+    assert(km.UiKeyNameToWindowsVk("`") == 0xC0);
+    assert(km.UiKeyNameToWindowsVk("[") == 0xDB);
+    assert(km.UiKeyNameToWindowsVk("]") == 0xDD);
+    assert(km.UiKeyNameToWindowsVk("\\") == 0xDC);
+    assert(km.UiKeyNameToWindowsVk(";") == 0xBA);
+    assert(km.UiKeyNameToWindowsVk("'") == 0xDE);
+    assert(km.UiKeyNameToWindowsVk(",") == 0xBC);
+    assert(km.UiKeyNameToWindowsVk("=") == 0xBB);
+    assert(km.AndroidKeyCodeToUiName(160) == "NumEnter");
+    assert(km.UiKeyNameToWindowsVk("NumEnter") == 0x0D);
+    assert(km.UiKeyNameToWindowsVk(km.AndroidKeyCodeToUiName(154)) == 0x6F);
+    assert(km.UiKeyNameToWindowsVk(km.AndroidKeyCodeToUiName(156)) == 0x6D);
+    assert(km.UiKeyNameToWindowsVk(km.AndroidKeyCodeToUiName(158)) == 0x6E);
+  }
 }
 
 }  // namespace

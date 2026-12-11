@@ -76,9 +76,21 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     // Built-in PC Keyboard State
     private int legacyPcPage = 0; // 0 = Page 1, 1 = Page 2
     private String floatingLayerKey = "main"; // main, symbol, fn
+    private String floatingLandscapePad = "main"; // main, control, number
+    private String cachedCatalogPlatform = null;
+    private JSONObject cachedCatalogJson = null;
     private float floatingOffsetX = Float.NaN;
     private float floatingOffsetY = Float.NaN;
     private final long[] modLastTapTime = new long[4];
+
+    private JSONObject getCachedStaticCatalog() {
+        if (cachedCatalogJson != null && hostPlatform.equals(cachedCatalogPlatform)) {
+            return cachedCatalogJson;
+        }
+        cachedCatalogPlatform = hostPlatform;
+        cachedCatalogJson = UuNativeEngine.getStaticCatalog(hostPlatform);
+        return cachedCatalogJson;
+    }
 
     UuKeyboardAndShortcutViews(Context context, NativeSession session, UuNativeEngine engine,
                                UuPrefs prefs, Callbacks callbacks) {
@@ -129,6 +141,10 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     boolean isPanelVisible() {
         return panelVisible;
+    }
+
+    boolean isFloatingPcKeyboardShowing() {
+        return panelVisible && activeTab == TAB_PC_KEYBOARD && prefs.floatingPcKeyboard();
     }
 
     boolean isModalEditorOpen() {
@@ -294,7 +310,10 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         dockedPanel.removeAllViews();
 
         LayoutParams dLp = (LayoutParams) dockedPanel.getLayoutParams();
-        dLp.bottomMargin = (activeTab == TAB_IME) ? systemImeHeightPx : 0;
+        int hMargin = UuTheme.dp(ctx, isLandscape ? 14 : 8);
+        dLp.leftMargin = hMargin;
+        dLp.rightMargin = hMargin;
+        dLp.bottomMargin = (activeTab == TAB_IME) ? systemImeHeightPx : UuTheme.dp(ctx, 4);
         dockedPanel.setLayoutParams(dLp);
 
         // Top 3-Tab Header
@@ -352,6 +371,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                     shortcutEditMode = false;
                     activeTab = tabIdx;
                     renderActivePanel();
+                    callbacks.onPanelVisibilityChanged(panelVisible);
                 }
             });
             tabsWrap.addView(tab);
@@ -392,6 +412,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                         prefs.persistentModifierLock(), prefs.virtualMouseFollowsPointer(),
                         prefs.adaptiveAntiOcclusion());
                 renderActivePanel();
+                callbacks.onPanelVisibilityChanged(panelVisible);
             });
             bar.addView(floatBtn);
         }
@@ -1035,9 +1056,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         };
         rowsWrap.setOrientation(LinearLayout.VERTICAL);
 
-        String[][][] pages = getLegacyKeyboardPages();
-        String[][] activeRows = pages[legacyPcPage];
-        for (String[] rowKeys : activeRows) {
+        KeyCell[][][] pages = getLegacyKeyboardPages();
+        KeyCell[][] activeRows = pages[legacyPcPage];
+        for (KeyCell[] rowKeys : activeRows) {
             rowsWrap.addView(buildPcKeyRow(ctx, rowKeys));
         }
 
@@ -1163,63 +1184,73 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         return bar;
     }
 
-    private String[][][] getLegacyKeyboardPages() {
-        if (!isLandscape) {
-            // Portrait heterogeneous 2-page layout (Spec §2):
-            // Page 1: dedicated symbol row + number row + QWERTY + bottom row
-            // Page 2: 6-column functional grid (Esc/Tab/~/PrtScr/ScrLK/Pause + F1-F12 + editing cluster + arrows)
-            String[][] pPage1 = {
-                    {"-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"},
-                    {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
-                    {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"},
-                    {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Back"},
-                    {"Shift", "Z", "X", "C", "V", "B", "N", "M", "Space", "Enter"}
-            };
-            String[][] pPage2 = {
-                    {"Esc", "Tab", "`", "PrtScr", "ScrLK", "Pause"},
-                    {"F1", "F2", "F3", "F4", "F5", "F6"},
-                    {"F7", "F8", "F9", "F10", "F11", "F12"},
-                    {"Ins", "Home", "PgUp", "Del", "End", "PgDn"},
-                    {"Caps Lock", "Ctrl", "Win", "Alt", "Up", "Back"},
-                    {"Space", "Enter", "Left", "Down", "Right"}
-            };
-            return new String[][][]{pPage1, pPage2};
-        }
-        String[][] page1 = {
-                {"Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Back"},
-                {"Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"},
-                {"Caps Lock", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Enter"},
-                {"Shift", "Z", "X", "C", "V", "B", "N", "M", "Up", "Del"},
-                {"Ctrl", "Win", "Alt", "Space", "Left", "Down", "Right"}
-        };
-        String[][] page2 = {
-                {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"},
-                {"Ins", "Home", "PgUp", "Del", "End", "PgDn", "PrtScr", "ScrLK", "Pause"},
-                {"`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"},
-                {"Tab", "Caps Lock", "Shift", "Space", "Up", "Back"},
-                {"Ctrl", "Win", "Alt", "Enter", "Left", "Down", "Right"}
-        };
-        return new String[][][]{page1, page2};
+    private record KeyCell(String key, float weight) {}
+
+    private static KeyCell k(String key) {
+        return new KeyCell(key, 1.0f);
     }
 
-    private View buildPcKeyRow(Context ctx, String[] keys) {
+    private static KeyCell k(String key, float weight) {
+        return new KeyCell(key, weight);
+    }
+
+    private KeyCell[][][] getLegacyKeyboardPages() {
+        if (!isLandscape) {
+            // Portrait Page 0 (6 rows, 10.0u grid; full symbols, digits, QWERTY, Space, Enter & inverted-T arrows)
+            KeyCell[][] pPage1 = {
+                    {k("-"), k("="), k("["), k("]"), k("\\"), k(";"), k("'"), k(","), k("."), k("/")},
+                    {k("1"), k("2"), k("3"), k("4"), k("5"), k("6"), k("7"), k("8"), k("9"), k("0")},
+                    {k("Q"), k("W"), k("E"), k("R"), k("T"), k("Y"), k("U"), k("I"), k("O"), k("P")},
+                    {k("A", 0.95f), k("S", 0.95f), k("D", 0.95f), k("F", 0.95f), k("G", 0.95f),
+                     k("H", 0.95f), k("J", 0.95f), k("K", 0.95f), k("L", 0.95f), k("Back", 1.45f)},
+                    {k("Shift", 1.35f), k("Z", 0.95f), k("X", 0.95f), k("C", 0.95f), k("V", 0.95f),
+                     k("B", 0.95f), k("N", 0.95f), k("M", 0.95f), k("Up", 1.0f), k("Del", 1.0f)},
+                    {k("Esc", 1.1f), k("Tab", 1.1f), k("Space", 3.4f), k("Enter", 1.4f),
+                     k("Left", 1.0f), k("Down", 1.0f), k("Right", 1.0f)}
+            };
+            // Portrait Page 1 (6 rows; F1-F12, editing cluster, modifiers & inverted-T arrows)
+            KeyCell[][] pPage2 = {
+                    {k("Esc"), k("Tab"), k("`"), k("PrtScr"), k("ScrLK"), k("Pause")},
+                    {k("F1"), k("F2"), k("F3"), k("F4"), k("F5"), k("F6")},
+                    {k("F7"), k("F8"), k("F9"), k("F10"), k("F11"), k("F12")},
+                    {k("Ins"), k("Home"), k("PgUp"), k("Del"), k("End"), k("PgDn")},
+                    {k("Caps Lock", 1.8f), k("Ctrl", 1.4f), k("Win", 1.4f), k("Alt", 1.4f),
+                     k("Back", 2.0f), k("Up", 1.0f), k("Del", 1.0f)},
+                    {k("Space", 5.0f), k("Enter", 2.0f), k("Left", 1.0f), k("Down", 1.0f), k("Right", 1.0f)}
+            };
+            return new KeyCell[][][]{pPage1, pPage2};
+        }
+        // Landscape Page 0 (13.0u grid; Up sits directly above Down in inverted-T!)
+        KeyCell[][] page1 = {
+                {k("Esc"), k("1"), k("2"), k("3"), k("4"), k("5"), k("6"), k("7"), k("8"), k("9"), k("0"), k("Back", 2.0f)},
+                {k("Tab", 1.5f), k("Q"), k("W"), k("E"), k("R"), k("T"), k("Y"), k("U"), k("I"), k("O"), k("P"), k("Del", 1.5f)},
+                {k("Caps Lock", 1.75f), k("A"), k("S"), k("D"), k("F"), k("G"), k("H"), k("J"), k("K"), k("L"), k("Enter", 2.25f)},
+                {k("Shift", 2.0f), k("Z"), k("X"), k("C"), k("V"), k("B"), k("N"), k("M"), k(","), k("."), k("Up"), k("/")},
+                {k("Ctrl", 1.5f), k("Win", 1.5f), k("Alt", 1.5f), k("Space", 5.5f), k("Left"), k("Down"), k("Right")}
+        };
+        // Landscape Page 1 (12.0u grid; F1-F12, nav/editing cluster, all symbols, inverted-T arrows)
+        KeyCell[][] page2 = {
+                {k("F1"), k("F2"), k("F3"), k("F4"), k("F5"), k("F6"), k("F7"), k("F8"), k("F9"), k("F10"), k("F11"), k("F12")},
+                {k("Ins"), k("Home"), k("PgUp"), k("Del"), k("End"), k("PgDn"), k("PrtScr"), k("ScrLK"), k("Pause")},
+                {k("`"), k("-"), k("="), k("["), k("]"), k("\\"), k(";"), k("'"), k(","), k("."), k("/"), k("Back")},
+                {k("Esc", 1.5f), k("Tab", 1.5f), k("Caps Lock", 1.8f), k("Shift", 1.8f), k("Enter", 3.4f), k("Up"), k("Del")},
+                {k("Ctrl", 1.5f), k("Win", 1.5f), k("Alt", 1.5f), k("Space", 4.5f), k("Left"), k("Down"), k("Right")}
+        };
+        return new KeyCell[][][]{page1, page2};
+    }
+
+    private View buildPcKeyRow(Context ctx, KeyCell[] keys) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        int rowH = UuTheme.dp(ctx, isLandscape ? 35 : 40);
+        int rowH = UuTheme.dp(ctx, isLandscape ? 34 : 36);
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, rowH);
         rLp.topMargin = UuTheme.dp(ctx, 3);
         row.setLayoutParams(rLp);
 
-        for (String key : keys) {
-            float weight = switch (key) {
-                case "Space" -> 3.6f;
-                case "Enter", "Shift", "Caps Lock", "Back" -> 1.55f;
-                case "Tab" -> 1.35f;
-                default -> 1.0f;
-            };
-            row.addView(makeScreenKeyButton(ctx, key, displayLabelForPcKey(key)),
-                    makeWeightedKeyParams(ctx, weight));
+        for (KeyCell cell : keys) {
+            row.addView(makeScreenKeyButton(ctx, cell.key(), displayLabelForPcKey(cell.key())),
+                    makeWeightedKeyParams(ctx, cell.weight()));
         }
         return row;
     }
@@ -1328,7 +1359,24 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         TextView dragTitle = UuTheme.label(ctx, "⠿ 悬浮键盘", 11.5f, UuTheme.TEXT_SECONDARY_DARK, true);
         topHandle.addView(dragTitle);
 
-        if (!isLandscape) {
+        if (isLandscape) {
+            String[][] pads = {{"main", "主键"}, {"control", "方向/编辑"}, {"number", "小键盘"}};
+            for (String[] pd : pads) {
+                boolean sel = pd[0].equals(floatingLandscapePad);
+                TextView pill = UuTheme.label(ctx, pd[1], 11, Color.WHITE, sel);
+                pill.setPadding(UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 3), UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 3));
+                pill.setBackground(UuTheme.roundRect(sel ? UuTheme.BRAND_BLUE : UuTheme.CARD_DARK_ELEVATED,
+                        UuTheme.dpF(ctx, 5), 0, 0));
+                pill.setOnClickListener(v -> {
+                    floatingLandscapePad = pd[0];
+                    renderFloatingPcKeyboard(ctx);
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.leftMargin = UuTheme.dp(ctx, 4);
+                topHandle.addView(pill, lp);
+            }
+        } else {
             String[][] layers = {{"main", "主键"}, {"symbol", "符号"}, {"fn", "Fn"}};
             for (String[] ly : layers) {
                 boolean sel = ly[0].equals(floatingLayerKey);
@@ -1371,6 +1419,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                     prefs.persistentModifierLock(), prefs.virtualMouseFollowsPointer(),
                     prefs.adaptiveAntiOcclusion());
             renderActivePanel();
+            callbacks.onPanelVisibilityChanged(panelVisible);
         });
         LinearLayout.LayoutParams dkLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1389,6 +1438,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
                     lastRawX = ev.getRawX();
                     lastRawY = ev.getRawY();
                     return true;
@@ -1397,8 +1447,10 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                     float dy = ev.getRawY() - lastRawY;
                     lastRawX = ev.getRawX();
                     lastRawY = ev.getRawY();
-                    floatingOffsetX = Math.max(0, Math.min(parentW - cardW, floatingKbCard.getTranslationX() + dx));
-                    floatingOffsetY = Math.max(0, Math.min(parentH - UuTheme.dp(ctx, 120), floatingKbCard.getTranslationY() + dy));
+                    int marginX = UuTheme.dp(ctx, 8);
+                    int cardH = floatingKbCard.getHeight() > 0 ? floatingKbCard.getHeight() : UuTheme.dp(ctx, 200);
+                    floatingOffsetX = Math.max(marginX, Math.min(Math.max(marginX, parentW - cardW - marginX), floatingKbCard.getTranslationX() + dx));
+                    floatingOffsetY = Math.max(UuTheme.dp(ctx, 6), Math.min(Math.max(UuTheme.dp(ctx, 6), parentH - cardH - UuTheme.dp(ctx, 6)), floatingKbCard.getTranslationY() + dy));
                     floatingKbCard.setTranslationX(floatingOffsetX);
                     floatingKbCard.setTranslationY(floatingOffsetY);
                     return true;
@@ -1411,91 +1463,156 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         // Persistent Modifier Bar inside Floating Keyboard
         container.addView(buildPersistentModifierBar(ctx, false));
 
-        // Proportional JSON Key Area (standardParam + keyRowList + keyItemList)
+        // Proportional JSON Key Area (cached catalog; supports landscape control/number sidebar!)
         LinearLayout proportionalRows = new LinearLayout(ctx);
         proportionalRows.setOrientation(LinearLayout.VERTICAL);
         int innerW = cardW - pad * 2;
-        JSONObject catalog = UuNativeEngine.getStaticCatalog(hostPlatform);
-        JSONObject layouts = catalog.optJSONObject("floatingLayouts");
+        JSONObject catalog = getCachedStaticCatalog();
+        JSONObject layouts = catalog != null ? catalog.optJSONObject("floatingLayouts") : null;
         String layoutKey = isLandscape ? "landscape" : floatingLayerKey;
         JSONObject layoutDoc = layouts != null ? layouts.optJSONObject(layoutKey) : null;
-        JSONArray keyRowList = layoutDoc != null ? layoutDoc.optJSONArray("keyRowList") : null;
-        JSONObject stdParam = layoutDoc != null ? layoutDoc.optJSONObject("standardParam") : null;
+        boolean renderLandscapeSidebar = isLandscape && ("control".equals(floatingLandscapePad) || "number".equals(floatingLandscapePad));
+        int rowH = Math.max(UuTheme.dp(ctx, 26), Math.round(UuTheme.dp(ctx, isLandscape ? 31 : 36) * scale));
+        boolean isMac = "macos".equalsIgnoreCase(hostPlatform);
 
-        if (keyRowList != null && keyRowList.length() > 0) {
-            float stdW = stdParam != null ? (float) stdParam.optDouble("standardKeyWidth", 28.0) : 28.0f;
-            float stdStartM = stdParam != null ? (float) stdParam.optDouble("standardStartMargin", 6.0) : 6.0f;
-            int rowH = Math.max(UuTheme.dp(ctx, 26), Math.round(UuTheme.dp(ctx, isLandscape ? 31 : 37) * scale));
-
-            for (int r = 0; r < keyRowList.length(); r++) {
-                JSONObject rowObj = keyRowList.optJSONObject(r);
-                if (rowObj == null) continue;
-                JSONArray itemList = rowObj.optJSONArray("keyItemList");
-                if (itemList == null) continue;
-
-                LinearLayout rowView = new LinearLayout(ctx);
-                rowView.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, rowH);
-                rLp.topMargin = UuTheme.dp(ctx, 3);
-                rowView.setLayoutParams(rLp);
-
-                for (int kIdx = 0; kIdx < itemList.length(); kIdx++) {
-                    JSONObject item = itemList.optJSONObject(kIdx);
-                    if (item == null) continue;
-                    int keyCode = item.optInt("keyCode", 0);
-                    String disp = item.optString("displayName", "");
-                    String style = item.optString("style", "");
-                    boolean shiftReq = item.optBoolean("shiftRequired", false);
-                    float wUnits = (float) item.optDouble("width", 1.0);
-                    float startMUnits = (float) item.optDouble("startMargin", kIdx == 0 ? 0.0 : 1.0);
-                    float endMUnits = (float) item.optDouble("endMargin", 0.0);
-
-                    float startWeight = (startMUnits * stdStartM) / Math.max(1f, stdW);
-                    if (startWeight > 0.04f) {
-                        View gapView = new View(ctx);
-                        rowView.addView(gapView, new LinearLayout.LayoutParams(0, 1, startWeight));
-                    }
-
-                    if ("disabled".equals(style) || (keyCode == 0 && disp.isEmpty())) {
-                        View disabledSpacer = new View(ctx);
-                        rowView.addView(disabledSpacer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
-                    } else if (keyCode < 0) {
-                        // Layer switching functional key (-2 = Symbol, -3 = Fn, -1 = Main)
-                        String layerLabel = disp.isEmpty() ? "主键" : disp;
-                        TextView layerBtn = UuTheme.label(ctx, layerLabel, 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
-                        layerBtn.setGravity(Gravity.CENTER);
-                        layerBtn.setBackground(UuTheme.roundRect(UuTheme.KEYCAP_SPECIAL_BG, UuTheme.dpF(ctx, 5), 0, 0));
-                        layerBtn.setOnClickListener(v -> {
-                            if (keyCode == -2) {
-                                floatingLayerKey = "symbol".equals(floatingLayerKey) ? "main" : "symbol";
-                            } else if (keyCode == -3) {
-                                floatingLayerKey = "fn".equals(floatingLayerKey) ? "main" : "fn";
-                            } else {
-                                floatingLayerKey = "main";
-                            }
-                            renderFloatingPcKeyboard(ctx);
-                        });
-                        rowView.addView(layerBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
-                    } else {
-                        String uiKey = engine.androidKeyCodeToUiName(keyCode);
-                        if (uiKey == null || uiKey.isEmpty()) uiKey = disp;
-                        View keyBtn = makeFloatingProportionalKey(ctx, uiKey, disp.isEmpty() ? uiKey : disp,
-                                "functional".equals(style), shiftReq);
-                        rowView.addView(keyBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
-                    }
-
-                    float endWeight = (endMUnits * stdStartM) / Math.max(1f, stdW);
-                    if (endWeight > 0.04f) {
-                        View endGap = new View(ctx);
-                        rowView.addView(endGap, new LinearLayout.LayoutParams(0, 1, endWeight));
-                    }
+        if (renderLandscapeSidebar && layoutDoc != null && layoutDoc.optJSONObject("sidebar") != null) {
+            JSONArray segments = layoutDoc.optJSONObject("sidebar").optJSONArray("segments");
+            int segIdx = "control".equals(floatingLandscapePad) ? 0 : 1;
+            JSONObject seg = segments != null ? segments.optJSONObject(segIdx) : null;
+            JSONArray items = seg != null ? seg.optJSONArray("items") : null;
+            if (items != null) {
+                int cols = Math.max(1, seg.optInt("columns", 3));
+                int maxRow = 4;
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject it = items.optJSONObject(i);
+                    if (it != null) maxRow = Math.max(maxRow, it.optInt("row", 0));
                 }
-                proportionalRows.addView(rowView);
+                for (int r = 0; r <= maxRow; r++) {
+                    List<JSONObject> rowItems = new ArrayList<>();
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject it = items.optJSONObject(i);
+                        if (it != null && it.optInt("row", -1) == r) rowItems.add(it);
+                    }
+                    if (rowItems.isEmpty()) continue;
+                    rowItems.sort((a, b) -> Integer.compare(a.optInt("column", 0), b.optInt("column", 0)));
+                    LinearLayout rowView = new LinearLayout(ctx);
+                    rowView.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, rowH);
+                    rLp.topMargin = UuTheme.dp(ctx, 3);
+                    rowView.setLayoutParams(rLp);
+                    int colCursor = 0;
+                    for (JSONObject it : rowItems) {
+                        int col = it.optInt("column", colCursor);
+                        while (colCursor < col) {
+                            rowView.addView(new View(ctx), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                            colCursor++;
+                        }
+                        int span = Math.max(1, it.optInt("columnSpan", 1));
+                        int keyCode = it.optInt("keyCode", 0);
+                        String disp = it.optString("displayName", "");
+                        String style = it.optString("style", "");
+                        if ("disabled".equals(style) || (keyCode == 0 && disp.isEmpty())) {
+                            rowView.addView(new View(ctx), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, span));
+                        } else {
+                            String uiKey = engine.androidKeyCodeToUiName(keyCode);
+                            if (uiKey == null || uiKey.isEmpty()) uiKey = disp;
+                            View keyBtn = makeFloatingProportionalKey(ctx, uiKey, disp.isEmpty() ? uiKey : disp,
+                                    "functional".equals(style), false);
+                            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, span);
+                            int m = UuTheme.dp(ctx, 2);
+                            kp.setMargins(m, 0, m, 0);
+                            rowView.addView(keyBtn, kp);
+                        }
+                        colCursor = col + span;
+                    }
+                    while (colCursor < cols) {
+                        rowView.addView(new View(ctx), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                        colCursor++;
+                    }
+                    proportionalRows.addView(rowView);
+                }
             }
         } else {
-            for (String[] r : getLegacyKeyboardPages()[0]) {
-                proportionalRows.addView(buildPcKeyRow(ctx, r));
+            JSONArray keyRowList = layoutDoc != null ? layoutDoc.optJSONArray("keyRowList") : null;
+            JSONObject stdParam = layoutDoc != null ? layoutDoc.optJSONObject("standardParam") : null;
+            if (keyRowList != null && keyRowList.length() > 0) {
+                float stdW = stdParam != null ? (float) stdParam.optDouble("standardKeyWidth", 28.0) : 28.0f;
+                float stdStartM = stdParam != null ? (float) stdParam.optDouble("standardStartMargin", 6.0) : 6.0f;
+
+                for (int r = 0; r < keyRowList.length(); r++) {
+                    JSONObject rowObj = keyRowList.optJSONObject(r);
+                    if (rowObj == null) continue;
+                    JSONArray itemList = rowObj.optJSONArray("keyItemList");
+                    if (itemList == null) continue;
+
+                    LinearLayout rowView = new LinearLayout(ctx);
+                    rowView.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, rowH);
+                    rLp.topMargin = UuTheme.dp(ctx, 3);
+                    rowView.setLayoutParams(rLp);
+
+                    for (int kIdx = 0; kIdx < itemList.length(); kIdx++) {
+                        JSONObject item = itemList.optJSONObject(kIdx);
+                        if (item == null) continue;
+                        int keyCode = item.optInt("keyCode", 0);
+                        String disp = item.optString("displayName", "");
+                        String style = item.optString("style", "");
+                        boolean shiftReq = item.optBoolean("shiftRequired", false);
+                        float wUnits = (float) item.optDouble("width", 1.0);
+                        float startMUnits = (float) item.optDouble("startMargin", kIdx == 0 ? 0.0 : 1.0);
+                        float endMUnits = (float) item.optDouble("endMargin", 0.0);
+
+                        float startWeight = (startMUnits * stdStartM) / Math.max(1f, stdW);
+                        if (startWeight > 0.04f) {
+                            View gapView = new View(ctx);
+                            rowView.addView(gapView, new LinearLayout.LayoutParams(0, 1, startWeight));
+                        }
+
+                        if ("disabled".equals(style) || (keyCode == 0 && disp.isEmpty())) {
+                            View disabledSpacer = new View(ctx);
+                            rowView.addView(disabledSpacer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
+                        } else if (keyCode < 0) {
+                            String layerLabel = keyCode == -2 ? "符号" : (keyCode == -1 ? "主键" : (disp.isEmpty() ? "主键" : disp));
+                            TextView layerBtn = UuTheme.label(ctx, layerLabel, 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+                            layerBtn.setGravity(Gravity.CENTER);
+                            layerBtn.setBackground(UuTheme.roundRect(UuTheme.KEYCAP_SPECIAL_BG, UuTheme.dpF(ctx, 5), 0, 0));
+                            layerBtn.setOnClickListener(v -> {
+                                if (keyCode == -2) {
+                                    floatingLayerKey = "symbol".equals(floatingLayerKey) ? "main" : "symbol";
+                                } else if (keyCode == -3) {
+                                    floatingLayerKey = "fn".equals(floatingLayerKey) ? "main" : "fn";
+                                } else {
+                                    floatingLayerKey = "main";
+                                }
+                                renderFloatingPcKeyboard(ctx);
+                            });
+                            rowView.addView(layerBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
+                        } else {
+                            String uiKey = engine.androidKeyCodeToUiName(keyCode);
+                            if (uiKey == null || uiKey.isEmpty()) uiKey = disp;
+                            String shown = disp.isEmpty() ? uiKey : disp;
+                            if ("Space".equals(shown) || "Space".equals(uiKey)) shown = "空格";
+                            else if (isMac && ("Win".equals(shown) || "Win".equals(uiKey) || "Right Win".equals(uiKey))) shown = "⌘";
+                            else if (isMac && ("Alt".equals(shown) || "Alt".equals(uiKey) || "Right Alt".equals(uiKey))) shown = "Opt";
+                            View keyBtn = makeFloatingProportionalKey(ctx, uiKey, shown,
+                                    "functional".equals(style), shiftReq);
+                            rowView.addView(keyBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
+                        }
+
+                        float endWeight = (endMUnits * stdStartM) / Math.max(1f, stdW);
+                        if (endWeight > 0.04f) {
+                            View endGap = new View(ctx);
+                            rowView.addView(endGap, new LinearLayout.LayoutParams(0, 1, endWeight));
+                        }
+                    }
+                    proportionalRows.addView(rowView);
+                }
+            } else {
+                for (KeyCell[] r : getLegacyKeyboardPages()[0]) {
+                    proportionalRows.addView(buildPcKeyRow(ctx, r));
+                }
             }
         }
 

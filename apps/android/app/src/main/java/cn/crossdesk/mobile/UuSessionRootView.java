@@ -232,13 +232,27 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             }
 
             @Override
+            public boolean isKeyboardPanelVisible() {
+                return keyboardLayer.isPanelVisible();
+            }
+
+            @Override
+            public void onToast(String message) {
+                hostCallbacks.onToast(message);
+            }
+
+            @Override
             public void onControlModeUpdated() {
                 syncControlModeAndKeymapping();
             }
 
             @Override
             public void onVirtualMouseToggled(boolean visible) {
-                viewportCanvas.setVirtualMouseVisible(visible);
+                if (visible && keyboardLayer.isPanelVisible()) {
+                    keyboardLayer.hidePanel();
+                }
+                syncLayerVisibility();
+                navAndDrawer.refreshIfOpen();
             }
 
             @Override
@@ -509,7 +523,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 || fileTransferLayer.isPageOpen()
                 || vkLayer.isModalOpen()
                 || keyboardLayer.isModalEditorOpen();
-        boolean kbDockedOpen = keyboardLayer.isPanelVisible() && !prefs.floatingPcKeyboard();
+        boolean kbDockedOpen = keyboardLayer.isPanelVisible() && !keyboardLayer.isFloatingPcKeyboardShowing();
         boolean hideNavAndBall = fullModalOpen || kbDockedOpen;
         navAndDrawer.setVisibility(hideNavAndBall ? GONE : VISIBLE);
         if (hideNavAndBall && navAndDrawer.isControlCenterOpen()) {
@@ -966,14 +980,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
         String[] titles = {
                 "1 / 3  屏幕触控与双指无极缩放",
-                "2 / 3  四项导航栏、控制中心与悬浮球",
+                "2 / 3  五项导航栏、控制中心与悬浮球",
                 "3 / 3  三栏键盘、游戏虚拟按键与文件互传"
         };
         String[] descriptions = {
                 "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n"
                         + "• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
-                "• 横屏右侧 / 竖屏底部提供「操作、键盘、显示桌面、显示所有窗口」高频入口。\n"
-                        + "• 点击「操作」可切换屏幕触控、鼠标指针、虚拟鼠标或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
+                "• 横屏右侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，一键开关虚拟鼠标。\n"
+                        + "• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
                 "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n"
                         + "• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"
         };

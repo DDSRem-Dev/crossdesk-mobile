@@ -31,10 +31,10 @@ import java.util.List;
 /**
  * M4 Layer 5 + Layer 6:
  * - UuFloatingBallView: 40dp draggable ball (>50px drag threshold, 400ms 4-edge snap, 2000ms idle peek).
- * - Heterogeneous Orientation-Adaptive 4-Item Primary Nav Bar (#B3000000):
- *   Landscape right vertical strip (操作, 键盘, 显示桌面, 显示所有窗口) vs
- *   Portrait bottom horizontal bar (显示所有窗口, 显示桌面, 键盘, 操作).
- * - UuControlCenterView (#D918191E): Back-stack sub-drawers (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项).
+ * - Compact Orientation-Adaptive 5-Item Primary Nav Bar:
+ *   Landscape right vertical strip (操作, 鼠标, 键盘, 桌面, 窗口) vs
+ *   Portrait bottom horizontal bar (窗口, 桌面, 键盘, 鼠标, 操作).
+ * - UuControlCenterView: Back-stack sub-drawers (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项).
  */
 @SuppressLint("ViewConstructor")
 final class UuNavAndControlCenter extends FrameLayout {
@@ -49,6 +49,8 @@ final class UuNavAndControlCenter extends FrameLayout {
         void onEnterPictureInPicture();
         void onToggleMicrophone();
         void onToggleKeyboardPanel();
+        default boolean isKeyboardPanelVisible() { return false; }
+        default void onToast(String message) {}
         void onControlModeUpdated();
         void onVirtualMouseToggled(boolean visible);
         void onOpenVkPlanLibrary();
@@ -126,9 +128,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         drawerHost.setClickable(true);
         addView(drawerHost, new LayoutParams(UuTheme.dp(context, 336), LayoutParams.MATCH_PARENT));
 
-        // Primary 4-item Navigation Bar (Layer 5)
+        // Primary 5-item Compact Navigation Bar (Layer 5)
         primaryNavContainer = new LinearLayout(context);
-        primaryNavContainer.setBackground(LiquidGlass.dockGlass(context, LiquidGlass.R_XL));
+        primaryNavContainer.setBackground(LiquidGlass.dockGlass(context, LiquidGlass.R_LG));
         primaryNavContainer.setClipToOutline(true);
         primaryNavContainer.setElevation(UuTheme.dpF(context, 8));
         primaryNavContainer.setClickable(true);
@@ -296,42 +298,53 @@ final class UuNavAndControlCenter extends FrameLayout {
     private void positionDrawerAndNav() {
         Context ctx = getContext();
         if (isLandscape) {
-            int navW = UuTheme.dp(ctx, 64);
-            LayoutParams navLp = new LayoutParams(navW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
-            navLp.topMargin = UuTheme.dp(ctx, 8);
-            navLp.bottomMargin = UuTheme.dp(ctx, 8);
-            navLp.rightMargin = UuTheme.dp(ctx, 6);
+            int navW = UuTheme.dp(ctx, 48);
+            int availH = getHeight() > 0
+                    ? Math.max(UuTheme.dp(ctx, 200), getHeight() - UuTheme.dp(ctx, 16))
+                    : UuTheme.dp(ctx, 260);
+            int navH = Math.min(availH, UuTheme.dp(ctx, 260));
+            LayoutParams navLp = new LayoutParams(navW, navH, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            navLp.rightMargin = UuTheme.dp(ctx, 8);
             primaryNavContainer.setOrientation(LinearLayout.VERTICAL);
+            int pH = UuTheme.dp(ctx, 3);
+            int pV = UuTheme.dp(ctx, 4);
+            primaryNavContainer.setPadding(pH, pV, pH, pV);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int drawerW = Math.min(UuTheme.dp(ctx, 352), Math.max(UuTheme.dp(ctx, 276), getWidth() - navW - UuTheme.dp(ctx, 28)));
+            int rightOffset = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navW + UuTheme.dp(ctx, 16));
+            int maxDrawerW = getWidth() > 0 ? Math.max(UuTheme.dp(ctx, 220), getWidth() - rightOffset - UuTheme.dp(ctx, 12)) : UuTheme.dp(ctx, 320);
+            int drawerW = Math.min(UuTheme.dp(ctx, 344), maxDrawerW);
             LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
-            dLp.rightMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navW + UuTheme.dp(ctx, 12));
+            dLp.rightMargin = rightOffset;
+            dLp.leftMargin = UuTheme.dp(ctx, 10);
             dLp.topMargin = UuTheme.dp(ctx, 8);
             dLp.bottomMargin = UuTheme.dp(ctx, 8);
             drawerHost.setLayoutParams(dLp);
         } else {
-            int navH = UuTheme.dp(ctx, 56);
+            int navH = UuTheme.dp(ctx, 50);
             LayoutParams navLp = new LayoutParams(LayoutParams.MATCH_PARENT, navH, Gravity.BOTTOM | Gravity.LEFT);
-            navLp.leftMargin = UuTheme.dp(ctx, 8);
-            navLp.rightMargin = UuTheme.dp(ctx, 8);
-            navLp.bottomMargin = UuTheme.dp(ctx, 6);
+            navLp.leftMargin = UuTheme.dp(ctx, 12);
+            navLp.rightMargin = UuTheme.dp(ctx, 12);
+            navLp.bottomMargin = UuTheme.dp(ctx, 8);
             primaryNavContainer.setOrientation(LinearLayout.HORIZONTAL);
+            int pH = UuTheme.dp(ctx, 5);
+            int pV = UuTheme.dp(ctx, 3);
+            primaryNavContainer.setPadding(pH, pV, pH, pV);
             primaryNavContainer.setLayoutParams(navLp);
 
             int maxH = getHeight() > 0 ? Math.min(Math.round(getHeight() * 0.48f), UuTheme.dp(ctx, 430)) : UuTheme.dp(ctx, 360);
             LayoutParams dLp = new LayoutParams(LayoutParams.MATCH_PARENT, maxH, Gravity.BOTTOM | Gravity.LEFT);
-            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navH + UuTheme.dp(ctx, 12));
-            dLp.leftMargin = UuTheme.dp(ctx, 8);
-            dLp.rightMargin = UuTheme.dp(ctx, 8);
+            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navH + UuTheme.dp(ctx, 16));
+            dLp.leftMargin = UuTheme.dp(ctx, 12);
+            dLp.rightMargin = UuTheme.dp(ctx, 12);
             drawerHost.setLayoutParams(dLp);
         }
     }
 
     // =========================================================================
-    // Heterogeneous 4-Item Primary Navigation Bar (Report 27 §2.2 & §7.2)
-    // Landscape (top->bottom): 操作, 键盘, 显示桌面, 显示所有窗口 (+ 收起)
-    // Portrait (left->right):  显示所有窗口, 显示桌面, 键盘, 操作
+    // Compact 5-Item Primary Navigation Bar (all 2-char Chinese labels)
+    // Landscape (top->bottom): 操作, 鼠标, 键盘, 桌面, 窗口
+    // Portrait (left->right):  窗口, 桌面, 键盘, 鼠标, 操作
     // =========================================================================
     private void rebuildPrimaryNavItems() {
         Context ctx = getContext();
@@ -340,49 +353,62 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         record NavSpec(String title, int iconRes, boolean active, Runnable tap) {}
 
+        boolean kbOpen = actions.isKeyboardPanelVisible();
+        boolean vmShowing = prefs.virtualMouseVisible() && !actions.isViewOnly() && !kbOpen;
+
         NavSpec opItem = new NavSpec("操作", R.drawable.uu_ic_nav_operate, drawerOpen, this::toggleControlCenter);
-        NavSpec kbItem = new NavSpec("键盘", R.drawable.uu_ic_nav_keyboard, false, () -> {
+        NavSpec mouseItem = new NavSpec("鼠标", R.drawable.uu_ic_virtual_mouse, vmShowing, () -> {
+            closeControlCenter();
+            if (actions.isViewOnly()) {
+                actions.onToast("仅观看模式下无法开启虚拟鼠标");
+                return;
+            }
+            boolean next = !vmShowing;
+            prefs.setVirtualMouseVisible(next);
+            actions.onVirtualMouseToggled(next);
+        });
+        NavSpec kbItem = new NavSpec("键盘", R.drawable.uu_ic_nav_keyboard, kbOpen, () -> {
             closeControlCenter();
             actions.onToggleKeyboardPanel();
         });
-        NavSpec deskItem = new NavSpec("显示桌面", R.drawable.uu_ic_nav_desktop, false, () -> {
+        NavSpec deskItem = new NavSpec("桌面", R.drawable.uu_ic_nav_desktop, false, () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_DESKTOP);
         });
-        NavSpec winItem = new NavSpec(isLandscape ? "显示所有\n窗口" : "显示所有窗口", R.drawable.uu_ic_nav_windows, false, () -> {
+        NavSpec winItem = new NavSpec("窗口", R.drawable.uu_ic_nav_windows, false, () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_ALL_WINDOWS);
         });
 
         NavSpec[] ordered = isLandscape
-                ? new NavSpec[]{opItem, kbItem, deskItem, winItem}
-                : new NavSpec[]{winItem, deskItem, kbItem, opItem};
+                ? new NavSpec[]{opItem, mouseItem, kbItem, deskItem, winItem}
+                : new NavSpec[]{winItem, deskItem, kbItem, mouseItem, opItem};
 
         for (NavSpec spec : ordered) {
             LinearLayout cell = new LinearLayout(ctx);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
             int tint = spec.active() ? UuTheme.BRAND_BLUE : Color.WHITE;
-            ImageView ic = UuTheme.iconView(ctx, spec.iconRes(), tint, 20);
+            ImageView ic = UuTheme.iconView(ctx, spec.iconRes(), tint, 17);
             cell.addView(ic);
 
-            TextView tv = UuTheme.label(ctx, spec.title(), 10f, tint, spec.active());
+            TextView tv = UuTheme.label(ctx, spec.title(), 9.5f, tint, spec.active());
             tv.setGravity(Gravity.CENTER);
-            tv.setMaxLines(isLandscape ? 2 : 1);
-            tv.setPadding(UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 2), 0);
+            tv.setMaxLines(1);
+            tv.setPadding(UuTheme.dp(ctx, 1), 0, UuTheme.dp(ctx, 1), 0);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tLp.topMargin = UuTheme.dp(ctx, 3);
+            tLp.topMargin = UuTheme.dp(ctx, 2);
             cell.addView(tv, tLp);
 
             cell.setBackground(UuTheme.rippleRoundRect(ctx,
-                    spec.active() ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 10, 0, 0));
+                    spec.active() ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 8, 0, 0));
             cell.setOnClickListener(v -> spec.tap().run());
 
             LinearLayout.LayoutParams cellLp = isLandscape
                     ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
                     : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            int m = UuTheme.dp(ctx, 2);
+            int m = UuTheme.dp(ctx, 1);
             cellLp.setMargins(m, m, m, m);
             primaryNavContainer.addView(cell, cellLp);
         }
