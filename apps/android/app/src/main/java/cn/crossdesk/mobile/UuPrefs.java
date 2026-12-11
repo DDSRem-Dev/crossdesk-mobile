@@ -160,7 +160,9 @@ final class UuPrefs {
         if (sessionDefaults.contains(VirtualMousePreference.KEY)) {
             ed.putBoolean("virtual_mouse_visible", sessionDefaults.getBoolean(VirtualMousePreference.KEY, false));
         }
-        if (sessionDefaults.contains("mouseBarFollowsPointer")) {
+        if (sessionDefaults.contains(VirtualMousePreference.FIXED_POINTER_KEY)) {
+            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
+        } else if (sessionDefaults.contains("mouseBarFollowsPointer")) {
             ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean("mouseBarFollowsPointer", false));
         }
         if (sessionDefaults.contains("gameMode")) {

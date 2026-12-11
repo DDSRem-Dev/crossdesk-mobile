@@ -349,7 +349,7 @@ final class UuPrefsStore: ObservableObject {
                 : UuSessionController.modeNormalTouch
         }
         virtualMouseVisible = preferences.virtualMouseVisible
-        virtualMouseFollowsPointer = preferences.mouseBarFollowsPointer
+        virtualMouseFollowsPointer = preferences.fixedMousePointer
         keymappingEnabled = preferences.gameMode
     }
 

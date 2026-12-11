@@ -58,7 +58,6 @@ struct UuFileTransferModalView: View {
             .padding(.leading, safeInsets.leading)
             .padding(.trailing, safeInsets.trailing)
         }
-        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showingPhotoPicker) {
             UuPhotoVideoPickerSheet { pickedURL in
                 if let url = pickedURL {
@@ -255,7 +254,7 @@ struct UuFileTransferModalView: View {
             .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 11))
             .overlay(
                 RoundedRectangle(cornerRadius: 11)
-                    .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    .stroke(LGColors.cardSubtleStroke, lineWidth: 0.75)
             )
             .opacity(enabled ? 1.0 : 0.45)
         }

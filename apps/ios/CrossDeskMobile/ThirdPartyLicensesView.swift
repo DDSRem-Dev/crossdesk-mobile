@@ -298,8 +298,12 @@ private struct LicenseTextView: UIViewRepresentable {
         view.dataDetectorTypes = [.link]
         view.adjustsFontForContentSizeCategory = true
         view.font = .preferredFont(forTextStyle: .body)
-        view.textColor = UIColor.white.withAlphaComponent(0.90)
-        view.backgroundColor = UIColor(red: 0.039, green: 0.047, blue: 0.071, alpha: 1.0)
+        view.textColor = UIColor.label.withAlphaComponent(0.92)
+        view.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.039, green: 0.047, blue: 0.071, alpha: 1.0)
+                : UIColor(red: 0.949, green: 0.961, blue: 0.988, alpha: 1.0)
+        }
         view.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         return view
     }

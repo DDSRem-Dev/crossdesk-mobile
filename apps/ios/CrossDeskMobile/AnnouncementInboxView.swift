@@ -15,7 +15,7 @@ struct AnnouncementBadge: View {
                     .foregroundStyle(LGColors.inkPrimary)
                     .frame(width: 38, height: 38)
                     .background(.ultraThinMaterial, in: Circle())
-                    .overlay { Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6) }
+                    .overlay { Circle().strokeBorder(LGColors.glassBorder, lineWidth: 0.6) }
             }
         }
         .overlay(alignment: .topTrailing) {

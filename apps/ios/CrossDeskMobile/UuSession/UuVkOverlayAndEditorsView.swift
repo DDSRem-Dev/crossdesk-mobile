@@ -1248,10 +1248,10 @@ private struct UuVkPlanLibraryModalView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(LGColors.inputField, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7)
+                .strokeBorder(LGColors.glassBorder, lineWidth: 0.7)
         )
 
         return Group {
@@ -1282,11 +1282,11 @@ private struct UuVkPlanLibraryModalView: View {
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(selected ? LGColors.blue.opacity(0.35) : Color.white.opacity(0.08))
+                        .fill(selected ? LGColors.blue : LGColors.chipSurface)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(selected ? LGColors.blue.opacity(0.75) : Color.white.opacity(0.14), lineWidth: 0.8)
+                        .strokeBorder(selected ? LGColors.blue.opacity(0.85) : LGColors.glassBorder, lineWidth: 0.8)
                 )
         }
         .buttonStyle(.plain)
@@ -1307,7 +1307,7 @@ private struct UuVkPlanLibraryModalView: View {
                             .padding(.vertical, 5)
                             .background(
                                 Capsule()
-                                    .fill(sel ? LGColors.blue : Color.white.opacity(0.09))
+                                    .fill(sel ? LGColors.blue : LGColors.chipSurface)
                             )
                     }
                     .buttonStyle(.plain)
@@ -1342,7 +1342,7 @@ private struct UuVkPlanLibraryModalView: View {
                         .foregroundStyle(LGColors.inkSecondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
+                        .background(LGColors.chipSurface, in: RoundedRectangle(cornerRadius: 4))
                     if meta.has3dView {
                         Text("3D视角")
                             .font(.system(size: 9.5, weight: .semibold))
@@ -1370,10 +1370,10 @@ private struct UuVkPlanLibraryModalView: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isCur ? LGColors.blue.opacity(0.16) : Color.white.opacity(0.08))
+                .fill(isCur ? LGColors.blue.opacity(0.14) : LGColors.insetCard)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : Color.white.opacity(0.14), lineWidth: isCur ? 1.4 : 0.7)
+                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : LGColors.cardSubtleStroke, lineWidth: isCur ? 1.4 : 0.7)
                 )
         )
         .contentShape(Rectangle())
@@ -1423,10 +1423,10 @@ private struct UuVkPlanLibraryModalView: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isCur ? LGColors.blue.opacity(0.16) : Color.white.opacity(0.08))
+                .fill(isCur ? LGColors.blue.opacity(0.14) : LGColors.insetCard)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : Color.white.opacity(0.14), lineWidth: isCur ? 1.4 : 0.7)
+                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : LGColors.cardSubtleStroke, lineWidth: isCur ? 1.4 : 0.7)
                 )
         )
         .contentShape(Rectangle())
@@ -1512,11 +1512,15 @@ private struct UuVkPlanLibraryModalView: View {
     private func pill(_ text: String, primary: Bool) -> some View {
         Text(text)
             .font(.system(size: 12.5, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(primary ? Color.white : LGColors.inkPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(primary ? UuColors.brandBlue : UuColors.cardDarkElevated,
+            .background(primary ? LGColors.blue : LGColors.chipSurface,
                         in: RoundedRectangle(cornerRadius: 7))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(primary ? Color.clear : LGColors.glassBorder, lineWidth: 0.6)
+            )
     }
 }
 
@@ -1565,7 +1569,7 @@ private struct UuVkPlanPreviewModal: View {
                                 .foregroundStyle(LGColors.inkSecondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.12), in: Capsule())
+                                .background(LGColors.chipSurface, in: Capsule())
                             if gvcOpen {
                                 Text("3D视角")
                                     .font(.system(size: 10, weight: .bold))
@@ -1628,7 +1632,7 @@ private struct UuVkPlanPreviewModal: View {
                             .foregroundStyle(LGColors.inkPrimary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                            .background(LGColors.chipSurface, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
 
@@ -1638,7 +1642,7 @@ private struct UuVkPlanPreviewModal: View {
                             .foregroundStyle(LGColors.inkPrimary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                            .background(LGColors.chipSurface, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
 
@@ -1648,7 +1652,7 @@ private struct UuVkPlanPreviewModal: View {
                             .foregroundStyle(LGColors.inkPrimary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                            .background(LGColors.chipSurface, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
 

@@ -678,7 +678,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             }
 
             BadgeInfo badge = badgeInfoForWidget(w);
-            textPaint.setShadowLayer(2f * density, 0f, 0.5f * density, LiquidGlass.GLASS_TEXT_SHADOW);
+            textPaint.setShadowLayer(2f * density, 0f, 0.5f * density, 0x52000000);
             drawBadgeContent(canvas, badge, isPill, cx, cy, r, alpha255, density,
                     fillPaint, strokePaint, textPaint, subTextPaint, ovalRect);
         }
@@ -1416,7 +1416,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 subRow.setPadding(0, UuTheme.dp(ctx, 3), 0, 0);
                 TextView catTv = UuTheme.label(ctx, category, 9.5f, LiquidGlass.INK_SECONDARY, false);
                 catTv.setPadding(UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1));
-                catTv.setBackground(UuTheme.roundRect(0x1CFFFFFF, UuTheme.dpF(ctx, 4), 0, 0));
+                catTv.setBackground(UuTheme.roundRect(LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 4), 0, 0));
                 subRow.addView(catTv);
                 if (has3d) {
                     TextView v3d = UuTheme.label(ctx, "3D视角", 9.5f, LiquidGlass.ACCENT_BLUE, true);
@@ -1460,12 +1460,12 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Runnable rebuildCategoriesAndList = () -> {
             // Update tab visuals
             tabBuiltin.setBackground(libActiveTab == 0
-                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM)
-                    : UuTheme.roundRect(0x16FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+                    ? UuTheme.roundRect(LiquidGlass.ACCENT_BLUE, UuTheme.dpF(ctx, 8), 0, 0)
+                    : UuTheme.roundRect(LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 8), 0, 0));
             tabBuiltin.setTextColor(libActiveTab == 0 ? Color.WHITE : LiquidGlass.INK_SECONDARY);
             tabCustom.setBackground(libActiveTab == 1
-                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM)
-                    : UuTheme.roundRect(0x16FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+                    ? UuTheme.roundRect(LiquidGlass.ACCENT_BLUE, UuTheme.dpF(ctx, 8), 0, 0)
+                    : UuTheme.roundRect(LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 8), 0, 0));
             tabCustom.setTextColor(libActiveTab == 1 ? Color.WHITE : LiquidGlass.INK_SECONDARY);
 
             List<JSONObject> latestUsers = prefs.loadUserVkPlans();
@@ -1478,7 +1478,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     boolean sel = cat.equals(libSelectedCategory);
                     TextView chip = UuTheme.label(ctx, cat, 11.5f, sel ? Color.WHITE : LiquidGlass.INK_SECONDARY, sel);
                     chip.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5));
-                    chip.setBackground(UuTheme.roundRect(sel ? UuTheme.BRAND_BLUE : 0x18FFFFFF, UuTheme.dpF(ctx, 14), 0, 0));
+                    chip.setBackground(UuTheme.roundRect(sel ? LiquidGlass.ACCENT_BLUE : LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 14), 0, 0));
                     chip.setOnClickListener(v -> {
                         libSelectedCategory = cat;
                         if (refreshRef[0] != null) refreshRef[0].run();
@@ -1599,7 +1599,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         titleRow.addView(UuTheme.label(ctx, name, 15f, LiquidGlass.INK_PRIMARY, true));
         TextView catBadge = UuTheme.label(ctx, category, 10f, LiquidGlass.INK_SECONDARY, true);
         catBadge.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2));
-        catBadge.setBackground(UuTheme.roundRect(0x20FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+        catBadge.setBackground(UuTheme.roundRect(LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 8), 0, 0));
         LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(-2, -2);
         cbLp.leftMargin = UuTheme.dp(ctx, 6);
         titleRow.addView(catBadge, cbLp);
@@ -2453,7 +2453,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 Context ctx = getContext();
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+                page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -2580,7 +2580,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 Context ctx = getContext();
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+                page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -2726,7 +2726,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+        page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         int pad = UuTheme.dp(ctx, 14);
         page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -3105,7 +3105,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
-                page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+                page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
                 int pad = UuTheme.dp(ctx, 14);
                 page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
@@ -3229,7 +3229,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+        page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         int pad = UuTheme.dp(ctx, 12);
         page.setPadding(pad, UuTheme.dp(ctx, 8), pad, UuTheme.dp(ctx, 10));
 

@@ -65,10 +65,16 @@ enum AppOrientation {
 struct CrossDeskMobileApp: App {
     @UIApplicationDelegateAdaptor(CrossDeskAppDelegate.self) private var appDelegate
     @StateObject private var session = RemoteSessionModel()
+    @AppStorage(AppThemeMode.storageKey) private var appThemeModeRaw = AppThemeMode.system.rawValue
+
+    private var themeMode: AppThemeMode {
+        AppThemeMode(rawValue: appThemeModeRaw) ?? .system
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView(session: session)
+                .preferredColorScheme(themeMode.colorScheme)
         }
     }
 }

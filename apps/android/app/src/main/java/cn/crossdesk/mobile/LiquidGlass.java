@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -37,61 +38,168 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Canonical Liquid Glass & Dark Micro-Aurora Design System for Android (Java 17 native Views).
+ * Canonical Adaptive Liquid Glass & Micro-Aurora Design System for Android (Dark + Light Modes).
  *
- * Strictly implements Duoasa/Liquid-Glass-Design-Spec tokens, optical layering (no glass-on-glass),
- * smoothstep dark feathered glass shells, concentric continuous corners, tabular numerals,
+ * Implements Duoasa/Liquid-Glass-Design-Spec tokens, optical layering (no glass-on-glass),
+ * smoothstep feathered glass shells, concentric continuous corners, tabular numerals,
  * tactile press feedback, and AGSL RuntimeShader enhancement on API 33+ with layered Canvas
  * optical shaders on API 26–32.
  */
 final class LiquidGlass {
 
     // -------------------------------------------------------------------------
-    // Canonical Luminous Pastel Accents (tokens.json -> color.accent)
+    // Theme Modes (Follow System / Light / Dark)
     // -------------------------------------------------------------------------
-    static final int ACCENT_BLUE = 0xFF5C94FA;
-    static final int ACCENT_EMERALD = 0xFF4CDB90;
-    static final int ACCENT_EMERALD_GLASS = 0x662EDB7A; // rgba(46, 219, 122, 0.40)
-    static final int ACCENT_EMERALD_FALLBACK = 0xFF29B86B;
-    static final int ACCENT_AMBER = 0xFFFABE52;
-    static final int ACCENT_VIOLET = 0xFFAD8FFF;
-    static final int ACCENT_CYAN = 0xFF52D1EB;
-    static final int ACCENT_CORAL = 0xFFFF7A75;
+    static final String THEME_PREF_KEY = "appThemeMode";
+    static final int THEME_SYSTEM = 0;
+    static final int THEME_LIGHT = 1;
+    static final int THEME_DARK = 2;
+
+    private static boolean lightTheme = false;
+
+    static boolean isLightTheme() {
+        return lightTheme;
+    }
+
+    /**
+     * Resolves and applies Dark or Light Liquid Glass tokens across LiquidGlass, MobileUi, and UuTheme.
+     * Returns true if the resolved light/dark polarity changed.
+     */
+    static boolean applyTheme(Context ctx, int mode) {
+        boolean nextLight;
+        if (mode == THEME_LIGHT) {
+            nextLight = true;
+        } else if (mode == THEME_DARK) {
+            nextLight = false;
+        } else {
+            int nightMask = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            nextLight = (nightMask != Configuration.UI_MODE_NIGHT_YES);
+        }
+        boolean changed = (nextLight != lightTheme);
+        lightTheme = nextLight;
+
+        if (lightTheme) {
+            ACCENT_BLUE = 0xFF2563EB;
+            ACCENT_EMERALD = 0xFF0D9F57;
+            ACCENT_EMERALD_GLASS = 0x240D9F57;
+            ACCENT_EMERALD_FALLBACK = 0xFF0D9F57;
+            ACCENT_AMBER = 0xFFC77700;
+            ACCENT_VIOLET = 0xFF6D4AE8;
+            ACCENT_CYAN = 0xFF0284C7;
+            ACCENT_CORAL = 0xFFDC2626;
+
+            CANVAS_BASE = 0xFFF2F5FC;
+            SCRIM_TOP = 0xE0FAFCFF;
+            SCRIM_BOTTOM = 0xF0EFF4FC;
+            INSET_CARD = 0xCCFFFFFF;
+            INSET_CARD_SOLID = 0xF5FFFFFF;
+            INPUT_FIELD = 0xE8FFFFFF;
+            STATUS_PILL = 0xDBFFFFFF;
+            SEGMENT_TRACK = 0x120F172A;
+            CHIP_SURFACE = 0x120F172A;
+            SWIPE_ROW_BG = 0xFFF8FAFF;
+
+            INK_PRIMARY = 0xF50F172A;
+            INK_SECONDARY = 0xE0475569;
+            INK_TERTIARY = 0xC764748B;
+            INK_ON_PRIMARY = 0xFFFFFFFF;
+            INK_ON_PRIMARY_DISABLED = 0xB8FFFFFF;
+            GLASS_TEXT_SHADOW = 0x00000000;
+
+            BORDER_TOP_LIT_0 = 0xEBFFFFFF;
+            BORDER_TOP_LIT_1 = 0x1A0F172A;
+            BORDER_TOP_LIT_2 = 0x120F172A;
+            CARD_STROKE = 0x180F172A;
+            HAIRLINE = 0x180F172A;
+            FOCUS_RING = 0x9E2563EB;
+        } else {
+            ACCENT_BLUE = 0xFF5C94FA;
+            ACCENT_EMERALD = 0xFF4CDB90;
+            ACCENT_EMERALD_GLASS = 0x662EDB7A;
+            ACCENT_EMERALD_FALLBACK = 0xFF29B86B;
+            ACCENT_AMBER = 0xFFFABE52;
+            ACCENT_VIOLET = 0xFFAD8FFF;
+            ACCENT_CYAN = 0xFF52D1EB;
+            ACCENT_CORAL = 0xFFFF7A75;
+
+            CANVAS_BASE = 0xFF0A0C12;
+            SCRIM_TOP = 0xD610131C;
+            SCRIM_BOTTOM = 0xE6141824;
+            INSET_CARD = 0x38000000;
+            INSET_CARD_SOLID = 0x66000000;
+            INPUT_FIELD = 0x5C000000;
+            STATUS_PILL = 0x3D000000;
+            SEGMENT_TRACK = 0x47000000;
+            CHIP_SURFACE = 0x18FFFFFF;
+            SWIPE_ROW_BG = 0xFF10131C;
+
+            INK_PRIMARY = 0xF5FFFFFF;
+            INK_SECONDARY = 0x9EFFFFFF;
+            INK_TERTIARY = 0x75FFFFFF;
+            INK_ON_PRIMARY = 0xFF0F0F0F;
+            INK_ON_PRIMARY_DISABLED = 0xFF424242;
+            GLASS_TEXT_SHADOW = 0x52000000;
+
+            BORDER_TOP_LIT_0 = 0x3DFFFFFF;
+            BORDER_TOP_LIT_1 = 0x14FFFFFF;
+            BORDER_TOP_LIT_2 = 0x0AFFFFFF;
+            CARD_STROKE = 0x14FFFFFF;
+            HAIRLINE = 0x12FFFFFF;
+            FOCUS_RING = 0x61FFFFFF;
+        }
+        MobileUi.syncTheme();
+        UuTheme.syncTheme();
+        return changed;
+    }
 
     // -------------------------------------------------------------------------
-    // Canonical Dark Surfaces (tokens.json -> color.darkSurface)
+    // Dynamic Theme Accents
     // -------------------------------------------------------------------------
-    static final int CANVAS_BASE = 0xFF0A0C12;
-    static final int SCRIM_TOP = 0xD610131C;        // white 0.062 @ 0.84 tinted dark obsidian
-    static final int SCRIM_BOTTOM = 0xE6141824;     // white 0.080 @ 0.90
-    static final int INSET_CARD = 0x38000000;       // rgba(0, 0, 0, 0.22)
-    static final int INSET_CARD_SOLID = 0x66000000; // rgba(0, 0, 0, 0.40)
-    static final int INSET_CARD_DRAWER = 0x2EFFFFFF; // subtle lift inside dark glass drawer: ~white 0.06..0.10
-    static final int DRAWER_INSET = 0x42000000;     // rgba(0, 0, 0, 0.26) inside drawer
-    static final int INPUT_FIELD = 0x5C000000;      // rgba(0, 0, 0, 0.36)
-    static final int STATUS_PILL = 0x3D000000;      // rgba(0, 0, 0, 0.24)
-    static final int SEGMENT_TRACK = 0x47000000;    // rgba(0, 0, 0, 0.28)
-    static final int ISLAND_DARK_CARD = 0xA30F1118; // white 0.06 @ 0.64
+    static int ACCENT_BLUE = 0xFF5C94FA;
+    static int ACCENT_EMERALD = 0xFF4CDB90;
+    static int ACCENT_EMERALD_GLASS = 0x662EDB7A;
+    static int ACCENT_EMERALD_FALLBACK = 0xFF29B86B;
+    static int ACCENT_AMBER = 0xFFFABE52;
+    static int ACCENT_VIOLET = 0xFFAD8FFF;
+    static int ACCENT_CYAN = 0xFF52D1EB;
+    static int ACCENT_CORAL = 0xFFFF7A75;
 
     // -------------------------------------------------------------------------
-    // Canonical Dark Ink (tokens.json -> color.darkInk)
+    // Dynamic Surfaces (dark in Dark mode, frosted porcelain in Light mode)
     // -------------------------------------------------------------------------
-    static final int INK_PRIMARY = 0xF5FFFFFF;              // white 0.96
-    static final int INK_SECONDARY = 0x9EFFFFFF;            // white 0.62
-    static final int INK_TERTIARY = 0x75FFFFFF;             // white 0.46
-    static final int INK_ON_PRIMARY = 0xFF0F0F0F;           // #0F0F0F
-    static final int INK_ON_PRIMARY_DISABLED = 0xFF424242;  // #424242
-    static final int GLASS_TEXT_SHADOW = 0x52000000;        // black 0.32
+    static int CANVAS_BASE = 0xFF0A0C12;
+    static int SCRIM_TOP = 0xD610131C;
+    static int SCRIM_BOTTOM = 0xE6141824;
+    static int INSET_CARD = 0x38000000;
+    static int INSET_CARD_SOLID = 0x66000000;
+    static final int INSET_CARD_DRAWER = 0x2EFFFFFF;
+    static final int DRAWER_INSET = 0x42000000;
+    static int INPUT_FIELD = 0x5C000000;
+    static int STATUS_PILL = 0x3D000000;
+    static int SEGMENT_TRACK = 0x47000000;
+    static int CHIP_SURFACE = 0x18FFFFFF;
+    static int SWIPE_ROW_BG = 0xFF10131C;
+    static final int ISLAND_DARK_CARD = 0xA30F1118;
 
     // -------------------------------------------------------------------------
-    // Canonical Borders & Hairlines (tokens.json -> color.darkBorder)
+    // Dynamic Ink
     // -------------------------------------------------------------------------
-    static final int BORDER_TOP_LIT_0 = 0x3DFFFFFF;  // white 0.24
-    static final int BORDER_TOP_LIT_1 = 0x14FFFFFF;  // white 0.08
-    static final int BORDER_TOP_LIT_2 = 0x0AFFFFFF;  // white 0.04
-    static final int CARD_STROKE = 0x14FFFFFF;       // white ~0.08
-    static final int HAIRLINE = 0x12FFFFFF;          // white 0.07
-    static final int FOCUS_RING = 0x61FFFFFF;        // white 0.38
+    static int INK_PRIMARY = 0xF5FFFFFF;
+    static int INK_SECONDARY = 0x9EFFFFFF;
+    static int INK_TERTIARY = 0x75FFFFFF;
+    static int INK_ON_PRIMARY = 0xFF0F0F0F;
+    static int INK_ON_PRIMARY_DISABLED = 0xFF424242;
+    static int GLASS_TEXT_SHADOW = 0x52000000;
+
+    // -------------------------------------------------------------------------
+    // Dynamic Borders & Hairlines
+    // -------------------------------------------------------------------------
+    static int BORDER_TOP_LIT_0 = 0x3DFFFFFF;
+    static int BORDER_TOP_LIT_1 = 0x14FFFFFF;
+    static int BORDER_TOP_LIT_2 = 0x0AFFFFFF;
+    static int CARD_STROKE = 0x14FFFFFF;
+    static int HAIRLINE = 0x12FFFFFF;
+    static int FOCUS_RING = 0x61FFFFFF;
 
     // -------------------------------------------------------------------------
     // Converged Concentric Corner Radii & Control Heights (dp)
@@ -114,10 +222,10 @@ final class LiquidGlass {
     static final DecelerateInterpolator PRESS_EASE = new DecelerateInterpolator(1.6f);
 
     enum AuroraPreset {
-        BRAND_BLUE(0xFF2663EB, 0xFF38BDF8, 0xFF4F46E5, ACCENT_BLUE),
-        SUBSTAGE_INDIGO(0xFF4238C9, 0xFF828CF7, 0xFF6E29D9, ACCENT_VIOLET),
-        ACTIVE_EMERALD(0xFF059669, 0xFF34D399, 0xFF0385C7, ACCENT_EMERALD),
-        WARNING_AMBER(0xFFC2400D, 0xFFFA913D, 0xFFBF175C, ACCENT_AMBER);
+        BRAND_BLUE(0xFF2663EB, 0xFF38BDF8, 0xFF4F46E5, 0xFF5C94FA),
+        SUBSTAGE_INDIGO(0xFF4238C9, 0xFF828CF7, 0xFF6E29D9, 0xFFAD8FFF),
+        ACTIVE_EMERALD(0xFF059669, 0xFF34D399, 0xFF0385C7, 0xFF4CDB90),
+        WARNING_AMBER(0xFFC2400D, 0xFFFA913D, 0xFFBF175C, 0xFFFABE52);
 
         final int stop0, stop1, stop2, radialAccent;
         AuroraPreset(int s0, int s1, int s2, int radial) {
@@ -148,7 +256,7 @@ final class LiquidGlass {
     }
 
     static void applyGlassTextShadow(Context ctx, TextView tv) {
-        tv.setShadowLayer(dpf(ctx, 2f), 0f, dpf(ctx, 0.5f), GLASS_TEXT_SHADOW);
+        tv.setShadowLayer(dpf(ctx, 2f), 0f, dpf(ctx, 0.5f), 0x52000000);
     }
 
     static void attachPressFeedback(View view, boolean isIcon) {
@@ -169,13 +277,14 @@ final class LiquidGlass {
     }
 
     // -------------------------------------------------------------------------
-    // Layer 1 + Layer 2: Dark Micro-Aurora Backdrop Drawable (AGSL on API 33+,
+    // Layer 1 + Layer 2: Adaptive Micro-Aurora Backdrop Drawable (AGSL on API 33+,
     // layered multi-radial Canvas shader on API 26–32)
     // -------------------------------------------------------------------------
     static final class AuroraDrawable extends Drawable {
         private final AuroraPreset preset;
         private final float cornerRadiusPx;
         private final boolean topLitBorder;
+        private final boolean lightMode;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
@@ -183,10 +292,11 @@ final class LiquidGlass {
         private Shader blob0, blob1, blob2, topGlow, borderShader;
         private Object agslShader; // RuntimeShader on API 33+
 
-        AuroraDrawable(AuroraPreset preset, float cornerRadiusPx, boolean topLitBorder) {
+        AuroraDrawable(AuroraPreset preset, float cornerRadiusPx, boolean topLitBorder, boolean lightMode) {
             this.preset = preset;
             this.cornerRadiusPx = cornerRadiusPx;
             this.topLitBorder = topLitBorder;
+            this.lightMode = lightMode;
             borderPaint.setStyle(Paint.Style.STROKE);
         }
 
@@ -195,29 +305,48 @@ final class LiquidGlass {
             float w = Math.max(1f, b.width());
             float h = Math.max(1f, b.height());
             rect.set(b);
-            baseGradient = new LinearGradient(0, 0, 0, h,
-                    new int[]{0xFF0C101A, 0xFF0A0D14, 0xFF0D1018},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+            baseGradient = lightMode
+                    ? new LinearGradient(0, 0, 0, h,
+                            new int[]{0xFFF7FAFF, 0xFFF1F5FC, 0xFFEEF3FB},
+                            new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, 0, h,
+                            new int[]{0xFF0C101A, 0xFF0A0D14, 0xFF0D1018},
+                            new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
 
             if (Build.VERSION.SDK_INT >= 33) {
                 try {
-                    String sksl =
-                            "uniform float2 resolution;" +
-                            "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
-                            "half4 main(float2 fragCoord) {" +
-                            "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                            "  half3 base = mix(half3(0.047, 0.059, 0.094), half3(0.039, 0.047, 0.074), half(uv.y));" +
-                            "  float d0 = length((uv - float2(0.18, 0.08)) * float2(1.1, 1.35));" +
-                            "  float d1 = length((uv - float2(0.84, 0.14)) * float2(1.1, 1.45));" +
-                            "  float d2 = length((uv - float2(0.52, 0.92)) * float2(0.95, 1.55));" +
-                            "  float dg = length((uv - float2(0.50, -0.04)) * float2(1.15, 1.8));" +
-                            "  float a0 = exp(-d0 * d0 * 3.2) * 0.22;" +
-                            "  float a1 = exp(-d1 * d1 * 3.6) * 0.16;" +
-                            "  float a2 = exp(-d2 * d2 * 3.4) * 0.14;" +
-                            "  float ag = exp(-dg * dg * 4.5) * 0.16;" +
-                            "  half3 col = base + c0.rgb * half(a0) + c1.rgb * half(a1) + c2.rgb * half(a2) + glow.rgb * half(ag);" +
-                            "  return half4(col, 1.0);" +
-                            "}";
+                    String sksl = lightMode
+                            ? "uniform float2 resolution;" +
+                              "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
+                              "half4 main(float2 fragCoord) {" +
+                              "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                              "  half3 base = mix(half3(0.969, 0.980, 1.000), half3(0.933, 0.953, 0.984), half(uv.y));" +
+                              "  float d0 = length((uv - float2(0.18, 0.08)) * float2(1.1, 1.35));" +
+                              "  float d1 = length((uv - float2(0.84, 0.14)) * float2(1.1, 1.45));" +
+                              "  float d2 = length((uv - float2(0.52, 0.92)) * float2(0.95, 1.55));" +
+                              "  float dg = length((uv - float2(0.50, -0.04)) * float2(1.15, 1.8));" +
+                              "  half3 col = mix(base, c0.rgb, half(exp(-d0 * d0 * 3.0) * 0.11));" +
+                              "  col = mix(col, c1.rgb, half(exp(-d1 * d1 * 3.4) * 0.095));" +
+                              "  col = mix(col, c2.rgb, half(exp(-d2 * d2 * 3.4) * 0.065));" +
+                              "  col = mix(col, glow.rgb, half(exp(-dg * dg * 4.2) * 0.08));" +
+                              "  return half4(col, 1.0);" +
+                              "}"
+                            : "uniform float2 resolution;" +
+                              "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
+                              "half4 main(float2 fragCoord) {" +
+                              "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                              "  half3 base = mix(half3(0.047, 0.059, 0.094), half3(0.039, 0.047, 0.074), half(uv.y));" +
+                              "  float d0 = length((uv - float2(0.18, 0.08)) * float2(1.1, 1.35));" +
+                              "  float d1 = length((uv - float2(0.84, 0.14)) * float2(1.1, 1.45));" +
+                              "  float d2 = length((uv - float2(0.52, 0.92)) * float2(0.95, 1.55));" +
+                              "  float dg = length((uv - float2(0.50, -0.04)) * float2(1.15, 1.8));" +
+                              "  float a0 = exp(-d0 * d0 * 3.2) * 0.22;" +
+                              "  float a1 = exp(-d1 * d1 * 3.6) * 0.16;" +
+                              "  float a2 = exp(-d2 * d2 * 3.4) * 0.14;" +
+                              "  float ag = exp(-dg * dg * 4.5) * 0.16;" +
+                              "  half3 col = base + c0.rgb * half(a0) + c1.rgb * half(a1) + c2.rgb * half(a2) + glow.rgb * half(ag);" +
+                              "  return half4(col, 1.0);" +
+                              "}";
                     RuntimeShader rs = new RuntimeShader(sksl);
                     rs.setFloatUniform("resolution", w, h);
                     setColorUniform(rs, "c0", preset.stop0);
@@ -232,23 +361,28 @@ final class LiquidGlass {
 
             if (agslShader == null) {
                 float rMax = Math.max(w, h);
+                float k = lightMode ? 0.50f : 1.0f;
                 blob0 = new RadialGradient(w * 0.16f, h * 0.06f, rMax * 0.65f,
-                        new int[]{withAlpha(preset.stop0, 0.24f), withAlpha(preset.stop0, 0.08f), 0x00000000},
+                        new int[]{withAlpha(preset.stop0, 0.24f * k), withAlpha(preset.stop0, 0.08f * k), 0x00000000},
                         new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
                 blob1 = new RadialGradient(w * 0.85f, h * 0.14f, rMax * 0.56f,
-                        new int[]{withAlpha(preset.stop1, 0.17f), withAlpha(preset.stop1, 0.05f), 0x00000000},
+                        new int[]{withAlpha(preset.stop1, 0.17f * k), withAlpha(preset.stop1, 0.05f * k), 0x00000000},
                         new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
                 blob2 = new RadialGradient(w * 0.50f, h * 0.94f, rMax * 0.62f,
-                        new int[]{withAlpha(preset.stop2, 0.15f), withAlpha(preset.stop2, 0.04f), 0x00000000},
+                        new int[]{withAlpha(preset.stop2, 0.15f * k), withAlpha(preset.stop2, 0.04f * k), 0x00000000},
                         new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP);
                 topGlow = new RadialGradient(w * 0.50f, -h * 0.04f, Math.max(w * 0.55f, 220f),
-                        new int[]{withAlpha(preset.radialAccent, 0.17f), 0x00000000},
+                        new int[]{withAlpha(preset.radialAccent, 0.17f * k), 0x00000000},
                         new float[]{0f, 1f}, Shader.TileMode.CLAMP);
             }
             if (topLitBorder) {
-                borderShader = new LinearGradient(0, 0, 0, h,
-                        new int[]{BORDER_TOP_LIT_0, BORDER_TOP_LIT_1, BORDER_TOP_LIT_2},
-                        new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP);
+                borderShader = lightMode
+                        ? new LinearGradient(0, 0, 0, h,
+                                new int[]{0xF0FFFFFF, 0x1E0F172A, 0x140F172A},
+                                new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP)
+                        : new LinearGradient(0, 0, 0, h,
+                                new int[]{0x3DFFFFFF, 0x14FFFFFF, 0x0AFFFFFF},
+                                new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP);
             }
         }
 
@@ -309,16 +443,20 @@ final class LiquidGlass {
     }
 
     static Drawable auroraPage(AuroraPreset preset) {
-        return new AuroraDrawable(preset, 0f, false);
+        return new AuroraDrawable(preset, 0f, false, lightTheme);
+    }
+
+    /** Always-dark Micro-Aurora page backdrop for in-session dark canvas editors. */
+    static Drawable darkAuroraPage(AuroraPreset preset) {
+        return new AuroraDrawable(preset, 0f, false, false);
     }
 
     static Drawable auroraModalShell(Context ctx, AuroraPreset preset, int radiusDp) {
-        return new AuroraDrawable(preset, dpf(ctx, radiusDp), true);
+        return new AuroraDrawable(preset, dpf(ctx, radiusDp), true, lightTheme);
     }
 
     // -------------------------------------------------------------------------
-    // Layer 4: Smoothstep Feathered Optical Liquid Glass Shell (for drawers,
-    // nav bars, keyboards, virtual mouse, floating HUD pills, VK capsules)
+    // Layer 4: Smoothstep Feathered Optical Liquid Glass Shell
     // -------------------------------------------------------------------------
     static final class GlassShellDrawable extends Drawable {
         private final float radiusPx;
@@ -331,6 +469,7 @@ final class LiquidGlass {
         private final int tintColor;
         private final float tintAlpha;
         private final boolean topSpecular;
+        private final boolean lightMode;
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint specularPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -341,7 +480,7 @@ final class LiquidGlass {
         GlassShellDrawable(float radiusPx, float strokePx,
                            float startOpacity, float floorOpacity,
                            float anchorRatio, float featherRatio, float curvePower,
-                           int tintColor, float tintAlpha, boolean topSpecular) {
+                           int tintColor, float tintAlpha, boolean topSpecular, boolean lightMode) {
             this.radiusPx = radiusPx;
             this.strokePx = strokePx;
             this.startOpacity = startOpacity;
@@ -352,6 +491,7 @@ final class LiquidGlass {
             this.tintColor = tintColor;
             this.tintAlpha = tintAlpha;
             this.topSpecular = topSpecular;
+            this.lightMode = lightMode;
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(strokePx);
         }
@@ -359,10 +499,12 @@ final class LiquidGlass {
         private void rebuild(Rect b) {
             float w = Math.max(1f, b.width());
             float h = Math.max(1f, b.height());
-            // Smoothstep Hermite vertical feathering (spec 2.4)
             final int samples = 10;
             int[] colors = new int[samples];
             float[] positions = new float[samples];
+            int baseR = lightMode ? 253 : 11;
+            int baseG = lightMode ? 254 : 14;
+            int baseB = lightMode ? 255 : 22;
             for (int i = 0; i < samples; i++) {
                 float p = i / (float) (samples - 1);
                 positions[i] = p;
@@ -373,29 +515,38 @@ final class LiquidGlass {
                     alpha = floorOpacity;
                 } else {
                     float t = (p - anchorRatio) / featherRatio;
-                    float s = t * t * (3f - 2f * t); // Hermite smoothstep
+                    float s = t * t * (3f - 2f * t);
                     float decay = (float) Math.pow(1f - s, curvePower);
                     alpha = floorOpacity + (startOpacity - floorOpacity) * decay;
                 }
-                colors[i] = Color.argb(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f), 11, 14, 22);
+                colors[i] = Color.argb(Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f), baseR, baseG, baseB);
             }
             featherShader = new LinearGradient(0, 0, 0, h, colors, positions, Shader.TileMode.CLAMP);
 
             if (tintAlpha > 0.001f) {
+                float effTint = lightMode ? tintAlpha * 0.55f : tintAlpha;
                 tintShader = new RadialGradient(w * 0.5f, 0f, Math.max(w, h) * 0.85f,
-                        new int[]{withAlpha(tintColor, tintAlpha), withAlpha(tintColor, tintAlpha * 0.25f), 0x00000000},
+                        new int[]{withAlpha(tintColor, effTint), withAlpha(tintColor, effTint * 0.25f), 0x00000000},
                         new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
             } else {
                 tintShader = null;
             }
             if (topSpecular) {
-                specularShader = new LinearGradient(0, 0, 0, Math.min(h * 0.34f, 64f),
-                        new int[]{0x1EFFFFFF, 0x08FFFFFF, 0x00FFFFFF},
-                        new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
+                specularShader = lightMode
+                        ? new LinearGradient(0, 0, 0, Math.min(h * 0.34f, 64f),
+                                new int[]{0x75FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
+                                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP)
+                        : new LinearGradient(0, 0, 0, Math.min(h * 0.34f, 64f),
+                                new int[]{0x1EFFFFFF, 0x08FFFFFF, 0x00FFFFFF},
+                                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
             }
-            borderShader = new LinearGradient(0, 0, 0, h,
-                    new int[]{BORDER_TOP_LIT_0, BORDER_TOP_LIT_1, BORDER_TOP_LIT_2},
-                    new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
+            borderShader = lightMode
+                    ? new LinearGradient(0, 0, 0, h,
+                            new int[]{0xF2FFFFFF, 0x1D0F172A, 0x140F172A},
+                            new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, 0, h,
+                            new int[]{0x3DFFFFFF, 0x14FFFFFF, 0x0AFFFFFF},
+                            new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
         }
 
         @Override protected void onBoundsChange(Rect bounds) {
@@ -434,49 +585,62 @@ final class LiquidGlass {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** Translucent dark feathered Liquid Glass shell for in-session drawers, nav bars, keyboards, panels. */
+    /** Translucent DARK feathered Liquid Glass shell for in-session HUDs over live desktop video. */
     static Drawable glassShell(Context ctx, int radiusDp, float startAlpha, float floorAlpha, int accentTint) {
         return new GlassShellDrawable(
                 dpf(ctx, radiusDp), Math.max(1.5f, dpf(ctx, 0.75f)),
                 startAlpha, floorAlpha,
                 0.14f, 0.68f, 1.55f,
-                accentTint, accentTint == 0 ? 0f : 0.14f, true);
+                accentTint, accentTint == 0 ? 0f : 0.14f, true, false);
     }
 
-    /** Default in-session control drawer glass (readable over live remote video while translucent). */
+    /** Theme-adaptive elevated hero card shell (dark smoked glass in Dark mode, frosted crystal glass in Light mode). */
+    static Drawable heroCardGlass(Context ctx, int radiusDp) {
+        if (lightTheme) {
+            return new GlassShellDrawable(
+                    dpf(ctx, radiusDp), Math.max(1.5f, dpf(ctx, 0.85f)),
+                    0.92f, 0.80f,
+                    0.12f, 0.70f, 1.50f,
+                    ACCENT_BLUE, 0.10f, true, true);
+        }
+        return glassShell(ctx, radiusDp, 0.42f, 0.24f, ACCENT_BLUE);
+    }
+
+    /** Default in-session control drawer glass (always dark & readable over live remote video). */
     static Drawable drawerGlass(Context ctx, int radiusDp) {
-        return glassShell(ctx, radiusDp, 0.88f, 0.76f, ACCENT_BLUE);
+        return glassShell(ctx, radiusDp, 0.88f, 0.76f, 0xFF5C94FA);
     }
 
-    /** Translucent primary nav bar & floating mouse / toolbar dock glass. */
+    /** Translucent primary nav bar & floating mouse / toolbar dock glass (always dark over video). */
     static Drawable dockGlass(Context ctx, int radiusDp) {
-        return glassShell(ctx, radiusDp, 0.76f, 0.58f, ACCENT_BLUE);
+        return glassShell(ctx, radiusDp, 0.76f, 0.58f, 0xFF5C94FA);
     }
 
-    /** Translucent optical glass pill/orb (floating ball, HUD pill, VK capsule). */
+    /** Translucent dark optical glass pill/orb (floating ball, HUD pill, VK capsule). */
     static Drawable opticalOrb(Context ctx, int radiusDp, int accentTint, float accentAlpha) {
         return new GlassShellDrawable(
                 dpf(ctx, radiusDp), Math.max(1.5f, dpf(ctx, 0.85f)),
                 0.68f, 0.44f, 0.08f, 0.72f, 1.8f,
-                accentTint, accentAlpha, true);
+                accentTint, accentAlpha, true, false);
     }
 
     // -------------------------------------------------------------------------
-    // Layer 3: Single-Layer Dark Inset Card & 0.5dp Hairline Divider (NO glass-on-glass)
+    // Layer 3: Single-Layer Inset Card & 0.5dp Hairline Divider (NO glass-on-glass)
     // -------------------------------------------------------------------------
     static GradientDrawable insetCardDrawable(Context ctx, int radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(INSET_CARD);
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.5f)), CARD_STROKE);
+        d.setStroke(Math.max(1, dp(ctx, lightTheme ? 0.7f : 0.5f)), CARD_STROKE);
         return d;
     }
 
+    /** Always-dark inset card inside in-session dark drawers / virtual mouse panels. */
     static GradientDrawable drawerInsetCardDrawable(Context ctx, int radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(0x4005070D);
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.5f)), CARD_STROKE);
+        d.setStroke(Math.max(1, dp(ctx, 0.5f)), 0x14FFFFFF);
         return d;
     }
 
@@ -484,15 +648,21 @@ final class LiquidGlass {
         GradientDrawable d = new GradientDrawable();
         d.setColor(INPUT_FIELD);
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, focused ? 1.25f : 0.6f)), focused ? FOCUS_RING : CARD_STROKE);
+        d.setStroke(Math.max(1, dp(ctx, focused ? 1.25f : 0.7f)), focused ? FOCUS_RING : CARD_STROKE);
         return d;
     }
 
     static GradientDrawable statusPillDrawable(Context ctx, int radiusDp, int tintColor) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(tintColor == 0 ? STATUS_PILL : withAlpha(tintColor, 0.14f));
-        d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.6f)), tintColor == 0 ? CARD_STROKE : withAlpha(tintColor, 0.28f));
+        if (lightTheme) {
+            d.setColor(STATUS_PILL);
+            d.setCornerRadius(dpf(ctx, radiusDp));
+            d.setStroke(Math.max(1, dp(ctx, 0.7f)), tintColor == 0 ? CARD_STROKE : withAlpha(tintColor, 0.36f));
+        } else {
+            d.setColor(tintColor == 0 ? STATUS_PILL : withAlpha(tintColor, 0.14f));
+            d.setCornerRadius(dpf(ctx, radiusDp));
+            d.setStroke(Math.max(1, dp(ctx, 0.6f)), tintColor == 0 ? CARD_STROKE : withAlpha(tintColor, 0.28f));
+        }
         return d;
     }
 
@@ -505,14 +675,29 @@ final class LiquidGlass {
     }
 
     static GradientDrawable primaryGlassButtonDrawable(Context ctx, int radiusDp) {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF2FFFFFF, 0xE6F2F4F8});
+        GradientDrawable d = lightTheme
+                ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xFA2563EB, 0xF51D4ED8})
+                : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xF2FFFFFF, 0xE6F2F4F8});
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.6f)), 0x66FFFFFF);
+        d.setStroke(Math.max(1, dp(ctx, 0.6f)), lightTheme ? 0x44FFFFFF : 0x66FFFFFF);
         return d;
     }
 
     static GradientDrawable secondaryGlassButtonDrawable(Context ctx, int radiusDp) {
+        GradientDrawable d = lightTheme
+                ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xE8FFFFFF, 0xD6F6F9FF})
+                : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0x18FFFFFF, 0x0EFFFFFF});
+        d.setCornerRadius(dpf(ctx, radiusDp));
+        d.setStroke(Math.max(1, dp(ctx, 0.7f)), lightTheme ? 0x1F0F172A : 0x29FFFFFF);
+        return d;
+    }
+
+    /** Always-dark translucent secondary glass button for in-session HUDs over remote video. */
+    static GradientDrawable darkSecondaryGlassButtonDrawable(Context ctx, int radiusDp) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x18FFFFFF, 0x0EFFFFFF});
         d.setCornerRadius(dpf(ctx, radiusDp));
@@ -522,9 +707,11 @@ final class LiquidGlass {
 
     static GradientDrawable accentGlassButtonDrawable(Context ctx, int accentColor, int radiusDp) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{withAlpha(accentColor, 0.34f), withAlpha(accentColor, 0.20f)});
+                lightTheme
+                        ? new int[]{withAlpha(accentColor, 0.18f), withAlpha(accentColor, 0.11f)}
+                        : new int[]{withAlpha(accentColor, 0.34f), withAlpha(accentColor, 0.20f)});
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.75f)), withAlpha(accentColor, 0.56f));
+        d.setStroke(Math.max(1, dp(ctx, 0.75f)), withAlpha(accentColor, lightTheme ? 0.44f : 0.56f));
         return d;
     }
 
@@ -544,7 +731,7 @@ final class LiquidGlass {
         return v;
     }
 
-    /** 6dp glowing semantic dot (spec components.md §2). */
+    /** 6dp glowing semantic dot. */
     static View semanticDot(Context ctx, int color) {
         View dot = new View(ctx) {
             private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -554,7 +741,7 @@ final class LiquidGlass {
                 float cy = getHeight() * 0.5f;
                 float r = Math.min(cx, cy) * 0.48f;
                 glowPaint.setShader(new RadialGradient(cx, cy, Math.min(cx, cy),
-                        withAlpha(color, 0.65f), 0x00000000, Shader.TileMode.CLAMP));
+                        withAlpha(color, lightTheme ? 0.35f : 0.65f), 0x00000000, Shader.TileMode.CLAMP));
                 c.drawCircle(cx, cy, Math.min(cx, cy), glowPaint);
                 corePaint.setColor(color);
                 c.drawCircle(cx, cy, r, corePaint);
@@ -565,7 +752,7 @@ final class LiquidGlass {
     }
 
     // -------------------------------------------------------------------------
-    // Canonical Glass CTA Buttons (Primary White-Glass, Secondary Clear-Glass)
+    // Canonical Glass CTA Buttons
     // -------------------------------------------------------------------------
     static TextView primaryButton(Context ctx, String label, boolean compact, Runnable onClick) {
         TextView btn = new TextView(ctx);
@@ -595,7 +782,7 @@ final class LiquidGlass {
     static TextView secondaryButton(Context ctx, String label, boolean compact, Runnable onClick) {
         TextView btn = new TextView(ctx);
         btn.setText(label);
-        btn.setTextColor(0xE0FFFFFF);
+        btn.setTextColor(INK_PRIMARY);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 12.5f : 13.5f);
         btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         btn.setGravity(Gravity.CENTER);
@@ -640,7 +827,7 @@ final class LiquidGlass {
     }
 
     // -------------------------------------------------------------------------
-    // Sleek Custom Liquid Glass Capsule Toggle Switch (replaces stock Android Switch)
+    // Sleek Custom Liquid Glass Capsule Toggle Switch
     // -------------------------------------------------------------------------
     @SuppressLint("ViewConstructor")
     static final class GlassSwitch extends View {
@@ -653,6 +840,7 @@ final class LiquidGlass {
         private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF trackRect = new RectF();
+        private final boolean forceDark;
         private boolean checked;
         private float progress; // 0 = off, 1 = on
         private int activeColor = ACCENT_BLUE;
@@ -660,7 +848,13 @@ final class LiquidGlass {
         private OnCheckedChangeListener listener;
 
         GlassSwitch(Context ctx) {
+            this(ctx, false);
+        }
+
+        GlassSwitch(Context ctx, boolean forceDark) {
             super(ctx);
+            this.forceDark = forceDark;
+            this.activeColor = forceDark ? 0xFF5C94FA : ACCENT_BLUE;
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(Math.max(1f, dpf(ctx, 0.75f)));
             setClickable(true);
@@ -712,6 +906,7 @@ final class LiquidGlass {
         }
 
         @Override protected void onDraw(Canvas canvas) {
+            boolean light = !forceDark && lightTheme;
             float w = getWidth();
             float h = getHeight();
             float pad = dpf(getContext(), 2f);
@@ -720,14 +915,13 @@ final class LiquidGlass {
             trackRect.set(pad, top, w - pad, top + trackH);
             float r = trackH * 0.5f;
 
-            // Interpolate track color from dark glass (0.14 white) to luminous accent
-            int offColor = 0x26FFFFFF;
-            int onColor = withAlpha(activeColor, 0.82f);
+            int offColor = light ? 0x260F172A : 0x26FFFFFF;
+            int onColor = withAlpha(activeColor, light ? 0.92f : 0.82f);
             trackPaint.setColor(blendColor(offColor, onColor, progress));
             trackPaint.setAlpha(Math.round(Color.alpha(trackPaint.getColor()) * (isEnabled() ? 1f : 0.45f)));
             canvas.drawRoundRect(trackRect, r, r, trackPaint);
 
-            borderPaint.setColor(blendColor(0x28FFFFFF, withAlpha(activeColor, 0.95f), progress));
+            borderPaint.setColor(blendColor(light ? 0x220F172A : 0x28FFFFFF, withAlpha(activeColor, 0.95f), progress));
             canvas.drawRoundRect(trackRect, r, r, borderPaint);
 
             float thumbInset = dpf(getContext(), 2.5f);
@@ -737,11 +931,15 @@ final class LiquidGlass {
             float cx = leftCx + (rightCx - leftCx) * progress;
             float cy = trackRect.centerY();
 
-            // Soft thumb halo when active
             if (progress > 0.05f && isEnabled()) {
                 glowPaint.setShader(new RadialGradient(cx, cy, thumbR * 1.65f,
-                        withAlpha(activeColor, 0.35f * progress), 0x00000000, Shader.TileMode.CLAMP));
+                        withAlpha(activeColor, (light ? 0.22f : 0.35f) * progress), 0x00000000, Shader.TileMode.CLAMP));
                 canvas.drawCircle(cx, cy, thumbR * 1.65f, glowPaint);
+            }
+            if (light) {
+                thumbPaint.setShadowLayer(dpf(getContext(), 1.5f), 0f, dpf(getContext(), 0.7f), 0x280F172A);
+            } else {
+                thumbPaint.clearShadowLayer();
             }
             thumbPaint.setColor(isEnabled() ? 0xFAFFFFFF : 0x88FFFFFF);
             canvas.drawCircle(cx, cy, thumbR, thumbPaint);
@@ -764,7 +962,7 @@ final class LiquidGlass {
     }
 
     // -------------------------------------------------------------------------
-    // Unified Floating Aurora Modal Dialog (replaces stock white AlertDialog everywhere)
+    // Unified Floating Aurora Modal Dialog
     // -------------------------------------------------------------------------
     static final class GlassDialog {
         private final Context ctx;
@@ -918,7 +1116,6 @@ final class LiquidGlass {
             boolean hasButtons = positiveLabel != null || negativeLabel != null || neutralLabel != null;
             if (hasButtons) {
                 if (neutralLabel != null && positiveLabel != null && negativeLabel != null) {
-                    // Neutral stacked above dual glass CTAs for clean spacing
                     TextView neutralBtn = secondaryButton(ctx, neutralLabel, true, () -> {
                         if (neutralAction != null) neutralAction.run();
                         dialog.dismiss();
@@ -970,7 +1167,7 @@ final class LiquidGlass {
             Window w = dialog.getWindow();
             if (w != null) {
                 w.setBackgroundDrawableResource(android.R.color.transparent);
-                w.setDimAmount(0.56f);
+                w.setDimAmount(lightTheme ? 0.36f : 0.56f);
                 @SuppressWarnings("deprecation")
                 int resizeMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
                 w.setSoftInputMode(resizeMode);
@@ -979,7 +1176,7 @@ final class LiquidGlass {
         }
     }
 
-    /** Creates a styled dark-glass input EditText for dialogs & forms (spec components.md §6). */
+    /** Creates a styled theme-adaptive glass input EditText for dialogs & forms. */
     static EditText styledInput(Context ctx, String hint, int inputType) {
         EditText et = new EditText(ctx);
         et.setHint(hint);

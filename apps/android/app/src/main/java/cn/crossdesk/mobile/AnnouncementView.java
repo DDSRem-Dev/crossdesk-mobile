@@ -136,7 +136,7 @@ final class AnnouncementView extends ScrollView {
 
     private View itemRow(AnnouncementInbox.Item item) {
         LinearLayout row = ui.row();
-        row.setBackgroundColor(0xFF10131C);
+        row.setBackgroundColor(LiquidGlass.SWIPE_ROW_BG);
         row.setPadding(ui.dp(16), ui.dp(15), ui.dp(14), ui.dp(15));
         LinearLayout words = ui.column();
         LinearLayout top = ui.row();
@@ -216,7 +216,7 @@ final class AnnouncementView extends ScrollView {
         }
         TextView body = ui.text("", 15, false);
         body.setText(AnnouncementText.format(item.body));
-        body.setTextColor(0xE0FFFFFF);
+        body.setTextColor(LiquidGlass.INK_PRIMARY);
         body.setTextIsSelectable(true);
         body.setMovementMethod(LinkMovementMethod.getInstance());
         body.setLinksClickable(true);

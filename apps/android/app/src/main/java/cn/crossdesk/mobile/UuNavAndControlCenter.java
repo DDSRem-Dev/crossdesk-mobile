@@ -1149,15 +1149,15 @@ final class UuNavAndControlCenter extends FrameLayout {
         box.setGravity(Gravity.CENTER);
         boolean danger = (iconTint == UuTheme.DANGER_RED);
         box.setBackground(active
-                ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_MD)
+                ? LiquidGlass.accentGlassButtonDrawable(ctx, 0xFF5C94FA, LiquidGlass.R_MD)
                 : (danger ? LiquidGlass.coralGlassButtonDrawable(ctx, LiquidGlass.R_MD)
-                        : LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_MD)));
+                        : LiquidGlass.darkSecondaryGlassButtonDrawable(ctx, LiquidGlass.R_MD)));
         int p = UuTheme.dp(ctx, 8);
         box.setPadding(p, p, p, p);
 
         box.addView(UuTheme.iconView(ctx, iconRes, active ? Color.WHITE : iconTint, 21));
         TextView tv = UuTheme.label(ctx, title, 10.5f,
-                danger ? UuTheme.DANGER_RED : LiquidGlass.INK_PRIMARY, active);
+                danger ? UuTheme.DANGER_RED : UuTheme.TEXT_PRIMARY_DARK, active);
         tv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1181,7 +1181,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(UuTheme.label(ctx, title, 13.5f, enabled ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_MUTED_DARK, true));
+        col.addView(UuTheme.label(ctx, title, 13.5f, enabled ? UuTheme.TEXT_PRIMARY_DARK : UuTheme.TEXT_MUTED_DARK, true));
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sub = UuTheme.label(ctx, subtitle, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
             sub.setPadding(0, UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 8), 0);
@@ -1189,7 +1189,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LiquidGlass.GlassSwitch sw = new LiquidGlass.GlassSwitch(ctx);
+        LiquidGlass.GlassSwitch sw = new LiquidGlass.GlassSwitch(ctx, true);
         sw.setContentDescription(title);
         sw.setChecked(checked, false, false);
         sw.setEnabled(enabled);
@@ -1241,18 +1241,18 @@ final class UuNavAndControlCenter extends FrameLayout {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         int p = UuTheme.dp(ctx, 3);
         bar.setPadding(p, p, p, p);
-        bar.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_SM),
-                Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
+        bar.setBackground(UuTheme.roundRect(0x47000000, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                Math.max(1, UuTheme.dp(ctx, 0.5f)), 0x14FFFFFF));
 
         for (int i = 0; i < options.length; i++) {
             final int idx = i;
             boolean sel = (i == selectedIdx);
             TextView chip = UuTheme.label(ctx, options[i], 12,
-                    !enabled ? UuTheme.TEXT_MUTED_DARK : (sel ? LiquidGlass.INK_PRIMARY : LiquidGlass.INK_SECONDARY), sel);
+                    !enabled ? UuTheme.TEXT_MUTED_DARK : (sel ? UuTheme.TEXT_PRIMARY_DARK : UuTheme.TEXT_SECONDARY_DARK), sel);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 7));
             if (sel) {
-                chip.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
+                chip.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, 0xFF5C94FA, LiquidGlass.R_XS));
             }
             if (enabled) {
                 chip.setOnClickListener(v -> {
@@ -1284,11 +1284,11 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         FloatingBallView(Context ctx) {
             super(ctx);
-            setBackground(LiquidGlass.opticalOrb(ctx, 999, LiquidGlass.ACCENT_BLUE, 0.24f));
+            setBackground(LiquidGlass.opticalOrb(ctx, 999, 0xFF5C94FA, 0.24f));
             setClipToOutline(true);
             setElevation(UuTheme.dpF(ctx, 10));
 
-            ImageView ic = UuTheme.iconView(ctx, R.drawable.uu_ic_floating_ball, LiquidGlass.INK_PRIMARY, 22);
+            ImageView ic = UuTheme.iconView(ctx, R.drawable.uu_ic_floating_ball, UuTheme.TEXT_PRIMARY_DARK, 22);
             LayoutParams lp = new LayoutParams(UuTheme.dp(ctx, 22), UuTheme.dp(ctx, 22), Gravity.CENTER);
             addView(ic, lp);
         }

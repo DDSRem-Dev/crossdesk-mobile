@@ -324,12 +324,12 @@ final class UuFileTransferView extends FrameLayout {
             final int idx = i;
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, tabNames[i], 12.5f,
-                    sel ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_SECONDARY_LIGHT, sel);
+                    sel ? Color.WHITE : UuTheme.TEXT_SECONDARY_LIGHT, sel);
             LiquidGlass.setTabular(tab);
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
             if (sel) {
-                tab.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM));
+                tab.setBackground(UuTheme.roundRect(LiquidGlass.ACCENT_BLUE, UuTheme.dpF(ctx, LiquidGlass.R_SM), 0, 0));
             }
             tab.setOnClickListener(v -> {
                 activeTab = idx;

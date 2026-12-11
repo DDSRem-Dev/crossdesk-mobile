@@ -4,7 +4,7 @@
 
 ## 维护边界
 
-`apps/desktop` 基于上游 `kunkundi/crossdesk` 提交 `c5e488e1` 恢复，且**仅保留 macOS 端并只维护「原生显示桌面（推开窗口）」这一项独立功能差异**（不包含 Windows/Linux 专用驱动与打包脚本），方便后续与上游同步：
+`apps/desktop` 基于上游 `kunkundi/crossdesk` 正式版 `v1.7.10` (`78ce34a8`) 同步维护，且**仅保留 macOS 端并只维护「原生显示桌面（推开窗口）」与本地 Apple Development 签名两项独立差异**（不包含 Windows/Linux 专用驱动与打包脚本），方便后续与上游同步：
 
 - **macOS 桌面端改动**：[keyboard_capturer.cpp](src/platform/macos/input/keyboard/keyboard_capturer.cpp)
   1. 收到移动端发来的带 `extended=true` 标记的无修饰 `VK_F11 (0x7A)` 时，通过 `CoreDockSendNotification("com.apple.showdesktop.awake", nullptr)` 直接触发 macOS 调度中心原生「显示桌面」（所有窗口向四周推开露出桌面，再次点击恢复原位，不隐藏/最小化后台应用）。
@@ -29,7 +29,7 @@ xmake b crossdesk
 
 # 3. 打包为 CrossDesk.app 与 .pkg 安装包（Apple Silicon；建议传入本机 Apple Development 证书以稳定保持 TCC 权限）
 CROSSDESK_MACOS_SIGN_IDENTITY="Apple Development: <你的开发证书名称>" \
-  ./apps/desktop/scripts/macos/pkg_arm64.sh v1.7.9
+  ./apps/desktop/scripts/macos/pkg_arm64.sh v1.7.10
 ```
 
 > 若从官方签名版本切换到本地开发证书签名版本，先在终端执行一次 `tccutil reset All cn.crossdesk.app`（或在系统设置里点 `−` 删除旧的 CrossDesk 条目后重新勾选「辅助功能」与「录屏与系统录音」），之后用同一开发证书重编升级不会再丢失权限。

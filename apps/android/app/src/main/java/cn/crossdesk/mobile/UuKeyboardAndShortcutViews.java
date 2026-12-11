@@ -132,7 +132,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         // Full-Screen Dark Micro-Aurora Shortcut Editor Modal (Layer 7)
         modalEditorHost = new FrameLayout(context);
-        modalEditorHost.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+        modalEditorHost.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
         modalEditorHost.setElevation(UuTheme.dpF(context, 20));
         modalEditorHost.setClickable(true);
         modalEditorHost.setVisibility(GONE);
@@ -353,18 +353,18 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         tabsWrap.setOrientation(LinearLayout.HORIZONTAL);
         int p = UuTheme.dp(ctx, 2);
         tabsWrap.setPadding(p, p, p, p);
-        tabsWrap.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_SM),
-                Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
+        tabsWrap.setBackground(UuTheme.roundRect(0x47000000, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                Math.max(1, UuTheme.dp(ctx, 0.5f)), 0x14FFFFFF));
 
         for (int i = 0; i < 3; i++) {
             final int tabIdx = i;
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, titles[i], 12.5f,
-                    sel ? LiquidGlass.INK_PRIMARY : UuTheme.TEXT_SECONDARY_DARK, sel);
+                    sel ? UuTheme.TEXT_PRIMARY_DARK : UuTheme.TEXT_SECONDARY_DARK, sel);
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6));
             if (sel) {
-                tab.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
+                tab.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, 0xFF5C94FA, LiquidGlass.R_XS));
             }
             tab.setOnClickListener(v -> {
                 if (activeTab != tabIdx) {

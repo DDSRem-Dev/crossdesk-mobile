@@ -203,11 +203,14 @@ final class SegmentedControl extends LinearLayout {
 
     @Override protected void dispatchDraw(Canvas canvas) {
         if (!highlight.isEmpty()) {
+            boolean light = LiquidGlass.isLightTheme();
             fillPaint.setShader(new LinearGradient(0, highlight.top, 0, highlight.bottom,
-                    0x30FFFFFF, 0x1AFFFFFF, Shader.TileMode.CLAMP));
+                    light ? 0xFAFFFFFF : 0x30FFFFFF,
+                    light ? 0xEBFFFFFF : 0x1AFFFFFF, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(highlight, innerRadius, innerRadius, fillPaint);
             rimPaint.setShader(new LinearGradient(0, highlight.top, 0, highlight.bottom,
-                    0x44FFFFFF, 0x10FFFFFF, Shader.TileMode.CLAMP));
+                    light ? 0x260F172A : 0x44FFFFFF,
+                    light ? 0x160F172A : 0x10FFFFFF, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(highlight, innerRadius, innerRadius, rimPaint);
         }
         super.dispatchDraw(canvas);

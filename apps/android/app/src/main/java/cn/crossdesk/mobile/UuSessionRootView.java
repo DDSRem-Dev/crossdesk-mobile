@@ -351,7 +351,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         privIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_safety, LiquidGlass.ACCENT_AMBER));
         privacyBanner.addView(privIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 16), UuTheme.dp(context, 16)));
 
-        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, LiquidGlass.INK_PRIMARY, true);
+        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
         LiquidGlass.applyGlassTextShadow(context, privacyBannerText);
         privacyBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         privacyBanner.addView(privacyBannerText);
@@ -382,7 +382,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, LiquidGlass.ACCENT_BLUE));
         clipboardBanner.addView(clipIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 15), UuTheme.dp(context, 15)));
 
-        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, LiquidGlass.INK_PRIMARY, false);
+        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
         LiquidGlass.applyGlassTextShadow(context, clipboardBannerText);
         clipboardBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         clipboardBanner.addView(clipboardBannerText);
@@ -415,7 +415,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 9), UuTheme.dp(context, 9));
         hdLp.rightMargin = UuTheme.dp(context, 6);
         networkHudPill.addView(hudDot, hdLp);
-        networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, LiquidGlass.INK_PRIMARY, true);
+        networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, UuTheme.TEXT_PRIMARY_DARK, true);
         LiquidGlass.setTabular(networkHudText);
         LiquidGlass.applyGlassTextShadow(context, networkHudText);
         networkHudPill.addView(networkHudText);
@@ -578,6 +578,10 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         onPrivacyChanged();
         navAndDrawer.refreshIfOpen();
         hostCallbacks.onOverlayStateChanged();
+    }
+
+    void showViewOnlyNotice() {
+        showClipboardSyncBanner(L10n.tr("当前处于仅观看模式"));
     }
 
     private void pushMetricsToEngine() {

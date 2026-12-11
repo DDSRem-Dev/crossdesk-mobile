@@ -21,7 +21,6 @@ struct PrivacyConsentView: View {
             .navigationTitle(NSLocalizedString("隐私政策", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
         }
-        .preferredColorScheme(.dark)
     }
 
     private var consentActions: some View {

@@ -600,7 +600,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             if (!showInMode) return;
 
             if (cursorBitmap != null) {
-                cursorBitmap.draw(canvas, cursorX, cursorY, density);
+                cursorBitmap.draw(canvas, cursorX, cursorY, density, Float.POSITIVE_INFINITY);
                 return;
             }
             if (glyph != null) {
@@ -809,20 +809,20 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 final int btnCode = ledgerCodes[i];
                 TextView btn = UuTheme.label(ctx, labels[i], 12, Color.WHITE, true);
                 btn.setGravity(Gravity.CENTER);
-                btn.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
+                btn.setBackground(LiquidGlass.darkSecondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
                 btn.setOnTouchListener((v, ev) -> {
                     int act = ev.getActionMasked();
                     if (act == MotionEvent.ACTION_DOWN) {
                         if (!btnHeld[slot]) {
                             btnHeld[slot] = true;
-                            btn.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_XS));
+                            btn.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, 0xFF5C94FA, LiquidGlass.R_XS));
                             engine.onVirtualMouseButton(btnCode, true);
                         }
                         return true;
                     } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                         if (btnHeld[slot]) {
                             btnHeld[slot] = false;
-                            btn.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
+                            btn.setBackground(LiquidGlass.darkSecondaryGlassButtonDrawable(ctx, LiquidGlass.R_XS));
                             engine.onVirtualMouseButton(btnCode, false);
                         }
                         return true;
@@ -844,7 +844,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 if (btnHeld[i]) {
                     btnHeld[i] = false;
                     if (mouseBtns[i] != null) {
-                        mouseBtns[i].setBackground(LiquidGlass.secondaryGlassButtonDrawable(getContext(), LiquidGlass.R_XS));
+                        mouseBtns[i].setBackground(LiquidGlass.darkSecondaryGlassButtonDrawable(getContext(), LiquidGlass.R_XS));
                     }
                     engine.onVirtualMouseButton(ledgerCodes[i], false);
                 }

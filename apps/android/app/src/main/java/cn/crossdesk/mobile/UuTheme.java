@@ -41,25 +41,34 @@ final class UuTheme {
     static final int VK_CAPSULE_STROKE = 0x80FFFFFF;
     static final int VK_LOCKED_FILL = 0x8C5C94FA;
 
-    // Canonical Dark Ink & Hairline Tokens
-    static final int TEXT_PRIMARY_DARK = LiquidGlass.INK_PRIMARY;      // white 0.96
-    static final int TEXT_SECONDARY_DARK = LiquidGlass.INK_SECONDARY;  // white 0.62
-    static final int TEXT_MUTED_DARK = LiquidGlass.INK_TERTIARY;       // white 0.46
-    static final int DIVIDER_DARK = LiquidGlass.HAIRLINE;              // white 0.07
+    // Canonical Fixed Dark HUD Ink & Hairline Tokens (in-session video overlays)
+    static final int TEXT_PRIMARY_DARK = 0xF5FFFFFF;      // white 0.96
+    static final int TEXT_SECONDARY_DARK = 0x9EFFFFFF;    // white 0.62
+    static final int TEXT_MUTED_DARK = 0x75FFFFFF;        // white 0.46
+    static final int DIVIDER_DARK = 0x12FFFFFF;           // white 0.07
 
-    // Unified Dark Micro-Aurora Fullscreen Page Tokens (Plan Library & File Transfer)
-    static final int LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
-    static final int LIGHT_CARD_BG = LiquidGlass.INSET_CARD;           // rgba(0, 0, 0, 0.22) single-layer inset card
-    static final int LIGHT_SUBTLE_BG = LiquidGlass.SEGMENT_TRACK;      // rgba(0, 0, 0, 0.28)
-    static final int TEXT_PRIMARY_LIGHT = LiquidGlass.INK_PRIMARY;
-    static final int TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
-    static final int DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
+    // Theme-Adaptive Fullscreen Page Tokens (Plan Library & File Transfer)
+    static int LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
+    static int LIGHT_CARD_BG = LiquidGlass.INSET_CARD;
+    static int LIGHT_SUBTLE_BG = LiquidGlass.SEGMENT_TRACK;
+    static int TEXT_PRIMARY_LIGHT = LiquidGlass.INK_PRIMARY;
+    static int TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
+    static int DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
 
-    // Luminous Semantic Status Colors
-    static final int DANGER_RED = LiquidGlass.ACCENT_CORAL;            // #FF7A75
+    static void syncTheme() {
+        LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
+        LIGHT_CARD_BG = LiquidGlass.INSET_CARD;
+        LIGHT_SUBTLE_BG = LiquidGlass.SEGMENT_TRACK;
+        TEXT_PRIMARY_LIGHT = LiquidGlass.INK_PRIMARY;
+        TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
+        DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
+    }
+
+    // Luminous Semantic Status Colors (fixed luminous for dark video HUDs)
+    static final int DANGER_RED = 0xFFFF7A75;
     static final int WARNING_YELLOW_BG = 0xE0291D08;
-    static final int WARNING_YELLOW_TEXT = LiquidGlass.ACCENT_AMBER;   // #FABE52
-    static final int SUCCESS_GREEN = LiquidGlass.ACCENT_EMERALD;       // #4CDB90
+    static final int WARNING_YELLOW_TEXT = 0xFFFABE52;
+    static final int SUCCESS_GREEN = 0xFF4CDB90;
 
     private UuTheme() {}
 

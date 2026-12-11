@@ -41,6 +41,7 @@ struct UuRemoteSessionView: View {
                     )
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                     .environment(\.layoutDirection, .leftToRight)
+                    .environment(\.colorScheme, .dark)
 
                     // Waiting-for-first-frame HUD
                     if !session.hasVideoFrame {
@@ -78,6 +79,7 @@ struct UuRemoteSessionView: View {
                         safeInsets: safeInsets
                     )
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .bottom)
+                    .environment(\.colorScheme, .dark)
 
                     // Layer 5 + Layer 6: Snap Floating Ball, Compact 5-Item Bar & Control Center Drawer
                     // Strictly hidden when any docked keyboard tab or full-screen modal is open to avoid Z-overlap!
@@ -121,6 +123,7 @@ struct UuRemoteSessionView: View {
                             }
                         )
                         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+                        .environment(\.colorScheme, .dark)
                     }
 
                     // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
@@ -139,6 +142,7 @@ struct UuRemoteSessionView: View {
                         }
                         .padding(.leading, max(12, safeInsets.leading + 6))
                         .padding(.top, max(10, safeInsets.top + 4))
+                        .environment(\.colorScheme, .dark)
                         .allowsHitTesting(false)
                     }
 
@@ -148,6 +152,7 @@ struct UuRemoteSessionView: View {
                         .padding(.leading, max(16, safeInsets.leading))
                         .padding(.trailing, max(16, safeInsets.trailing))
                         .frame(width: containerSize.width, alignment: .top)
+                        .environment(\.colorScheme, .dark)
 
                     // Layer 7A: Full-Screen File Transfer & Remote PC Directory Browser
                     if fileTransferOpen {
@@ -165,6 +170,7 @@ struct UuRemoteSessionView: View {
                     if onboardingOpen {
                         onboardingGuideOverlay(containerSize: containerSize, safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
+                            .environment(\.colorScheme, .dark)
                             .zIndex(80)
                     }
 
@@ -172,6 +178,7 @@ struct UuRemoteSessionView: View {
                     if session.isConnected && session.privacyScreen.unlockNotice {
                         privacyUnlockModal(safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
+                            .environment(\.colorScheme, .dark)
                             .zIndex(90)
                     }
 
@@ -179,6 +186,7 @@ struct UuRemoteSessionView: View {
                     if disconnectConfirmOpen {
                         disconnectConfirmationModal(containerSize: containerSize, safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
+                            .environment(\.colorScheme, .dark)
                             .zIndex(95)
                     }
                 }
@@ -291,6 +299,20 @@ struct UuRemoteSessionView: View {
 
     private var topStatusBanners: some View {
         VStack(spacing: 6) {
+            if session.viewOnly {
+                HStack(spacing: 7) {
+                    UuIconView(name: "uu_ic_view_only", size: 14, tint: LGColors.blue)
+                    Text(NSLocalizedString("当前处于仅观看模式", comment: ""))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lgGlassTextShadow()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(LGCapsuleGlassBackground(feather: .dock, accentTint: LGColors.blue))
+                .environment(\.colorScheme, .dark)
+            }
+
             // Privacy Screen Active / Pending Pill
             if session.privacyScreen.active || session.privacyScreen.pending {
                 HStack(spacing: 8) {
@@ -380,13 +402,13 @@ struct UuRemoteSessionView: View {
     private var manualClipboardSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("编辑要发送到远程电脑剪贴板的文本（最大 128 KB）：")
+                Text(NSLocalizedString("要发送到远端的文本", comment: ""))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
 
                 TextEditor(text: $manualClipboardDraft)
                     .font(.system(size: 14))
-                    .frame(minHeight: 150)
+                    .frame(minHeight: 130)
                     .padding(6)
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
@@ -394,39 +416,58 @@ struct UuRemoteSessionView: View {
                     )
 
                 HStack(spacing: 10) {
-                    Button("读取本机剪贴板") {
-                        manualClipboardDraft = UIPasteboard.general.string ?? ""
+                    Button(NSLocalizedString("从本机粘贴", comment: "")) {
+                        if let text = session.localClipboardText() {
+                            manualClipboardDraft = text
+                        }
                     }
                     .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                    .disabled(session.viewOnly)
 
-                    Spacer()
-
-                    Button("发送到电脑") {
-                        let text = manualClipboardDraft
-                        guard !text.isEmpty else {
-                            controller.showToast("剪贴板文本为空")
-                            return
-                        }
-                        guard text.lengthOfBytes(using: .utf8) <= 128 * 1024 else {
-                            controller.showToast("文本超过 128 KB 限制")
-                            return
-                        }
-                        UIPasteboard.general.string = text
-                        session.sendClipboard()
-                        manualClipboardOpen = false
-                        controller.showToast("已发送剪贴板文本至电脑")
+                    Button(NSLocalizedString("发送文本", comment: "")) {
+                        session.sendClipboard(manualClipboardDraft)
                     }
                     .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
                     .disabled(session.viewOnly)
                 }
+
+                HStack(spacing: 10) {
+                    Button(NSLocalizedString("粘贴到远端", comment: "")) {
+                        let modifier: UInt = session.remotePlatform == .macos ? 0x5B : 0x11
+                        session.sendKeyChord(86, modifiers: [modifier])
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                    .disabled(session.viewOnly)
+
+                    Button(NSLocalizedString("复制到本机", comment: "")) {
+                        if session.receivedClipboard.isEmpty {
+                            controller.showToast(NSLocalizedString("尚未收到远端文本", comment: ""))
+                        } else {
+                            session.copyReceivedClipboard()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                    .disabled(session.viewOnly)
+                }
+
+                if !session.clipboardStatus.isEmpty {
+                    Text(session.clipboardStatus)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+
                 Spacer()
             }
             .padding(16)
-            .navigationTitle("剪贴板同步")
+            .navigationTitle(NSLocalizedString("剪贴板", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { manualClipboardOpen = false }
+                    Button(NSLocalizedString("关闭", comment: "")) { manualClipboardOpen = false }
                 }
             }
         }

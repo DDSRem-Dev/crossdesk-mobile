@@ -9,15 +9,27 @@ import android.widget.*;
 
 /** Shared Liquid Glass visual primitives for non-session pages. Values are in dp/sp. */
 final class MobileUi {
-    static final int BACKGROUND = LiquidGlass.CANVAS_BASE;
-    static final int INK = LiquidGlass.INK_PRIMARY;
-    static final int SECONDARY = LiquidGlass.INK_SECONDARY;
-    static final int TERTIARY = LiquidGlass.INK_TERTIARY;
-    static final int LINE = LiquidGlass.HAIRLINE;
-    static final int BLUE = LiquidGlass.ACCENT_BLUE;
-    static final int RED = LiquidGlass.ACCENT_CORAL;
-    static final int GREEN = LiquidGlass.ACCENT_EMERALD;
-    static final int AMBER = LiquidGlass.ACCENT_AMBER;
+    static int BACKGROUND = LiquidGlass.CANVAS_BASE;
+    static int INK = LiquidGlass.INK_PRIMARY;
+    static int SECONDARY = LiquidGlass.INK_SECONDARY;
+    static int TERTIARY = LiquidGlass.INK_TERTIARY;
+    static int LINE = LiquidGlass.HAIRLINE;
+    static int BLUE = LiquidGlass.ACCENT_BLUE;
+    static int RED = LiquidGlass.ACCENT_CORAL;
+    static int GREEN = LiquidGlass.ACCENT_EMERALD;
+    static int AMBER = LiquidGlass.ACCENT_AMBER;
+
+    static void syncTheme() {
+        BACKGROUND = LiquidGlass.CANVAS_BASE;
+        INK = LiquidGlass.INK_PRIMARY;
+        SECONDARY = LiquidGlass.INK_SECONDARY;
+        TERTIARY = LiquidGlass.INK_TERTIARY;
+        LINE = LiquidGlass.HAIRLINE;
+        BLUE = LiquidGlass.ACCENT_BLUE;
+        RED = LiquidGlass.ACCENT_CORAL;
+        GREEN = LiquidGlass.ACCENT_EMERALD;
+        AMBER = LiquidGlass.ACCENT_AMBER;
+    }
 
     // Converged Liquid Glass continuous corner & segmented metrics.
     static final int SETTINGS_CARD_RADIUS = LiquidGlass.R_LG; // 14dp single-layer inset cards
@@ -41,9 +53,9 @@ final class MobileUi {
         view.setClipToOutline(true);
     }
 
-    /** Floating elevated dark glass hero card with top-lit specular border. */
+    /** Floating elevated Liquid Glass hero card with top-lit specular border. */
     FrameLayout shadowCard(View content, int radius) {
-        content.setBackground(LiquidGlass.glassShell(context, radius, 0.42f, 0.24f, LiquidGlass.ACCENT_BLUE));
+        content.setBackground(LiquidGlass.heroCardGlass(context, radius));
         content.setClipToOutline(true);
         FrameLayout wrapper = new FrameLayout(context);
         wrapper.setClipChildren(false);
@@ -123,7 +135,7 @@ final class MobileUi {
     View iconButton(String icon, String label, Runnable click) {
         FrameLayout box = new FrameLayout(context);
         box.setBackground(LiquidGlass.secondaryGlassButtonDrawable(context, 999));
-        Icon glyph = new Icon(context, icon, 0xE6FFFFFF);
+        Icon glyph = new Icon(context, icon, LiquidGlass.INK_PRIMARY);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
         box.addView(glyph, p);
         box.setContentDescription(label);
@@ -225,6 +237,15 @@ final class MobileUi {
                 case "microphone": c.drawRoundRect(9, 2, 15, 14, 3, 3, paint); c.drawArc(5, 4, 19, 18, 0, 180, false, paint); path(c, 12, 18, 12, 22); path(c, 8, 22, 16, 22); break;
                 case "audio": path(c, 3, 9, 7, 9, 12, 4, 12, 20, 7, 15, 3, 15, 3, 9); c.drawArc(10, 5, 21, 19, -65, 130, false, paint); break;
                 case "mouse": c.drawRoundRect(5, 2, 19, 22, 7, 7, paint); path(c, 12, 3, 12, 10); break;
+                case "cursor_lock":
+                    path(c, 1, 2, 13, 10, 7, 11, 10, 17, 7, 18.5f, 4, 12, 1, 16, 1, 2);
+                    c.drawRoundRect(12.5f, 16, 20, 22, 1.5f, 1.5f, paint);
+                    break;
+                case "cursor_shackle":
+                    c.drawLine(14, 16, 14, 12.5f, paint);
+                    c.drawArc(14, 10.25f, 18.5f, 14.75f, 180, 180, false, paint);
+                    c.drawLine(18.5f, 12.5f, 18.5f, 16, paint);
+                    break;
                 case "folder": path(c, 2, 19, 2, 5, 9, 5, 12, 8, 22, 8, 22, 19, 2, 19); break;
                 case "chart": path(c, 3, 3, 3, 21, 22, 21); path(c, 7, 17, 7, 13); path(c, 12, 17, 12, 8); path(c, 18, 17, 18, 4); break;
                 case "lock": c.drawRoundRect(5, 10, 19, 22, 2, 2, paint); c.drawArc(8, 2, 16, 15, 180, 180, false, paint); c.drawPoint(12, 16, paint); break;
