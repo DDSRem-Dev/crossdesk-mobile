@@ -12,6 +12,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
     let isLandscape: Bool
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
 
     @State private var shortcutEditMode = false
     @State private var shortcutEditorModalOpen = false
@@ -26,6 +27,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
     @State private var floatingDragBase: CGPoint?
     @State private var imeComposingHint: String = ""
     @State private var systemImeHeightPt: CGFloat = 0
+    @State private var measuredDockedPanelHeight: CGFloat = 0
     @State private var imeFocusToken: Int = 1
 
     @State private var modLastTapTime: [TimeInterval] = [0, 0, 0, 0]
@@ -56,6 +58,23 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     floatingProportionalKeyboard
                 } else {
                     dockedKeyboardPanel
+                        .background(
+                            GeometryReader { panelGeo in
+                                Color.clear
+                                    .onAppear {
+                                        if abs(measuredDockedPanelHeight - panelGeo.size.height) > 0.5 {
+                                            measuredDockedPanelHeight = panelGeo.size.height
+                                            publishOcclusion()
+                                        }
+                                    }
+                                    .onValueChange(of: panelGeo.size.height) { newH in
+                                        if abs(measuredDockedPanelHeight - newH) > 0.5 {
+                                            measuredDockedPanelHeight = newH
+                                            publishOcclusion()
+                                        }
+                                    }
+                            }
+                        )
                         .padding(.bottom, controller.keyboardTabIndex == 0 ? systemImeHeightPt : 0)
                 }
             }
@@ -65,21 +84,36 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     .zIndex(50)
             }
         }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .bottom)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard controller.keyboardPanelVisible && controller.keyboardTabIndex == 0 else { return }
             guard let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let screenH = UIScreen.main.bounds.height
-            let overlap = max(0, screenH - endFrame.minY)
-            systemImeHeightPt = overlap
-            publishOcclusion()
+            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+            let activeWindow = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)
+            let refH = activeWindow?.bounds.height ?? containerSize.height
+            let converted = activeWindow?.convert(endFrame, from: nil) ?? endFrame
+            let overlap = max(0, refH - converted.minY)
+            withAnimation(.easeOut(duration: max(0.08, duration))) {
+                systemImeHeightPt = overlap
+            }
+            publishOcclusion(imeHeightOverride: overlap)
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            systemImeHeightPt = 0
-            publishOcclusion()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { note in
+            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.20
+            withAnimation(.easeOut(duration: max(0.08, duration))) {
+                systemImeHeightPt = 0
+            }
+            publishOcclusion(imeHeightOverride: 0)
         }
         .onValueChange(of: controller.keyboardPanelVisible) { visible in
             if !visible {
                 shortcutEditMode = false
                 controller.setComboMode(false)
+                resignSystemIme()
+                systemImeHeightPt = 0
             } else if controller.keyboardTabIndex == 0 {
                 imeFocusToken &+= 1
             }
@@ -87,7 +121,15 @@ struct UuKeyboardAndShortcutsOverlay: View {
         }
         .onValueChange(of: controller.keyboardTabIndex) { tab in
             shortcutEditMode = false
-            if tab == 0 { imeFocusToken &+= 1 }
+            if tab == 0 {
+                imeFocusToken &+= 1
+            } else {
+                resignSystemIme()
+                systemImeHeightPt = 0
+            }
+            publishOcclusion()
+        }
+        .onValueChange(of: containerSize) { _ in
             publishOcclusion()
         }
         .onValueChange(of: shortcutEditorModalOpen) { open in
@@ -95,45 +137,75 @@ struct UuKeyboardAndShortcutsOverlay: View {
         }
     }
 
-    private func publishOcclusion() {
-        let scale = UIScreen.main.scale
+    private func resignSystemIme() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func publishOcclusion(imeHeightOverride: CGFloat? = nil) {
         guard controller.keyboardPanelVisible else {
-            controller.dispatchBatch(controller.bridge.setKeyboardOcclusionTop(0))
+            controller.updateKeyboardOcclusionTop(0)
             return
         }
         if controller.keyboardTabIndex == 2 && prefs.floatingPcKeyboard {
-            controller.dispatchBatch(controller.bridge.setKeyboardOcclusionTop(0))
+            controller.updateKeyboardOcclusionTop(0)
             return
         }
-        let panelEstH: CGFloat = {
+        let imeH = (controller.keyboardTabIndex == 0) ? (imeHeightOverride ?? systemImeHeightPt) : 0
+        let fallbackPanelH: CGFloat = {
             switch controller.keyboardTabIndex {
-            case 0: return 54 + systemImeHeightPt
-            case 1: return (isLandscape ? 210 : 270)
-            default: return (isLandscape ? 255 : 285)
+            case 0: return imeH > 0 ? 46 : (96 + safeInsets.bottom)
+            case 1: return (isLandscape ? 210 : 268) + safeInsets.bottom
+            default: return (isLandscape ? 236 : 276) + safeInsets.bottom
             }
         }()
-        let topPt = max(0, containerSize.height - panelEstH)
-        controller.dispatchBatch(controller.bridge.setKeyboardOcclusionTop(Int((topPt * scale).rounded())))
+        let panelH = measuredDockedPanelHeight > 1 ? measuredDockedPanelHeight : fallbackPanelH
+        let totalBottomH = panelH + imeH
+        let topPt = max(0, containerSize.height - totalBottomH)
+        controller.updateKeyboardOcclusionTop(topPt)
     }
 
     // =========================================================================
-    // Docked 3-Tab Panel
+    // Docked 3-Tab Panel (Flush above iOS Keyboard on Tab 0, Flush to Bottom on Tabs 1 & 2)
     // =========================================================================
     private var dockedKeyboardPanel: some View {
-        VStack(spacing: 0) {
+        let imeDockedAboveSystemKb = (controller.keyboardTabIndex == 0 && systemImeHeightPt > 0)
+        let horizInset = isLandscape ? max(safeInsets.leading, safeInsets.trailing) : 0
+        return VStack(spacing: 0) {
             threeTabHeaderBar
-            Divider().overlay(UuColors.dividerDark)
-            switch controller.keyboardTabIndex {
-            case 0:
-                imeTabBarBody
-            case 1:
-                shortcutsGridBody
-            default:
-                dockedLegacyPcKeyboardBody
+            if controller.keyboardTabIndex == 0 {
+                if !imeDockedAboveSystemKb {
+                    Divider().overlay(UuColors.dividerDark)
+                    imeTabBarBody
+                } else if !imeComposingHint.isEmpty {
+                    Divider().overlay(UuColors.dividerDark)
+                    HStack(spacing: 6) {
+                        Text("组词：\(imeComposingHint)")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                }
+            } else {
+                Divider().overlay(UuColors.dividerDark)
+                if controller.keyboardTabIndex == 1 {
+                    shortcutsGridBody
+                } else {
+                    dockedLegacyPcKeyboardBody
+                }
             }
         }
+        .padding(.horizontal, horizInset)
+        .padding(.bottom, imeDockedAboveSystemKb ? 0 : max(6, safeInsets.bottom))
         .frame(width: containerSize.width)
-        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .drawer))
+        .background(
+            LGRoundedGlassBackground(
+                cornerRadius: imeDockedAboveSystemKb ? LGRadius.md : LGRadius.xl,
+                feather: .drawer
+            )
+        )
     }
 
     private var threeTabHeaderBar: some View {
@@ -344,7 +416,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             }
             .padding(8)
         }
-        .frame(height: isLandscape ? 164 : 224)
+        .frame(height: isLandscape ? 160 : 216)
     }
 
     private func deleteShortcut(at index: Int) {
@@ -614,6 +686,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             ]
         ]
 
+        let rowH: CGFloat = isLandscape ? 32 : (legacyPcPage == 1 ? 30 : 36)
         return VStack(spacing: 4) {
             persistentModifierBar(includePageFlip: true)
 
@@ -632,7 +705,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                             .layoutPriority(key == "Space" ? 3 : 1)
                         }
                     }
-                    .frame(height: isLandscape ? 34 : 39)
+                    .frame(height: rowH)
                 }
             }
             .gesture(
@@ -1030,6 +1103,12 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
                     uiView.becomeFirstResponder()
                 }
             }
+        }
+    }
+
+    static func dismantleUIView(_ uiView: UITextView, coordinator: Coordinator) {
+        if uiView.isFirstResponder {
+            uiView.resignFirstResponder()
         }
     }
 

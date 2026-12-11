@@ -10,22 +10,44 @@ constexpr float kMinPinchScale = 0.8f;
 constexpr float kMaxPinchScale = 6.0f;
 constexpr float kNearOneEpsilon = 0.001f;
 constexpr float kCursorInnerMarginDp = 8.0f;
+constexpr float kOverscrollSafetyRatio = 0.10f;
 }  // namespace
 
 void UuViewport::SetDeviceMetrics(const DeviceMetrics& metrics) {
+  const int prev_cw = metrics_.container_width_px;
+  const int prev_ch = metrics_.container_height_px;
   const int prev_remote_w = metrics_.remote_frame_width;
   const int prev_remote_h = metrics_.remote_frame_height;
+  const bool had_prev = (prev_cw > 0 && prev_ch > 0);
+  const bool orientation_changed =
+      had_prev &&
+      ((prev_cw >= prev_ch) != (metrics.container_width_px >= metrics.container_height_px));
+
   metrics_ = metrics;
   if (awaiting_new_geometry_) {
     metrics_.remote_frame_width = prev_remote_w > 0 ? prev_remote_w : metrics.remote_frame_width;
     metrics_.remote_frame_height = prev_remote_h > 0 ? prev_remote_h : metrics.remote_frame_height;
   }
   RecomputeBaseFitSize();
-  if (scale_ > 1.0f + kNearOneEpsilon) {
-    ClampTranslationToBounds(metrics_.keyboard_occluded_top_px > 0);
-  } else {
+
+  if (!had_prev || orientation_changed) {
+    scale_ = 1.0f;
+    quick_zoom_active_ = false;
     tx_px_ = 0.0f;
-    ty_px_ = -keyboard_lift_ty_px_;
+    ty_px_ = 0.0f;
+    keyboard_lift_ty_px_ = 0.0f;
+    if (metrics_.keyboard_occluded_top_px > 0) {
+      SetKeyboardOcclusionTop(metrics_.keyboard_occluded_top_px, adaptive_anti_occlusion_);
+    }
+    return;
+  }
+
+  if (metrics_.keyboard_occluded_top_px > 0) {
+    SetKeyboardOcclusionTop(metrics_.keyboard_occluded_top_px, adaptive_anti_occlusion_);
+  } else if (keyboard_lift_ty_px_ != 0.0f) {
+    SetKeyboardOcclusionTop(0, adaptive_anti_occlusion_);
+  } else {
+    ClampTranslationToBounds(false);
   }
 }
 
@@ -91,15 +113,17 @@ void UuViewport::ApplyPanDelta(float dx_px, float dy_px, bool clamp_bounds) {
 }
 
 void UuViewport::FinishScaleOrPanGesture() {
-  if (scale_ < 1.0f || std::abs(scale_ - 1.0f) < kNearOneEpsilon) {
+  if (scale_ < 1.0f - kNearOneEpsilon) {
     scale_ = 1.0f;
     quick_zoom_active_ = false;
     tx_px_ = 0.0f;
     ty_px_ = -keyboard_lift_ty_px_;
     return;
   }
+  if (scale_ < 1.0f) {
+    scale_ = 1.0f;
+  }
   if (metrics_.keyboard_occluded_top_px > 0) {
-    // Spec §2.3: early return on vertical clamp when soft keyboard is visible.
     ClampTranslationToBounds(true);
     return;
   }
@@ -126,32 +150,49 @@ void UuViewport::ResetZoom() {
 }
 
 void UuViewport::SetKeyboardOcclusionTop(int keyboard_top_px, bool adaptive_enabled) {
+  adaptive_anti_occlusion_ = adaptive_enabled;
   metrics_.keyboard_occluded_top_px = std::max(0, keyboard_top_px);
+
+  // Restore any previous keyboard lift before computing the new lift.
+  if (keyboard_lift_ty_px_ != 0.0f) {
+    ty_px_ += keyboard_lift_ty_px_;
+    keyboard_lift_ty_px_ = 0.0f;
+  }
+
   if (!adaptive_enabled || metrics_.keyboard_occluded_top_px <= 0) {
-    if (keyboard_lift_ty_px_ != 0.0f) {
-      ty_px_ += keyboard_lift_ty_px_;
-      keyboard_lift_ty_px_ = 0.0f;
-      if (scale_ <= 1.0f + kNearOneEpsilon) {
-        tx_px_ = 0.0f;
-        ty_px_ = 0.0f;
-      } else {
-        ClampTranslationToBounds(false);
-      }
-    }
+    ClampTranslationToBounds(false);
     return;
   }
 
-  // Ensure last_focus_v_ stays visible above keyboard_top_px - 12dp margin.
-  ty_px_ += keyboard_lift_ty_px_;
-  keyboard_lift_ty_px_ = 0.0f;
+  const float ch = static_cast<float>(std::max(1, metrics_.container_height_px));
+  const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
+  const float margin = 8.0f * std::max(1.0f, metrics_.density);
+  const float top_bound = static_cast<float>(metrics_.safe_inset_top) + margin;
+  const float visible_bottom =
+      std::max(top_bound, static_cast<float>(metrics_.keyboard_occluded_top_px) - margin);
+  const float visible_h = std::max(1.0f, visible_bottom - top_bound);
+
+  // When unzoomed and the entire desktop fits above the keyboard (e.g., phone portrait),
+  // place the desktop cleanly in the visible space above the keyboard so the keyboard
+  // occupies the bottom safety area without covering any desktop content.
+  if (scale_ <= 1.0f + kNearOneEpsilon && fh <= visible_h) {
+    const float current_top = ty_px_ + (ch - fh) * 0.5f;
+    const float target_top = top_bound + (visible_h - fh) * 0.5f;
+    keyboard_lift_ty_px_ = current_top - target_top;
+    ty_px_ -= keyboard_lift_ty_px_;
+    return;
+  }
+
+  // Otherwise (landscape or zoomed in), keep the last focused desktop point visible above the keyboard.
   const auto [fx, fy] = NormalizedDesktopToScreen(last_focus_u_, last_focus_v_);
   (void)fx;
-  const float margin = 12.0f * std::max(1.0f, metrics_.density);
-  const float visible_bottom = static_cast<float>(metrics_.keyboard_occluded_top_px) - margin;
-  if (fy > visible_bottom) {
-    keyboard_lift_ty_px_ = fy - visible_bottom;
+  const float focus_margin = 12.0f * std::max(1.0f, metrics_.density);
+  const float focus_bottom = static_cast<float>(metrics_.keyboard_occluded_top_px) - focus_margin;
+  if (fy > focus_bottom) {
+    keyboard_lift_ty_px_ = fy - focus_bottom;
     ty_px_ -= keyboard_lift_ty_px_;
   }
+  ClampTranslationToBounds(true);
 }
 
 void UuViewport::ClampTranslationToBounds(bool allow_keyboard_bottom_slack) {
@@ -160,14 +201,19 @@ void UuViewport::ClampTranslationToBounds(bool allow_keyboard_bottom_slack) {
   const float fw = base_fit_width_px_ * scale_;
   const float fh = base_fit_height_px_ * scale_;
 
-  const float max_tx = std::max(0.0f, (fw - cw) * 0.5f);
+  // 10% outside-canvas overscroll safety zone on all 4 sides (UU-style safety ring).
+  const float safety_x = cw * kOverscrollSafetyRatio;
+  const float safety_y = ch * kOverscrollSafetyRatio;
+
+  const float max_tx = std::max(0.0f, (fw - cw) * 0.5f + safety_x);
   tx_px_ = std::clamp(tx_px_, -max_tx, max_tx);
 
-  const float extra_bottom = (allow_keyboard_bottom_slack && metrics_.keyboard_occluded_top_px > 0)
-                                 ? std::max(0.0f, ch - static_cast<float>(metrics_.keyboard_occluded_top_px))
-                                 : 0.0f;
-  const float max_ty_down = std::max(0.0f, (fh - ch) * 0.5f);
-  const float max_ty_up = std::max(0.0f, (fh - ch) * 0.5f + extra_bottom);
+  const float extra_bottom =
+      (allow_keyboard_bottom_slack && metrics_.keyboard_occluded_top_px > 0)
+          ? std::max(0.0f, ch - static_cast<float>(metrics_.keyboard_occluded_top_px))
+          : 0.0f;
+  const float max_ty_down = std::max(0.0f, (fh - ch) * 0.5f + safety_y);
+  const float max_ty_up = std::max(0.0f, (fh - ch) * 0.5f + safety_y + extra_bottom);
   ty_px_ = std::clamp(ty_px_, -max_ty_up, max_ty_down);
 }
 
@@ -212,18 +258,29 @@ std::pair<float, float> UuViewport::MoveCursorByScreenDelta(float dx_px, float d
   sx += dx_px;
   sy += dy_px;
 
-  // Edge panning when zoomed in or occluded by keyboard (UU Spec §2.3: 8dp inner margin).
+  // Edge panning into the 10% outside-canvas safety zone (works at 1x, zoomed, or keyboard-open).
   const float margin = kCursorInnerMarginDp * std::max(1.0f, metrics_.density);
-  const float min_vis_x = static_cast<float>(metrics_.safe_inset_left) + margin;
-  const float max_vis_x = std::max(min_vis_x, cw - static_cast<float>(metrics_.safe_inset_right) - margin);
-  const float min_vis_y = static_cast<float>(metrics_.safe_inset_top) + margin;
-  const float bottom_bound = (metrics_.keyboard_occluded_top_px > 0)
-                                 ? std::min(ch - static_cast<float>(metrics_.safe_inset_bottom),
-                                            static_cast<float>(metrics_.keyboard_occluded_top_px))
-                                 : (ch - static_cast<float>(metrics_.safe_inset_bottom));
-  const float max_vis_y = std::max(min_vis_y, bottom_bound - margin);
+  const float safety_x = cw * kOverscrollSafetyRatio;
+  const float safety_y = ch * kOverscrollSafetyRatio;
+  const float edge_left =
+      std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_left) + margin, safety_x));
+  const float edge_right =
+      std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_right) + margin, safety_x));
+  const float edge_top =
+      std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_top) + margin, safety_y));
+  const float edge_bottom =
+      std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_bottom) + margin, safety_y));
 
-  if (scale_ > 1.0f + kNearOneEpsilon || metrics_.keyboard_occluded_top_px > 0) {
+  const float min_vis_x = edge_left;
+  const float max_vis_x = std::max(min_vis_x, cw - edge_right);
+  const float min_vis_y = edge_top;
+  const float bottom_bound =
+      (metrics_.keyboard_occluded_top_px > 0)
+          ? std::min(ch - edge_bottom, static_cast<float>(metrics_.keyboard_occluded_top_px) - margin)
+          : (ch - edge_bottom);
+  const float max_vis_y = std::max(min_vis_y, bottom_bound);
+
+  {
     float pan_x = 0.0f;
     float pan_y = 0.0f;
     if (sx < min_vis_x && dx_px < 0.0f) {

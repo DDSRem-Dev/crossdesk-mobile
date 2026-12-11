@@ -6,38 +6,48 @@ struct UuViewportAndMouseLayer: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
+    let containerSize: CGSize
 
     var body: some View {
         let vp = controller.viewport
         ZStack(alignment: .topLeading) {
+            // Layer 1: Zero-copy VideoToolbox -> AVSampleBufferDisplayLayer strictly at C++ viewport rect.
+            // Rendered inside an .overlay(alignment: .topLeading) so zoomed frame widths NEVER expand
+            // the parent ZStack or introduce SwiftUI center-alignment horizontal offset drift!
             Color.black
-
-            // Layer 1: Zero-copy VideoToolbox -> AVSampleBufferDisplayLayer strictly at C++ viewport rect
-            NativeVideoView(
-                frames: session.videoFrames,
-                onFrameSubmitted: session.recordVideoFrameSubmission,
-                pictureInPicture: session.pictureInPicture
-            )
-            .frame(width: max(1, vp.frameWidth), height: max(1, vp.frameHeight))
-            .offset(x: vp.frameLeft, y: vp.frameTop)
-            .allowsHitTesting(false)
+                .frame(width: containerSize.width, height: containerSize.height)
+                .overlay(alignment: .topLeading) {
+                    NativeVideoView(
+                        frames: session.videoFrames,
+                        onFrameSubmitted: session.recordVideoFrameSubmission,
+                        pictureInPicture: session.pictureInPicture
+                    )
+                    .frame(width: max(1, vp.frameWidth), height: max(1, vp.frameHeight))
+                    .offset(x: vp.frameLeft, y: vp.frameTop)
+                    .allowsHitTesting(false)
+                }
+                .clipped()
 
             // Layer 2a: Multi-pointer UITouch + Apple Pencil + Trackpad Scroll UIView
             UuMultiTouchCaptureRepresentable(
                 session: session,
                 controller: controller
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: containerSize.width, height: containerSize.height)
 
-            // Layer 2b: Local Cursor Overlay (never scaled with video zoom!)
+            // Layer 2b: Local Cursor Overlay (never scaled with video zoom, exact screen coordinates!)
             if shouldShowLocalCursor {
-                UuLocalCursorView(
-                    cursorX: vp.cursorX,
-                    cursorY: vp.cursorY,
-                    shape: session.remoteCursorShape,
-                    bitmap: session.remoteCursorBitmap
-                )
-                .allowsHitTesting(false)
+                Color.clear
+                    .frame(width: containerSize.width, height: containerSize.height)
+                    .overlay(alignment: .topLeading) {
+                        UuLocalCursorView(
+                            cursorX: vp.cursorX,
+                            cursorY: vp.cursorY,
+                            shape: session.remoteCursorShape,
+                            bitmap: session.remoteCursorBitmap
+                        )
+                    }
+                    .allowsHitTesting(false)
             }
 
             // Layer 2c: Draggable & Collapsible UU Virtual Mouse Panel (yields when keyboard open)
@@ -48,6 +58,8 @@ struct UuViewportAndMouseLayer: View {
                 )
             }
         }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+        .clipped()
     }
 
     private var shouldShowLocalCursor: Bool {

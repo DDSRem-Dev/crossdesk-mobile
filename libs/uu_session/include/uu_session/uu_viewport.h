@@ -79,6 +79,7 @@ class UuViewport {
   float tx_px_ = 0.0f;
   float ty_px_ = 0.0f;
   float keyboard_lift_ty_px_ = 0.0f;
+  bool adaptive_anti_occlusion_ = true;
   bool quick_zoom_active_ = false;
   bool awaiting_new_geometry_ = false;
   bool cursor_visible_ = true;

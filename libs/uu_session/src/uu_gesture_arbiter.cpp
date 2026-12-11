@@ -317,6 +317,17 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       long_press_consumed_as_right_click_ = false;
       long_press_armed_ = (mode_ == SessionControlMode::NormalTouch ||
                            mode_ == SessionControlMode::NormalPointer);
+      // In NormalTouch (unzoomed, no keyboard pan), immediately move local cursor to fingertip on touch-down
+      if (mode_ == SessionControlMode::NormalTouch && viewport.Snapshot().scale <= 1.001f &&
+          m.keyboard_occluded_top_px == 0) {
+        if (auto norm = viewport.ScreenToNormalizedDesktop(tp.curr_x, tp.curr_y)) {
+          viewport.SetCursorNormalized(norm->first, norm->second);
+          OutboundCommand vp_cmd;
+          vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+          vp_cmd.viewport = viewport.Snapshot();
+          out.push_back(std::move(vp_cmd));
+        }
+      }
     } else if (pointers_.size() == 2) {
       secondary_pointer_id_ = tp.id;
       two_finger_ever_armed_ = true;
@@ -415,19 +426,21 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
         } else if (auto norm = viewport.ScreenToNormalizedDesktop(p.curr_x, p.curr_y)) {
           viewport.SetCursorNormalized(norm->first, norm->second);
           EmitAbsoluteMove(norm->first, norm->second, out);
+          OutboundCommand vp_cmd;
+          vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+          vp_cmd.viewport = viewport.Snapshot();
+          out.push_back(std::move(vp_cmd));
         }
         return;
       }
 
       // View-Only or KeymappingVk Blank Space
       if (mode_ == SessionControlMode::ViewOnly) {
-        if (viewport.Snapshot().scale > 1.001f) {
-          viewport.ApplyPanDelta(dx, dy, true);
-          OutboundCommand vp_cmd;
-          vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
-          vp_cmd.viewport = viewport.Snapshot();
-          out.push_back(std::move(vp_cmd));
-        }
+        viewport.ApplyPanDelta(dx, dy, true);
+        OutboundCommand vp_cmd;
+        vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+        vp_cmd.viewport = viewport.Snapshot();
+        out.push_back(std::move(vp_cmd));
         return;
       }
 
@@ -485,6 +498,10 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
             flags_.touch_active = true;
             viewport.SetCursorNormalized(start_norm->first, start_norm->second);
             EmitAbsoluteMove(start_norm->first, start_norm->second, out);
+            OutboundCommand vp_cmd;
+            vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+            vp_cmd.viewport = viewport.Snapshot();
+            out.push_back(std::move(vp_cmd));
             if (auto down_cmd = ledger.AcquireMouseButton(
                     InputSourceKind::TouchGesture, 0, kTouchDragMouseSlot, DefaultTapButton(),
                     start_norm->first, start_norm->second, false)) {
@@ -502,6 +519,10 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
           if (auto norm = viewport.ScreenToNormalizedDesktop(p.curr_x, p.curr_y)) {
             viewport.SetCursorNormalized(norm->first, norm->second);
             EmitAbsoluteMove(norm->first, norm->second, out);
+            OutboundCommand vp_cmd;
+            vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+            vp_cmd.viewport = viewport.Snapshot();
+            out.push_back(std::move(vp_cmd));
           }
         }
       }
@@ -618,6 +639,10 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
               viewport.SetCursorNormalized(norm->first, norm->second);
               ScheduleTapClick(LedgerMouseButton::Right, norm->first, norm->second, false, now_ms,
                                ledger, out);
+              OutboundCommand vp_cmd;
+              vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+              vp_cmd.viewport = viewport.Snapshot();
+              out.push_back(std::move(vp_cmd));
             }
           }
         } else if (mode_ == SessionControlMode::NormalPointer && pointers_.empty()) {
@@ -688,6 +713,12 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
             }
             ScheduleTapClick(DefaultTapButton(), target_u, target_v, use_relative, now_ms, ledger,
                              out);
+            if (!use_relative) {
+              OutboundCommand vp_cmd;
+              vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+              vp_cmd.viewport = viewport.Snapshot();
+              out.push_back(std::move(vp_cmd));
+            }
           }
         }
       }
@@ -788,6 +819,10 @@ int64_t UuGestureArbiter::Tick(int64_t now_ms, const EnhancementSwitches& switch
               out.push_back(std::move(*down_cmd));
             }
           }
+          OutboundCommand vp_cmd;
+          vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+          vp_cmd.viewport = viewport.Snapshot();
+          out.push_back(std::move(vp_cmd));
         }
       }
     }

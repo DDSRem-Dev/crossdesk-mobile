@@ -578,7 +578,18 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         } else if (systemImeVisible && systemImeHeightPx > 0) {
             effectiveKbTop = Math.max(0, h - systemImeHeightPx);
         }
-        engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, 0, 0, 0, 0, effectiveKbTop);
+        int inL = 0, inT = 0, inR = 0, inB = 0;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.view.WindowInsets wi = getRootWindowInsets();
+            android.view.DisplayCutout cutout = wi != null ? wi.getDisplayCutout() : null;
+            if (cutout != null) {
+                inL = cutout.getSafeInsetLeft();
+                inT = cutout.getSafeInsetTop();
+                inR = cutout.getSafeInsetRight();
+                inB = cutout.getSafeInsetBottom();
+            }
+        }
+        engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, inL, inT, inR, inB, effectiveKbTop);
     }
 
     @Override

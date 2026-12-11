@@ -285,6 +285,91 @@ void TestVkEngine8WayAndDefaultPlan() {
   assert(UuVkEngine::Compute8WayDirectionMask(5.0f, 0.0f, 100.0f, 0.1f) == 0);  // Inside deadzone
 }
 
+void TestTouchCursorSafetyZoneRotationAndKeyboard() {
+  // 1. Touch mode tap emits ViewportUpdated and moves local cursor to tapped point
+  {
+    UuSessionFacade session;
+    DeviceMetrics dm;
+    dm.density = 3.0f;
+    dm.scaled_touch_slop_px = 24.0f;
+    dm.container_width_px = 1179;
+    dm.container_height_px = 2556;  // iPhone 15 Pro portrait (393x852 @3x)
+    dm.remote_frame_width = 1920;
+    dm.remote_frame_height = 1080;
+    session.UpdateDeviceMetrics(dm);
+    session.DrainOutboundCommands();
+
+    const auto init_snap = session.Viewport().Snapshot();
+    const float tap_x = init_snap.frame_left_px + init_snap.frame_width_px * 0.25f;
+    const float tap_y = init_snap.frame_top_px + init_snap.frame_height_px * 0.75f;
+    session.OnTouchEvent(TouchEventAction::Down, 0, {{0, tap_x, tap_y}}, 100);
+    session.OnTouchEvent(TouchEventAction::Up, 0, {}, 160);
+    auto cmds = session.DrainOutboundCommands();
+    bool got_vp_update = false;
+    for (const auto& c : cmds) {
+      if (c.kind == OutboundCommand::Kind::ViewportUpdated) {
+        got_vp_update = true;
+        AssertNear(c.viewport.cursor_norm_u, 0.25f, 1e-3f);
+        AssertNear(c.viewport.cursor_norm_v, 0.75f, 1e-3f);
+      }
+    }
+    assert(got_vp_update);
+  }
+
+  // 2. 10% outside-canvas safety zone on all 4 sides + mouse edge-pull at 1x
+  {
+    UuViewport vp;
+    DeviceMetrics dm;
+    dm.density = 3.0f;
+    dm.container_width_px = 2556;
+    dm.container_height_px = 1179;  // Landscape
+    dm.remote_frame_width = 1920;
+    dm.remote_frame_height = 1080;
+    vp.SetDeviceMetrics(dm);
+
+    // Push mouse cursor down to bottom edge at 1x -> lifts canvas bottom 10% off screen bottom
+    vp.SetCursorNormalized(0.5f, 0.95f);
+    vp.MoveCursorByScreenDelta(0.0f, 300.0f);
+    auto snap = vp.Snapshot();
+    AssertNear(snap.frame_top_px + snap.frame_height_px, 1179.0f * 0.90f, 1.5f);
+
+    // Zoom 2x and pan far left -> left edge pulls 10% inward from left screen border
+    vp.ResetZoom();
+    assert(vp.ApplyPinchScaleFactor(2.0f, 1278.0f, 589.5f));
+    vp.ApplyPanDelta(5000.0f, 0.0f, true);
+    snap = vp.Snapshot();
+    AssertNear(snap.frame_left_px, 2556.0f * 0.10f, 1.5f);
+
+    // Pan far right -> right edge pulls 10% inward from right screen border
+    vp.ApplyPanDelta(-10000.0f, 0.0f, true);
+    snap = vp.Snapshot();
+    AssertNear(snap.frame_left_px + snap.frame_width_px, 2556.0f * 0.90f, 1.5f);
+
+    // 3. Auto-rotation Landscape -> Portrait resets zoom/pan and refits canvas cleanly
+    DeviceMetrics portrait = dm;
+    portrait.container_width_px = 1179;
+    portrait.container_height_px = 2556;
+    portrait.safe_inset_top = 177;  // 59pt @3x
+    vp.SetDeviceMetrics(portrait);
+    snap = vp.Snapshot();
+    AssertNear(snap.scale, 1.0f);
+    AssertNear(snap.translation_x_px, 0.0f);
+    AssertNear(snap.translation_y_px, 0.0f);
+    AssertNear(snap.frame_width_px, 1179.0f, 1.0f);
+
+    // 4. Portrait keyboard open lifts unzoomed desktop cleanly above keyboard_top
+    vp.SetKeyboardOcclusionTop(1500, true);
+    snap = vp.Snapshot();
+    assert(snap.frame_top_px >= 177.0f);
+    assert(snap.frame_top_px + snap.frame_height_px <= 1500.0f);
+
+    // Closing keyboard restores centered position
+    vp.SetKeyboardOcclusionTop(0, true);
+    snap = vp.Snapshot();
+    AssertNear(snap.translation_y_px, 0.0f, 1.0f);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -294,6 +379,7 @@ int main() {
   TestMacroValidatorAndRunner();
   TestFolderGeometryAndSlotGuards();
   TestVkEngine8WayAndDefaultPlan();
+  TestTouchCursorSafetyZoneRotationAndKeyboard();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

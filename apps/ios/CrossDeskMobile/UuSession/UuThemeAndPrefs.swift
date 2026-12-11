@@ -380,6 +380,7 @@ final class UuSessionController: ObservableObject {
 
     private weak var session: RemoteSessionModel?
     private weak var prefs: UuPrefsStore?
+    private(set) var keyboardOcclusionTopPt: CGFloat = 0
     private var tickTimer: Timer?
     private var toastClearWork: DispatchWorkItem?
     private let hapticGen = UIImpactFeedbackGenerator(style: .light)
@@ -469,7 +470,7 @@ final class UuSessionController: ObservableObject {
         vkRuntimeRevision &+= 1
     }
 
-    func updateContainerMetrics(size: CGSize, safeInsets: EdgeInsets, remoteSize: CGSize, keyboardTopPt: CGFloat) {
+    func updateContainerMetrics(size: CGSize, safeInsets: EdgeInsets, remoteSize: CGSize, keyboardTopPt: CGFloat? = nil) {
         let scale = UIScreen.main.scale
         let cw = max(1, Int((size.width * scale).rounded()))
         let ch = max(1, Int((size.height * scale).rounded()))
@@ -479,7 +480,10 @@ final class UuSessionController: ObservableObject {
         let inT = Int((safeInsets.top * scale).rounded())
         let inR = Int((safeInsets.trailing * scale).rounded())
         let inB = Int((safeInsets.bottom * scale).rounded())
-        let kbTopPx = keyboardTopPt > 0 ? Int((keyboardTopPt * scale).rounded()) : 0
+        if let explicitKbTop = keyboardTopPt {
+            keyboardOcclusionTopPt = max(0, explicitKbTop)
+        }
+        let kbTopPx = keyboardOcclusionTopPt > 0 ? Int((keyboardOcclusionTopPt * scale).rounded()) : 0
         let batch = bridge.updateMetrics(
             withDensity: Float(scale),
             slop: Float(8.0 * scale),
@@ -494,6 +498,14 @@ final class UuSessionController: ObservableObject {
             keyboardTop: kbTopPx
         )
         dispatchBatch(batch)
+    }
+
+    func updateKeyboardOcclusionTop(_ topPt: CGFloat) {
+        let clamped = max(0, topPt)
+        keyboardOcclusionTopPt = clamped
+        let scale = UIScreen.main.scale
+        let px = clamped > 0 ? Int((clamped * scale).rounded()) : 0
+        dispatchBatch(bridge.setKeyboardOcclusionTop(px))
     }
 
     func onRemoteVideoSizeChanged(_ size: CGSize) {

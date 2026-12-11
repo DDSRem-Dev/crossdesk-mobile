@@ -12,6 +12,7 @@ struct UuNavAndControlCenterOverlay: View {
 
     let isLandscape: Bool
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
     let onRequestDisconnect: () -> Void
     let onOpenVkPlanLibrary: () -> Void
     let onOpenVkCanvasEditor: () -> Void
@@ -54,6 +55,7 @@ struct UuNavAndControlCenterOverlay: View {
                 UuFloatingBallView(
                     prefs: prefs,
                     containerSize: containerSize,
+                    safeInsets: safeInsets,
                     onTap: {
                         openControlCenter()
                     }
@@ -159,6 +161,10 @@ struct UuNavAndControlCenterOverlay: View {
 
         return Group {
             if isLandscape {
+                let rightEdge = max(6, safeInsets.trailing)
+                let topEdge = max(8, safeInsets.top)
+                let bottomEdge = max(8, safeInsets.bottom)
+                let barH = max(120, containerSize.height - topEdge - bottomEdge)
                 VStack(spacing: 4) {
                     ForEach(items) { item in
                         navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
@@ -166,10 +172,11 @@ struct UuNavAndControlCenterOverlay: View {
                 }
                 .padding(.vertical, 8)
                 .padding(.horizontal, 4)
-                .frame(width: 64, height: max(120, containerSize.height - 16))
+                .frame(width: 64, height: barH)
                 .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
-                .position(x: containerSize.width - 38, y: containerSize.height / 2)
+                .position(x: containerSize.width - rightEdge - 32, y: topEdge + barH / 2)
             } else {
+                let bottomEdge = max(8, safeInsets.bottom)
                 HStack(spacing: 4) {
                     ForEach(items) { item in
                         navButton(title: item.title, icon: item.icon, active: item.active, action: item.action)
@@ -179,7 +186,7 @@ struct UuNavAndControlCenterOverlay: View {
                 .padding(.vertical, 4)
                 .frame(width: max(200, containerSize.width - 16), height: 56)
                 .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
-                .position(x: containerSize.width / 2, y: containerSize.height - 34)
+                .position(x: containerSize.width / 2, y: containerSize.height - bottomEdge - 28)
             }
         }
     }
@@ -213,19 +220,25 @@ struct UuNavAndControlCenterOverlay: View {
     // Control Center Drawer Container & Sub-Pages
     // =========================================================================
     private var drawerContainer: some View {
-        let navOffset: CGFloat = navCollapsedToBall ? 10 : (isLandscape ? 76 : 68)
+        let rightEdge = isLandscape ? max(6, safeInsets.trailing) : 8
+        let leftEdge = isLandscape ? max(8, safeInsets.leading) : 8
+        let topEdge = max(8, safeInsets.top)
+        let bottomEdge = max(8, safeInsets.bottom)
+        let navOffset: CGFloat = navCollapsedToBall
+            ? (isLandscape ? rightEdge + 4 : bottomEdge + 4)
+            : (isLandscape ? (rightEdge + 72) : (bottomEdge + 64))
         let drawerW: CGFloat = isLandscape
-            ? min(352, max(276, containerSize.width - navOffset - 16))
+            ? min(352, max(276, containerSize.width - navOffset - leftEdge - 8))
             : max(260, containerSize.width - 16)
         let drawerH: CGFloat = isLandscape
-            ? max(220, containerSize.height - 16)
-            : min(containerSize.height * 0.48, min(430, max(260, containerSize.height - navOffset - 16)))
+            ? max(220, containerSize.height - topEdge - bottomEdge)
+            : min(containerSize.height * 0.48, min(430, max(260, containerSize.height - navOffset - topEdge - 12)))
 
         let posX: CGFloat = isLandscape
             ? (containerSize.width - navOffset - drawerW / 2)
             : (containerSize.width / 2)
         let posY: CGFloat = isLandscape
-            ? (containerSize.height / 2)
+            ? (topEdge + drawerH / 2)
             : (containerSize.height - navOffset - drawerH / 2)
 
         return VStack(spacing: 0) {
@@ -1119,6 +1132,7 @@ struct UuNavAndControlCenterOverlay: View {
 struct UuFloatingBallView: View {
     @ObservedObject var prefs: UuPrefsStore
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
     let onTap: () -> Void
 
     private let ballSize: CGFloat = 42
@@ -1204,16 +1218,22 @@ struct UuFloatingBallView: View {
         let margin: CGFloat = 4
         let peekShift: CGFloat = peeking ? (ballSize * 0.34) : 0
         let r = CGFloat(min(0.92, max(0.08, prefs.floatingBallRatio)))
+        let safeTop = max(margin, safeInsets.top)
+        let safeBottom = max(margin, safeInsets.bottom)
+        let safeLeft = max(margin, safeInsets.leading)
+        let safeRight = max(margin, safeInsets.trailing)
+        let usableH = max(1, h - safeTop - safeBottom - ballSize)
+        let usableW = max(1, w - safeLeft - safeRight - ballSize)
 
         switch prefs.floatingBallEdge {
         case 0: // Left
-            return CGPoint(x: half + margin - peekShift, y: half + r * (h - ballSize))
+            return CGPoint(x: half + margin - peekShift, y: safeTop + half + r * usableH)
         case 2: // Top
-            return CGPoint(x: half + r * (w - ballSize), y: half + margin - peekShift)
+            return CGPoint(x: safeLeft + half + r * usableW, y: half + margin - peekShift)
         case 3: // Bottom
-            return CGPoint(x: half + r * (w - ballSize), y: h - half - margin + peekShift)
+            return CGPoint(x: safeLeft + half + r * usableW, y: h - half - margin + peekShift)
         default: // Right (1)
-            return CGPoint(x: w - half - margin + peekShift, y: half + r * (h - ballSize))
+            return CGPoint(x: w - half - margin + peekShift, y: safeTop + half + r * usableH)
         }
     }
 

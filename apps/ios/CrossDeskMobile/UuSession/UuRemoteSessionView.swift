@@ -24,219 +24,231 @@ struct UuRemoteSessionView: View {
 
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        GeometryReader { proxy in
-            let containerSize = proxy.size
-            let isLandscape = containerSize.width >= containerSize.height
+        GeometryReader { safeProxy in
+            let safeInsets = safeProxy.safeAreaInsets
+            GeometryReader { fullProxy in
+                let containerSize = fullProxy.size
+                let isLandscape = containerSize.width >= containerSize.height
 
-            ZStack(alignment: .topLeading) {
-                // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pencil, Local Cursor & Virtual Mouse
-                UuViewportAndMouseLayer(
-                    session: session,
-                    controller: controller,
-                    prefs: prefs
-                )
-                .frame(width: containerSize.width, height: containerSize.height)
-                .environment(\.layoutDirection, .leftToRight)
+                ZStack(alignment: .topLeading) {
+                    // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pencil, Local Cursor & Virtual Mouse
+                    UuViewportAndMouseLayer(
+                        session: session,
+                        controller: controller,
+                        prefs: prefs,
+                        containerSize: containerSize
+                    )
+                    .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+                    .environment(\.layoutDirection, .leftToRight)
 
-                // Waiting-for-first-frame HUD
-                if !session.hasVideoFrame {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                            .tint(.white)
-                        Text(session.videoStatus)
-                            .font(.callout.monospacedDigit())
-                            .foregroundStyle(.white)
+                    // Waiting-for-first-frame HUD
+                    if !session.hasVideoFrame {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                                .tint(.white)
+                            Text(session.videoStatus)
+                                .font(.callout.monospacedDigit())
+                                .foregroundStyle(.white)
+                        }
+                        .padding(20)
+                        .background(.black.opacity(0.60), in: RoundedRectangle(cornerRadius: 14))
+                        .frame(width: containerSize.width, height: containerSize.height)
+                        .allowsHitTesting(false)
                     }
-                    .padding(20)
-                    .background(.black.opacity(0.60), in: RoundedRectangle(cornerRadius: 14))
-                    .frame(width: containerSize.width, height: containerSize.height)
-                    .allowsHitTesting(false)
-                }
 
-                // Layer 3 (+ L7 VK Modals): Gaming VKWidget Runtime & Editors
-                UuVkOverlayAndEditorsContainer(
-                    session: session,
-                    controller: controller,
-                    prefs: prefs,
-                    modalMode: $vkModalMode,
-                    containerSize: containerSize
-                )
-                .frame(width: containerSize.width, height: containerSize.height)
+                    // Layer 3 (+ L7 VK Modals): Gaming VKWidget Runtime & Editors
+                    UuVkOverlayAndEditorsContainer(
+                        session: session,
+                        controller: controller,
+                        prefs: prefs,
+                        modalMode: $vkModalMode,
+                        containerSize: containerSize
+                    )
+                    .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
 
-                // Layer 4 (+ L7 Shortcut Editor Modal): 3-Tab Keyboard & Shortcut System
-                UuKeyboardAndShortcutsOverlay(
-                    session: session,
-                    controller: controller,
-                    prefs: prefs,
-                    isLandscape: isLandscape,
-                    containerSize: containerSize
-                )
-                .frame(width: containerSize.width, height: containerSize.height)
-
-                // Layer 5 + Layer 6: Snap Floating Ball, Heterogeneous 4-Item Bar & Control Center Drawer
-                // Strictly hidden when docked keyboard or any full-screen modal is open to avoid Z-overlap!
-                let hideNavForDockedKb = controller.keyboardPanelVisible && !prefs.floatingPcKeyboard
-                if vkModalMode == .none && !fileTransferOpen && !onboardingOpen
-                    && !controller.shortcutEditorOpen && !hideNavForDockedKb {
-                    UuNavAndControlCenterOverlay(
+                    // Layer 4 (+ L7 Shortcut Editor Modal): 3-Tab Keyboard & Shortcut System
+                    UuKeyboardAndShortcutsOverlay(
                         session: session,
                         controller: controller,
                         prefs: prefs,
                         isLandscape: isLandscape,
                         containerSize: containerSize,
-                        onRequestDisconnect: {
-                            controller.onPauseOrBackground()
-                            controller.keyboardPanelVisible = false
-                            session.disconnectLockFailed = false
-                            disconnectConfirmOpen = true
-                        },
-                        onOpenVkPlanLibrary: {
-                            controller.keyboardPanelVisible = false
-                            vkModalMode = .planLibrary
-                        },
-                        onOpenVkCanvasEditor: {
-                            controller.keyboardPanelVisible = false
-                            vkModalMode = .canvasEditor
-                        },
-                        onOpenFileTransfer: {
-                            controller.keyboardPanelVisible = false
-                            fileTransferOpen = true
-                        },
-                        onOpenOnboardingGuide: {
-                            openOnboardingGuide()
-                        },
-                        onOpenManualClipboard: {
-                            manualClipboardDraft = UIPasteboard.general.string ?? ""
-                            manualClipboardOpen = true
-                        }
+                        safeInsets: safeInsets
                     )
-                    .frame(width: containerSize.width, height: containerSize.height)
-                }
+                    .frame(width: containerSize.width, height: containerSize.height, alignment: .bottom)
 
-                // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
-                if prefs.showNetworkHud && vkModalMode == .none && !fileTransferOpen
-                    && !onboardingOpen && !controller.shortcutEditorOpen {
-                    TimelineView(.periodic(from: .now, by: 1.0)) { _ in
-                        let snap = session.networkSnapshot
-                        let rtt = snap.rttMilliseconds ?? 0
-                        let dotColor: Color = rtt > 120 ? LGColors.coral
-                            : (rtt > 60 ? LGColors.amber : LGColors.emerald)
-                        LGStatusPill(
-                            text: "\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS",
-                            dotColor: dotColor,
-                            compact: true
+                    // Layer 5 + Layer 6: Snap Floating Ball, Heterogeneous 4-Item Bar & Control Center Drawer
+                    // Strictly hidden when docked keyboard or any full-screen modal is open to avoid Z-overlap!
+                    let hideNavForDockedKb = controller.keyboardPanelVisible && !prefs.floatingPcKeyboard
+                    if vkModalMode == .none && !fileTransferOpen && !onboardingOpen
+                        && !controller.shortcutEditorOpen && !hideNavForDockedKb {
+                        UuNavAndControlCenterOverlay(
+                            session: session,
+                            controller: controller,
+                            prefs: prefs,
+                            isLandscape: isLandscape,
+                            containerSize: containerSize,
+                            safeInsets: safeInsets,
+                            onRequestDisconnect: {
+                                controller.onPauseOrBackground()
+                                controller.keyboardPanelVisible = false
+                                session.disconnectLockFailed = false
+                                disconnectConfirmOpen = true
+                            },
+                            onOpenVkPlanLibrary: {
+                                controller.keyboardPanelVisible = false
+                                vkModalMode = .planLibrary
+                            },
+                            onOpenVkCanvasEditor: {
+                                controller.keyboardPanelVisible = false
+                                vkModalMode = .canvasEditor
+                            },
+                            onOpenFileTransfer: {
+                                controller.keyboardPanelVisible = false
+                                fileTransferOpen = true
+                            },
+                            onOpenOnboardingGuide: {
+                                openOnboardingGuide()
+                            },
+                            onOpenManualClipboard: {
+                                manualClipboardDraft = UIPasteboard.general.string ?? ""
+                                manualClipboardOpen = true
+                            }
                         )
+                        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                     }
-                    .padding(.leading, 12)
-                    .padding(.top, 10)
-                    .allowsHitTesting(false)
-                }
 
-                // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
-                topStatusBanners
-                    .frame(width: containerSize.width, alignment: .top)
+                    // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
+                    if prefs.showNetworkHud && vkModalMode == .none && !fileTransferOpen
+                        && !onboardingOpen && !controller.shortcutEditorOpen {
+                        TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+                            let snap = session.networkSnapshot
+                            let rtt = snap.rttMilliseconds ?? 0
+                            let dotColor: Color = rtt > 120 ? LGColors.coral
+                                : (rtt > 60 ? LGColors.amber : LGColors.emerald)
+                            LGStatusPill(
+                                text: "\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS",
+                                dotColor: dotColor,
+                                compact: true
+                            )
+                        }
+                        .padding(.leading, max(12, safeInsets.leading + 6))
+                        .padding(.top, max(10, safeInsets.top + 4))
+                        .allowsHitTesting(false)
+                    }
 
-                // Layer 7A: Full-Screen Light-Theme File Transfer & Remote PC Directory Browser
-                if fileTransferOpen {
-                    UuFileTransferModalView(
-                        session: session,
-                        controller: controller,
-                        onClose: { fileTransferOpen = false }
-                    )
-                    .frame(width: containerSize.width, height: containerSize.height)
-                    .zIndex(70)
-                }
+                    // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
+                    topStatusBanners
+                        .padding(.top, max(6, safeInsets.top + 2))
+                        .frame(width: containerSize.width, alignment: .top)
 
-                // Layer 7B: 3-Step Landscape Onboarding Guide
-                if onboardingOpen {
-                    onboardingGuideOverlay(containerSize: containerSize)
+                    // Layer 7A: Full-Screen Light-Theme File Transfer & Remote PC Directory Browser
+                    if fileTransferOpen {
+                        UuFileTransferModalView(
+                            session: session,
+                            controller: controller,
+                            onClose: { fileTransferOpen = false }
+                        )
                         .frame(width: containerSize.width, height: containerSize.height)
-                        .zIndex(80)
-                }
+                        .zIndex(70)
+                    }
 
-                // Layer 7C: Privacy Screen Unlock Alert
-                if session.isConnected && session.privacyScreen.unlockNotice {
-                    privacyUnlockModal
-                        .frame(width: containerSize.width, height: containerSize.height)
-                        .zIndex(90)
-                }
+                    // Layer 7B: 3-Step Landscape Onboarding Guide
+                    if onboardingOpen {
+                        onboardingGuideOverlay(containerSize: containerSize)
+                            .frame(width: containerSize.width, height: containerSize.height)
+                            .zIndex(80)
+                    }
 
-                // Layer 7D: Disconnect Confirmation Modal
-                if disconnectConfirmOpen {
-                    disconnectConfirmationModal(containerSize: containerSize)
-                        .frame(width: containerSize.width, height: containerSize.height)
-                        .zIndex(95)
-                }
-            }
-            .onAppear {
-                controller.attach(session: session, prefs: prefs)
-                pushMetrics(size: containerSize, insets: proxy.safeAreaInsets)
-                controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
-                session.syncLocalClipboardOnForegroundIfNeeded()
-                if !prefs.onboardingSeen {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        openOnboardingGuide()
+                    // Layer 7C: Privacy Screen Unlock Alert
+                    if session.isConnected && session.privacyScreen.unlockNotice {
+                        privacyUnlockModal
+                            .frame(width: containerSize.width, height: containerSize.height)
+                            .zIndex(90)
+                    }
+
+                    // Layer 7D: Disconnect Confirmation Modal
+                    if disconnectConfirmOpen {
+                        disconnectConfirmationModal(containerSize: containerSize)
+                            .frame(width: containerSize.width, height: containerSize.height)
+                            .zIndex(95)
                     }
                 }
-            }
-            .onDisappear {
-                controller.detach()
-            }
-            .onValueChange(of: containerSize) { newSize in
-                pushMetrics(size: newSize, insets: proxy.safeAreaInsets)
-            }
-            .onValueChange(of: session.displayGeometrySize) { newVideoSize in
-                controller.onRemoteVideoSizeChanged(newVideoSize)
-                pushMetrics(size: containerSize, insets: proxy.safeAreaInsets)
-            }
-            .onValueChange(of: session.selectedDisplay) { _ in
-                controller.bridge.notifyPendingDisplayChange()
-                controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
-                pushMetrics(size: containerSize, insets: proxy.safeAreaInsets)
-            }
-            .onValueChange(of: session.remotePlatform) { _ in
-                controller.syncHostCapabilities()
-            }
-            .onValueChange(of: session.supportsRelativeMouse) { _ in
-                controller.syncHostCapabilities()
-            }
-            .onValueChange(of: session.supportsNativeTouch) { _ in
-                controller.syncHostCapabilities()
-            }
-            .onValueChange(of: session.supportsTextInput) { _ in
-                controller.syncHostCapabilities()
-            }
-            .onValueChange(of: session.viewOnly) { vo in
-                if vo {
-                    controller.keyboardPanelVisible = false
-                }
-                controller.syncSettingsFromPrefs()
-            }
-            .onValueChange(of: session.privacyScreen.unlockNotice) { unlocked in
-                if unlocked {
-                    controller.onPauseOrBackground()
-                    controller.keyboardPanelVisible = false
-                    controller.controlCenterVisible = false
-                }
-            }
-            .onValueChange(of: scenePhase) { phase in
-                if phase == .active {
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+                .onAppear {
+                    controller.attach(session: session, prefs: prefs)
+                    pushMetrics(size: containerSize, insets: safeInsets)
+                    controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
                     session.syncLocalClipboardOnForegroundIfNeeded()
-                } else {
-                    controller.onPauseOrBackground()
-                    if phase == .background {
+                    if !prefs.onboardingSeen {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            openOnboardingGuide()
+                        }
+                    }
+                }
+                .onDisappear {
+                    controller.detach()
+                }
+                .onValueChange(of: containerSize) { newSize in
+                    pushMetrics(size: newSize, insets: safeInsets)
+                }
+                .onValueChange(of: safeInsets) { newInsets in
+                    pushMetrics(size: containerSize, insets: newInsets)
+                }
+                .onValueChange(of: session.displayGeometrySize) { newVideoSize in
+                    controller.onRemoteVideoSizeChanged(newVideoSize)
+                    pushMetrics(size: containerSize, insets: safeInsets)
+                }
+                .onValueChange(of: session.selectedDisplay) { _ in
+                    controller.bridge.notifyPendingDisplayChange()
+                    controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
+                    pushMetrics(size: containerSize, insets: safeInsets)
+                }
+                .onValueChange(of: session.remotePlatform) { _ in
+                    controller.syncHostCapabilities()
+                }
+                .onValueChange(of: session.supportsRelativeMouse) { _ in
+                    controller.syncHostCapabilities()
+                }
+                .onValueChange(of: session.supportsNativeTouch) { _ in
+                    controller.syncHostCapabilities()
+                }
+                .onValueChange(of: session.supportsTextInput) { _ in
+                    controller.syncHostCapabilities()
+                }
+                .onValueChange(of: session.viewOnly) { vo in
+                    if vo {
                         controller.keyboardPanelVisible = false
                     }
+                    controller.syncSettingsFromPrefs()
                 }
-            }
-            .onValueChange(of: session.latestClipboardToast) { toast in
-                guard toast != nil else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
-                    if session.latestClipboardToast == toast {
-                        session.latestClipboardToast = nil
+                .onValueChange(of: session.privacyScreen.unlockNotice) { unlocked in
+                    if unlocked {
+                        controller.onPauseOrBackground()
+                        controller.keyboardPanelVisible = false
+                        controller.controlCenterVisible = false
+                    }
+                }
+                .onValueChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        session.syncLocalClipboardOnForegroundIfNeeded()
+                    } else {
+                        controller.onPauseOrBackground()
+                        if phase == .background {
+                            controller.keyboardPanelVisible = false
+                        }
+                    }
+                }
+                .onValueChange(of: session.latestClipboardToast) { toast in
+                    guard toast != nil else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                        if session.latestClipboardToast == toast {
+                            session.latestClipboardToast = nil
+                        }
                     }
                 }
             }
+            .ignoresSafeArea(.all)
         }
         .background(Color.black.ignoresSafeArea())
         .ignoresSafeArea(.keyboard)
@@ -263,7 +275,7 @@ struct UuRemoteSessionView: View {
             size: size,
             safeInsets: insets,
             remoteSize: session.displayGeometrySize,
-            keyboardTopPt: 0
+            keyboardTopPt: nil
         )
     }
 

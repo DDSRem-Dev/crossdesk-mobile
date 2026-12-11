@@ -146,8 +146,15 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     }
 
     void onSystemImeInsetsChanged(int imeHeightPx, boolean imeVisible) {
-        this.systemImeHeightPx = imeVisible ? Math.max(0, imeHeightPx) : 0;
+        int nextH = imeVisible ? Math.max(0, imeHeightPx) : 0;
+        boolean wasVisible = this.systemImeHeightPx > 0;
+        boolean nowVisible = nextH > 0;
+        this.systemImeHeightPx = nextH;
         if (panelVisible) {
+            if (activeTab == TAB_IME && wasVisible != nowVisible) {
+                renderActivePanel();
+                return;
+            }
             LayoutParams lp = (LayoutParams) dockedPanel.getLayoutParams();
             int targetBottom = (activeTab == TAB_IME) ? this.systemImeHeightPx : 0;
             if (lp.bottomMargin != targetBottom) {
@@ -292,21 +299,24 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         // Top 3-Tab Header
         dockedPanel.addView(buildThreeTabHeader(ctx));
-        dockedPanel.addView(UuTheme.divider(ctx, true));
 
-        tabBodyHost.removeAllViews();
-        switch (activeTab) {
-            case TAB_IME -> buildImeTabBody(ctx, tabBodyHost);
-            case TAB_SHORTCUTS -> buildShortcutsTabBody(ctx, tabBodyHost);
-            case TAB_PC_KEYBOARD -> buildDockedLegacyPcKeyboardBody(ctx, tabBodyHost);
+        boolean imeDockedAboveSoftKb = (activeTab == TAB_IME && systemImeHeightPx > 0);
+        if (!imeDockedAboveSoftKb) {
+            dockedPanel.addView(UuTheme.divider(ctx, true));
+            tabBodyHost.removeAllViews();
+            switch (activeTab) {
+                case TAB_IME -> buildImeTabBody(ctx, tabBodyHost);
+                case TAB_SHORTCUTS -> buildShortcutsTabBody(ctx, tabBodyHost);
+                case TAB_PC_KEYBOARD -> buildDockedLegacyPcKeyboardBody(ctx, tabBodyHost);
+            }
+            if (tabBodyHost.getParent() instanceof ViewGroup prevParent) {
+                prevParent.removeView(tabBodyHost);
+            }
+            dockedPanel.addView(tabBodyHost, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        if (tabBodyHost.getParent() instanceof ViewGroup prevParent) {
-            prevParent.removeView(tabBodyHost);
-        }
-        dockedPanel.addView(tabBodyHost, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        if (activeTab == TAB_IME) {
+        if (activeTab == TAB_IME && systemImeHeightPx == 0) {
             summonSystemIme();
         }
         post(this::publishOcclusionTop);
