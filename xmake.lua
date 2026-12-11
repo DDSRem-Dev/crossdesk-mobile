@@ -34,7 +34,7 @@ if build_cli and not desktop_platform then
     raise("CrossDesk CLI supports Windows, macOS and Linux")
 end
 
-if build_desktop then
+if desktop_platform and os.isfile(path.join(source_dir, "apps/desktop/xmake/options.lua")) then
     includes(path.join(source_dir, "apps/desktop/xmake/options.lua"))
     setup_options_and_dependencies(build_desktop)
 end

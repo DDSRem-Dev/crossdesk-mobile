@@ -1,0 +1,72 @@
+name: Build macOS Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop version string (e.g. 1.7.9)."
+        required: false
+        type: string
+        default: "1.7.9"
+  pull_request:
+    paths:
+      - ".github/workflows/build-macos.yml"
+      - ".gitmodules"
+      - "apps/desktop/**"
+      - "deps/submodules/minirtc"
+      - "libs/wire/**"
+      - "libs/controller/**"
+      - "xmake.lua"
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+            package_script: ./apps/desktop/scripts/macos/pkg_arm64.sh
+          - arch: x64
+            runner: macos-26-intel
+            package_script: ./apps/desktop/scripts/macos/pkg_x64.sh
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install xmake
+        run: brew install xmake
+
+      - name: Update xmake repositories
+        run: xmake repo -u
+
+      - name: Configure and test macOS keyboard capturer
+        run: |
+          VERSION_NUM="${{ inputs.version || '1.7.9' }}"
+          xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=${MACOSX_DEPLOYMENT_TARGET} --CROSSDESK_VERSION=${VERSION_NUM} --USE_CUDA=false -y
+          xmake b macos_keyboard_capturer_test
+          xmake run macos_keyboard_capturer_test
+
+      - name: Build CrossDesk macOS Desktop
+        run: xmake b -v crossdesk
+
+      - name: Package CrossDesk macOS installer
+        run: |
+          VERSION_NUM="${{ inputs.version || '1.7.9' }}"
+          chmod +x ${{ matrix.package_script }}
+          ${{ matrix.package_script }} "${VERSION_NUM}"
+
+      - name: Upload macOS package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crossdesk-macos-${{ matrix.arch }}
+          path: crossdesk-macos-${{ matrix.arch }}-*.pkg

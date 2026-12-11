@@ -369,24 +369,42 @@ void TestTouchCursorSafetyZoneRotationAndKeyboard() {
     AssertNear(snap.translation_y_px, 0.0f, 1.0f);
   }
 
-  // 5. macOS ShowDesktop emits Cmd+Opt+H + Cmd+Opt+M + Cmd+M (balanced ReleaseLedger), Windows emits Win+D
+  // 5. macOS ShowDesktop emits balanced extended VK_F11 (0x7A) for native Mission Control Show Desktop;
+  //    Windows emits Win+D (0x5B + 0x44)
   {
     UuSessionFacade mac_session;
     mac_session.SetHostCapabilities(crossdesk::HostPlatform::MacOS, true, true, false, true, false);
     mac_session.TriggerSystemAction(SystemActionKind::ShowDesktop);
     auto cmds = mac_session.DrainOutboundCommands();
-    bool saw_h = false, saw_m = false, saw_cmd = false, saw_opt = false;
-    for (const auto& c : cmds) {
+    assert(cmds.size() == 2);
+    assert(cmds[0].kind == OutboundCommand::Kind::SendWireAction &&
+           cmds[0].wire_action.type == crossdesk::ControlType::keyboard &&
+           cmds[0].wire_action.k.key_value == 0x7A &&
+           cmds[0].wire_action.k.scan_code == 0x57 &&
+           cmds[0].wire_action.k.extended &&
+           cmds[0].wire_action.k.flag == crossdesk::KeyFlag::key_down);
+    assert(cmds[1].kind == OutboundCommand::Kind::SendWireAction &&
+           cmds[1].wire_action.type == crossdesk::ControlType::keyboard &&
+           cmds[1].wire_action.k.key_value == 0x7A &&
+           cmds[1].wire_action.k.scan_code == 0x57 &&
+           cmds[1].wire_action.k.extended &&
+           cmds[1].wire_action.k.flag == crossdesk::KeyFlag::key_up);
+    assert(!mac_session.Ledger().HasAnyHeld());
+
+    UuSessionFacade win_session;
+    win_session.SetHostCapabilities(crossdesk::HostPlatform::Windows, true, true, false, true, false);
+    win_session.TriggerSystemAction(SystemActionKind::ShowDesktop);
+    auto win_cmds = win_session.DrainOutboundCommands();
+    bool saw_win = false, saw_d = false;
+    for (const auto& c : win_cmds) {
       if (c.kind == OutboundCommand::Kind::SendWireAction &&
           c.wire_action.type == crossdesk::ControlType::keyboard) {
-        if (c.wire_action.k.key_value == 0x5B) saw_cmd = true;
-        if (c.wire_action.k.key_value == 0x12) saw_opt = true;
-        if (c.wire_action.k.key_value == 0x48) saw_h = true;
-        if (c.wire_action.k.key_value == 0x4D) saw_m = true;
+        if (c.wire_action.k.key_value == 0x5B) saw_win = true;
+        if (c.wire_action.k.key_value == 0x44) saw_d = true;
       }
     }
-    assert(saw_cmd && saw_opt && saw_h && saw_m);
-    assert(!mac_session.Ledger().HasAnyHeld());
+    assert(saw_win && saw_d);
+    assert(!win_session.Ledger().HasAnyHeld());
   }
 }
 

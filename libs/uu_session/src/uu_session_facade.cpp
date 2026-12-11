@@ -189,13 +189,22 @@ void UuSessionFacade::TriggerSystemAction(SystemActionKind kind) {
   switch (kind) {
     case SystemActionKind::ShowDesktop:
       if (host_platform_ == crossdesk::HostPlatform::MacOS) {
-        // Unmodified CrossDesk macOS host omits kCGEventFlagMaskSecondaryFn on F11/F3,
-        // so Mission Control F11 is ignored under default macOS settings.
-        // Cmd+Opt+H (Hide Others) + Cmd+Opt+M (Minimize All) + Cmd+M (Minimize fallback
-        // for Chromium/Electron apps) reliably reveals the desktop on every macOS host.
-        ExecuteShortcut("Win+Alt+H");
-        ExecuteShortcut("Win+Alt+M");
-        ExecuteShortcut("Win+M");
+        // Send standard VK_F11 (0x7A) tagged with extended=true so our macOS desktop
+        // host triggers native Mission Control Show Desktop (sliding all windows aside
+        // and toggling back on a second tap), while remaining wire-compatible with F11.
+        auto make_f11 = [](bool down) {
+          OutboundCommand cmd;
+          cmd.kind = OutboundCommand::Kind::SendWireAction;
+          cmd.wire_action.type = crossdesk::ControlType::keyboard;
+          cmd.wire_action.k.key_value = 0x7A;
+          cmd.wire_action.k.scan_code = 0x57;
+          cmd.wire_action.k.extended = true;
+          cmd.wire_action.k.flag =
+              down ? crossdesk::KeyFlag::key_down : crossdesk::KeyFlag::key_up;
+          return cmd;
+        };
+        pending_out_.push_back(make_f11(true));
+        pending_out_.push_back(make_f11(false));
       } else {
         ExecuteShortcut("Win+D");
       }
