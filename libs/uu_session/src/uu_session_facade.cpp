@@ -189,7 +189,13 @@ void UuSessionFacade::TriggerSystemAction(SystemActionKind kind) {
   switch (kind) {
     case SystemActionKind::ShowDesktop:
       if (host_platform_ == crossdesk::HostPlatform::MacOS) {
-        ExecuteShortcut("F11");
+        // Unmodified CrossDesk macOS host omits kCGEventFlagMaskSecondaryFn on F11/F3,
+        // so Mission Control F11 is ignored under default macOS settings.
+        // Cmd+Opt+H (Hide Others) + Cmd+Opt+M (Minimize All) + Cmd+M (Minimize fallback
+        // for Chromium/Electron apps) reliably reveals the desktop on every macOS host.
+        ExecuteShortcut("Win+Alt+H");
+        ExecuteShortcut("Win+Alt+M");
+        ExecuteShortcut("Win+M");
       } else {
         ExecuteShortcut("Win+D");
       }

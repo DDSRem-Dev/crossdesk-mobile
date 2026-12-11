@@ -644,7 +644,10 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.top, max(12, safeInsets.top + 4))
+        .padding(.bottom, max(12, safeInsets.bottom + 4))
+        .padding(.leading, max(14, safeInsets.leading + 6))
+        .padding(.trailing, max(14, safeInsets.trailing + 6))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .substageIndigo))
     }
@@ -840,17 +843,29 @@ struct UuKeyboardAndShortcutsOverlay: View {
     // =========================================================================
     private var floatingProportionalKeyboard: some View {
         let scale = CGFloat(prefs.floatingKeyboardScale)
-        let baseW = min(containerSize.width - 16, isLandscape ? 600 : 390)
-        let cardW = max(270, baseW * scale)
+        let safeL = max(8, safeInsets.leading)
+        let safeR = max(8, safeInsets.trailing)
+        let safeT = max(8, safeInsets.top)
+        let safeB = max(8, safeInsets.bottom)
+        let usableW = max(270, containerSize.width - safeL - safeR)
+        let baseW = min(usableW, isLandscape ? 600 : 390)
+        let cardW = max(270, min(usableW, baseW * scale))
         let rowH = max(25, (isLandscape ? 31 : 36) * scale)
+        let minCX = safeL + cardW / 2
+        let maxCX = max(minCX, containerSize.width - safeR - cardW / 2)
+        let minCY = safeT + 90
+        let maxCY = max(minCY, containerSize.height - safeB - 90)
         let resolvedCenter: CGPoint = {
             if let c = floatingCenter {
                 return CGPoint(
-                    x: min(max(cardW / 2, c.x), max(cardW / 2, containerSize.width - cardW / 2)),
-                    y: min(max(90, c.y), max(90, containerSize.height - 90))
+                    x: min(max(minCX, c.x), maxCX),
+                    y: min(max(minCY, c.y), maxCY)
                 )
             }
-            return CGPoint(x: containerSize.width / 2, y: max(120, containerSize.height - 140))
+            return CGPoint(
+                x: min(max(minCX, containerSize.width / 2), maxCX),
+                y: min(max(minCY, containerSize.height - safeB - 140), maxCY)
+            )
         }()
 
         let rows = loadFloatingRows()
@@ -920,8 +935,8 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         let base = floatingDragBase ?? resolvedCenter
                         if floatingDragBase == nil { floatingDragBase = resolvedCenter }
                         floatingCenter = CGPoint(
-                            x: min(max(cardW / 2, base.x + val.translation.width), max(cardW / 2, containerSize.width - cardW / 2)),
-                            y: min(max(80, base.y + val.translation.height), max(80, containerSize.height - 80))
+                            x: min(max(minCX, base.x + val.translation.width), maxCX),
+                            y: min(max(minCY, base.y + val.translation.height), maxCY)
                         )
                     }
                     .onEnded { _ in floatingDragBase = nil }

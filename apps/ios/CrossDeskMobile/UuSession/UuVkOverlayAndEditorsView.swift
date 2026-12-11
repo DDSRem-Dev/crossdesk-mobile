@@ -19,6 +19,7 @@ struct UuVkOverlayAndEditorsContainer: View {
 
     @Binding var modalMode: UuVkModalMode
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
 
     var body: some View {
         ZStack {
@@ -28,7 +29,9 @@ struct UuVkOverlayAndEditorsContainer: View {
                 UuVkRuntimeRepresentable(
                     controller: controller,
                     prefs: prefs,
-                    revision: controller.vkRuntimeRevision
+                    revision: controller.vkRuntimeRevision,
+                    containerSize: containerSize,
+                    safeInsets: safeInsets
                 )
                 .frame(width: containerSize.width, height: containerSize.height)
             }
@@ -38,6 +41,8 @@ struct UuVkOverlayAndEditorsContainer: View {
                 UuVkPlanLibraryModalView(
                     controller: controller,
                     prefs: prefs,
+                    containerSize: containerSize,
+                    safeInsets: safeInsets,
                     onClose: { modalMode = .none },
                     onEditPlan: { plan in
                         prefs.activeVkPlanId = (plan["plan_id"] as? String) ?? "default_pc"
@@ -50,6 +55,7 @@ struct UuVkOverlayAndEditorsContainer: View {
                     controller: controller,
                     prefs: prefs,
                     containerSize: containerSize,
+                    safeInsets: safeInsets,
                     onClose: { modalMode = .none }
                 )
                 .zIndex(60)
@@ -101,11 +107,14 @@ private struct UuVkRuntimeRepresentable: UIViewRepresentable {
     let controller: UuSessionController
     let prefs: UuPrefsStore
     let revision: UInt64
+    let containerSize: CGSize
+    let safeInsets: EdgeInsets
 
     func makeUIView(context: Context) -> UuVkRuntimeUIView {
         let v = UuVkRuntimeUIView()
         v.controller = controller
         v.prefs = prefs
+        v.safeInsets = safeInsets
         v.reloadPlan()
         return v
     }
@@ -113,6 +122,7 @@ private struct UuVkRuntimeRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: UuVkRuntimeUIView, context: Context) {
         uiView.controller = controller
         uiView.prefs = prefs
+        uiView.safeInsets = safeInsets
         uiView.reloadPlan()
         uiView.setNeedsDisplay()
     }
@@ -121,6 +131,7 @@ private struct UuVkRuntimeRepresentable: UIViewRepresentable {
 final class UuVkRuntimeUIView: UIView {
     weak var controller: UuSessionController?
     weak var prefs: UuPrefsStore?
+    var safeInsets: EdgeInsets = .init()
 
     private struct ActiveTouchBinding {
         var widgetId: Int
@@ -135,6 +146,7 @@ final class UuVkRuntimeUIView: UIView {
     private var folderChildren: [Int: [[String: Any]]] = [:]
     private var bindings: [ObjectIdentifier: ActiveTouchBinding] = [:]
     private var lastPlanJson: String = ""
+    private var lastLayoutSize: CGSize = .zero
     private var macroRefreshTimer: Timer?
 
     override init(frame: CGRect) {
@@ -142,10 +154,28 @@ final class UuVkRuntimeUIView: UIView {
         isMultipleTouchEnabled = true
         backgroundColor = .clear
         isOpaque = false
+        // Redraw on bounds/orientation changes instead of stretching the cached layer bitmap into ovals.
+        contentMode = .redraw
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.size != lastLayoutSize {
+            lastLayoutSize = bounds.size
+            if !bindings.isEmpty {
+                if let controller {
+                    for (_, b) in bindings {
+                        controller.onVkTouch(action: 3, widgetId: b.widgetId, xPt: b.lastPt.x, yPt: b.lastPt.y, dxPt: 0, dyPt: 0, wheelRadiusPt: b.wheelRadius)
+                    }
+                }
+                bindings.removeAll()
+            }
+            setNeedsDisplay()
+        }
     }
 
     func reloadPlan() {
@@ -295,10 +325,16 @@ final class UuVkRuntimeUIView: UIView {
             let ay = CGFloat(pos?["rel_y"] as? Double ?? 50.0) / 100.0 * bounds.height
             let anchorR = uuWidgetRadiusPt(folder, globalScale: globalScale)
 
-            let left = (ax + anchorR + 8 + totalW <= bounds.width)
+            let minL = max(6, safeInsets.leading + 6)
+            let maxR = max(minL + totalW, bounds.width - max(6, safeInsets.trailing + 6))
+            let minT = max(6, safeInsets.top + 6)
+            let maxB = max(minT + totalH, bounds.height - max(6, safeInsets.bottom + 6))
+
+            let rawLeft = (ax + anchorR + 8 + totalW <= maxR)
                 ? (ax + anchorR + 8)
-                : max(6, ax - anchorR - 8 - totalW)
-            let top = max(6, min(bounds.height - totalH - 6, ay - totalH / 2))
+                : (ax - anchorR - 8 - totalW)
+            let left = max(minL, min(maxR - totalW, rawLeft))
+            let top = max(minT, min(maxB - totalH, ay - totalH / 2))
             let panel = CGRect(x: left, y: top, width: totalW, height: totalH)
 
             if let cells = geom["cells"] as? [[String: Any]] {
@@ -338,8 +374,12 @@ final class UuVkRuntimeUIView: UIView {
                     let pos = icon?["position"] as? [String: Any]
                     var cx = CGFloat(pos?["rel_x"] as? Double ?? 50.0) / 100.0 * bounds.width
                     var cy = CGFloat(pos?["rel_y"] as? Double ?? 50.0) / 100.0 * bounds.height
-                    cx = max(outerR + 6, min(bounds.width - outerR - 6, cx))
-                    cy = max(outerR + 6, min(bounds.height - outerR - 6, cy))
+                    let minX = max(outerR + 6, safeInsets.leading + outerR + 6)
+                    let maxX = max(minX, bounds.width - max(outerR + 6, safeInsets.trailing + outerR + 6))
+                    let minY = max(outerR + 6, safeInsets.top + outerR + 6)
+                    let maxY = max(minY, bounds.height - max(outerR + 6, safeInsets.bottom + outerR + 6))
+                    cx = max(minX, min(maxX, cx))
+                    cy = max(minY, min(maxY, cy))
 
                     let dist = hypot(pt.x - cx, pt.y - cy)
                     if dist <= innerR {
@@ -574,8 +614,12 @@ final class UuVkRuntimeUIView: UIView {
         let pos = icon?["position"] as? [String: Any]
         var cx = CGFloat(pos?["rel_x"] as? Double ?? 50.0) / 100.0 * bounds.width
         var cy = CGFloat(pos?["rel_y"] as? Double ?? 50.0) / 100.0 * bounds.height
-        cx = max(outerR + 6, min(bounds.width - outerR - 6, cx))
-        cy = max(outerR + 6, min(bounds.height - outerR - 6, cy))
+        let minX = max(outerR + 6, safeInsets.leading + outerR + 6)
+        let maxX = max(minX, bounds.width - max(outerR + 6, safeInsets.trailing + outerR + 6))
+        let minY = max(outerR + 6, safeInsets.top + outerR + 6)
+        let maxY = max(minY, bounds.height - max(outerR + 6, safeInsets.bottom + outerR + 6))
+        cx = max(minX, min(maxX, cx))
+        cy = max(minY, min(maxY, cy))
 
         let outerPath = UIBezierPath(ovalIn: CGRect(x: cx - outerR, y: cy - outerR, width: outerR * 2, height: outerR * 2))
         UIColor(red: 0x1F/255, green: 0x21/255, blue: 0x2A/255, alpha: 0.88).setFill()
@@ -644,6 +688,8 @@ private struct UuVkPlanLibraryModalView: View {
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
 
+    let containerSize: CGSize
+    let safeInsets: EdgeInsets
     let onClose: () -> Void
     let onEditPlan: ([String: Any]) -> Void
 
@@ -651,53 +697,107 @@ private struct UuVkPlanLibraryModalView: View {
     @State private var showImportAlert = false
     @State private var importJsonText = ""
 
+    private var isCompactWidth: Bool { containerSize.width < 540 }
+
+    private func createBlankPlan() {
+        let blank: [String: Any] = [
+            "plan_id": "",
+            "config_info": ["name": "自定义方案", "source": "custom"],
+            "virtual_keys": [[String: Any]]()
+        ]
+        let saved = prefs.upsertUserVkPlan(blank)
+        prefs.activeVkPlanId = saved["plan_id"] as? String ?? "default_pc"
+        prefs.keymappingEnabled = true
+        controller.loadActivePlanFromPrefs()
+        controller.syncSettingsFromPrefs()
+        onEditPlan(saved)
+    }
+
     var body: some View {
         let _ = prefs.vkPlansRevision
         let plans = prefs.loadAllVkPlans()
 
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button("‹ 返回") { onClose() }
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(UuColors.textPrimaryLight)
+            if isCompactWidth {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button("‹ 返回") { onClose() }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(UuColors.textPrimaryLight)
+                            .fixedSize(horizontal: true, vertical: false)
 
-                Text("虚拟按键方案管理")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(UuColors.textPrimaryLight)
+                        Text("虚拟按键方案管理")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(UuColors.textPrimaryLight)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
 
-                Spacer()
+                        Spacer(minLength: 4)
 
-                Button {
-                    showGlobalSettings = true
-                } label: {
-                    pill("全局设置", primary: false)
+                        Button { createBlankPlan() } label: {
+                            pill("＋ 新建方案", primary: true)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            showGlobalSettings = true
+                        } label: {
+                            pill("全局设置", primary: false)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Button {
+                            importJsonText = UIPasteboard.general.string ?? ""
+                            showImportAlert = true
+                        } label: {
+                            pill("导入JSON", primary: false)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Spacer()
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            } else {
+                HStack(spacing: 8) {
+                    Button("‹ 返回") { onClose() }
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(UuColors.textPrimaryLight)
+                        .fixedSize(horizontal: true, vertical: false)
 
-                Button {
-                    importJsonText = UIPasteboard.general.string ?? ""
-                    showImportAlert = true
-                } label: {
-                    pill("导入JSON", primary: false)
-                }
+                    Text("虚拟按键方案管理")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(UuColors.textPrimaryLight)
+                        .lineLimit(1)
 
-                Button {
-                    let blank: [String: Any] = [
-                        "plan_id": "",
-                        "config_info": ["name": "自定义方案", "source": "custom"],
-                        "virtual_keys": [[String: Any]]()
-                    ]
-                    let saved = prefs.upsertUserVkPlan(blank)
-                    prefs.activeVkPlanId = saved["plan_id"] as? String ?? "default_pc"
-                    prefs.keymappingEnabled = true
-                    controller.loadActivePlanFromPrefs()
-                    controller.syncSettingsFromPrefs()
-                    onEditPlan(saved)
-                } label: {
-                    pill("＋ 新建方案", primary: true)
+                    Spacer()
+
+                    Button {
+                        showGlobalSettings = true
+                    } label: {
+                        pill("全局设置", primary: false)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Button {
+                        importJsonText = UIPasteboard.general.string ?? ""
+                        showImportAlert = true
+                    } label: {
+                        pill("导入JSON", primary: false)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Button { createBlankPlan() } label: {
+                        pill("＋ 新建方案", primary: true)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
 
             Divider()
 
@@ -716,11 +816,14 @@ private struct UuVkPlanLibraryModalView: View {
                                 Text(name + (isCur ? "  [当前使用]" : ""))
                                     .font(.system(size: 14.5, weight: .bold))
                                     .foregroundStyle(isCur ? UuColors.brandBlue : UuColors.textPrimaryLight)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                                 Text("\(builtin ? "内置官方默认方案" : "自定义方案") · 共 \(keyCount) 个控件")
                                     .font(.system(size: 12))
                                     .foregroundStyle(UuColors.textSecondaryLight)
+                                    .lineLimit(1)
                             }
-                            Spacer()
+                            Spacer(minLength: 4)
 
                             Button {
                                 prefs.activeVkPlanId = pid
@@ -731,12 +834,14 @@ private struct UuVkPlanLibraryModalView: View {
                             } label: {
                                 pill(isCur ? "使用中" : "应用", primary: !isCur)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
 
                             Button {
                                 onEditPlan(plan)
                             } label: {
                                 pill("编辑", primary: false)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
 
                             Menu {
                                 Button("复制为新方案") {
@@ -765,6 +870,7 @@ private struct UuVkPlanLibraryModalView: View {
                             } label: {
                                 pill("⋯", primary: false)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                         .padding(12)
                         .background(
@@ -780,6 +886,10 @@ private struct UuVkPlanLibraryModalView: View {
                 .padding(14)
             }
         }
+        .padding(.top, max(8, safeInsets.top))
+        .padding(.bottom, max(8, safeInsets.bottom))
+        .padding(.leading, safeInsets.leading)
+        .padding(.trailing, safeInsets.trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .brandBlue))
         .sheet(isPresented: $showGlobalSettings) {
@@ -879,7 +989,15 @@ private struct UuVkCanvasEditorModalView: View {
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
     let onClose: () -> Void
+
+    private var isLandscape: Bool { containerSize.width >= containerSize.height }
+    private var isCompactWidth: Bool { containerSize.width < 560 }
+    private var safeTopPad: CGFloat { max(12, safeInsets.top + 4) }
+    private var safeBottomPad: CGFloat { max(12, safeInsets.bottom + 4) }
+    private var safeLeadPad: CGFloat { max(14, safeInsets.leading + 6) }
+    private var safeTrailPad: CGFloat { max(14, safeInsets.trailing + 6) }
 
     private enum SubEditor {
         case none
@@ -1096,14 +1214,18 @@ private struct UuVkCanvasEditorModalView: View {
                     .padding(.vertical, 6)
                     .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
                 }
-                .padding(.top, 8)
+                .padding(.top, max(8, safeInsets.top + 4))
+                .padding(.leading, max(10, safeInsets.leading + 4))
+                .padding(.trailing, max(10, safeInsets.trailing + 4))
 
                 Spacer()
 
                 // Bottom Attribute Inspector
                 if let selW = findDraftWidget(id: selectedWidgetId) {
                     bottomInspector(for: selW)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, max(10, safeInsets.bottom + 4))
+                        .padding(.leading, max(10, safeInsets.leading + 4))
+                        .padding(.trailing, max(10, safeInsets.trailing + 4))
                 }
             }
         }
@@ -1228,16 +1350,45 @@ private struct UuVkCanvasEditorModalView: View {
             }
         }()
 
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: singleCatIndex == 0 ? 8 : 3)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: singleCatIndex == 0 ? (isLandscape ? 8 : 5) : (isLandscape ? 3 : 2))
 
         return VStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Button { subEditor = .none } label: { barBtn("返回画布", primary: false) }
-                Spacer()
-                Text("选择虚拟控件类型").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                Spacer()
-                ForEach(Array(["键盘按键", "鼠标与滚轮", "功能与轮盘"].enumerated()), id: \.offset) { idx, cName in
-                    Button { singleCatIndex = idx } label: { barBtn(cName, primary: singleCatIndex == idx) }
+            if isCompactWidth {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button { subEditor = .none } label: { barBtn("返回画布", primary: false) }
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer()
+                        Text("选择虚拟控件类型")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(Array(["键盘按键", "鼠标与滚轮", "功能与轮盘"].enumerated()), id: \.offset) { idx, cName in
+                            Button { singleCatIndex = idx } label: {
+                                Text(cName)
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(singleCatIndex == idx ? UuColors.brandBlue : UuColors.cardDarkElevated,
+                                                in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Button { subEditor = .none } label: { barBtn("返回画布", primary: false) }
+                    Spacer()
+                    Text("选择虚拟控件类型").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    Spacer()
+                    ForEach(Array(["键盘按键", "鼠标与滚轮", "功能与轮盘"].enumerated()), id: \.offset) { idx, cName in
+                        Button { singleCatIndex = idx } label: { barBtn(cName, primary: singleCatIndex == idx) }
+                    }
                 }
             }
 
@@ -1261,6 +1412,10 @@ private struct UuVkCanvasEditorModalView: View {
                             Text(sp.disp)
                                 .font(.system(size: 12.5, weight: .bold))
                                 .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.75)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 4)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
                                 .background(UuColors.keycapBg, in: RoundedRectangle(cornerRadius: 8))
@@ -1270,7 +1425,10 @@ private struct UuVkCanvasEditorModalView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.top, safeTopPad)
+        .padding(.bottom, safeBottomPad)
+        .padding(.leading, safeLeadPad)
+        .padding(.trailing, safeTrailPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .substageIndigo))
     }
@@ -1297,14 +1455,19 @@ private struct UuVkCanvasEditorModalView: View {
             "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
             "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
         ]
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 8)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 5), count: isLandscape ? 8 : 5)
 
         return VStack(spacing: 10) {
-            HStack {
+            HStack(spacing: 8) {
                 Button { subEditor = .none } label: { barBtn("取消", primary: false) }
-                Spacer()
-                Text("组合键编辑 (选择 2–4 个按键)").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                Spacer()
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                Text("组合键编辑 (2–4 键)")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
                 Button {
                     guard comboKeys.count >= 2 else {
                         controller.showToast("组合键至少需要选择 2 个按键")
@@ -1322,22 +1485,41 @@ private struct UuVkCanvasEditorModalView: View {
                     upsertWidget(target)
                     subEditor = .none
                 } label: { barBtn("保存组合键", primary: true) }
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
-            HStack(spacing: 8) {
-                Text(comboKeys.isEmpty ? "未选择按键" : "已选: \(comboKeys.joined(separator: " + "))")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
+            if isCompactWidth {
+                VStack(spacing: 8) {
+                    Text(comboKeys.isEmpty ? "未选择按键" : "已选: \(comboKeys.joined(separator: " + "))")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
 
-                TextField("显示名（选填）", text: $comboTitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white)
-                    .padding(9)
-                    .frame(maxWidth: 220)
-                    .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
+                    TextField("显示名（选填）", text: $comboTitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .frame(maxWidth: .infinity)
+                        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text(comboKeys.isEmpty ? "未选择按键" : "已选: \(comboKeys.joined(separator: " + "))")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
+
+                    TextField("显示名（选填）", text: $comboTitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .frame(maxWidth: 220)
+                        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 8))
+                }
             }
 
             ScrollView(.vertical) {
@@ -1357,6 +1539,8 @@ private struct UuVkCanvasEditorModalView: View {
                             Text(disp)
                                 .font(.system(size: 11.5, weight: sel ? .bold : .medium))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
                                 .background(sel ? UuColors.brandBlue : UuColors.keycapBg, in: RoundedRectangle(cornerRadius: 6))
@@ -1366,7 +1550,10 @@ private struct UuVkCanvasEditorModalView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.top, safeTopPad)
+        .padding(.bottom, safeBottomPad)
+        .padding(.leading, safeLeadPad)
+        .padding(.trailing, safeTrailPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .substageIndigo))
     }
@@ -1415,11 +1602,12 @@ private struct UuVkCanvasEditorModalView: View {
             "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
             "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
         ]
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: isLandscape ? 8 : 5)
 
         return VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Button { subEditor = .none } label: { barBtn("取消", primary: false) }
+                    .fixedSize(horizontal: true, vertical: false)
                 TextField("宏名称", text: $macroTitle)
                     .font(.system(size: 13.5))
                     .foregroundStyle(.white)
@@ -1427,6 +1615,7 @@ private struct UuVkCanvasEditorModalView: View {
                     .padding(.vertical, 6)
                     .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 7))
                 Button { showMacroClearConfirm = true } label: { barBtn("清空", primary: false) }
+                    .fixedSize(horizontal: true, vertical: false)
                 Button {
                     guard canSave else {
                         controller.showToast("请先编辑当前按键")
@@ -1443,6 +1632,7 @@ private struct UuVkCanvasEditorModalView: View {
                     upsertWidget(target)
                     subEditor = .none
                 } label: { barBtn("保存宏", primary: canSave) }
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             // Horizontal Timeline Strip
@@ -1526,16 +1716,17 @@ private struct UuVkCanvasEditorModalView: View {
             }
 
             // Action Mode Bar
-            HStack(spacing: 6) {
-                Text("当前步骤动作：").font(.system(size: 12)).foregroundStyle(UuColors.textSecondaryDark)
-                ForEach([("click", "点击(按下并抬起)"), ("press", "仅按下"), ("release", "仅抬起")], id: \.0) { code, label in
-                    Button {
-                        sendMacroCmd(["op": "set_action", "action": code])
-                    } label: {
-                        barBtn(label, primary: curAction == code)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("当前步骤动作：").font(.system(size: 12)).foregroundStyle(UuColors.textSecondaryDark)
+                    ForEach([("click", "点击(按下并抬起)"), ("press", "仅按下"), ("release", "仅抬起")], id: \.0) { code, label in
+                        Button {
+                            sendMacroCmd(["op": "set_action", "action": code])
+                        } label: {
+                            barBtn(label, primary: curAction == code)
+                        }
                     }
                 }
-                Spacer()
             }
 
             // Key Picker
@@ -1549,6 +1740,8 @@ private struct UuVkCanvasEditorModalView: View {
                             Text(disp)
                                 .font(.system(size: 11.5, weight: .bold))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 36)
                                 .background(UuColors.keycapBg, in: RoundedRectangle(cornerRadius: 6))
@@ -1558,7 +1751,10 @@ private struct UuVkCanvasEditorModalView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.top, safeTopPad)
+        .padding(.bottom, safeBottomPad)
+        .padding(.leading, safeLeadPad)
+        .padding(.trailing, safeTrailPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .substageIndigo))
         .alert("清空宏步骤", isPresented: $showMacroClearConfirm) {
@@ -1647,31 +1843,64 @@ private struct UuVkCanvasEditorModalView: View {
                 let canEnter = folderState["canEnterArrangement"] as? Bool ?? false
                 let rangeStr = isWheel ? "2–6" : "2–10"
                 let cands = folderCandidates(editingFolderId: fid)
-                let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+                let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: isLandscape ? 5 : 3)
 
                 VStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Button { subEditor = .none } label: { barBtn("取消", primary: false) }
-                        Spacer()
-                        Text("选择收纳按键 (已选 \(folderSelectedIds.count) 个，需选 \(rangeStr) 个)")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundStyle(.white)
-                        Spacer()
-                        Button {
-                            let seeds = ["1", "2", "3", "4", "5", "6", "Q", "E", "R", "F"]
-                            let pick = seeds[folderSelectedIds.count % seeds.count]
-                            let created = makeDefaultWidget(type: "single_key", label: pick, disp: pick, desc: "")
-                            upsertWidget(created)
-                        } label: { barBtn("＋快速补键", primary: false) }
-
-                        Button {
-                            guard canEnter else {
-                                controller.showToast("请先选择 \(rangeStr) 个按键")
-                                return
+                    if isCompactWidth {
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button { subEditor = .none } label: { barBtn("取消", primary: false) }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Spacer(minLength: 4)
+                                Text("已选 \(folderSelectedIds.count) 个（需 \(rangeStr) 个）")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Button {
+                                    guard canEnter else {
+                                        controller.showToast("请先选择 \(rangeStr) 个按键")
+                                        return
+                                    }
+                                    sendFolderCmd(["kind": kind, "op": "enter_arrange"])
+                                    folderStage = 2
+                                } label: { barBtn("下一步", primary: canEnter) }
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            sendFolderCmd(["kind": kind, "op": "enter_arrange"])
-                            folderStage = 2
-                        } label: { barBtn("下一步：排布栏位", primary: canEnter) }
+                            HStack {
+                                Button {
+                                    let seeds = ["1", "2", "3", "4", "5", "6", "Q", "E", "R", "F"]
+                                    let pick = seeds[folderSelectedIds.count % seeds.count]
+                                    let created = makeDefaultWidget(type: "single_key", label: pick, disp: pick, desc: "")
+                                    upsertWidget(created)
+                                } label: { barBtn("＋快速补键", primary: false) }
+                                Spacer()
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Button { subEditor = .none } label: { barBtn("取消", primary: false) }
+                            Spacer()
+                            Text("选择收纳按键 (已选 \(folderSelectedIds.count) 个，需选 \(rangeStr) 个)")
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Button {
+                                let seeds = ["1", "2", "3", "4", "5", "6", "Q", "E", "R", "F"]
+                                let pick = seeds[folderSelectedIds.count % seeds.count]
+                                let created = makeDefaultWidget(type: "single_key", label: pick, disp: pick, desc: "")
+                                upsertWidget(created)
+                            } label: { barBtn("＋快速补键", primary: false) }
+
+                            Button {
+                                guard canEnter else {
+                                    controller.showToast("请先选择 \(rangeStr) 个按键")
+                                    return
+                                }
+                                sendFolderCmd(["kind": kind, "op": "enter_arrange"])
+                                folderStage = 2
+                            } label: { barBtn("下一步：排布栏位", primary: canEnter) }
+                        }
                     }
 
                     ScrollView(.vertical) {
@@ -1713,7 +1942,10 @@ private struct UuVkCanvasEditorModalView: View {
                         }
                     }
                 }
-                .padding(14)
+                .padding(.top, safeTopPad)
+                .padding(.bottom, safeBottomPad)
+                .padding(.leading, safeLeadPad)
+                .padding(.trailing, safeTrailPad)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(LGAuroraBackground(preset: .substageIndigo))
             } else {
@@ -1729,93 +1961,134 @@ private struct UuVkCanvasEditorModalView: View {
                     return slots[selSlot]["empty"] as? Bool ?? true
                 }()
 
-                VStack(spacing: 6) {
-                    // 42pt Primary Bar
-                    HStack(spacing: 8) {
-                        Button { subEditor = .none } label: { barBtn("取消", primary: false) }
-                        TextField("收纳夹名称", text: $folderTitle)
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 6))
-                        Button {
-                            sendFolderCmd(["kind": kind, "op": "add_slot"])
-                        } label: { barBtn("＋添加栏位", primary: canAddSlot) }
-                        Button {
-                            sendFolderCmd(["kind": kind, "op": "delete_slot"])
-                        } label: { barBtn("删除栏位", primary: canDelSlot) }
-                        Button {
-                            commitFolderToDraft(isWheel: isWheel, editingId: editingId, slotCountN: slotCountN, slots: slots)
-                            subEditor = .none
-                        } label: { barBtn("保存收纳夹", primary: true) }
+                VStack(spacing: 8) {
+                    // Primary Bar (responsive on compact portrait widths)
+                    if isCompactWidth {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 8) {
+                                Button { subEditor = .none } label: { barBtn("取消", primary: false) }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                TextField("收纳夹名称", text: $folderTitle)
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 6))
+                                Button {
+                                    commitFolderToDraft(isWheel: isWheel, editingId: editingId, slotCountN: slotCountN, slots: slots)
+                                    subEditor = .none
+                                } label: { barBtn("保存", primary: true) }
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            HStack(spacing: 8) {
+                                Button {
+                                    sendFolderCmd(["kind": kind, "op": "add_slot"])
+                                } label: { barBtn("＋添加栏位", primary: canAddSlot) }
+                                Button {
+                                    sendFolderCmd(["kind": kind, "op": "delete_slot"])
+                                } label: { barBtn("删除栏位", primary: canDelSlot) }
+                                Spacer()
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Button { subEditor = .none } label: { barBtn("取消", primary: false) }
+                                .fixedSize(horizontal: true, vertical: false)
+                            TextField("收纳夹名称", text: $folderTitle)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 6))
+                            Button {
+                                sendFolderCmd(["kind": kind, "op": "add_slot"])
+                            } label: { barBtn("＋添加栏位", primary: canAddSlot) }
+                                .fixedSize(horizontal: true, vertical: false)
+                            Button {
+                                sendFolderCmd(["kind": kind, "op": "delete_slot"])
+                            } label: { barBtn("删除栏位", primary: canDelSlot) }
+                                .fixedSize(horizontal: true, vertical: false)
+                            Button {
+                                commitFolderToDraft(isWheel: isWheel, editingId: editingId, slotCountN: slotCountN, slots: slots)
+                                subEditor = .none
+                            } label: { barBtn("保存收纳夹", primary: true) }
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .frame(height: 42)
                     }
-                    .frame(height: 42)
 
                     // 42pt 100ms Animated Secondary Action Bar
                     if selSlot >= 0 {
-                        HStack(spacing: 8) {
-                            Text("栏位 #\(selSlot + 1) 操作：")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundStyle(UuColors.selectedBorderBlue)
-                            if !selSlotEmpty {
-                                Button {
-                                    showFolderSlotKeyPicker = true
-                                } label: { barBtn("替换按键", primary: false) }
-                                Button {
-                                    guard canRemKey else {
-                                        controller.showToast("收纳夹至少需要保留 1 个有效按键")
-                                        return
-                                    }
-                                    sendFolderCmd(["kind": kind, "op": "remove_key"])
-                                } label: { barBtn("移除按键", primary: canRemKey) }
-                            } else {
-                                Button {
-                                    showFolderSlotKeyPicker = true
-                                } label: { barBtn("＋添加按键到此空栏位", primary: true) }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                Text("栏位 #\(selSlot + 1) 操作：")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(UuColors.selectedBorderBlue)
+                                if !selSlotEmpty {
+                                    Button {
+                                        showFolderSlotKeyPicker = true
+                                    } label: { barBtn("替换按键", primary: false) }
+                                    Button {
+                                        guard canRemKey else {
+                                            controller.showToast("收纳夹至少需要保留 1 个有效按键")
+                                            return
+                                        }
+                                        sendFolderCmd(["kind": kind, "op": "remove_key"])
+                                    } label: { barBtn("移除按键", primary: canRemKey) }
+                                } else {
+                                    Button {
+                                        showFolderSlotKeyPicker = true
+                                    } label: { barBtn("＋添加按键到此空栏位", primary: true) }
+                                }
                             }
-                            Spacer()
                         }
                         .frame(height: 42)
                         .transition(.opacity)
                     }
 
-                    Spacer()
-
-                    let cols = Array(repeating: GridItem(.fixed(136), spacing: 10), count: isWheel ? min(3, slotCountN) : 2)
-                    LazyVGrid(columns: cols, spacing: 10) {
-                        ForEach(Array(slots.enumerated()), id: \.offset) { idx, sObj in
-                            let empty = sObj["empty"] as? Bool ?? true
-                            let text = empty ? "空栏位 #\(idx + 1)" : "#\(idx + 1)  \(sObj["displayName"] as? String ?? "")"
-                            let isSel = (idx == selSlot)
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.10)) {
-                                    sendFolderCmd(["kind": kind, "op": "select_slot", "index": isSel ? -1 : idx])
+                    let colCount = isWheel ? (isCompactWidth ? min(2, slotCountN) : min(3, slotCountN)) : 2
+                    let cols = Array(repeating: GridItem(.flexible(minimum: 96, maximum: 168), spacing: 10), count: max(1, colCount))
+                    ScrollView(.vertical) {
+                        LazyVGrid(columns: cols, spacing: 10) {
+                            ForEach(Array(slots.enumerated()), id: \.offset) { idx, sObj in
+                                let empty = sObj["empty"] as? Bool ?? true
+                                let text = empty ? "空栏位 #\(idx + 1)" : "#\(idx + 1)  \(sObj["displayName"] as? String ?? "")"
+                                let isSel = (idx == selSlot)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.10)) {
+                                        sendFolderCmd(["kind": kind, "op": "select_slot", "index": isSel ? -1 : idx])
+                                    }
+                                } label: {
+                                    Text(text)
+                                        .font(.system(size: 13, weight: (!empty || isSel) ? .bold : .regular))
+                                        .foregroundStyle(empty ? UuColors.textMutedDark : .white)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                        .padding(.horizontal, 8)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 54)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(empty ? Color.white.opacity(0.08) : (isSel ? UuColors.brandBlue : UuColors.keycapBg))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10)
+                                                        .strokeBorder(
+                                                            isSel ? UuColors.selectedBorderBlue : UuColors.dividerDark,
+                                                            style: StrokeStyle(lineWidth: isSel ? 2 : 1, dash: empty ? [5, 3] : [])
+                                                        )
+                                                )
+                                        )
                                 }
-                            } label: {
-                                Text(text)
-                                    .font(.system(size: 13, weight: (!empty || isSel) ? .bold : .regular))
-                                    .foregroundStyle(empty ? UuColors.textMutedDark : .white)
-                                    .frame(width: 136, height: 54)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(empty ? Color.white.opacity(0.08) : (isSel ? UuColors.brandBlue : UuColors.keycapBg))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .strokeBorder(
-                                                        isSel ? UuColors.selectedBorderBlue : UuColors.dividerDark,
-                                                        style: StrokeStyle(lineWidth: isSel ? 2 : 1, dash: empty ? [5, 3] : [])
-                                                    )
-                                            )
-                                    )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.vertical, 12)
                     }
-
-                    Spacer()
                 }
-                .padding(12)
+                .padding(.top, safeTopPad)
+                .padding(.bottom, safeBottomPad)
+                .padding(.leading, safeLeadPad)
+                .padding(.trailing, safeTrailPad)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(LGAuroraBackground(preset: .substageIndigo))
                 .confirmationDialog("选择放入此栏位的按键", isPresented: $showFolderSlotKeyPicker) {

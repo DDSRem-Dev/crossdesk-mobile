@@ -1145,8 +1145,12 @@ struct UuFloatingBallView: View {
 
     var body: some View {
         let baseCenter = dockedCenter(peeking: isIdlePeeking && !isDragging)
-        let curX = min(max(ballSize / 2, baseCenter.x + dragOffset.width), max(ballSize / 2, containerSize.width - ballSize / 2))
-        let curY = min(max(ballSize / 2, baseCenter.y + dragOffset.height), max(ballSize / 2, containerSize.height - ballSize / 2))
+        let minDragX = max(ballSize / 2, safeInsets.leading + ballSize / 2)
+        let maxDragX = max(minDragX, containerSize.width - max(ballSize / 2, safeInsets.trailing + ballSize / 2))
+        let minDragY = max(ballSize / 2, safeInsets.top + ballSize / 2)
+        let maxDragY = max(minDragY, containerSize.height - max(ballSize / 2, safeInsets.bottom + ballSize / 2))
+        let curX = min(max(minDragX, baseCenter.x + dragOffset.width), maxDragX)
+        let curY = min(max(minDragY, baseCenter.y + dragOffset.height), maxDragY)
 
         ZStack {
             LGCircleGlassBackground(accentTint: LGColors.blue, active: false)
@@ -1226,14 +1230,18 @@ struct UuFloatingBallView: View {
         let usableW = max(1, w - safeLeft - safeRight - ballSize)
 
         switch prefs.floatingBallEdge {
-        case 0: // Left
-            return CGPoint(x: half + margin - peekShift, y: safeTop + half + r * usableH)
-        case 2: // Top
-            return CGPoint(x: safeLeft + half + r * usableW, y: half + margin - peekShift)
-        case 3: // Bottom
-            return CGPoint(x: safeLeft + half + r * usableW, y: h - half - margin + peekShift)
+        case 0: // Left (stay clear of landscape Dynamic Island / notch)
+            let peek = safeInsets.leading > 12 ? 0 : peekShift
+            return CGPoint(x: safeLeft + half - peek, y: safeTop + half + r * usableH)
+        case 2: // Top (stay clear of portrait Dynamic Island / notch)
+            let peek = safeInsets.top > 12 ? 0 : peekShift
+            return CGPoint(x: safeLeft + half + r * usableW, y: safeTop + half - peek)
+        case 3: // Bottom (stay clear of Home Indicator)
+            let peek = safeInsets.bottom > 12 ? 0 : peekShift
+            return CGPoint(x: safeLeft + half + r * usableW, y: h - safeBottom - half + peek)
         default: // Right (1)
-            return CGPoint(x: w - half - margin + peekShift, y: safeTop + half + r * usableH)
+            let peek = safeInsets.trailing > 12 ? 0 : peekShift
+            return CGPoint(x: w - safeRight - half + peek, y: safeTop + half + r * usableH)
         }
     }
 

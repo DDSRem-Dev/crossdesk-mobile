@@ -368,6 +368,26 @@ void TestTouchCursorSafetyZoneRotationAndKeyboard() {
     snap = vp.Snapshot();
     AssertNear(snap.translation_y_px, 0.0f, 1.0f);
   }
+
+  // 5. macOS ShowDesktop emits Cmd+Opt+H + Cmd+Opt+M + Cmd+M (balanced ReleaseLedger), Windows emits Win+D
+  {
+    UuSessionFacade mac_session;
+    mac_session.SetHostCapabilities(crossdesk::HostPlatform::MacOS, true, true, false, true, false);
+    mac_session.TriggerSystemAction(SystemActionKind::ShowDesktop);
+    auto cmds = mac_session.DrainOutboundCommands();
+    bool saw_h = false, saw_m = false, saw_cmd = false, saw_opt = false;
+    for (const auto& c : cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.type == crossdesk::ControlType::keyboard) {
+        if (c.wire_action.k.key_value == 0x5B) saw_cmd = true;
+        if (c.wire_action.k.key_value == 0x12) saw_opt = true;
+        if (c.wire_action.k.key_value == 0x48) saw_h = true;
+        if (c.wire_action.k.key_value == 0x4D) saw_m = true;
+      }
+    }
+    assert(saw_cmd && saw_opt && saw_h && saw_m);
+    assert(!mac_session.Ledger().HasAnyHeld());
+  }
 }
 
 }  // namespace

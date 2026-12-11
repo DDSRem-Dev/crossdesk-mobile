@@ -269,6 +269,20 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
 
         @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w != oldw || h != oldh) {
+                for (int i = 0; i < pointerBindings.size(); i++) {
+                    ActivePointerBinding b = pointerBindings.valueAt(i);
+                    engine.onVkTouch(3, b.widgetId, b.lastX, b.lastY, 0f, 0f, b.wheelRadius);
+                }
+                pointerBindings.clear();
+                backgroundPointers.clear();
+                invalidate();
+            }
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
             if (!runtimeEnabled || session.isViewOnly()) return;
             int vw = getWidth(), vh = getHeight();
@@ -936,28 +950,19 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         int pad = UuTheme.dp(ctx, 16);
         page.setPadding(pad, UuTheme.dp(ctx, 12), pad, UuTheme.dp(ctx, 12));
 
-        // Top Bar
-        LinearLayout top = new LinearLayout(ctx);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        // Top Bar (responsive 2-row header on narrow portrait widths)
+        int availW = getWidth() > 0 ? getWidth() : ctx.getResources().getDisplayMetrics().widthPixels;
+        boolean compactWidth = availW < UuTheme.dp(ctx, 520);
 
         TextView backBtn = UuTheme.label(ctx, "‹ 返回", 14, UuTheme.TEXT_PRIMARY_LIGHT, true);
         backBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
         backBtn.setOnClickListener(v -> closeModal());
-        top.addView(backBtn);
 
         TextView title = UuTheme.label(ctx, "虚拟按键方案管理", 16, UuTheme.TEXT_PRIMARY_LIGHT, true);
-        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        title.setSingleLine(true);
 
         TextView settingsBtn = UuTheme.pillButton(ctx, "全局设置", false, this::showGlobalVkSettingsDialog);
-        top.addView(settingsBtn);
-
         TextView importBtn = UuTheme.pillButton(ctx, "导入JSON", false, this::showImportPlanDialog);
-        LinearLayout.LayoutParams imLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        imLp.leftMargin = UuTheme.dp(ctx, 6);
-        top.addView(importBtn, imLp);
-
         TextView newBtn = UuTheme.pillButton(ctx, "＋ 新建方案", true, () -> {
             try {
                 JSONObject blank = new JSONObject();
@@ -978,12 +983,42 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             } catch (Exception ignored) {
             }
         });
-        LinearLayout.LayoutParams nwLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nwLp.leftMargin = UuTheme.dp(ctx, 6);
-        top.addView(newBtn, nwLp);
 
-        page.addView(top);
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(backBtn);
+        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (compactWidth) {
+            top.addView(newBtn);
+            page.addView(top);
+
+            LinearLayout subBar = new LinearLayout(ctx);
+            subBar.setOrientation(LinearLayout.HORIZONTAL);
+            subBar.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = UuTheme.dp(ctx, 8);
+            subLp.bottomMargin = UuTheme.dp(ctx, 6);
+            subBar.addView(settingsBtn);
+            LinearLayout.LayoutParams imLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            imLp.leftMargin = UuTheme.dp(ctx, 8);
+            subBar.addView(importBtn, imLp);
+            page.addView(subBar, subLp);
+        } else {
+            top.addView(settingsBtn);
+            LinearLayout.LayoutParams imLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            imLp.leftMargin = UuTheme.dp(ctx, 6);
+            top.addView(importBtn, imLp);
+            LinearLayout.LayoutParams nwLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nwLp.leftMargin = UuTheme.dp(ctx, 6);
+            top.addView(newBtn, nwLp);
+            page.addView(top);
+        }
         page.addView(UuTheme.divider(ctx, false));
 
         // Plans Scroll List
@@ -1315,6 +1350,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         root.addView(stage, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         stage.post(() -> populateEditorStageWidgets(ctx, stage));
+        stage.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> {
+            if ((r - l) != (orr - ol) || (b - t) != (ob - ot)) {
+                stage.post(() -> populateEditorStageWidgets(ctx, stage));
+            }
+        });
 
         // Top Floating Action Toolbar
         HorizontalScrollView topScroll = new HorizontalScrollView(ctx);

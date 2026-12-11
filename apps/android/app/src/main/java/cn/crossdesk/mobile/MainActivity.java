@@ -187,9 +187,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         if(root!=null)hideKeyboard();page=nextPage;
         syncKeyboardCapture();
-        // Remote controls own the IME inset. Android 11–14 otherwise also resize
-        // the content, unlike Android 15's enforced edge-to-edge layout.
-        if(android.os.Build.VERSION.SDK_INT>=30&&android.os.Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(!dark);
+        // Enforce edge-to-edge on Android 11–14 to match Android 15+, so aurora
+        // fills behind system bars & display cutouts while safeArea insets content.
+        if(android.os.Build.VERSION.SDK_INT>=30&&android.os.Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(false);
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
@@ -207,14 +207,35 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         safeArea.addView(root,new FrameLayout.LayoutParams(-1,-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         safeArea.setOnApplyWindowInsetsListener((view,insets)->{
             if(dark&&(pictureInPictureUi||isInPictureInPictureMode())){view.setPadding(0,0,0,0);return insets;}
-            if(dark&&android.os.Build.VERSION.SDK_INT>=30){
+            if(android.os.Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom);
-                boolean imeVis=insets.isVisible(WindowInsets.Type.ime());
-                if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,bars.bottom);
-                if(uuSession!=null)uuSession.onSystemImeInsets(imeHeight,imeVis);
-            }else view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;
+                if(dark){
+                    view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                    int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-bars.bottom);
+                    boolean imeVis=insets.isVisible(WindowInsets.Type.ime());
+                    if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,bars.bottom);
+                    if(uuSession!=null)uuSession.onSystemImeInsets(imeHeight,imeVis);
+                }else{
+                    android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+                    view.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));
+                }
+            }else{
+                int l=insets.getSystemWindowInsetLeft();
+                int t=insets.getSystemWindowInsetTop();
+                int r=insets.getSystemWindowInsetRight();
+                int b=insets.getSystemWindowInsetBottom();
+                if(android.os.Build.VERSION.SDK_INT>=28){
+                    android.view.DisplayCutout cutout=insets.getDisplayCutout();
+                    if(cutout!=null){
+                        l=Math.max(l,cutout.getSafeInsetLeft());
+                        t=Math.max(t,cutout.getSafeInsetTop());
+                        r=Math.max(r,cutout.getSafeInsetRight());
+                        b=Math.max(b,cutout.getSafeInsetBottom());
+                    }
+                }
+                view.setPadding(l,t,r,b);
+            }
+            return insets;
         });
         root.setFocusableInTouchMode(true);pageHost.show(canvas,motion);
         applySystemBars();
@@ -1842,6 +1863,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         releaseKeys();
         if(!page.equals("session"))updateHomeOrientation();
         else if(!isInPictureInPictureMode())applySessionOrientation();
+        if(safeArea!=null)safeArea.requestApplyInsets();
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);

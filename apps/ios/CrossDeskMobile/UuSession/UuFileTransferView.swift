@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 struct UuFileTransferModalView: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject var controller: UuSessionController
+    let safeInsets: EdgeInsets
     let onClose: () -> Void
 
     private struct RemoteEntry: Identifiable {
@@ -45,13 +46,19 @@ struct UuFileTransferModalView: View {
         ZStack {
             LGAuroraBackground(preset: .brandBlue)
 
-            if browsingRemotePC {
-                remoteDirectoryBrowserView
-            } else {
-                mainTransferView
+            Group {
+                if browsingRemotePC {
+                    remoteDirectoryBrowserView
+                } else {
+                    mainTransferView
+                }
             }
+            .padding(.top, max(8, safeInsets.top))
+            .padding(.bottom, max(8, safeInsets.bottom))
+            .padding(.leading, safeInsets.leading)
+            .padding(.trailing, safeInsets.trailing)
         }
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showingPhotoPicker) {
             UuPhotoVideoPickerSheet { pickedURL in
                 if let url = pickedURL {

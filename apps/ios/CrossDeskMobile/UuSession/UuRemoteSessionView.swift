@@ -36,7 +36,8 @@ struct UuRemoteSessionView: View {
                         session: session,
                         controller: controller,
                         prefs: prefs,
-                        containerSize: containerSize
+                        containerSize: containerSize,
+                        safeInsets: safeInsets
                     )
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                     .environment(\.layoutDirection, .leftToRight)
@@ -62,7 +63,8 @@ struct UuRemoteSessionView: View {
                         controller: controller,
                         prefs: prefs,
                         modalMode: $vkModalMode,
-                        containerSize: containerSize
+                        containerSize: containerSize,
+                        safeInsets: safeInsets
                     )
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
 
@@ -140,13 +142,16 @@ struct UuRemoteSessionView: View {
                     // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
                     topStatusBanners
                         .padding(.top, max(6, safeInsets.top + 2))
+                        .padding(.leading, max(16, safeInsets.leading))
+                        .padding(.trailing, max(16, safeInsets.trailing))
                         .frame(width: containerSize.width, alignment: .top)
 
-                    // Layer 7A: Full-Screen Light-Theme File Transfer & Remote PC Directory Browser
+                    // Layer 7A: Full-Screen File Transfer & Remote PC Directory Browser
                     if fileTransferOpen {
                         UuFileTransferModalView(
                             session: session,
                             controller: controller,
+                            safeInsets: safeInsets,
                             onClose: { fileTransferOpen = false }
                         )
                         .frame(width: containerSize.width, height: containerSize.height)
@@ -155,21 +160,21 @@ struct UuRemoteSessionView: View {
 
                     // Layer 7B: 3-Step Landscape Onboarding Guide
                     if onboardingOpen {
-                        onboardingGuideOverlay(containerSize: containerSize)
+                        onboardingGuideOverlay(containerSize: containerSize, safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
                             .zIndex(80)
                     }
 
                     // Layer 7C: Privacy Screen Unlock Alert
                     if session.isConnected && session.privacyScreen.unlockNotice {
-                        privacyUnlockModal
+                        privacyUnlockModal(safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
                             .zIndex(90)
                     }
 
                     // Layer 7D: Disconnect Confirmation Modal
                     if disconnectConfirmOpen {
-                        disconnectConfirmationModal(containerSize: containerSize)
+                        disconnectConfirmationModal(containerSize: containerSize, safeInsets: safeInsets)
                             .frame(width: containerSize.width, height: containerSize.height)
                             .zIndex(95)
                     }
@@ -365,7 +370,6 @@ struct UuRemoteSessionView: View {
             }
         }
         .padding(.top, 10)
-        .padding(.horizontal, 16)
     }
 
     // MARK: - Manual Clipboard Sheet
@@ -440,7 +444,8 @@ struct UuRemoteSessionView: View {
         AppOrientation.setSessionAutoRotate(session.preferences.autoRotate)
     }
 
-    private func onboardingGuideOverlay(containerSize: CGSize) -> some View {
+    private func onboardingGuideOverlay(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {
+        let usableW = max(280, containerSize.width - safeInsets.leading - safeInsets.trailing - 32)
         let titles = [
             "1 / 3  屏幕触控与双指无极缩放",
             "2 / 3  四项导航栏、控制中心与悬浮球",
@@ -527,7 +532,7 @@ struct UuRemoteSessionView: View {
                 }
             }
             .padding(22)
-            .frame(width: min(520, max(300, containerSize.width - 40)))
+            .frame(width: min(520, usableW))
             .background {
                 ZStack {
                     LGAuroraBackground(preset: .brandBlue)
@@ -535,12 +540,16 @@ struct UuRemoteSessionView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
+            .padding(.top, max(12, safeInsets.top + 4))
+            .padding(.bottom, max(12, safeInsets.bottom + 4))
+            .padding(.leading, max(12, safeInsets.leading + 4))
+            .padding(.trailing, max(12, safeInsets.trailing + 4))
         }
     }
 
     // MARK: - Privacy Screen Unlock & Disconnect Modals
 
-    private var privacyUnlockModal: some View {
+    private func privacyUnlockModal(safeInsets: EdgeInsets) -> some View {
         ZStack {
             Color.black.opacity(0.58).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
@@ -585,7 +594,10 @@ struct UuRemoteSessionView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
-            .padding(20)
+            .padding(.top, max(16, safeInsets.top + 4))
+            .padding(.bottom, max(16, safeInsets.bottom + 4))
+            .padding(.leading, max(16, safeInsets.leading + 4))
+            .padding(.trailing, max(16, safeInsets.trailing + 4))
         }
     }
 
@@ -599,8 +611,9 @@ struct UuRemoteSessionView: View {
         return "断开后将返回首页"
     }
 
-    private func disconnectConfirmationModal(containerSize: CGSize) -> some View {
+    private func disconnectConfirmationModal(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {
         let pending = (session.disconnectLockRequest != 0)
+        let usableW = max(260, containerSize.width - safeInsets.leading - safeInsets.trailing - 36)
         return ZStack {
             Color.black.opacity(0.56)
                 .ignoresSafeArea()
@@ -651,7 +664,7 @@ struct UuRemoteSessionView: View {
             }
             .padding(20)
             .disabled(pending)
-            .frame(width: min(332, max(260, containerSize.width - 36)))
+            .frame(width: min(332, usableW))
             .background {
                 ZStack {
                     LGAuroraBackground(preset: .warningAmber)
@@ -659,6 +672,10 @@ struct UuRemoteSessionView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
+            .padding(.top, max(12, safeInsets.top + 4))
+            .padding(.bottom, max(12, safeInsets.bottom + 4))
+            .padding(.leading, max(12, safeInsets.leading + 4))
+            .padding(.trailing, max(12, safeInsets.trailing + 4))
         }
     }
 }

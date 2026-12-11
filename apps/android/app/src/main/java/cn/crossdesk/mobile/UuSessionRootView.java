@@ -583,10 +583,16 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             android.view.WindowInsets wi = getRootWindowInsets();
             android.view.DisplayCutout cutout = wi != null ? wi.getDisplayCutout() : null;
             if (cutout != null) {
-                inL = cutout.getSafeInsetLeft();
-                inT = cutout.getSafeInsetTop();
-                inR = cutout.getSafeInsetRight();
-                inB = cutout.getSafeInsetBottom();
+                // Subtract any cutout padding already applied by parent safeArea to avoid double-insetting.
+                int[] loc = new int[2];
+                getLocationInWindow(loc);
+                View rootDecor = getRootView();
+                int winW = rootDecor != null && rootDecor.getWidth() > 0 ? rootDecor.getWidth() : (loc[0] + w);
+                int winH = rootDecor != null && rootDecor.getHeight() > 0 ? rootDecor.getHeight() : (loc[1] + h);
+                inL = Math.max(0, cutout.getSafeInsetLeft() - loc[0]);
+                inT = Math.max(0, cutout.getSafeInsetTop() - loc[1]);
+                inR = Math.max(0, cutout.getSafeInsetRight() - Math.max(0, winW - (loc[0] + w)));
+                inB = Math.max(0, cutout.getSafeInsetBottom() - Math.max(0, winH - (loc[1] + h)));
             }
         }
         engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, inL, inT, inR, inB, effectiveKbTop);

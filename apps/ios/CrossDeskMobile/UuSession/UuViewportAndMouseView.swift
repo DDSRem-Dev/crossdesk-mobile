@@ -7,6 +7,7 @@ struct UuViewportAndMouseLayer: View {
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
     let containerSize: CGSize
+    let safeInsets: EdgeInsets
 
     var body: some View {
         let vp = controller.viewport
@@ -54,7 +55,8 @@ struct UuViewportAndMouseLayer: View {
             if prefs.virtualMouseVisible && !session.viewOnly && !controller.keyboardPanelVisible {
                 UuVirtualMousePanelView(
                     controller: controller,
-                    prefs: prefs
+                    prefs: prefs,
+                    safeInsets: safeInsets
                 )
             }
         }
@@ -281,6 +283,7 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
 struct UuVirtualMousePanelView: View {
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
+    let safeInsets: EdgeInsets
 
     @State private var collapsed = false
     @State private var manualPosition: CGPoint?
@@ -334,8 +337,12 @@ struct UuVirtualMousePanelView: View {
                             } else {
                                 let base = dragStartPos ?? resolvedPos
                                 if dragStartPos == nil { dragStartPos = resolvedPos }
-                                let nx = min(max(cardW / 2, base.x + val.translation.width), max(cardW / 2, geo.size.width - cardW / 2))
-                                let ny = min(max(cardH / 2, base.y + val.translation.height), max(cardH / 2, geo.size.height - cardH / 2))
+                                let minX = safeInsets.leading + cardW / 2
+                                let maxX = max(minX, geo.size.width - safeInsets.trailing - cardW / 2)
+                                let minY = safeInsets.top + cardH / 2
+                                let maxY = max(minY, geo.size.height - safeInsets.bottom - cardH / 2)
+                                let nx = min(max(minX, base.x + val.translation.width), maxX)
+                                let ny = min(max(minY, base.y + val.translation.height), maxY)
                                 manualPosition = CGPoint(x: nx, y: ny)
                             }
                         }
@@ -470,27 +477,31 @@ struct UuVirtualMousePanelView: View {
     private func computePosition(in parent: CGSize, cardSize: CGSize) -> CGPoint {
         let halfW = cardSize.width / 2
         let halfH = cardSize.height / 2
+        let minX = safeInsets.leading + halfW
+        let maxX = max(minX, parent.width - safeInsets.trailing - halfW)
+        let minY = safeInsets.top + halfH
+        let maxY = max(minY, parent.height - safeInsets.bottom - halfH)
         if prefs.virtualMouseFollowsPointer {
             let cx = controller.viewport.cursorX
             let cy = controller.viewport.cursorY
             var tx = cx + 16 + halfW
             var ty = cy + 16 + halfH
-            if tx + halfW > parent.width { tx = max(halfW, cx - 16 - halfW) }
-            if ty + halfH > parent.height { ty = max(halfH, cy - 16 - halfH) }
+            if tx > maxX { tx = max(minX, cx - 16 - halfW) }
+            if ty > maxY { ty = max(minY, cy - 16 - halfH) }
             return CGPoint(
-                x: min(max(halfW, tx), max(halfW, parent.width - halfW)),
-                y: min(max(halfH, ty), max(halfH, parent.height - halfH))
+                x: min(max(minX, tx), maxX),
+                y: min(max(minY, ty), maxY)
             )
         }
         if let manualPosition {
             return CGPoint(
-                x: min(max(halfW, manualPosition.x), max(halfW, parent.width - halfW)),
-                y: min(max(halfH, manualPosition.y), max(halfH, parent.height - halfH))
+                x: min(max(minX, manualPosition.x), maxX),
+                y: min(max(minY, manualPosition.y), maxY)
             )
         }
         return CGPoint(
-            x: max(halfW, parent.width - halfW - 64),
-            y: max(halfH, parent.height - halfH - 56)
+            x: min(max(minX, parent.width - safeInsets.trailing - halfW - 64), maxX),
+            y: min(max(minY, parent.height - safeInsets.bottom - halfH - 56), maxY)
         )
     }
 }

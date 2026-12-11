@@ -8,6 +8,7 @@
         <item name="android:navigationBarColor">#00000000</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#0A0C12</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
     </style>
     <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
