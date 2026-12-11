@@ -174,7 +174,13 @@ def main() -> None:
         if p.exists():
             floating_layouts[name] = json.dumps(json.loads(p.read_text(encoding="utf-8")), ensure_ascii=False, separators=(",", ":"))
 
-    default_vk_json = json.dumps(vk_plans[0], ensure_ascii=False, separators=(",", ":"))
+    default_plan = vk_plans[0]
+    next_wid = 1
+    for widget in default_plan.get("virtual_keys", []):
+        if not isinstance(widget.get("id"), int) or widget.get("id", 0) <= 0:
+            widget["id"] = next_wid
+        next_wid = max(next_wid + 1, int(widget["id"]) + 1)
+    default_vk_json = json.dumps(default_plan, ensure_ascii=False, separators=(",", ":"))
 
     INCLUDE_OUT.parent.mkdir(parents=True, exist_ok=True)
     SRC_OUT.parent.mkdir(parents=True, exist_ok=True)

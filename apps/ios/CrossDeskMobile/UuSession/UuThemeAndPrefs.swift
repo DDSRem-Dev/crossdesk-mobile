@@ -112,6 +112,12 @@ final class UuPrefsStore: ObservableObject {
     @Published var adaptiveAntiOcclusion: Bool {
         didSet { ud.set(adaptiveAntiOcclusion, forKey: "uu.ios.anti_occlusion") }
     }
+    @Published var showNetworkHud: Bool {
+        didSet { ud.set(showNetworkHud, forKey: "uu.ios.show_network_hud") }
+    }
+    @Published var lockOnDisconnect: Bool {
+        didSet { ud.set(lockOnDisconnect, forKey: "uu.ios.lock_on_disconnect") }
+    }
 
     // Physical Keyboard Remapping
     @Published var rightCtrlToWin: Bool {
@@ -170,6 +176,8 @@ final class UuPrefsStore: ObservableObject {
         persistentModifierLock = ud.bool(forKey: "uu.ios.d5_persistent_mod")
         virtualMouseFollowsPointer = ud.bool(forKey: "uu.ios.mouse_follows_ptr")
         adaptiveAntiOcclusion = ud.object(forKey: "uu.ios.anti_occlusion") as? Bool ?? true
+        showNetworkHud = ud.bool(forKey: "uu.ios.show_network_hud")
+        lockOnDisconnect = ud.bool(forKey: "uu.ios.lock_on_disconnect")
 
         rightCtrlToWin = ud.object(forKey: "uu.ios.phys_rctrl_win") as? Bool ?? true
         rightAltToEsc = ud.bool(forKey: "uu.ios.phys_ralt_esc")
@@ -225,6 +233,42 @@ final class UuPrefsStore: ObservableObject {
         shortcutsRevision &+= 1
     }
 
+    static func normalizeWidgetIds(in plan: [String: Any]) -> [String: Any] {
+        var copy = plan
+        guard var arr = copy["virtual_keys"] as? [[String: Any]] else { return copy }
+        var used = Set<Int>()
+        var nextId = 1
+        for w in arr {
+            if let id = w["id"] as? Int, id > 0, !used.contains(id) {
+                used.insert(id)
+                nextId = max(nextId, id + 1)
+            }
+        }
+        for idx in arr.indices {
+            if let id = arr[idx]["id"] as? Int, id > 0, used.remove(id) != nil {
+                continue
+            }
+            while used.contains(nextId) { nextId += 1 }
+            arr[idx]["id"] = nextId
+            nextId += 1
+        }
+        copy["virtual_keys"] = arr
+        return copy
+    }
+
+    func syncFromSessionPreferences(_ preferences: MobileSessionPreferences) {
+        if preferences.nativeTouch {
+            baseControlMode = UuSessionController.modeRawMultiTouch
+        } else {
+            baseControlMode = (preferences.mouseControlMode == .relative)
+                ? UuSessionController.modeNormalPointer
+                : UuSessionController.modeNormalTouch
+        }
+        virtualMouseVisible = preferences.virtualMouseVisible
+        virtualMouseFollowsPointer = preferences.mouseBarFollowsPointer
+        keymappingEnabled = preferences.gameMode
+    }
+
     func loadAllVkPlans() -> [[String: Any]] {
         var out: [[String: Any]] = []
         let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: "windows")
@@ -236,13 +280,13 @@ final class UuPrefsStore: ObservableObject {
             info["name"] = "默认键鼠方案"
             info["source"] = "builtin"
             builtin["config_info"] = info
-            out.append(builtin)
+            out.append(Self.normalizeWidgetIds(in: builtin))
         }
         if let raw = ud.string(forKey: "uu.ios.user_vk_plans_v1"),
            let data = raw.data(using: .utf8),
            let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
             for p in arr where (p["plan_id"] as? String) != "default_pc" {
-                out.append(p)
+                out.append(Self.normalizeWidgetIds(in: p))
             }
         }
         return out
@@ -284,6 +328,7 @@ final class UuPrefsStore: ObservableObject {
         }
         info["source"] = "custom"
         copy["config_info"] = info
+        copy = Self.normalizeWidgetIds(in: copy)
 
         var all = loadAllVkPlans()
         if let idx = all.firstIndex(where: { ($0["plan_id"] as? String) == id }) {
@@ -323,6 +368,7 @@ final class UuSessionController: ObservableObject {
     let bridge = UuSessionBridge()
     @Published var viewport = UuViewportSnapshot()
     @Published var keyboardPanelVisible = false
+    @Published var shortcutEditorOpen = false
     @Published var keyboardTabIndex = 0 // 0=输入法, 1=快捷键, 2=电脑键盘
     @Published var controlCenterVisible = false
     @Published var toastMessage: String?
@@ -345,6 +391,7 @@ final class UuSessionController: ObservableObject {
     func attach(session: RemoteSessionModel, prefs: UuPrefsStore) {
         self.session = session
         self.prefs = prefs
+        prefs.syncFromSessionPreferences(session.preferences)
         hapticGen.prepare()
         syncSettingsFromPrefs()
         syncHostCapabilities()

@@ -132,6 +132,51 @@ final class UuPrefs {
         sp.edit().putBoolean("adaptive_anti_occlusion", enabled).apply();
     }
 
+    boolean showNetworkHud() {
+        return sp.getBoolean("show_network_hud", false);
+    }
+
+    void setShowNetworkHud(boolean enabled) {
+        sp.edit().putBoolean("show_network_hud", enabled).apply();
+    }
+
+    boolean lockOnDisconnect() {
+        return sp.getBoolean("lock_on_disconnect", false);
+    }
+
+    void setLockOnDisconnect(boolean enabled) {
+        sp.edit().putBoolean("lock_on_disconnect", enabled).apply();
+    }
+
+    void syncFromHostPreferences(SharedPreferences sessionDefaults, SharedPreferences globalPrefs) {
+        if (sessionDefaults == null) return;
+        SharedPreferences.Editor ed = sp.edit();
+        if (sessionDefaults.contains("nativeTouch") && sessionDefaults.getBoolean("nativeTouch", false)) {
+            ed.putInt("base_control_mode", UuNativeEngine.MODE_RAW_MULTI_TOUCH);
+        } else if (sessionDefaults.contains("relativeMouse")) {
+            ed.putInt("base_control_mode", sessionDefaults.getBoolean("relativeMouse", true)
+                    ? UuNativeEngine.MODE_NORMAL_POINTER : UuNativeEngine.MODE_NORMAL_TOUCH);
+        }
+        if (sessionDefaults.contains(VirtualMousePreference.KEY)) {
+            ed.putBoolean("virtual_mouse_visible", sessionDefaults.getBoolean(VirtualMousePreference.KEY, false));
+        }
+        if (sessionDefaults.contains("mouseBarFollowsPointer")) {
+            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean("mouseBarFollowsPointer", false));
+        }
+        if (sessionDefaults.contains("gameMode")) {
+            ed.putBoolean("keymapping_enabled", sessionDefaults.getBoolean("gameMode", false));
+        }
+        if (globalPrefs != null) {
+            if (globalPrefs.contains("rightCtrlAsWin")) {
+                ed.putBoolean("phys_right_ctrl_to_win", globalPrefs.getBoolean("rightCtrlAsWin", true));
+            }
+            if (globalPrefs.contains("altCapsAsAltTab")) {
+                ed.putBoolean("phys_left_alt_caps_to_tab", globalPrefs.getBoolean("altCapsAsAltTab", true));
+            }
+        }
+        ed.apply();
+    }
+
     // Physical Keyboard Remapping
     boolean rightCtrlToWin() {
         return sp.getBoolean("phys_right_ctrl_to_win", true);
@@ -268,6 +313,35 @@ final class UuPrefs {
         sp.edit().putString("active_vk_plan_id", planId == null || planId.isEmpty() ? "default_pc" : planId).apply();
     }
 
+    static void normalizePlanWidgetIds(JSONObject planDoc) {
+        if (planDoc == null) return;
+        JSONArray arr = planDoc.optJSONArray("virtual_keys");
+        if (arr == null) return;
+        java.util.Set<Integer> used = new java.util.HashSet<>();
+        int nextId = 1;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject w = arr.optJSONObject(i);
+            if (w == null) continue;
+            int id = w.optInt("id", 0);
+            if (id > 0 && !used.contains(id)) {
+                used.add(id);
+                nextId = Math.max(nextId, id + 1);
+            }
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject w = arr.optJSONObject(i);
+            if (w == null) continue;
+            int id = w.optInt("id", 0);
+            if (id <= 0 || !used.remove(id)) {
+                while (used.contains(nextId)) nextId++;
+                try {
+                    w.put("id", nextId++);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     List<JSONObject> loadAllVkPlans() {
         List<JSONObject> out = new ArrayList<>();
         JSONObject catalog = UuNativeEngine.getStaticCatalog("windows");
@@ -283,6 +357,7 @@ final class UuPrefs {
                 }
                 info.put("name", "默认键鼠方案");
                 info.put("source", "builtin");
+                normalizePlanWidgetIds(copy);
                 out.add(copy);
             } catch (Exception ignored) {
             }
@@ -293,6 +368,7 @@ final class UuPrefs {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject p = arr.optJSONObject(i);
                 if (p != null && !"default_pc".equals(p.optString("plan_id"))) {
+                    normalizePlanWidgetIds(p);
                     out.add(p);
                 }
             }
@@ -342,6 +418,7 @@ final class UuPrefs {
                 }
             }
             info.put("source", "custom");
+            normalizePlanWidgetIds(copy);
 
             List<JSONObject> all = loadAllVkPlans();
             boolean replaced = false;

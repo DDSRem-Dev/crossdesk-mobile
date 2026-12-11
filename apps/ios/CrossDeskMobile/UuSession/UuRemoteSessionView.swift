@@ -74,7 +74,10 @@ struct UuRemoteSessionView: View {
                 .frame(width: containerSize.width, height: containerSize.height)
 
                 // Layer 5 + Layer 6: Snap Floating Ball, Heterogeneous 4-Item Bar & Control Center Drawer
-                if vkModalMode == .none && !fileTransferOpen && !onboardingOpen {
+                // Strictly hidden when docked keyboard or any full-screen modal is open to avoid Z-overlap!
+                let hideNavForDockedKb = controller.keyboardPanelVisible && !prefs.floatingPcKeyboard
+                if vkModalMode == .none && !fileTransferOpen && !onboardingOpen
+                    && !controller.shortcutEditorOpen && !hideNavForDockedKb {
                     UuNavAndControlCenterOverlay(
                         session: session,
                         controller: controller,
@@ -108,6 +111,29 @@ struct UuRemoteSessionView: View {
                         }
                     )
                     .frame(width: containerSize.width, height: containerSize.height)
+                }
+
+                // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
+                if prefs.showNetworkHud && vkModalMode == .none && !fileTransferOpen
+                    && !onboardingOpen && !controller.shortcutEditorOpen {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+                        let snap = session.networkSnapshot
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color(red: 0.30, green: 0.86, blue: 0.56))
+                                .frame(width: 6, height: 6)
+                            Text("\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.96))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                    }
+                    .padding(.leading, 12)
+                    .padding(.top, 10)
+                    .allowsHitTesting(false)
                 }
 
                 // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
@@ -342,7 +368,7 @@ struct UuRemoteSessionView: View {
     private var manualClipboardSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("编辑要发送到远程电脑剪切板的文本（最大 128 KB）：")
+                Text("编辑要发送到远程电脑剪贴板的文本（最大 128 KB）：")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
 
@@ -356,7 +382,7 @@ struct UuRemoteSessionView: View {
                     )
 
                 HStack(spacing: 10) {
-                    Button("读取本机剪切板") {
+                    Button("读取本机剪贴板") {
                         manualClipboardDraft = UIPasteboard.general.string ?? ""
                     }
                     .buttonStyle(.bordered)
@@ -366,7 +392,7 @@ struct UuRemoteSessionView: View {
                     Button("发送到电脑") {
                         let text = manualClipboardDraft
                         guard !text.isEmpty else {
-                            controller.showToast("剪切板文本为空")
+                            controller.showToast("剪贴板文本为空")
                             return
                         }
                         guard text.lengthOfBytes(using: .utf8) <= 128 * 1024 else {
@@ -376,7 +402,7 @@ struct UuRemoteSessionView: View {
                         UIPasteboard.general.string = text
                         session.sendClipboard()
                         manualClipboardOpen = false
-                        controller.showToast("已发送剪切板文本至电脑")
+                        controller.showToast("已发送剪贴板文本至电脑")
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(session.viewOnly)
@@ -384,7 +410,7 @@ struct UuRemoteSessionView: View {
                 Spacer()
             }
             .padding(16)
-            .navigationTitle("剪切板同步")
+            .navigationTitle("剪贴板同步")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -416,7 +442,7 @@ struct UuRemoteSessionView: View {
             "3 / 3  三栏键盘、游戏虚拟按键与文件互传"
         ]
         let descriptions = [
-            "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n• 双指轻点触发右键；双指捏合支持 1.0x–5.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
+            "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
             "• 横屏右侧 / 竖屏底部提供「操作、键盘、显示桌面、显示所有窗口」高频入口。\n• 点击「操作」可切换屏幕触控、鼠标指针、虚拟鼠标或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
             "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"
         ]

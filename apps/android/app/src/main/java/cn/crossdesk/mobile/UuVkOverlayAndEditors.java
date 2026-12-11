@@ -55,6 +55,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     interface Callbacks {
         void onToast(String message);
         void onActivePlanApplied();
+        default void onModalStateChanged(boolean open) {}
     }
 
     private final NativeSession session;
@@ -97,7 +98,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         // Layer 7: Modal Host for Plan Library, Canvas Editor, Macro & Folder Sub-Editors
         modalLayerHost = new FrameLayout(context);
         modalLayerHost.setVisibility(GONE);
-        modalLayerHost.setElevation(UuTheme.dpF(context, 18));
+        modalLayerHost.setElevation(UuTheme.dpF(context, 20));
         modalLayerHost.setClickable(true);
         addView(modalLayerHost, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -881,21 +882,25 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     // Modal Lifecycle Helper
     // =========================================================================
     private void showModal(View content, Runnable onBack) {
+        boolean wasOpen = modalOpen;
         modalOpen = true;
         modalBackHandler = onBack;
         runtimeCanvas.setVisibility(GONE);
         modalLayerHost.removeAllViews();
         modalLayerHost.addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         modalLayerHost.setVisibility(VISIBLE);
+        if (!wasOpen) callbacks.onModalStateChanged(true);
     }
 
     private void closeModal() {
+        boolean wasOpen = modalOpen;
         modalOpen = false;
         modalBackHandler = null;
         modalLayerHost.removeAllViews();
         modalLayerHost.setVisibility(GONE);
         runtimeCanvas.setVisibility(runtimeEnabled && !session.isViewOnly() ? VISIBLE : GONE);
         runtimeCanvas.invalidate();
+        if (wasOpen) callbacks.onModalStateChanged(false);
     }
 
     // =========================================================================
@@ -1032,7 +1037,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Context ctx = getContext();
         List<String> items = new ArrayList<>();
         items.add("复制为新方案");
-        items.add("导出 JSON 到剪切板");
+        items.add("导出 JSON 到剪贴板");
         if (!builtin) items.add("删除此方案");
 
         new AlertDialog.Builder(ctx)
@@ -1053,7 +1058,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                         ClipboardManager cm = ctx.getSystemService(ClipboardManager.class);
                         if (cm != null) {
                             cm.setPrimaryClip(ClipData.newPlainText("UU_VK_Plan", plan.toString()));
-                            callbacks.onToast("方案 JSON 已复制到本机剪切板");
+                            callbacks.onToast("方案 JSON 已复制到本机剪贴板");
                         }
                     } else if (which == 2 && !builtin) {
                         prefs.deleteUserVkPlan(plan.optString("plan_id"));
@@ -1373,14 +1378,55 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             int boxW = ("combination_key".equals(w.optString("type")) || "collection_table".equals(w.optString("type")))
                     ? Math.round(rPx * 2.5f) : (rPx * 2);
             int boxH = rPx * 2;
+            String wType = w.optString("type", "single_key");
+            boolean isWheelDial = "letter_wheel".equals(wType) || "direction_swipehold".equals(wType);
 
-            TextView node = UuTheme.label(ctx, shortDisplayForWidget(w), 11.5f, Color.WHITE, true);
-            node.setGravity(Gravity.CENTER);
-            node.setBackground(UuTheme.roundRect(
-                    selected ? UuTheme.VK_LOCKED_FILL : 0x88181A22,
-                    boxH / 2f,
-                    Math.max(2, UuTheme.dp(ctx, selected ? 2.2f : 1.2f)),
-                    selected ? UuTheme.SELECTED_BORDER_BLUE : 0xAAFFFFFF));
+            View node;
+            if (isWheelDial) {
+                String[] dirs = w.optString("label", "W+A+S+D").split("\\+");
+                final String dU = dirs.length > 0 && !dirs[0].isEmpty() ? dirs[0] : "W";
+                final String dL = dirs.length > 1 && !dirs[1].isEmpty() ? dirs[1] : "A";
+                final String dD = dirs.length > 2 && !dirs[2].isEmpty() ? dirs[2] : "S";
+                final String dR = dirs.length > 3 && !dirs[3].isEmpty() ? dirs[3] : "D";
+                final boolean selFinal = selected;
+                node = new View(ctx) {
+                    private final Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    private final Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(Canvas c) {
+                        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                        float r = Math.min(cx, cy) - UuTheme.dpF(ctx, 2);
+                        fp.setStyle(Paint.Style.FILL);
+                        fp.setColor(selFinal ? UuTheme.VK_LOCKED_FILL : 0x77141822);
+                        c.drawCircle(cx, cy, r, fp);
+                        sp.setStyle(Paint.Style.STROKE);
+                        sp.setStrokeWidth(UuTheme.dpF(ctx, selFinal ? 2.2f : 1.3f));
+                        sp.setColor(selFinal ? UuTheme.SELECTED_BORDER_BLUE : 0xAAFFFFFF);
+                        c.drawCircle(cx, cy, r, sp);
+                        fp.setColor(0x55FFFFFF);
+                        c.drawCircle(cx, cy, r * 0.24f, fp);
+                        tp.setColor(Color.WHITE);
+                        tp.setTextAlign(Paint.Align.CENTER);
+                        tp.setTypeface(Typeface.DEFAULT_BOLD);
+                        tp.setTextSize(Math.max(UuTheme.dpF(ctx, 11), r * 0.26f));
+                        float off = r * 0.65f;
+                        float baseShift = (tp.descent() + tp.ascent()) / 2f;
+                        c.drawText(dU, cx, cy - off - baseShift, tp);
+                        c.drawText(dD, cx, cy + off - baseShift, tp);
+                        c.drawText(dL, cx - off, cy - baseShift, tp);
+                        c.drawText(dR, cx + off, cy - baseShift, tp);
+                    }
+                };
+            } else {
+                TextView tvNode = UuTheme.label(ctx, shortDisplayForWidget(w), 11.5f, Color.WHITE, true);
+                tvNode.setGravity(Gravity.CENTER);
+                tvNode.setBackground(UuTheme.roundRect(
+                        selected ? UuTheme.VK_LOCKED_FILL : 0x88181A22,
+                        boxH / 2f,
+                        Math.max(2, UuTheme.dp(ctx, selected ? 2.2f : 1.2f)),
+                        selected ? UuTheme.SELECTED_BORDER_BLUE : 0xAAFFFFFF));
+                node = tvNode;
+            }
 
             LayoutParams lp = new LayoutParams(boxW, boxH, Gravity.TOP | Gravity.LEFT);
             stage.addView(node, lp);
@@ -1860,9 +1906,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 String[] candidates = {
                         "Ctrl", "Shift", "Alt", "Win", "MOUSE_PRIMARY", "MOUSE_SECONDARY", "MOUSE_TERTIARY", "Space",
                         "Tab", "Esc", "Enter", "Backspace", "Up", "Down", "Left", "Right",
-                        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "F1", "F2", "F3", "F4", "F5", "F6",
+                        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[", "]", "\\", ";",
+                        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Insert", "Delete", "Home", "End",
                         "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
-                        "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M"
+                        "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
                 };
                 for (String key : candidates) {
                     boolean sel = chosen.contains(key);
@@ -2170,9 +2217,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         String[] macroKeys = {
                 "MOUSE_PRIMARY", "MOUSE_SECONDARY", "MOUSE_TERTIARY", "Space", "Enter", "Esc", "Tab", "Backspace",
                 "Ctrl", "Shift", "Alt", "Win", "Up", "Down", "Left", "Right",
-                "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "F1", "F2", "F3", "F4", "F5", "F6",
+                "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[", "]", "\\", ";",
+                "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Insert", "Delete", "Home", "End",
                 "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
-                "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M"
+                "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
         };
         for (String mk : macroKeys) {
             String disp = switch (mk) {

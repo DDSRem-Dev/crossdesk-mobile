@@ -747,11 +747,11 @@ private struct UuVkPlanLibraryModalView: View {
                                     prefs.upsertUserVkPlan(dup)
                                     controller.showToast("已创建方案副本")
                                 }
-                                Button("导出 JSON 到剪切板") {
+                                Button("导出 JSON 到剪贴板") {
                                     if let data = try? JSONSerialization.data(withJSONObject: plan),
                                        let raw = String(data: data, encoding: .utf8) {
                                         UIPasteboard.general.string = raw
-                                        controller.showToast("方案 JSON 已复制到剪切板")
+                                        controller.showToast("方案 JSON 已复制到剪贴板")
                                     }
                                 }
                                 if !builtin {
@@ -983,18 +983,55 @@ private struct UuVkCanvasEditorModalView: View {
                 let boxW = (type == "combination_key" || type == "collection_table") ? r * 2.5 : r * 2
                 let boxH = r * 2
 
-                Text(uuShortWidgetTitle(w))
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: boxW, height: boxH)
-                    .background(
-                        RoundedRectangle(cornerRadius: boxH / 2)
-                            .fill(sel ? UuColors.brandBlue.opacity(0.55) : Color.black.opacity(0.55))
-                            .overlay(
+                let isWheelDial = (type == "letter_wheel" || type == "direction_swipehold")
+
+                Group {
+                    if isWheelDial {
+                        let dirs = (w["label"] as? String ?? "W+A+S+D").split(separator: "+").map(String.init)
+                        let dU = dirs.count > 0 ? dirs[0] : "W"
+                        let dL = dirs.count > 1 ? dirs[1] : "A"
+                        let dD = dirs.count > 2 ? dirs[2] : "S"
+                        let dR = dirs.count > 3 ? dirs[3] : "D"
+                        ZStack {
+                            Circle()
+                                .fill(sel ? UuColors.brandBlue.opacity(0.45) : Color.black.opacity(0.45))
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(sel ? UuColors.selectedBorderBlue : Color.white.opacity(0.70), lineWidth: sel ? 2.2 : 1.2)
+                                )
+                            Circle()
+                                .fill(Color.white.opacity(0.32))
+                                .frame(width: r * 0.48, height: r * 0.48)
+                            VStack {
+                                Text(dU).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Spacer()
+                                Text(dD).font(.system(size: max(11, r * 0.25), weight: .bold))
+                            }
+                            .padding(.vertical, r * 0.14)
+                            HStack {
+                                Text(dL).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Spacer()
+                                Text(dR).font(.system(size: max(11, r * 0.25), weight: .bold))
+                            }
+                            .padding(.horizontal, r * 0.16)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: boxW, height: boxH)
+                    } else {
+                        Text(uuShortWidgetTitle(w))
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: boxW, height: boxH)
+                            .background(
                                 RoundedRectangle(cornerRadius: boxH / 2)
-                                    .strokeBorder(sel ? UuColors.selectedBorderBlue : Color.white.opacity(0.70), lineWidth: sel ? 2.2 : 1.2)
+                                    .fill(sel ? UuColors.brandBlue.opacity(0.55) : Color.black.opacity(0.55))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: boxH / 2)
+                                            .strokeBorder(sel ? UuColors.selectedBorderBlue : Color.white.opacity(0.70), lineWidth: sel ? 2.2 : 1.2)
+                                    )
                             )
-                    )
+                    }
+                }
                     .position(x: rx / 100.0 * containerSize.width, y: ry / 100.0 * containerSize.height)
                     .gesture(
                         DragGesture(minimumDistance: 0)
@@ -1254,9 +1291,10 @@ private struct UuVkCanvasEditorModalView: View {
         let candidates = [
             "Ctrl", "Shift", "Alt", "Win", "MOUSE_PRIMARY", "MOUSE_SECONDARY", "MOUSE_TERTIARY", "Space",
             "Tab", "Esc", "Enter", "Backspace", "Up", "Down", "Left", "Right",
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "F1", "F2", "F3", "F4", "F5", "F6",
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[", "]", "\\", ";",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Insert", "Delete", "Home", "End",
             "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
-            "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M"
+            "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
         ]
         let cols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 8)
 
@@ -1371,9 +1409,10 @@ private struct UuVkCanvasEditorModalView: View {
         let macroKeys = [
             "MOUSE_PRIMARY", "MOUSE_SECONDARY", "MOUSE_TERTIARY", "Space", "Enter", "Esc", "Tab", "Backspace",
             "Ctrl", "Shift", "Alt", "Win", "Up", "Down", "Left", "Right",
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "F1", "F2", "F3", "F4", "F5", "F6",
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[", "]", "\\", ";",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Insert", "Delete", "Home", "End",
             "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H",
-            "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M"
+            "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M", "'", ",", ".", "/"
         ]
         let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
 

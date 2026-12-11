@@ -1,5 +1,6 @@
 #include "uu_session/uu_remote_file_browser.h"
 
+#include <cctype>
 #include <map>
 #include <mutex>
 #include <string_view>
@@ -227,9 +228,38 @@ bool UuRemoteFileBrowser::TryHandleControlPacket(const char* data, std::size_t s
       } else {
         pl.resolved_path = msg.value("path", pl.requested_path);
         pl.parent_path = msg.value("parent", "");
+        const bool is_roots = (pl.resolved_path == "@roots" || pl.requested_path == "@roots");
+        const bool windows_sep =
+            pl.resolved_path.find('\\') != std::string::npos ||
+            (pl.resolved_path.size() >= 2 && std::isalpha(static_cast<unsigned char>(pl.resolved_path[0])) &&
+             pl.resolved_path[1] == ':');
+        const char sep = windows_sep ? '\\' : '/';
         if (msg.contains("entries") && msg["entries"].is_array()) {
-          for (const auto& entry : msg["entries"]) {
-            pl.entries.push_back(entry);
+          for (auto entry : msg["entries"]) {
+            if (!entry.is_object()) continue;
+            const std::string name = entry.value("name", "");
+            std::string full_path = entry.value("path", "");
+            if (full_path.empty() && !name.empty()) {
+              if (pl.resolved_path.empty() || is_roots) {
+                full_path = name;
+              } else {
+                const bool has_trailing_sep =
+                    pl.resolved_path.back() == '/' || pl.resolved_path.back() == '\\';
+                full_path = has_trailing_sep ? (pl.resolved_path + name)
+                                             : (pl.resolved_path + sep + name);
+              }
+              entry["path"] = full_path;
+            }
+            const std::string raw_kind = entry.value("kind", "");
+            const bool is_dir = entry.value("directory", false) || entry.value("is_dir", false) ||
+                                raw_kind == "dir" || raw_kind == "directory" ||
+                                raw_kind == "drive" || raw_kind == "root" || is_roots;
+            entry["directory"] = is_dir;
+            entry["is_dir"] = is_dir;
+            if (raw_kind.empty()) {
+              entry["kind"] = is_roots ? "drive" : (is_dir ? "dir" : "file");
+            }
+            pl.entries.push_back(std::move(entry));
           }
         }
         const std::string next_cursor = msg.value("next", "");

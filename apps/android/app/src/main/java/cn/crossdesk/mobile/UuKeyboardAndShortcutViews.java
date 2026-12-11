@@ -44,6 +44,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     interface Callbacks {
         void onKeyboardOcclusionChanged(int keyboardTopPx);
         void onPanelVisibilityChanged(boolean visible);
+        default void onModalStateChanged(boolean open) {}
         void onToast(String message);
     }
 
@@ -119,7 +120,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         // Full-Screen #FF28282F Shortcut Editor Modal (Layer 7)
         modalEditorHost = new FrameLayout(context);
         modalEditorHost.setBackgroundColor(UuTheme.EDITOR_DARK_BG);
-        modalEditorHost.setElevation(UuTheme.dpF(context, 16));
+        modalEditorHost.setElevation(UuTheme.dpF(context, 20));
         modalEditorHost.setClickable(true);
         modalEditorHost.setVisibility(GONE);
         addView(modalEditorHost, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -546,15 +547,38 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         JSONArray shortcuts = prefs.loadShortcuts(hostPlatform);
 
-        // Leading "+ 添加" dashed keycap in Edit Mode
+        // Leading cell: "编辑" (normal mode) or dashed "＋ / 添加" (edit mode) matching UU parity
         if (shortcutEditMode) {
             LinearLayout addCap = new LinearLayout(ctx);
             addCap.setOrientation(LinearLayout.VERTICAL);
             addCap.setGravity(Gravity.CENTER);
-            addCap.setBackground(UuTheme.dashedRoundRect(ctx, 0x1A3A7BFC, 8, UuTheme.SELECTED_BORDER_BLUE));
-            addCap.addView(UuTheme.label(ctx, "＋ 添加", 12.5f, UuTheme.SELECTED_BORDER_BLUE, true));
+            addCap.setBackground(UuTheme.dashedRoundRect(ctx, 0x1A5C94FA, 8, UuTheme.SELECTED_BORDER_BLUE));
+            TextView plusTv = UuTheme.label(ctx, "＋", 15f, UuTheme.SELECTED_BORDER_BLUE, true);
+            plusTv.setGravity(Gravity.CENTER);
+            TextView addTv = UuTheme.label(ctx, "添加", 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+            addTv.setGravity(Gravity.CENTER);
+            addCap.addView(plusTv);
+            addCap.addView(addTv);
             addCap.setOnClickListener(v -> openShortcutEditorModal(-1, "", ""));
             grid.addView(addCap, makeGridCellParams(ctx));
+        } else {
+            LinearLayout editCap = new LinearLayout(ctx);
+            editCap.setOrientation(LinearLayout.VERTICAL);
+            editCap.setGravity(Gravity.CENTER);
+            editCap.setBackground(UuTheme.rippleRoundRect(ctx, 0x1A5C94FA, 8,
+                    Math.max(1, UuTheme.dp(ctx, 0.8f)), 0x335C94FA));
+            editCap.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_edit, UuTheme.SELECTED_BORDER_BLUE, 15));
+            TextView editTv = UuTheme.label(ctx, "编辑", 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+            editTv.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            etLp.topMargin = UuTheme.dp(ctx, 2);
+            editCap.addView(editTv, etLp);
+            editCap.setOnClickListener(v -> {
+                shortcutEditMode = true;
+                renderActivePanel();
+            });
+            grid.addView(editCap, makeGridCellParams(ctx));
         }
 
         for (int i = 0; i < shortcuts.length(); i++) {
@@ -574,14 +598,14 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                     shortcutEditMode ? Math.max(1, UuTheme.dp(ctx, 1)) : 0,
                     shortcutEditMode ? UuTheme.DIVIDER_DARK : 0));
 
-            String mainText = alias.isEmpty() ? formatted : alias;
-            TextView mainTv = UuTheme.label(ctx, mainText, 12, Color.WHITE, true);
+            // UU parity: top line = key chord (e.g. Ctrl+C), bottom line = alias (e.g. 复制)
+            TextView mainTv = UuTheme.label(ctx, formatted.isEmpty() ? alias : formatted, 11.5f, Color.WHITE, true);
             mainTv.setMaxLines(1);
             mainTv.setGravity(Gravity.CENTER);
             cap.addView(mainTv);
 
             if (!alias.isEmpty() && !alias.equalsIgnoreCase(formatted)) {
-                TextView subTv = UuTheme.label(ctx, formatted, 9.5f, UuTheme.TEXT_SECONDARY_DARK, false);
+                TextView subTv = UuTheme.label(ctx, alias, 10f, UuTheme.TEXT_SECONDARY_DARK, false);
                 subTv.setMaxLines(1);
                 subTv.setGravity(Gravity.CENTER);
                 cap.addView(subTv);
@@ -667,12 +691,14 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         this.shortcutEditorModalOpen = true;
         modalEditorHost.setVisibility(VISIBLE);
         renderShortcutEditorModal();
+        callbacks.onModalStateChanged(true);
     }
 
     private void closeShortcutEditorModal() {
         shortcutEditorModalOpen = false;
         modalEditorHost.removeAllViews();
         modalEditorHost.setVisibility(GONE);
+        callbacks.onModalStateChanged(false);
     }
 
     private List<String> splitCanonicalTokens(String chord) {
@@ -942,8 +968,51 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         // Persistent Top Modifier Bar: 组合键 + Control / Shift / Alt(Opt) / Win(Cmd) + Page Switch
         col.addView(buildPersistentModifierBar(ctx, true));
 
-        // 2-Page swipeable key rows
-        LinearLayout rowsWrap = new LinearLayout(ctx);
+        // 2-Page swipeable key rows (intercepts horizontal swipe cleanly without leaking key presses!)
+        LinearLayout rowsWrap = new LinearLayout(ctx) {
+            private float downX, downY;
+            private boolean swiping = false;
+            private final int slop = android.view.ViewConfiguration.get(ctx).getScaledTouchSlop();
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN -> {
+                        downX = ev.getX();
+                        downY = ev.getY();
+                        swiping = false;
+                        return false;
+                    }
+                    case MotionEvent.ACTION_MOVE -> {
+                        float dx = ev.getX() - downX;
+                        float dy = ev.getY() - downY;
+                        if (Math.abs(dx) > slop * 1.4f && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                            swiping = true;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            @SuppressLint("ClickableViewAccessibility")
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    float dx = ev.getX() - downX;
+                    if (swiping && Math.abs(dx) >= UuTheme.dpF(ctx, 40)) {
+                        int target = dx < 0 ? 1 : 0;
+                        if (target != legacyPcPage) {
+                            legacyPcPage = target;
+                            renderActivePanel();
+                        }
+                    }
+                    swiping = false;
+                    return true;
+                }
+                return swiping || super.onTouchEvent(ev);
+            }
+        };
         rowsWrap.setOrientation(LinearLayout.VERTICAL);
 
         String[][][] pages = getLegacyKeyboardPages();
@@ -1075,6 +1144,27 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     }
 
     private String[][][] getLegacyKeyboardPages() {
+        if (!isLandscape) {
+            // Portrait heterogeneous 2-page layout (Spec §2):
+            // Page 1: dedicated symbol row + number row + QWERTY + bottom row
+            // Page 2: 6-column functional grid (Esc/Tab/~/PrtScr/ScrLK/Pause + F1-F12 + editing cluster + arrows)
+            String[][] pPage1 = {
+                    {"-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"},
+                    {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+                    {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"},
+                    {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Back"},
+                    {"Shift", "Z", "X", "C", "V", "B", "N", "M", "Space", "Enter"}
+            };
+            String[][] pPage2 = {
+                    {"Esc", "Tab", "`", "PrtScr", "ScrLK", "Pause"},
+                    {"F1", "F2", "F3", "F4", "F5", "F6"},
+                    {"F7", "F8", "F9", "F10", "F11", "F12"},
+                    {"Ins", "Home", "PgUp", "Del", "End", "PgDn"},
+                    {"Caps Lock", "Ctrl", "Win", "Alt", "Up", "Back"},
+                    {"Space", "Enter", "Left", "Down", "Right"}
+            };
+            return new String[][][]{pPage1, pPage2};
+        }
         String[][] page1 = {
                 {"Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Back"},
                 {"Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"},
@@ -1146,22 +1236,48 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         btn.setMaxLines(1);
         btn.setBackground(UuTheme.roundRect(baseBg, UuTheme.dpF(ctx, 6), 0, 0));
 
-        btn.setOnTouchListener((v, ev) -> {
-            int act = ev.getActionMasked();
-            if (act == MotionEvent.ACTION_DOWN) {
-                btn.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
-                engine.onScreenKey(canonicalKey, true, false);
-                return true;
-            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                btn.setBackground(UuTheme.roundRect(baseBg, UuTheme.dpF(ctx, 6), 0, 0));
-                engine.onScreenKey(canonicalKey, false, false);
-                // Refresh modifier bar if a latched sticky modifier auto-released!
-                if (engine.getKeyboardModifierState().optBoolean("combo", false)) {
-                    post(this::refreshPresentation);
+        btn.setOnTouchListener(new OnTouchListener() {
+            private boolean sentDown = false;
+            private final Runnable sendDownRunnable = () -> {
+                if (!sentDown) {
+                    sentDown = true;
+                    engine.onScreenKey(canonicalKey, true, false);
                 }
-                return true;
+            };
+
+            @SuppressLint("ClickableViewAccessibility")
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    sentDown = false;
+                    btn.setBackground(UuTheme.roundRect(UuTheme.BRAND_BLUE, UuTheme.dpF(ctx, 6), 0, 0));
+                    // Brief 55ms hold-to-commit grace so horizontal page swipes cancel cleanly without leaking keystrokes
+                    btn.postDelayed(sendDownRunnable, 55L);
+                    return true;
+                } else if (act == MotionEvent.ACTION_UP) {
+                    btn.removeCallbacks(sendDownRunnable);
+                    btn.setBackground(UuTheme.roundRect(baseBg, UuTheme.dpF(ctx, 6), 0, 0));
+                    if (!sentDown) {
+                        engine.onScreenKey(canonicalKey, true, false);
+                    }
+                    engine.onScreenKey(canonicalKey, false, false);
+                    sentDown = false;
+                    if (engine.getKeyboardModifierState().optBoolean("combo", false)) {
+                        post(UuKeyboardAndShortcutViews.this::refreshPresentation);
+                    }
+                    return true;
+                } else if (act == MotionEvent.ACTION_CANCEL) {
+                    btn.removeCallbacks(sendDownRunnable);
+                    btn.setBackground(UuTheme.roundRect(baseBg, UuTheme.dpF(ctx, 6), 0, 0));
+                    if (sentDown) {
+                        engine.onScreenKey(canonicalKey, false, false);
+                        sentDown = false;
+                    }
+                    return true;
+                }
+                return false;
             }
-            return false;
         });
         return btn;
     }

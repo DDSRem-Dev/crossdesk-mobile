@@ -40,8 +40,8 @@ struct UuViewportAndMouseLayer: View {
                 .allowsHitTesting(false)
             }
 
-            // Layer 2c: Draggable & Collapsible UU Virtual Mouse Panel
-            if prefs.virtualMouseVisible && !session.viewOnly {
+            // Layer 2c: Draggable & Collapsible UU Virtual Mouse Panel (yields when keyboard open)
+            if prefs.virtualMouseVisible && !session.viewOnly && !controller.keyboardPanelVisible {
                 UuVirtualMousePanelView(
                     controller: controller,
                     prefs: prefs

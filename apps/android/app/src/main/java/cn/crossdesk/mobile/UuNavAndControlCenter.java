@@ -62,11 +62,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         void onOpenFileTransferPage();
         void onOpenOnboardingGuide();
         void onEnhancementsUpdated();
+        default void onVkSettingsUpdated() {}
         void onPhysicalKeySettingsUpdated();
     }
 
     private enum SubPage {
-        MAIN, DISPLAY, SECURITY, PERIPHERALS, MORE, NETWORK_STATS, ADVANCED
+        MAIN, DISPLAY, RESOLUTIONS, SECURITY, PERIPHERALS, MORE, NETWORK_STATS, ADVANCED, SYSTEM_OPS, VK_SETTINGS
     }
 
     private final NativeSession session;
@@ -95,7 +96,8 @@ final class UuNavAndControlCenter extends FrameLayout {
     private RemoteVideoSettings videoSettings = new RemoteVideoSettings(1);
     private RemoteDisplayResolutions displayResolutions = new RemoteDisplayResolutions();
     private RemoteNetworkStatistics.Snapshot latestStats = null;
-    private TextView liveNetworkSummaryText = null;
+    private LinearLayout liveNetworkRowsHost = null;
+    private TextView liveMoreRttText = null;
 
     UuNavAndControlCenter(Context context, NativeSession session, UuNativeEngine engine,
                           UuPrefs prefs, Actions actions) {
@@ -182,7 +184,8 @@ final class UuNavAndControlCenter extends FrameLayout {
         currentPage = SubPage.MAIN;
         scrimView.setVisibility(GONE);
         drawerHost.setVisibility(GONE);
-        liveNetworkSummaryText = null;
+        liveNetworkRowsHost = null;
+        liveMoreRttText = null;
 
         int policy = prefs.toolbarAutoHidePolicy();
         if (policy == UuPrefs.AUTO_HIDE_ALWAYS
@@ -251,15 +254,17 @@ final class UuNavAndControlCenter extends FrameLayout {
     void updateDisplayResolutions(RemoteDisplayResolutions resolutions, int selectedDisp) {
         if (resolutions != null) this.displayResolutions = resolutions;
         this.selectedDisplay = selectedDisp;
-        if (drawerOpen && currentPage == SubPage.DISPLAY) {
+        if (drawerOpen && (currentPage == SubPage.DISPLAY || currentPage == SubPage.RESOLUTIONS)) {
             renderDrawerContent();
         }
     }
 
     void updateNetworkStatistics(RemoteNetworkStatistics.Snapshot snapshot) {
         this.latestStats = snapshot;
-        if (drawerOpen && currentPage == SubPage.NETWORK_STATS && liveNetworkSummaryText != null) {
-            liveNetworkSummaryText.setText(formatDetailedNetworkStats(snapshot));
+        if (drawerOpen && currentPage == SubPage.NETWORK_STATS && liveNetworkRowsHost != null) {
+            populateNetworkStatsRows(getContext(), liveNetworkRowsHost, snapshot);
+        } else if (drawerOpen && currentPage == SubPage.MORE && liveMoreRttText != null && snapshot != null) {
+            liveMoreRttText.setText(RemoteNetworkStatistics.latency(snapshot.rtt));
         }
     }
 
@@ -290,16 +295,16 @@ final class UuNavAndControlCenter extends FrameLayout {
     private void positionDrawerAndNav() {
         Context ctx = getContext();
         if (isLandscape) {
-            int navW = UuTheme.dp(ctx, 54);
+            int navW = UuTheme.dp(ctx, 64);
             LayoutParams navLp = new LayoutParams(navW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
             primaryNavContainer.setOrientation(LinearLayout.VERTICAL);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int drawerW = Math.min(UuTheme.dp(ctx, 340), Math.max(UuTheme.dp(ctx, 260), getWidth() - navW - UuTheme.dp(ctx, 24)));
+            int drawerW = Math.min(UuTheme.dp(ctx, 348), Math.max(UuTheme.dp(ctx, 270), getWidth() - navW - UuTheme.dp(ctx, 24)));
             LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
-            dLp.rightMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : navW;
-            dLp.topMargin = UuTheme.dp(ctx, 6);
-            dLp.bottomMargin = UuTheme.dp(ctx, 6);
+            dLp.rightMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : (navW + UuTheme.dp(ctx, 4));
+            dLp.topMargin = UuTheme.dp(ctx, 8);
+            dLp.bottomMargin = UuTheme.dp(ctx, 8);
             drawerHost.setLayoutParams(dLp);
         } else {
             int navH = UuTheme.dp(ctx, 56);
@@ -307,11 +312,11 @@ final class UuNavAndControlCenter extends FrameLayout {
             primaryNavContainer.setOrientation(LinearLayout.HORIZONTAL);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int maxH = getHeight() > 0 ? Math.round(getHeight() * 0.68f) : UuTheme.dp(ctx, 440);
+            int maxH = getHeight() > 0 ? Math.min(Math.round(getHeight() * 0.48f), UuTheme.dp(ctx, 430)) : UuTheme.dp(ctx, 360);
             LayoutParams dLp = new LayoutParams(LayoutParams.MATCH_PARENT, maxH, Gravity.BOTTOM | Gravity.LEFT);
-            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : navH;
-            dLp.leftMargin = UuTheme.dp(ctx, 6);
-            dLp.rightMargin = UuTheme.dp(ctx, 6);
+            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 8) : (navH + UuTheme.dp(ctx, 4));
+            dLp.leftMargin = UuTheme.dp(ctx, 8);
+            dLp.rightMargin = UuTheme.dp(ctx, 8);
             drawerHost.setLayoutParams(dLp);
         }
     }
@@ -354,16 +359,17 @@ final class UuNavAndControlCenter extends FrameLayout {
             ImageView ic = UuTheme.iconView(ctx, spec.iconRes(), tint, 20);
             cell.addView(ic);
 
-            TextView tv = UuTheme.label(ctx, spec.title(), 9.5f, tint, spec.active());
+            TextView tv = UuTheme.label(ctx, spec.title(), 10f, tint, spec.active());
             tv.setGravity(Gravity.CENTER);
-            tv.setMaxLines(1);
+            tv.setMaxLines(isLandscape ? 2 : 1);
+            tv.setPadding(UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 2), 0);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tLp.topMargin = UuTheme.dp(ctx, 2);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tLp.topMargin = UuTheme.dp(ctx, 3);
             cell.addView(tv, tLp);
 
             cell.setBackground(UuTheme.rippleRoundRect(ctx,
-                    spec.active() ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 8, 0, 0));
+                    spec.active() ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 10, 0, 0));
             cell.setOnClickListener(v -> spec.tap().run());
 
             LinearLayout.LayoutParams cellLp = isLandscape
@@ -372,17 +378,6 @@ final class UuNavAndControlCenter extends FrameLayout {
             int m = UuTheme.dp(ctx, 2);
             cellLp.setMargins(m, m, m, m);
             primaryNavContainer.addView(cell, cellLp);
-        }
-
-        // Collapse-to-floating-ball button at tail of landscape strip
-        if (isLandscape) {
-            ImageView foldBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_chevron_right, UuTheme.TEXT_SECONDARY_DARK, 18);
-            int pad = UuTheme.dp(ctx, 8);
-            foldBtn.setPadding(pad, pad, pad, pad);
-            foldBtn.setOnClickListener(v -> collapseToFloatingBall());
-            LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 34));
-            primaryNavContainer.addView(foldBtn, fLp);
         }
     }
 
@@ -398,7 +393,8 @@ final class UuNavAndControlCenter extends FrameLayout {
     private void renderDrawerContent() {
         Context ctx = getContext();
         drawerHost.removeAllViews();
-        liveNetworkSummaryText = null;
+        liveNetworkRowsHost = null;
+        liveMoreRttText = null;
 
         LinearLayout outer = new LinearLayout(ctx);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -412,39 +408,43 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         if (currentPage != SubPage.MAIN) {
             ImageView backBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_back, Color.WHITE, 20);
-            int bp = UuTheme.dp(ctx, 4);
+            int bp = UuTheme.dp(ctx, 8);
             backBtn.setPadding(bp, bp, bp, bp);
             backBtn.setOnClickListener(v -> handleBackPressed());
-            header.addView(backBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 28), UuTheme.dp(ctx, 28)));
+            header.addView(backBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 36)));
         }
 
         String headerTitle = switch (currentPage) {
             case MAIN -> hostName.isEmpty() ? "远控操作中心" : hostName;
-            case DISPLAY -> "显示设置";
-            case SECURITY -> "安全与剪切板";
-            case PERIPHERALS -> "外设与麦克风";
-            case MORE -> "更多功能";
-            case NETWORK_STATS -> "实时网络状态";
+            case DISPLAY -> "显示";
+            case RESOLUTIONS -> "分辨率";
+            case SECURITY -> "安全";
+            case PERIPHERALS -> "外设";
+            case MORE -> "更多";
+            case NETWORK_STATS -> "网络状态";
             case ADVANCED -> "高级选项";
+            case SYSTEM_OPS -> "系统快捷操作";
+            case VK_SETTINGS -> "按键映射设置";
         };
         TextView titleTv = UuTheme.label(ctx, headerTitle, 15, Color.WHITE, true);
+        titleTv.setMaxLines(1);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (currentPage != SubPage.MAIN) hLp.leftMargin = UuTheme.dp(ctx, 6);
+        if (currentPage != SubPage.MAIN) hLp.leftMargin = UuTheme.dp(ctx, 4);
         header.addView(titleTv, hLp);
 
         if (currentPage == SubPage.MAIN) {
             TextView foldPill = UuTheme.label(ctx, "收起工具栏", 11, UuTheme.TEXT_SECONDARY_DARK, false);
-            foldPill.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4));
-            foldPill.setBackground(UuTheme.rippleRoundRect(ctx, UuTheme.CARD_DARK_ELEVATED, 6, 0, 0));
+            foldPill.setPadding(UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 5));
+            foldPill.setBackground(UuTheme.rippleRoundRect(ctx, UuTheme.CARD_DARK_ELEVATED, 8, 0, 0));
             foldPill.setOnClickListener(v -> collapseToFloatingBall());
             header.addView(foldPill);
         }
 
-        ImageView closeIc = UuTheme.iconView(ctx, R.drawable.uu_ic_close, UuTheme.TEXT_SECONDARY_DARK, 20);
-        int cp = UuTheme.dp(ctx, 4);
+        ImageView closeIc = UuTheme.iconView(ctx, R.drawable.uu_ic_close, UuTheme.TEXT_SECONDARY_DARK, 18);
+        int cp = UuTheme.dp(ctx, 9);
         closeIc.setPadding(cp, cp, cp, cp);
         closeIc.setOnClickListener(v -> closeControlCenter());
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 28), UuTheme.dp(ctx, 28));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 36));
         cLp.leftMargin = UuTheme.dp(ctx, 6);
         header.addView(closeIc, cLp);
 
@@ -455,16 +455,19 @@ final class UuNavAndControlCenter extends FrameLayout {
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = new LinearLayout(ctx);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 6));
+        body.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 6));
 
         switch (currentPage) {
             case MAIN -> buildMainPage(ctx, body);
             case DISPLAY -> buildDisplayPage(ctx, body);
+            case RESOLUTIONS -> buildResolutionsPage(ctx, body);
             case SECURITY -> buildSecurityPage(ctx, body);
             case PERIPHERALS -> buildPeripheralsPage(ctx, body);
             case MORE -> buildMorePage(ctx, body);
             case NETWORK_STATS -> buildNetworkStatsPage(ctx, body);
             case ADVANCED -> buildAdvancedPage(ctx, body);
+            case SYSTEM_OPS -> buildSystemOpsPage(ctx, body);
+            case VK_SETTINGS -> buildVkSettingsPage(ctx, body);
         }
 
         scroll.addView(body, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -516,54 +519,41 @@ final class UuNavAndControlCenter extends FrameLayout {
         body.addView(quickScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 2. Input & Keymapping Card
-        LinearLayout inputCard = makeCard(ctx);
+        // 2. Keymapping Card (UU parity: expands Plan / Edit / Other Settings when enabled)
+        LinearLayout vkCard = makeCard(ctx);
         boolean voDisabled = actions.isViewOnly();
+        boolean kmEnabled = prefs.keymappingEnabled();
 
-        // Keymapping toggle + Active Plan Chip
-        addSwitchRow(ctx, inputCard, "启用按键映射", "开启游戏虚拟按键与轮盘操控",
-                prefs.keymappingEnabled(), !voDisabled, checked -> {
+        addSwitchRow(ctx, vkCard, "启用按键映射", kmEnabled ? "" : "开启游戏虚拟按键与轮盘操控",
+                kmEnabled, !voDisabled, checked -> {
                     prefs.setKeymappingEnabled(checked);
                     actions.onControlModeUpdated();
                     applyAutoHideRuleOnModeChange();
                     renderDrawerContent();
                 });
 
-        JSONObject activePlan = prefs.findVkPlan(prefs.activeVkPlanId());
-        JSONObject planInfo = activePlan.optJSONObject("config_info");
-        String planName = planInfo != null ? planInfo.optString("name", "默认键鼠方案") : "默认键鼠方案";
+        if (kmEnabled && !voDisabled) {
+            JSONObject activePlan = prefs.findVkPlan(prefs.activeVkPlanId());
+            JSONObject planInfo = activePlan.optJSONObject("config_info");
+            String planName = planInfo != null ? planInfo.optString("name", "默认键鼠方案") : "默认键鼠方案";
 
-        LinearLayout planRow = new LinearLayout(ctx);
-        planRow.setOrientation(LinearLayout.HORIZONTAL);
-        planRow.setGravity(Gravity.CENTER_VERTICAL);
-        planRow.setPadding(0, UuTheme.dp(ctx, 4), 0, UuTheme.dp(ctx, 8));
+            vkCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, vkCard, R.drawable.uu_ic_keymapping, "切换操控方案", planName, () -> {
+                closeControlCenter();
+                actions.onOpenVkPlanLibrary();
+            });
+            vkCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, vkCard, R.drawable.uu_ic_edit, "编辑当前方案", "", () -> {
+                closeControlCenter();
+                actions.onOpenVkCanvasEditor();
+            });
+            vkCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, vkCard, R.drawable.uu_ic_settings, "其他设置", "", () -> navigateTo(SubPage.VK_SETTINGS));
+        }
+        body.addView(vkCard);
 
-        TextView planBtn = UuTheme.label(ctx, "当前方案：" + planName + " ›", 12, UuTheme.SELECTED_BORDER_BLUE, true);
-        planBtn.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
-        planBtn.setBackground(UuTheme.rippleRoundRect(ctx, UuTheme.CARD_DARK_ELEVATED, 7, 0, 0));
-        planBtn.setOnClickListener(v -> {
-            closeControlCenter();
-            actions.onOpenVkPlanLibrary();
-        });
-        planRow.addView(planBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView editVkBtn = UuTheme.pillButton(ctx, "编辑布局", true, () -> {
-            closeControlCenter();
-            actions.onOpenVkCanvasEditor();
-        });
-        LinearLayout.LayoutParams evLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        evLp.leftMargin = UuTheme.dp(ctx, 8);
-        planRow.addView(editVkBtn, evLp);
-        inputCard.addView(planRow);
-
-        inputCard.addView(UuTheme.divider(ctx, true));
-
-        // Screen Touch vs Mouse Pointer segmented selector
-        TextView modeHdr = UuTheme.label(ctx, "触屏交互模式", 12, UuTheme.TEXT_SECONDARY_DARK, false);
-        modeHdr.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 6));
-        inputCard.addView(modeHdr);
-
+        // 3. Touch / Pointer / Virtual Mouse Card
+        LinearLayout inputCard = makeCard(ctx);
         int baseMode = prefs.baseControlMode();
         int segSelected = (baseMode == UuNativeEngine.MODE_NORMAL_POINTER) ? 1 : 0;
         inputCard.addView(makeSegmentedRow(ctx, new String[]{"屏幕触控", "鼠标指针"}, segSelected, !voDisabled, idx -> {
@@ -575,25 +565,29 @@ final class UuNavAndControlCenter extends FrameLayout {
             renderDrawerContent();
         }));
 
-        addSwitchRow(ctx, inputCard, "虚拟鼠标面板", "悬浮触控板与独立左/中/右键及滚轮条",
-                prefs.virtualMouseVisible(), !voDisabled, checked -> {
-                    prefs.setVirtualMouseVisible(checked);
-                    actions.onVirtualMouseToggled(checked);
-                });
-
         if (session.supportsNativeTouch()) {
-            boolean rawTouch = prefs.baseControlMode() == UuNativeEngine.MODE_RAW_MULTI_TOUCH;
-            addSwitchRow(ctx, inputCard, "原生多点触控直通", "将最多 10 指触控直接注入被控系统",
-                    rawTouch, !voDisabled, checked -> {
+            boolean rawTouch = prefs.baseControlMode() == UuNativeEngine.MODE_RAW_MULTI_TOUCH && !kmEnabled;
+            boolean nativeTouchEnabled = !voDisabled && !kmEnabled;
+            String ntSub = kmEnabled
+                    ? "按键映射与原生多点触控手势存在冲突，无法开启"
+                    : "将最多 10 指触控直接注入被控系统";
+            addSwitchRow(ctx, inputCard, "原生多点触控直通", ntSub,
+                    rawTouch, nativeTouchEnabled, checked -> {
                         prefs.setBaseControlMode(checked ? UuNativeEngine.MODE_RAW_MULTI_TOUCH
                                 : UuNativeEngine.MODE_NORMAL_TOUCH);
                         actions.onControlModeUpdated();
                         renderDrawerContent();
                     });
         }
+
+        addSwitchRow(ctx, inputCard, "虚拟鼠标", "悬浮触控板与独立左/中/右键及滚轮条",
+                prefs.virtualMouseVisible(), !voDisabled, checked -> {
+                    prefs.setVirtualMouseVisible(checked);
+                    actions.onVirtualMouseToggled(checked);
+                });
         body.addView(inputCard);
 
-        // 3. Sub-Drawer Entry Card
+        // 4. Sub-Drawer Entry Card
         LinearLayout navCard = makeCard(ctx);
         String qualityName = switch (videoSettings.selection.quality) {
             case 0 -> "流畅";
@@ -604,18 +598,23 @@ final class UuNavAndControlCenter extends FrameLayout {
         addNavRow(ctx, navCard, R.drawable.uu_ic_display, "显示", dispSummary, () -> navigateTo(SubPage.DISPLAY));
         navCard.addView(UuTheme.divider(ctx, true));
 
-        String secSummary = session.privacyScreenState().active() ? "隐私屏已开启" : "剪切板同步";
+        String secSummary = session.privacyScreenState().active() ? "隐私屏已开启" : "剪贴板同步";
         addNavRow(ctx, navCard, R.drawable.uu_ic_security, "安全", secSummary, () -> navigateTo(SubPage.SECURITY));
         navCard.addView(UuTheme.divider(ctx, true));
 
         int hidCount = listConnectedPeripherals().size();
         addNavRow(ctx, navCard, R.drawable.uu_ic_peripheral, "外设",
-                hidCount > 0 ? (hidCount + " 个设备") : "键鼠映射 / 麦克风",
+                hidCount > 0 ? (hidCount + " 个设备") : "无外接设备",
                 () -> navigateTo(SubPage.PERIPHERALS));
         navCard.addView(UuTheme.divider(ctx, true));
 
-        addNavRow(ctx, navCard, R.drawable.uu_ic_more, "更多", "文件传输 / 网络 / 高级", () -> navigateTo(SubPage.MORE));
+        addNavRow(ctx, navCard, R.drawable.uu_ic_more, "更多", "文件 · 网络 · 高级", () -> navigateTo(SubPage.MORE));
         body.addView(navCard);
+
+        // 5. Dedicated System Quick Actions Entry (matching UU Control Center Main bottom card)
+        LinearLayout sysEntryCard = makeCard(ctx);
+        addNavRow(ctx, sysEntryCard, R.drawable.uu_ic_system_ops, "系统快捷操作", "", () -> navigateTo(SubPage.SYSTEM_OPS));
+        body.addView(sysEntryCard);
     }
 
     private void buildDisplayPage(Context ctx, LinearLayout body) {
@@ -671,35 +670,20 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
         body.addView(videoCard);
 
-        // Remote Resolution Picker
+        // Remote Resolution Picker Entry Row (UU parity: compact row -> subpage so anti-occlusion stays visible)
         RemoteDisplayResolutions.Display curDisp = displayResolutions.display(selectedDisplay);
         if (curDisp != null && !curDisp.modes.isEmpty()) {
             LinearLayout resCard = makeCard(ctx);
-            resCard.addView(sectionTitle(ctx, "被控端屏幕分辨率"));
-            int maxShown = Math.min(12, curDisp.modes.size());
-            for (int i = 0; i < maxShown; i++) {
-                RemoteDisplayResolutions.Mode m = curDisp.modes.get(i);
-                boolean isCurrent = curDisp.current != null && curDisp.current.same(m);
-                TextView row = UuTheme.label(ctx,
-                        m.width + " × " + m.height + (isCurrent ? "  (当前)" : ""),
-                        13, isCurrent ? UuTheme.SELECTED_BORDER_BLUE : Color.WHITE, isCurrent);
-                row.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 9));
-                row.setBackground(UuTheme.rippleRoundRect(ctx,
-                        isCurrent ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 7, 0, 0));
-                row.setOnClickListener(v -> {
-                    if (!actions.isViewOnly()) {
-                        engine.notifyPendingDisplayChange();
-                        actions.onSelectResolution(m);
-                    }
-                });
-                resCard.addView(row);
-            }
+            String curResText = curDisp.current != null
+                    ? (curDisp.current.width + " × " + curDisp.current.height)
+                    : (curDisp.modes.size() + " 档可选");
+            addNavRow(ctx, resCard, R.drawable.uu_ic_display, "分辨率", curResText, () -> navigateTo(SubPage.RESOLUTIONS));
             body.addView(resCard);
         }
 
         // Viewport helpers
         LinearLayout vpCard = makeCard(ctx);
-        addSwitchRow(ctx, vpCard, "键盘弹出自动上移防遮挡", "根据光标位置智能上移画面",
+        addSwitchRow(ctx, vpCard, "自适应防遮挡", "键盘弹出时根据光标位置智能上移画面",
                 prefs.adaptiveAntiOcclusion(), true, checked -> {
                     prefs.setAdaptiveAntiOcclusion(checked);
                     actions.onEnhancementsUpdated();
@@ -710,6 +694,37 @@ final class UuNavAndControlCenter extends FrameLayout {
         rzLp.topMargin = UuTheme.dp(ctx, 6);
         vpCard.addView(resetZoom, rzLp);
         body.addView(vpCard);
+    }
+
+    private void buildResolutionsPage(Context ctx, LinearLayout body) {
+        RemoteDisplayResolutions.Display curDisp = displayResolutions.display(selectedDisplay);
+        if (curDisp == null || curDisp.modes.isEmpty()) {
+            LinearLayout emptyCard = makeCard(ctx);
+            emptyCard.addView(UuTheme.label(ctx, "当前被控端未上报可选分辨率", 13, UuTheme.TEXT_SECONDARY_DARK, false));
+            body.addView(emptyCard);
+            return;
+        }
+        LinearLayout resCard = makeCard(ctx);
+        for (int i = 0; i < curDisp.modes.size(); i++) {
+            RemoteDisplayResolutions.Mode m = curDisp.modes.get(i);
+            boolean isCurrent = curDisp.current != null && curDisp.current.same(m);
+            TextView row = UuTheme.label(ctx,
+                    m.width + " × " + m.height + (isCurrent ? "  (当前)" : ""),
+                    13, isCurrent ? UuTheme.SELECTED_BORDER_BLUE : Color.WHITE, isCurrent);
+            row.setFontFeatureSettings("tnum");
+            row.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10));
+            row.setBackground(UuTheme.rippleRoundRect(ctx,
+                    isCurrent ? UuTheme.BRAND_BLUE_TRANSLUCENT : Color.TRANSPARENT, 8, 0, 0));
+            row.setOnClickListener(v -> {
+                if (!actions.isViewOnly()) {
+                    engine.notifyPendingDisplayChange();
+                    actions.onSelectResolution(m);
+                }
+            });
+            resCard.addView(row);
+            if (i < curDisp.modes.size() - 1) resCard.addView(UuTheme.divider(ctx, true));
+        }
+        body.addView(resCard);
     }
 
     private void buildSecurityPage(Context ctx, LinearLayout body) {
@@ -734,18 +749,16 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
 
         Boolean lockPol = session.lockOnDisconnectPolicy();
-        String lockDesc = Boolean.TRUE.equals(lockPol)
-                ? "被控端已开启“断开连接后自动锁屏”"
-                : "可在点击“退出远控”时选择“锁屏并断开”";
-        TextView lockInfo = UuTheme.label(ctx, "断开连接锁屏策略：" + lockDesc, 12, UuTheme.TEXT_SECONDARY_DARK, false);
-        lockInfo.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
-        secCard.addView(lockInfo);
+        boolean hostLocks = Boolean.TRUE.equals(lockPol);
+        addSwitchRow(ctx, secCard, "远程结束后，被控端锁屏",
+                hostLocks ? "被控端已默认开启断开自动锁屏" : "退出远控时优先锁定远程电脑屏幕",
+                hostLocks || prefs.lockOnDisconnect(), !hostLocks, prefs::setLockOnDisconnect);
         body.addView(secCard);
 
         LinearLayout clipCard = makeCard(ctx);
-        addSwitchRow(ctx, clipCard, "自动同步双端剪切板", "远端复制或本机切回前台时自动同步文本",
+        addSwitchRow(ctx, clipCard, "同步剪贴板", "开启后可与被控端互相复制粘贴文字",
                 prefs.clipboardAutoSync(), true, prefs::setClipboardAutoSync);
-        TextView manualClip = UuTheme.pillButton(ctx, "手动编辑 / 发送剪切板文本", false, () -> {
+        TextView manualClip = UuTheme.pillButton(ctx, "手动编辑 / 发送剪贴板文本", false, () -> {
             closeControlCenter();
             actions.onOpenManualClipboard();
         });
@@ -808,18 +821,19 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildMorePage(Context ctx, LinearLayout body) {
         LinearLayout mainList = makeCard(ctx);
-        addNavRow(ctx, mainList, R.drawable.uu_ic_file_transfer, "文件传输", "发送照片/文件 · 从电脑下载", () -> {
+        addNavRow(ctx, mainList, R.drawable.uu_ic_file_transfer, "文件传输", "双向收发 · 下载", () -> {
             closeControlCenter();
             actions.onOpenFileTransferPage();
         });
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_network, "网络状态", "RTT 延迟 · 帧率 · 码率 · 丢包率",
+        String rttDetail = latestStats != null ? RemoteNetworkStatistics.latency(latestStats.rtt) : "查看详情";
+        liveMoreRttText = addNavRow(ctx, mainList, R.drawable.uu_ic_network, "网络状态", rttDetail,
                 () -> navigateTo(SubPage.NETWORK_STATS));
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_settings, "高级选项", "长按右键 · 悬浮键盘 · 修饰键持久锁定",
+        addNavRow(ctx, mainList, R.drawable.uu_ic_settings, "高级选项", "手势 · 悬浮键盘",
                 () -> navigateTo(SubPage.ADVANCED));
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_guide, "操控指南", "查看触控与指针手势图解", () -> {
+        addNavRow(ctx, mainList, R.drawable.uu_ic_guide, "操控指南", "触控与手势图解", () -> {
             closeControlCenter();
             actions.onOpenOnboardingGuide();
         });
@@ -827,66 +841,184 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Toolbar Auto-Hide Policy
         LinearLayout hideCard = makeCard(ctx);
-        hideCard.addView(sectionTitle(ctx, "工具栏自动收起为悬浮球"));
+        hideCard.addView(sectionTitle(ctx, "自动隐藏工具栏"));
         hideCard.addView(makeSegmentedRow(ctx,
-                new String[]{"启用按键映射时", "始终收起", "从不收起"},
+                new String[]{"映射时隐藏", "全局隐藏", "不隐藏"},
                 prefs.toolbarAutoHidePolicy(), true, idx -> {
                     prefs.setToolbarAutoHidePolicy(idx);
                     applyAutoHideRuleOnModeChange();
                 }));
         body.addView(hideCard);
+    }
 
-        // System Quick Actions
+    private void buildSystemOpsPage(Context ctx, LinearLayout body) {
         LinearLayout sysCard = makeCard(ctx);
-        sysCard.addView(sectionTitle(ctx, "系统快捷操作"));
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.VERTICAL);
-
-        TextView lockBtn = UuTheme.pillButton(ctx, "锁定电脑桌面", false, () -> {
+        addNavRow(ctx, sysCard, R.drawable.uu_ic_lock, "锁定桌面", "", () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_LOCK_WORKSTATION);
         });
-        row.addView(lockBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sysCard.addView(UuTheme.divider(ctx, true));
 
         boolean isMac = "macos".equalsIgnoreCase(hostPlatform);
-        TextView tmBtn = UuTheme.pillButton(ctx, isMac ? "打开强制退出应用窗口" : "打开任务管理器 (Ctrl+Shift+Esc)", false, () -> {
-            closeControlCenter();
-            engine.triggerSystemAction(UuNativeEngine.SYS_TASK_MANAGER);
-        });
-        LinearLayout.LayoutParams tmLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tmLp.topMargin = UuTheme.dp(ctx, 6);
-        row.addView(tmBtn, tmLp);
+        addNavRow(ctx, sysCard, R.drawable.uu_ic_system_ops,
+                isMac ? "强制退出应用" : "任务管理器",
+                isMac ? "⌘⌥Esc" : "Ctrl+Shift+Esc", () -> {
+                    closeControlCenter();
+                    engine.triggerSystemAction(UuNativeEngine.SYS_TASK_MANAGER);
+                });
 
         if ("windows".equalsIgnoreCase(hostPlatform)) {
-            TextView cadBtn = UuTheme.pillButton(ctx, "发送 Ctrl + Alt + Del 安全指令", false, () -> {
+            sysCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, sysCard, R.drawable.uu_ic_security, "安全选项", "Ctrl+Alt+Del", () -> {
                 closeControlCenter();
                 engine.triggerSystemAction(UuNativeEngine.SYS_CTRL_ALT_DEL);
             });
-            LinearLayout.LayoutParams cadLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cadLp.topMargin = UuTheme.dp(ctx, 6);
-            row.addView(cadBtn, cadLp);
         }
-        sysCard.addView(row);
         body.addView(sysCard);
+    }
+
+    private void buildVkSettingsPage(Context ctx, LinearLayout body) {
+        LinearLayout card = makeCard(ctx);
+        card.addView(sectionTitle(ctx, "基础设置"));
+
+        card.addView(makeSliderRow(ctx, "键位透明度", prefs.vkOpacityPct() + "%", 10, 100, prefs.vkOpacityPct(), v -> {
+            prefs.setVkOpacityPct(v);
+            actions.onVkSettingsUpdated();
+        }));
+        card.addView(UuTheme.divider(ctx, true));
+
+        int scaleProgress = Math.round(prefs.vkDisplayScale() * 10f);
+        card.addView(makeSliderRow(ctx, "按键放大", String.format(java.util.Locale.ROOT, "%.1fx", prefs.vkDisplayScale()),
+                5, 30, scaleProgress, v -> {
+                    prefs.setVkDisplayScale(v / 10f);
+                    actions.onVkSettingsUpdated();
+                }));
+        card.addView(UuTheme.divider(ctx, true));
+
+        card.addView(makeSliderRow(ctx, "镜头灵敏度", prefs.vkCameraSensitivity() + "%", 0, 100, prefs.vkCameraSensitivity(), v -> {
+            prefs.setVkCameraSensitivity(v);
+            actions.onVkSettingsUpdated();
+        }));
+        card.addView(UuTheme.divider(ctx, true));
+
+        addSwitchRow(ctx, card, "双指缩放", "按键映射启用时允许双指捏合缩放画面",
+                prefs.vkPinchZoomEnabled(), true, checked -> {
+                    prefs.setVkPinchZoomEnabled(checked);
+                    actions.onVkSettingsUpdated();
+                });
+        body.addView(card);
+
+        LinearLayout feedbackCard = makeCard(ctx);
+        feedbackCard.addView(sectionTitle(ctx, "操作反馈"));
+        addSwitchRow(ctx, feedbackCard, "点击按键时震动", "触发触觉震动反馈",
+                prefs.vkClickVibrate(), true, checked -> {
+                    prefs.setVkClickVibrate(checked);
+                    actions.onVkSettingsUpdated();
+                });
+        body.addView(feedbackCard);
+    }
+
+    private View makeSliderRow(Context ctx, String title, String valueLabel, int min, int max, int current,
+                               java.util.function.IntConsumer onChange) {
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 6));
+
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.addView(UuTheme.label(ctx, title, 13, Color.WHITE, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView valTv = UuTheme.label(ctx, valueLabel, 12, UuTheme.SELECTED_BORDER_BLUE, true);
+        valTv.setFontFeatureSettings("tnum");
+        hdr.addView(valTv);
+        wrap.addView(hdr);
+
+        android.widget.SeekBar bar = new android.widget.SeekBar(ctx);
+        bar.setMax(max - min);
+        bar.setProgress(Math.max(0, Math.min(max - min, current - min)));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
+                int v = min + p;
+                onChange.accept(v);
+                if (valueLabel.endsWith("%")) valTv.setText(v + "%");
+                else if (valueLabel.endsWith("x")) valTv.setText(String.format(java.util.Locale.ROOT, "%.1fx", v / 10f));
+                else valTv.setText(String.valueOf(v));
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        wrap.addView(bar);
+        return wrap;
     }
 
     private void buildNetworkStatsPage(Context ctx, LinearLayout body) {
         LinearLayout card = makeCard(ctx);
-        TextView statsTv = UuTheme.label(ctx, formatDetailedNetworkStats(latestStats), 13, Color.WHITE, false);
-        statsTv.setLineSpacing(UuTheme.dpF(ctx, 4), 1.0f);
-        liveNetworkSummaryText = statsTv;
-        card.addView(statsTv);
+        liveNetworkRowsHost = card;
+        populateNetworkStatsRows(ctx, card, latestStats);
         body.addView(card);
+
+        LinearLayout hudCard = makeCard(ctx);
+        addSwitchRow(ctx, hudCard, "常驻显示网络状态", "在画面左上角显示实时延迟与帧率浮窗",
+                prefs.showNetworkHud(), true, checked -> {
+                    prefs.setShowNetworkHud(checked);
+                    actions.onEnhancementsUpdated();
+                });
+        body.addView(hudCard);
+    }
+
+    private void populateNetworkStatsRows(Context ctx, LinearLayout card, RemoteNetworkStatistics.Snapshot s) {
+        card.removeAllViews();
+        if (s == null) {
+            card.addView(UuTheme.label(ctx, "正在采集实时链路数据…", 13, UuTheme.TEXT_SECONDARY_DARK, false));
+            return;
+        }
+        RemoteNetworkStatistics.Report rep = s.report;
+        RemoteNetworkStatistics.Traffic videoTraffic = (rep != null && rep.traffic.length > 0) ? rep.traffic[0] : null;
+        RemoteNetworkStatistics.Traffic totalTraffic = (rep != null && rep.traffic.length > 3) ? rep.traffic[3] : null;
+
+        // Top highlight RTT header matching UU Network page
+        LinearLayout topRtt = new LinearLayout(ctx);
+        topRtt.setOrientation(LinearLayout.HORIZONTAL);
+        topRtt.setGravity(Gravity.CENTER_VERTICAL);
+        topRtt.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
+        topRtt.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_network, 0xFF4CDB90, 18));
+        TextView rttTv = UuTheme.label(ctx, "  网络延时：" + RemoteNetworkStatistics.latency(s.rtt), 14, Color.WHITE, true);
+        rttTv.setFontFeatureSettings("tnum");
+        topRtt.addView(rttTv);
+        card.addView(topRtt);
+        card.addView(UuTheme.divider(ctx, true));
+
+        String[][] rows = {
+                {"端到端帧延时", RemoteNetworkStatistics.latency(s.latency)},
+                {"实时帧率", s.fps + " FPS (" + s.resolution() + ")"},
+                {"视频接收码率", videoTraffic != null ? RemoteNetworkStatistics.bitrate(videoTraffic.inbound) : "—"},
+                {"总下行 / 上行", (totalTraffic != null ? RemoteNetworkStatistics.bitrate(totalTraffic.inbound) : "—")
+                        + " / " + (totalTraffic != null ? RemoteNetworkStatistics.bitrate(totalTraffic.outbound) : "—")},
+                {"视频丢包率", videoTraffic != null ? RemoteNetworkStatistics.loss(videoTraffic.loss) : "—"},
+                {"加密通道", s.mode() + ((rep != null && rep.srtp) ? " · SRTP" : "")},
+                {"远端编码", s.remoteEncoder.isEmpty() ? "—" : s.remoteEncoder},
+                {"本地解码", s.localDecoder.isEmpty() ? "—" : s.localDecoder},
+        };
+        for (int i = 0; i < rows.length; i++) {
+            LinearLayout r = new LinearLayout(ctx);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, UuTheme.dp(ctx, 5), 0, UuTheme.dp(ctx, 5));
+            TextView k = UuTheme.label(ctx, rows[i][0], 12f, UuTheme.TEXT_SECONDARY_DARK, false);
+            TextView v = UuTheme.label(ctx, rows[i][1], 12.5f, Color.WHITE, false);
+            v.setFontFeatureSettings("tnum");
+            v.setGravity(Gravity.END);
+            r.addView(k, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 108), ViewGroup.LayoutParams.WRAP_CONTENT));
+            r.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(r);
+        }
     }
 
     private void buildAdvancedPage(Context ctx, LinearLayout body) {
         LinearLayout card = makeCard(ctx);
         card.addView(sectionTitle(ctx, "交互增强开关"));
         addSwitchRow(ctx, card, "单指长按 (300ms) 触发右键",
-                "关闭时保持 UU 默认单指长按左键拖拽，双指短按触发右键",
+                "关闭时保持默认单指长按左键拖拽，双指短按触发右键",
                 prefs.longPressRightClick(), true, checked -> {
                     prefs.setLongPressRightClick(checked);
                     actions.onEnhancementsUpdated();
@@ -1027,7 +1159,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         parent.addView(row);
     }
 
-    private void addNavRow(Context ctx, LinearLayout parent, int iconRes, String title,
+    private TextView addNavRow(Context ctx, LinearLayout parent, int iconRes, String title,
                            String detail, Runnable onClick) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1038,13 +1170,21 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         row.addView(UuTheme.iconView(ctx, iconRes, Color.WHITE, 19));
         TextView t = UuTheme.label(ctx, title, 13.5f, Color.WHITE, true);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tLp.leftMargin = UuTheme.dp(ctx, 10);
+        tLp.rightMargin = UuTheme.dp(ctx, 6);
         row.addView(t, tLp);
 
+        TextView detailTv = null;
         if (detail != null && !detail.isEmpty()) {
-            TextView d = UuTheme.label(ctx, detail, 11.5f, UuTheme.TEXT_SECONDARY_DARK, false);
-            row.addView(d);
+            detailTv = UuTheme.label(ctx, detail, 11.5f, UuTheme.TEXT_SECONDARY_DARK, false);
+            detailTv.setMaxLines(1);
+            detailTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            detailTv.setMaxWidth(UuTheme.dp(ctx, 136));
+            detailTv.setFontFeatureSettings("tnum");
+            row.addView(detailTv);
         }
         ImageView chev = UuTheme.iconView(ctx, R.drawable.uu_ic_chevron_right, UuTheme.TEXT_MUTED_DARK, 16);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 16));
@@ -1053,6 +1193,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         row.setOnClickListener(v -> onClick.run());
         parent.addView(row);
+        return detailTv;
     }
 
     private View makeSegmentedRow(Context ctx, String[] options, int selectedIdx,

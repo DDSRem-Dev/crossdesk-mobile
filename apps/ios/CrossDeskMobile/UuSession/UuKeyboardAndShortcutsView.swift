@@ -90,6 +90,9 @@ struct UuKeyboardAndShortcutsOverlay: View {
             if tab == 0 { imeFocusToken &+= 1 }
             publishOcclusion()
         }
+        .onValueChange(of: shortcutEditorModalOpen) { open in
+            controller.shortcutEditorOpen = open
+        }
     }
 
     private func publishOcclusion() {
@@ -248,20 +251,39 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     Button {
                         openShortcutEditor(index: -1, keyName: "", alias: "")
                     } label: {
-                        Text("＋ 添加")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundStyle(UuColors.selectedBorderBlue)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(UuColors.brandBlue.opacity(0.10))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8)
-                                            .strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [5, 3]))
-                                            .foregroundStyle(UuColors.selectedBorderBlue)
-                                    )
-                            )
+                        VStack(spacing: 1) {
+                            Text("＋")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("添加")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .foregroundStyle(UuColors.selectedBorderBlue)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(UuColors.brandBlue.opacity(0.10))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [5, 3]))
+                                        .foregroundStyle(UuColors.selectedBorderBlue)
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        shortcutEditMode = true
+                    } label: {
+                        VStack(spacing: 2) {
+                            UuIconView(name: "uu_ic_edit", size: 14, tint: UuColors.selectedBorderBlue)
+                            Text("编辑")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(UuColors.selectedBorderBlue)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(UuColors.brandBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
                 }
@@ -280,14 +302,14 @@ struct UuKeyboardAndShortcutsOverlay: View {
                             }
                         } label: {
                             VStack(spacing: 2) {
-                                Text(alias.isEmpty ? formatted : alias)
-                                    .font(.system(size: 12, weight: .bold))
+                                Text(formatted.isEmpty ? alias : formatted)
+                                    .font(.system(size: 11.5, weight: .bold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                 if !alias.isEmpty && alias.caseInsensitiveCompare(formatted) != .orderedSame {
-                                    Text(formatted)
-                                        .font(.system(size: 9.5))
+                                    Text(alias)
+                                        .font(.system(size: 10))
                                         .foregroundStyle(UuColors.textSecondaryDark)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.70)
@@ -554,7 +576,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
     // Tab 3A: Docked 2-Page Legacy PC Keyboard + Persistent Modifier Bar
     // =========================================================================
     private var dockedLegacyPcKeyboardBody: some View {
-        let pages: [[[String]]] = [
+        let pages: [[[String]]] = isLandscape ? [
             [
                 ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Back"],
                 ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
@@ -568,6 +590,22 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 ["`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"],
                 ["Tab", "Caps Lock", "Shift", "Space", "Up", "Back"],
                 ["Ctrl", "Win", "Alt", "Enter", "Left", "Down", "Right"]
+            ]
+        ] : [
+            [
+                ["-", "=", "[", "]", "\\", ";", "'", ",", ".", "/"],
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+                ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Back"],
+                ["Shift", "Z", "X", "C", "V", "B", "N", "M", "Space", "Enter"]
+            ],
+            [
+                ["Esc", "Tab", "`", "PrtScr", "ScrLK", "Pause"],
+                ["F1", "F2", "F3", "F4", "F5", "F6"],
+                ["F7", "F8", "F9", "F10", "F11", "F12"],
+                ["Ins", "Home", "PgUp", "Del", "End", "PgDn"],
+                ["Caps Lock", "Ctrl", "Win", "Alt", "Up", "Back"],
+                ["Space", "Enter", "Left", "Down", "Right"]
             ]
         ]
 

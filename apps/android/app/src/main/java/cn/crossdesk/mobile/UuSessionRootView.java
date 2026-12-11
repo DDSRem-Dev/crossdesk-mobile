@@ -78,6 +78,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     private final TextView privacyBannerActionBtn;
     private final LinearLayout clipboardBanner;
     private final TextView clipboardBannerText;
+    private final LinearLayout networkHudPill;
+    private final TextView networkHudText;
     private final UuFileTransferView fileTransferLayer;
     private final FrameLayout onboardingOverlay;
 
@@ -136,6 +138,13 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 syncControlModeAndKeymapping();
                 navAndDrawer.applyAutoHideRuleOnModeChange();
                 navAndDrawer.refreshIfOpen();
+                syncLayerVisibility();
+                hostCallbacks.onOverlayStateChanged();
+            }
+
+            @Override
+            public void onModalStateChanged(boolean open) {
+                syncLayerVisibility();
                 hostCallbacks.onOverlayStateChanged();
             }
         });
@@ -156,7 +165,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
                     @Override
                     public void onPanelVisibilityChanged(boolean visible) {
+                        syncLayerVisibility();
                         navAndDrawer.refreshIfOpen();
+                        hostCallbacks.onOverlayStateChanged();
+                    }
+
+                    @Override
+                    public void onModalStateChanged(boolean open) {
+                        syncLayerVisibility();
                         hostCallbacks.onOverlayStateChanged();
                     }
 
@@ -227,13 +243,17 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
             @Override
             public void onOpenVkPlanLibrary() {
+                keyboardLayer.hidePanel();
                 vkLayer.openPlanLibraryModal();
+                syncLayerVisibility();
                 hostCallbacks.onOverlayStateChanged();
             }
 
             @Override
             public void onOpenVkCanvasEditor() {
+                keyboardLayer.hidePanel();
                 vkLayer.openCanvasEditorForActivePlan();
+                syncLayerVisibility();
                 hostCallbacks.onOverlayStateChanged();
             }
 
@@ -271,7 +291,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
             @Override
             public void onOpenFileTransferPage() {
+                keyboardLayer.hidePanel();
                 fileTransferLayer.openPage();
+                syncLayerVisibility();
                 hostCallbacks.onOverlayStateChanged();
             }
 
@@ -284,7 +306,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             public void onEnhancementsUpdated() {
                 syncEnhancementsToEngine();
                 keyboardLayer.refreshPresentation();
-                viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+                syncLayerVisibility();
+                updateNetworkHudVisibility();
+            }
+
+            @Override
+            public void onVkSettingsUpdated() {
+                vkLayer.syncGlobalVkSettingsToEngine();
+                vkLayer.refreshRuntimeOverlay();
             }
 
             @Override
@@ -340,7 +369,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, UuTheme.SELECTED_BORDER_BLUE));
         clipboardBanner.addView(clipIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 15), UuTheme.dp(context, 15)));
 
-        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪切板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
+        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
         clipboardBannerText.setPadding(UuTheme.dp(context, 6), 0, UuTheme.dp(context, 10), 0);
         clipboardBanner.addView(clipboardBannerText);
 
@@ -359,7 +388,31 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         cbLp.topMargin = UuTheme.dp(context, 48);
         addView(clipboardBanner, cbLp);
 
-        // Layer 7A: Full-Screen Light-Theme File Transfer & Remote PC Directory Browser
+        // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
+        networkHudPill = new LinearLayout(context);
+        networkHudPill.setOrientation(LinearLayout.HORIZONTAL);
+        networkHudPill.setGravity(Gravity.CENTER_VERTICAL);
+        networkHudPill.setPadding(UuTheme.dp(context, 10), UuTheme.dp(context, 4),
+                UuTheme.dp(context, 10), UuTheme.dp(context, 4));
+        networkHudPill.setBackground(UuTheme.roundRect(0xB814161E, UuTheme.dpF(context, 12),
+                Math.max(1, UuTheme.dp(context, 0.8f)), 0x26FFFFFF));
+        networkHudPill.setElevation(UuTheme.dpF(context, 6));
+        networkHudPill.setVisibility(GONE);
+        View hudDot = new View(context);
+        hudDot.setBackground(UuTheme.circle(0xFF4CDB90, 0, 0));
+        LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 6), UuTheme.dp(context, 6));
+        hdLp.rightMargin = UuTheme.dp(context, 6);
+        networkHudPill.addView(hudDot, hdLp);
+        networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, UuTheme.TEXT_PRIMARY_DARK, true);
+        networkHudText.setFontFeatureSettings("tnum");
+        networkHudPill.addView(networkHudText);
+        LayoutParams nhLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.LEFT);
+        nhLp.leftMargin = UuTheme.dp(context, 10);
+        nhLp.topMargin = UuTheme.dp(context, 10);
+        addView(networkHudPill, nhLp);
+
+        // Layer 7A: Full-Screen File Transfer & Remote PC Directory Browser
         fileTransferLayer = new UuFileTransferView(context, session, new UuFileTransferView.HostActions() {
             @Override
             public void onPickPhotosAndVideos() {
@@ -380,6 +433,12 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             public void onToast(String message) {
                 hostCallbacks.onToast(message);
             }
+
+            @Override
+            public void onPageStateChanged(boolean open) {
+                syncLayerVisibility();
+                hostCallbacks.onOverlayStateChanged();
+            }
         });
         fileTransferLayer.setHostDisplayName(this.hostDisplayName);
         addView(fileTransferLayer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -399,7 +458,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         vkLayer.reloadActivePlanIntoEngine();
         syncControlModeAndKeymapping();
         viewportCanvas.setCursor(session.cursorShape, session.cursorBitmap);
-        viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+        syncLayerVisibility();
+        updateNetworkHudVisibility();
 
         // Auto-open 3-Step Landscape Onboarding Guide on first-ever session
         if (!prefs.onboardingSeen()) {
@@ -440,13 +500,44 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 remoteServiceAvailable);
     }
 
+    boolean isKeymappingActive() {
+        return !session.isViewOnly() && prefs.keymappingEnabled();
+    }
+
+    private void syncLayerVisibility() {
+        if (pictureInPicture) return;
+        boolean fullModalOpen = onboardingOpen
+                || fileTransferLayer.isPageOpen()
+                || vkLayer.isModalOpen()
+                || keyboardLayer.isModalEditorOpen();
+        boolean kbDockedOpen = keyboardLayer.isPanelVisible() && !prefs.floatingPcKeyboard();
+        boolean hideNavAndBall = fullModalOpen || kbDockedOpen;
+        navAndDrawer.setVisibility(hideNavAndBall ? GONE : VISIBLE);
+        if (hideNavAndBall && navAndDrawer.isControlCenterOpen()) {
+            navAndDrawer.closeControlCenter();
+        }
+        boolean allowVm = prefs.virtualMouseVisible() && !session.isViewOnly()
+                && !fullModalOpen && !keyboardLayer.isPanelVisible();
+        viewportCanvas.setVirtualMouseVisible(allowVm);
+        updateNetworkHudVisibility();
+    }
+
+    private void updateNetworkHudVisibility() {
+        boolean fullModalOpen = onboardingOpen
+                || fileTransferLayer.isPageOpen()
+                || vkLayer.isModalOpen()
+                || keyboardLayer.isModalEditorOpen();
+        boolean show = !pictureInPicture && !fullModalOpen && prefs.showNetworkHud();
+        networkHudPill.setVisibility(show ? VISIBLE : GONE);
+    }
+
     private void syncControlModeAndKeymapping() {
         boolean vo = session.isViewOnly();
         engine.setViewOnly(vo);
         if (vo) {
             vkLayer.setRuntimeKeymappingActive(false);
             keyboardLayer.hidePanel();
-            viewportCanvas.setVirtualMouseVisible(false);
+            syncLayerVisibility();
             return;
         }
         int baseMode = prefs.baseControlMode();
@@ -455,10 +546,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             prefs.setBaseControlMode(baseMode);
         }
         boolean km = prefs.keymappingEnabled();
+        if (km && baseMode == UuNativeEngine.MODE_RAW_MULTI_TOUCH) {
+            baseMode = UuNativeEngine.MODE_NORMAL_TOUCH;
+            prefs.setBaseControlMode(baseMode);
+        }
         engine.setControlMode(baseMode);
         engine.setKeymappingEnabled(km);
         vkLayer.setRuntimeKeymappingActive(km);
-        viewportCanvas.setVirtualMouseVisible(prefs.virtualMouseVisible());
+        syncLayerVisibility();
     }
 
     private void setViewOnlyMode(boolean viewOnly) {
@@ -572,6 +667,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     void onNetworkStatistics(RemoteNetworkStatistics.Snapshot snapshot) {
         navAndDrawer.updateNetworkStatistics(snapshot);
+        if (snapshot != null) {
+            networkHudText.setText(RemoteNetworkStatistics.latency(snapshot.rtt) + " · " + snapshot.fps + " FPS");
+        }
     }
 
     void onMicrophoneChanged() {
@@ -602,7 +700,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 lastSyncedClipboard = text;
                 cm.setPrimaryClip(ClipData.newPlainText("CrossDesk", text));
                 if (!prefs.suppressClipboardToast() && !pictureInPicture) {
-                    showClipboardSyncBanner("已自动同步电脑剪切板内容到本机");
+                    showClipboardSyncBanner("已自动同步电脑剪贴板内容到本机");
                 }
             }
         } catch (Exception ignored) {
@@ -695,6 +793,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         navAndDrawer.setVisibility(pip ? GONE : VISIBLE);
         fileTransferLayer.setVisibility(pip ? GONE : (fileTransferLayer.isPageOpen() ? VISIBLE : GONE));
         onboardingOverlay.setVisibility(pip ? GONE : (onboardingOpen ? VISIBLE : GONE));
+        if (!pip) syncLayerVisibility();
+        else networkHudPill.setVisibility(GONE);
         onPrivacyChanged();
     }
 
@@ -821,6 +921,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         onboardingOpen = true;
         onboardingStep = 0;
         onboardingOverlay.setVisibility(VISIBLE);
+        syncLayerVisibility();
         hostCallbacks.onSetOnboardingLandscapeLock(true);
         hostCallbacks.onOverlayStateChanged();
         renderOnboardingStep();
@@ -832,6 +933,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         prefs.setOnboardingSeen(true);
         onboardingOverlay.removeAllViews();
         onboardingOverlay.setVisibility(GONE);
+        syncLayerVisibility();
         hostCallbacks.onSetOnboardingLandscapeLock(false);
         hostCallbacks.onOverlayStateChanged();
     }
@@ -847,7 +949,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         };
         String[] descriptions = {
                 "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n"
-                        + "• 双指轻点触发右键；双指捏合支持 1.0x–5.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
+                        + "• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
                 "• 横屏右侧 / 竖屏底部提供「操作、键盘、显示桌面、显示所有窗口」高频入口。\n"
                         + "• 点击「操作」可切换屏幕触控、鼠标指针、虚拟鼠标或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
                 "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n"

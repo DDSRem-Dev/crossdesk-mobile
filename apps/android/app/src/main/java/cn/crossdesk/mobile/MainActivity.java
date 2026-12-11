@@ -319,7 +319,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         remote=field(L10n.tr("设备 ID、IP 或域名"), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         remote.setImeOptions(remote.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII);
-        remote.setTextSize(20);remote.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        remote.setTextSize(16);remote.setEllipsize(TextUtils.TruncateAt.END);remote.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         remote.setOnFocusChangeListener((view,focused)->{GradientDrawable shape=ui.background(BACKGROUND,12);shape.setStroke(dp(focused?2:1),focused?BLUE:LINE);remote.setBackground(shape);});
         remote.setText(formatId(preferences.getString("lastRemote","")));
         entry.addView(remote,new LinearLayout.LayoutParams(0,-1,1));
@@ -640,6 +640,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             uuSession = null;
         }
         onboardingLandscapeLock = false;
+        new UuPrefs(this).syncFromHostPreferences(sessionDefaults, preferences);
         installRoot("session",true);
         applySessionOrientation();
         String initialTitle = !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
@@ -913,9 +914,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 checked -> updatePictureInPicture());
         ui.gap(content, 28);
         LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, false, physicalKeyboard::setRightCtrlAsWin);
+        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, true, checked -> {
+            physicalKeyboard.setRightCtrlAsWin(checked);
+            new UuPrefs(this).setRightCtrlToWin(checked);
+        });
         ui.divider(hardwareKeys);
-        preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
+        preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, true, checked -> {
+            physicalKeyboard.setAltCapsAsAltTab(checked);
+            new UuPrefs(this).setLeftAltCapsToTab(checked);
+        });
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
         ui.gap(content, 12);
         LinearLayout relay = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
@@ -1601,7 +1608,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private boolean useLayoutText() {
-        return session != null && session.supportsTextInput() && controls != null && !controls.gameModeActive();
+        if (session == null || !session.supportsTextInput()) return false;
+        if (uuSession != null) return !uuSession.isKeymappingActive();
+        return controls != null && !controls.gameModeActive();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

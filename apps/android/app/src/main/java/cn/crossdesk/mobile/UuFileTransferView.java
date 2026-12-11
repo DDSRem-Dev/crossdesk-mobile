@@ -36,6 +36,7 @@ final class UuFileTransferView extends FrameLayout {
         void onPickAnyFile();
         void onSaveReceivedFile(File file);
         void onToast(String message);
+        default void onPageStateChanged(boolean open) {}
     }
 
     static final class TransferRecord {
@@ -104,6 +105,7 @@ final class UuFileTransferView extends FrameLayout {
         browsingRemotePc = false;
         setVisibility(VISIBLE);
         render();
+        hostActions.onPageStateChanged(true);
     }
 
     void closePage() {
@@ -112,6 +114,7 @@ final class UuFileTransferView extends FrameLayout {
         isOpen = false;
         removeAllViews();
         setVisibility(GONE);
+        hostActions.onPageStateChanged(false);
     }
 
     boolean handleBackPressed() {
@@ -516,14 +519,30 @@ final class UuFileTransferView extends FrameLayout {
                 JSONObject entry = currentEntries.optJSONObject(i);
                 if (entry == null) continue;
                 String name = entry.optString("name", "");
-                String fullPath = entry.optString("path", "");
+                String rawPath = entry.optString("path", "");
                 String kind = entry.optString("kind", "");
-                boolean isDir = entry.optBoolean("is_dir", false)
+                boolean isRoots = "@roots".equals(currentRemotePath) || currentRemotePath.isEmpty();
+                String fullPath = rawPath;
+                if (fullPath.isEmpty() && !name.isEmpty()) {
+                    if (isRoots) {
+                        fullPath = name;
+                    } else {
+                        boolean winSep = currentRemotePath.contains("\\")
+                                || (currentRemotePath.length() >= 2 && currentRemotePath.charAt(1) == ':');
+                        char sep = winSep ? '\\' : '/';
+                        boolean hasEndSep = currentRemotePath.endsWith("/") || currentRemotePath.endsWith("\\");
+                        fullPath = hasEndSep ? (currentRemotePath + name) : (currentRemotePath + sep + name);
+                    }
+                }
+                boolean isDir = entry.optBoolean("directory", false)
+                        || entry.optBoolean("is_dir", false)
                         || "dir".equalsIgnoreCase(kind)
                         || "directory".equalsIgnoreCase(kind)
                         || "drive".equalsIgnoreCase(kind)
-                        || "root".equalsIgnoreCase(kind);
+                        || "root".equalsIgnoreCase(kind)
+                        || isRoots;
                 long sizeBytes = entry.optLong("size", -1);
+                final String targetPath = fullPath;
 
                 LinearLayout row = new LinearLayout(ctx);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -537,12 +556,12 @@ final class UuFileTransferView extends FrameLayout {
                 rowLp.bottomMargin = UuTheme.dp(ctx, 6);
                 row.setLayoutParams(rowLp);
 
-                if (!"drive".equalsIgnoreCase(kind) && !fullPath.isEmpty()) {
+                if (!isDir && !targetPath.isEmpty()) {
                     CheckBox cb = new CheckBox(ctx);
-                    cb.setChecked(selectedRemotePaths.contains(fullPath));
+                    cb.setChecked(selectedRemotePaths.contains(targetPath));
                     cb.setOnCheckedChangeListener((b, checked) -> {
-                        if (checked) selectedRemotePaths.add(fullPath);
-                        else selectedRemotePaths.remove(fullPath);
+                        if (checked) selectedRemotePaths.add(targetPath);
+                        else selectedRemotePaths.remove(targetPath);
                         render();
                     });
                     row.addView(cb);
@@ -556,7 +575,7 @@ final class UuFileTransferView extends FrameLayout {
                 LinearLayout meta = new LinearLayout(ctx);
                 meta.setOrientation(LinearLayout.VERTICAL);
                 meta.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
-                meta.addView(UuTheme.label(ctx, name.isEmpty() ? fullPath : name, 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, isDir));
+                meta.addView(UuTheme.label(ctx, name.isEmpty() ? targetPath : name, 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, isDir));
                 if (!isDir && sizeBytes >= 0) {
                     meta.addView(UuTheme.label(ctx, formatBytes(sizeBytes), 11f, UuTheme.TEXT_SECONDARY_LIGHT, false));
                 }
@@ -565,11 +584,11 @@ final class UuFileTransferView extends FrameLayout {
                 if (isDir) {
                     TextView openTv = UuTheme.label(ctx, "打开 ›", 12, UuTheme.BRAND_BLUE, true);
                     row.addView(openTv);
-                    row.setOnClickListener(v -> requestRemoteDirectory(fullPath));
+                    row.setOnClickListener(v -> requestRemoteDirectory(targetPath));
                 } else {
                     row.setOnClickListener(v -> {
-                        if (selectedRemotePaths.contains(fullPath)) selectedRemotePaths.remove(fullPath);
-                        else selectedRemotePaths.add(fullPath);
+                        if (selectedRemotePaths.contains(targetPath)) selectedRemotePaths.remove(targetPath);
+                        else selectedRemotePaths.add(targetPath);
                         render();
                     });
                 }

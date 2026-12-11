@@ -607,22 +607,45 @@ struct UuFileTransferModalView: View {
                 currentRemotePath = obj["path"] as? String ?? currentRemotePath
                 parentRemotePath = obj["parent"] as? String ?? ""
                 let rawEntries = obj["entries"] as? [[String: Any]] ?? []
+                let isRoots = currentRemotePath.isEmpty || currentRemotePath == "@roots"
+                let winSep = currentRemotePath.contains("\\")
+                    || (currentRemotePath.count >= 2 && currentRemotePath[currentRemotePath.index(after: currentRemotePath.startIndex)] == ":")
+                let sep = winSep ? "\\" : "/"
                 remoteEntries = rawEntries.map { item in
-                    RemoteEntry(
-                        name: item["name"] as? String ?? "",
-                        path: item["path"] as? String ?? "",
-                        kind: item["kind"] as? String ?? "file",
-                        sizeBytes: (item["sizeBytes"] as? NSNumber)?.int64Value ?? -1
+                    let name = item["name"] as? String ?? ""
+                    var fullPath = item["path"] as? String ?? ""
+                    if fullPath.isEmpty && !name.isEmpty {
+                        if isRoots {
+                            fullPath = name
+                        } else if currentRemotePath.hasSuffix("/") || currentRemotePath.hasSuffix("\\") {
+                            fullPath = currentRemotePath + name
+                        } else {
+                            fullPath = currentRemotePath + sep + name
+                        }
+                    }
+                    let rawKind = (item["kind"] as? String ?? "").lowercased()
+                    let isDir = (item["directory"] as? Bool ?? false)
+                        || (item["is_dir"] as? Bool ?? false)
+                        || rawKind == "dir" || rawKind == "directory"
+                        || rawKind == "drive" || rawKind == "root" || isRoots
+                    let resolvedKind = isRoots ? "drive" : (isDir ? "dir" : "file")
+                    let sizeVal = (item["size"] as? NSNumber)?.int64Value
+                        ?? (item["sizeBytes"] as? NSNumber)?.int64Value ?? -1
+                    return RemoteEntry(
+                        name: name,
+                        path: fullPath,
+                        kind: resolvedKind,
+                        sizeBytes: isDir ? -1 : sizeVal
                     )
                 }
                 listError = ""
             } else {
-                listError = obj["errorMessage"] as? String ?? "目录读取失败"
+                listError = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? "目录读取失败"
             }
-        } else if evType == "download_ack" {
+        } else if evType == "download_queued" || evType == "download_ack" || evType == "download_notice" {
             let ok = obj["ok"] as? Bool ?? false
             if !ok {
-                let err = obj["errorMessage"] as? String ?? "电脑端拒绝下载请求"
+                let err = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? "电脑端拒绝下载请求"
                 controller.showToast(err)
             }
         }
