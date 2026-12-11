@@ -20,8 +20,11 @@ case "$SIGN_IDENTITY" in
         SIGN_ARGS+=(--options runtime --timestamp)
         APP_ARGS+=(--entitlements "$SCRIPT_DIR/entitlements.plist")
         ;;
+    "Apple Development: "*)
+        APP_ARGS+=(--entitlements "$SCRIPT_DIR/entitlements.plist")
+        ;;
     *)
-        echo "CROSSDESK_MACOS_SIGN_IDENTITY must be a full Developer ID Application name or '-'." >&2
+        echo "CROSSDESK_MACOS_SIGN_IDENTITY must be a Developer ID Application, Apple Development name, or '-'." >&2
         exit 1
         ;;
 esac

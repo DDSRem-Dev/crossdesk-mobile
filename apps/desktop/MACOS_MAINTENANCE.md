@@ -27,6 +27,9 @@ xmake b macos_keyboard_capturer_test && xmake run macos_keyboard_capturer_test
 # 2. 编译 macOS 桌面端主程序
 xmake b crossdesk
 
-# 3. 打包为 CrossDesk.app 与 .pkg 安装包（Apple Silicon）
-./apps/desktop/scripts/macos/pkg_arm64.sh v1.7.9
+# 3. 打包为 CrossDesk.app 与 .pkg 安装包（Apple Silicon；建议传入本机 Apple Development 证书以稳定保持 TCC 权限）
+CROSSDESK_MACOS_SIGN_IDENTITY="Apple Development: <你的开发证书名称>" \
+  ./apps/desktop/scripts/macos/pkg_arm64.sh v1.7.9
 ```
+
+> 若从官方签名版本切换到本地开发证书签名版本，先在终端执行一次 `tccutil reset All cn.crossdesk.app`（或在系统设置里点 `−` 删除旧的 CrossDesk 条目后重新勾选「辅助功能」与「录屏与系统录音」），之后用同一开发证书重编升级不会再丢失权限。
