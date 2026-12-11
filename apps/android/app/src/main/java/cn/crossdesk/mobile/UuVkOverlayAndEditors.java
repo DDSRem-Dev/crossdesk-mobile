@@ -20,9 +20,11 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
+import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -30,12 +32,14 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.text.TextUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -176,43 +180,293 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     }
 
     // =========================================================================
-    // Widget Pixel Radius & Display Helpers
+    // Widget Pixel Radius, Semantic Two-Line Badges & Vector Glyph Drawing
     // =========================================================================
+    private enum GlyphKind {
+        NONE, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, SCROLL_ALL, SCROLL_UP, SCROLL_DOWN,
+        FOLDER_ROUND, FOLDER_TABLE, EYE, ZOOM, CAMERA, KEYBOARD
+    }
+
+    private record BadgeInfo(String primary, String secondary, GlyphKind glyph) {}
+
+    private static final String[] PLAN_CATEGORIES = {
+            "全部", "通用", "办公效率", "动作魂系", "开放二次元",
+            "射击战术", "MMO网游", "MOBA策略", "生存沙盒", "竞速模拟", "联机休闲"
+    };
+
+    private int libActiveTab = 0; // 0 = 内置方案, 1 = 我的方案
+    private String libSelectedCategory = "全部";
+    private String libSearchQuery = "";
+
     private float widgetRadiusPx(JSONObject w, float globalScale) {
         float density = getResources().getDisplayMetrics().density;
         JSONObject icon = w.optJSONObject("icon");
-        int rate = icon != null ? icon.optInt("rate", 5) : 5;
         String type = w.optString("type", "single_key");
         boolean isWheel = "direction_swipehold".equals(type) || "letter_wheel".equals(type);
-        float baseDp = isWheel ? (44f + rate * 3.2f) : (16f + rate * 2.1f);
+        float baseDp;
+        if (icon != null && icon.has("rate") && !icon.isNull("rate")) {
+            int rate = Math.max(1, Math.min(20, icon.optInt("rate", 5)));
+            baseDp = isWheel ? (44f + rate * 3.2f) : (16f + rate * 2.1f);
+        } else if (icon != null && icon.has("radius") && !icon.isNull("radius")) {
+            float rad = (float) icon.optDouble("radius", isWheel ? 60.0 : 22.0);
+            baseDp = isWheel ? Math.max(46f, Math.min(86f, rad)) : Math.max(16f, Math.min(34f, rad));
+        } else {
+            baseDp = isWheel ? 60f : 22f;
+        }
         return baseDp * density * globalScale;
     }
 
-    private String shortDisplayForWidget(JSONObject w) {
+    private BadgeInfo badgeInfoForWidget(JSONObject w) {
         String type = w.optString("type", "single_key");
         String label = w.optString("label", "");
-        String disp = w.optString("display_name", "");
-        String desc = w.optString("description", "");
-        if ("collection_round".equals(type)) return desc.isEmpty() ? "轮盘夹" : desc;
-        if ("collection_table".equals(type)) return desc.isEmpty() ? "表格夹" : desc;
-        if ("macro_key".equals(type)) return desc.isEmpty() ? (disp.isEmpty() ? "宏" : disp) : desc;
-        if ("combination_key".equals(type)) return desc.isEmpty() ? (disp.isEmpty() ? label : disp) : desc;
-        if ("directional_mouse_scroll".equals(type)) return "滚轮↕";
+        String disp = w.optString("display_name", "").trim();
+        String desc = w.optString("description", "").trim();
+
+        if ("collection_round".equals(type)) {
+            return new BadgeInfo(desc.isEmpty() ? "轮盘" : desc, "", GlyphKind.FOLDER_ROUND);
+        }
+        if ("collection_table".equals(type)) {
+            return new BadgeInfo(desc.isEmpty() ? "列表" : desc, "", GlyphKind.FOLDER_TABLE);
+        }
+        if ("directional_mouse_scroll".equals(type)) {
+            return new BadgeInfo(desc, "", GlyphKind.SCROLL_ALL);
+        }
         if ("oneway_mouse_scroll".equals(type)) {
             JSONObject ex = w.optJSONObject("extra");
             boolean down = ex != null && "down".equalsIgnoreCase(ex.optString("direction"));
-            return down ? "滚轮↓" : "滚轮↑";
+            return new BadgeInfo(desc, "", down ? GlyphKind.SCROLL_DOWN : GlyphKind.SCROLL_UP);
         }
-        return switch (label) {
-            case "MOUSE_PRIMARY" -> "左键";
-            case "MOUSE_SECONDARY" -> "右键";
-            case "MOUSE_TERTIARY" -> "中键";
-            case "visibility_switch" -> "显隐";
-            case "keyboard_switch" -> "键盘";
-            case "right_mouse_mode" -> "视角";
-            case "quick_zoom" -> "放大";
-            default -> !disp.isEmpty() ? disp : label;
+        switch (label) {
+            case "MOUSE_PRIMARY":
+                return new BadgeInfo(desc, "", GlyphKind.MOUSE_LEFT);
+            case "MOUSE_SECONDARY":
+                return new BadgeInfo(desc, "", GlyphKind.MOUSE_RIGHT);
+            case "MOUSE_TERTIARY":
+                return new BadgeInfo(desc, "", GlyphKind.MOUSE_MIDDLE);
+            case "visibility_switch":
+                return new BadgeInfo("", "", GlyphKind.EYE);
+            case "quick_zoom":
+                return new BadgeInfo("", "", GlyphKind.ZOOM);
+            case "right_mouse_mode":
+                return new BadgeInfo("", "", GlyphKind.CAMERA);
+            case "keyboard_switch":
+                return new BadgeInfo("", "", GlyphKind.KEYBOARD);
+            default:
+                break;
+        }
+        if ("macro_key".equals(type)) {
+            return new BadgeInfo(desc.isEmpty() ? (disp.isEmpty() ? "宏" : disp) : desc, "", GlyphKind.NONE);
+        }
+        if ("combination_key".equals(type)) {
+            if (!desc.isEmpty() && !disp.isEmpty() && !desc.equalsIgnoreCase(disp)) {
+                return new BadgeInfo(desc, disp, GlyphKind.NONE);
+            }
+            return new BadgeInfo(!desc.isEmpty() ? desc : (disp.isEmpty() ? label : disp), "", GlyphKind.NONE);
+        }
+        String keyText = !disp.isEmpty() ? disp : label;
+        if (!desc.isEmpty() && !keyText.isEmpty() && !desc.equalsIgnoreCase(keyText)) {
+            return new BadgeInfo(desc, keyText, GlyphKind.NONE);
+        }
+        return new BadgeInfo(!desc.isEmpty() ? desc : keyText, "", GlyphKind.NONE);
+    }
+
+    private String shortDisplayForWidget(JSONObject w) {
+        BadgeInfo info = badgeInfoForWidget(w);
+        if (!info.primary().isEmpty()) return info.primary();
+        return switch (info.glyph()) {
+            case MOUSE_LEFT -> "左键";
+            case MOUSE_RIGHT -> "右键";
+            case MOUSE_MIDDLE -> "中键";
+            case SCROLL_ALL -> "滚轮↕";
+            case SCROLL_UP -> "滚轮↑";
+            case SCROLL_DOWN -> "滚轮↓";
+            case FOLDER_ROUND -> "轮盘夹";
+            case FOLDER_TABLE -> "列表夹";
+            case EYE -> "显隐";
+            case ZOOM -> "放大";
+            case CAMERA -> "视角";
+            case KEYBOARD -> "键盘";
+            case NONE -> w.optString("label", "");
         };
+    }
+
+    private static String[] wheelDirectionLabels(String rawLabel) {
+        if (rawLabel != null && rawLabel.toUpperCase(Locale.ROOT).contains("UP")) {
+            return new String[]{"↑", "←", "↓", "→"};
+        }
+        if (rawLabel != null && !rawLabel.isEmpty()) {
+            String[] parts = rawLabel.split("\\+");
+            if (parts.length >= 4) {
+                return new String[]{parts[0], parts[1], parts[2], parts[3]};
+            }
+        }
+        return new String[]{"W", "A", "S", "D"};
+    }
+
+    private static void drawFittedText(Canvas canvas, Paint paint, String text, float cx, float cy,
+                                       float maxWidth, float baseTextSize, float minTextSize) {
+        if (text == null || text.isEmpty()) return;
+        float sz = baseTextSize;
+        paint.setTextSize(sz);
+        while (paint.measureText(text) > maxWidth && sz > minTextSize) {
+            sz -= 1.2f;
+            paint.setTextSize(sz);
+        }
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, paint);
+    }
+
+    private static void drawMouseGlyph(Canvas canvas, Paint fillP, Paint strokeP, RectF rect,
+                                       float cx, float cy, float size, GlyphKind highlight, int alpha255) {
+        float mw = size * 0.72f;
+        float mh = size * 1.02f;
+        float left = cx - mw / 2f;
+        float top = cy - mh / 2f;
+        float rad = mw * 0.46f;
+        float splitY = top + mh * 0.44f;
+
+        rect.set(left, top, left + mw, top + mh);
+        fillP.setShader(null);
+        fillP.setStyle(Paint.Style.FILL);
+        fillP.setColor(Color.argb(Math.round(44f * alpha255 / 255f), 255, 255, 255));
+        canvas.drawRoundRect(rect, rad, rad, fillP);
+
+        Path clipPath = new Path();
+        clipPath.addRoundRect(rect, rad, rad, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(clipPath);
+        fillP.setColor(Color.argb(Math.min(255, alpha255 + 20), 0x3A, 0x7B, 0xFC));
+        if (highlight == GlyphKind.MOUSE_LEFT) {
+            canvas.drawRect(left, top, cx, splitY, fillP);
+        } else if (highlight == GlyphKind.MOUSE_RIGHT) {
+            canvas.drawRect(cx, top, left + mw, splitY, fillP);
+        } else if (highlight == GlyphKind.MOUSE_MIDDLE) {
+            RectF wr = new RectF(cx - mw * 0.14f, top + mh * 0.10f, cx + mw * 0.14f, top + mh * 0.36f);
+            canvas.drawRoundRect(wr, mw * 0.12f, mw * 0.12f, fillP);
+        }
+        canvas.restore();
+
+        strokeP.setShader(null);
+        strokeP.setStyle(Paint.Style.STROKE);
+        strokeP.setColor(Color.argb(Math.round(230f * alpha255 / 255f), 255, 255, 255));
+        strokeP.setStrokeWidth(Math.max(2f, size * 0.065f));
+        canvas.drawRoundRect(rect, rad, rad, strokeP);
+        strokeP.setStrokeWidth(Math.max(1.5f, size * 0.05f));
+        canvas.drawLine(left, splitY, left + mw, splitY, strokeP);
+        canvas.drawLine(cx, top, cx, splitY, strokeP);
+    }
+
+    private static void drawBadgeContent(Canvas canvas, BadgeInfo badge, boolean isPill,
+                                         float cx, float cy, float r, int alpha255, float density,
+                                         Paint fillP, Paint strokeP, Paint textP, Paint subP, RectF rect) {
+        int textAlpha = Math.min(255, alpha255 + 40);
+        textP.setColor(Color.WHITE);
+        textP.setAlpha(textAlpha);
+        subP.setColor(Color.WHITE);
+        subP.setAlpha(Math.round(textAlpha * 0.80f));
+
+        switch (badge.glyph()) {
+            case MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE -> {
+                boolean hasCap = !badge.primary().isEmpty();
+                drawMouseGlyph(canvas, fillP, strokeP, rect, cx, cy + (hasCap ? -r * 0.18f : 0f),
+                        hasCap ? r * 0.86f : r * 1.12f, badge.glyph(), alpha255);
+                if (hasCap) {
+                    drawFittedText(canvas, subP, badge.primary(), cx, cy + r * 0.44f,
+                            r * 1.7f, Math.max(7.5f * density, Math.min(10f * density, r * 0.34f)), 6.5f * density);
+                }
+            }
+            case SCROLL_ALL, SCROLL_UP, SCROLL_DOWN -> {
+                String sym = badge.glyph() == GlyphKind.SCROLL_ALL ? "⇅"
+                        : (badge.glyph() == GlyphKind.SCROLL_UP ? "▲" : "▼");
+                drawFittedText(canvas, textP, sym, cx, cy, r * 2f,
+                        Math.max(11f * density, Math.min(16f * density, r * 0.62f)), 8f * density);
+            }
+            case FOLDER_ROUND -> {
+                boolean hasCap = !badge.primary().isEmpty();
+                float sr = hasCap ? r * 0.34f : r * 0.48f;
+                float iy = hasCap ? (cy - r * 0.22f) : cy;
+                strokeP.setShader(null);
+                strokeP.setStyle(Paint.Style.STROKE);
+                strokeP.setColor(Color.argb(textAlpha, 255, 255, 255));
+                strokeP.setStrokeWidth(Math.max(1.5f, r * 0.06f));
+                canvas.drawCircle(cx, iy, sr, strokeP);
+                strokeP.setStrokeWidth(Math.max(1.1f, r * 0.045f));
+                for (int k = 0; k < 3; k++) {
+                    double a = k * Math.PI / 3.0;
+                    float dx = (float) Math.cos(a) * sr;
+                    float dy = (float) Math.sin(a) * sr;
+                    canvas.drawLine(cx - dx, iy - dy, cx + dx, iy + dy, strokeP);
+                }
+                if (hasCap) {
+                    drawFittedText(canvas, textP, badge.primary(), cx, cy + r * 0.34f,
+                            r * 1.7f, Math.max(8f * density, Math.min(11f * density, r * 0.38f)), 6.5f * density);
+                }
+            }
+            case FOLDER_TABLE -> {
+                String txt = "⊞ " + (badge.primary().isEmpty() ? "列表" : badge.primary());
+                drawFittedText(canvas, textP, txt, cx, cy, r * 2.3f,
+                        Math.max(9.5f * density, Math.min(13f * density, r * 0.48f)), 7f * density);
+            }
+            case EYE -> {
+                // Crisp vector eye outline + pupil
+                strokeP.setShader(null);
+                strokeP.setStyle(Paint.Style.STROKE);
+                strokeP.setColor(Color.argb(textAlpha, 255, 255, 255));
+                strokeP.setStrokeWidth(Math.max(1.8f, r * 0.075f));
+                float ew = r * 0.54f, eh = r * 0.32f;
+                Path eye = new Path();
+                eye.moveTo(cx - ew, cy);
+                eye.quadTo(cx, cy - eh * 1.6f, cx + ew, cy);
+                eye.quadTo(cx, cy + eh * 1.6f, cx - ew, cy);
+                canvas.drawPath(eye, strokeP);
+                fillP.setShader(null);
+                fillP.setStyle(Paint.Style.FILL);
+                fillP.setColor(Color.argb(textAlpha, 255, 255, 255));
+                canvas.drawCircle(cx, cy, r * 0.16f, fillP);
+            }
+            case ZOOM -> {
+                // Crisp magnifier + plus
+                strokeP.setShader(null);
+                strokeP.setStyle(Paint.Style.STROKE);
+                strokeP.setColor(Color.argb(textAlpha, 255, 255, 255));
+                strokeP.setStrokeWidth(Math.max(1.8f, r * 0.075f));
+                float lr = r * 0.34f;
+                float lcx = cx - r * 0.08f, lcy = cy - r * 0.08f;
+                canvas.drawCircle(lcx, lcy, lr, strokeP);
+                canvas.drawLine(lcx + lr * 0.72f, lcy + lr * 0.72f, cx + r * 0.46f, cy + r * 0.46f, strokeP);
+                canvas.drawLine(lcx - lr * 0.42f, lcy, lcx + lr * 0.42f, lcy, strokeP);
+                canvas.drawLine(lcx, lcy - lr * 0.42f, lcx, lcy + lr * 0.42f, strokeP);
+            }
+            case CAMERA -> {
+                // Crisp 3D view crosshair icon
+                strokeP.setShader(null);
+                strokeP.setStyle(Paint.Style.STROKE);
+                strokeP.setColor(Color.argb(textAlpha, 255, 255, 255));
+                strokeP.setStrokeWidth(Math.max(1.8f, r * 0.075f));
+                float cr = r * 0.36f;
+                canvas.drawCircle(cx, cy, cr, strokeP);
+                canvas.drawLine(cx - cr * 1.35f, cy, cx - cr * 0.65f, cy, strokeP);
+                canvas.drawLine(cx + cr * 0.65f, cy, cx + cr * 1.35f, cy, strokeP);
+                canvas.drawLine(cx, cy - cr * 1.35f, cx, cy - cr * 0.65f, strokeP);
+                canvas.drawLine(cx, cy + cr * 0.65f, cx, cy + cr * 1.35f, strokeP);
+            }
+            case KEYBOARD -> {
+                drawFittedText(canvas, textP, "⌨", cx, cy, r * 1.8f,
+                        Math.max(11f * density, Math.min(16f * density, r * 0.60f)), 8f * density);
+            }
+            case NONE -> {
+                float maxW = isPill ? (r * 2.30f) : (r * 1.72f);
+                if (!badge.secondary().isEmpty()) {
+                    drawFittedText(canvas, textP, badge.primary(), cx, cy - r * 0.24f,
+                            maxW, Math.max(8.5f * density, Math.min(12.5f * density, r * 0.44f)), 6.5f * density);
+                    drawFittedText(canvas, subP, badge.secondary(), cx, cy + r * 0.30f,
+                            maxW, Math.max(7f * density, Math.min(10f * density, r * 0.34f)), 5.8f * density);
+                } else {
+                    drawFittedText(canvas, textP, badge.primary(), cx, cy,
+                            maxW, Math.max(9.5f * density, Math.min(14f * density, r * 0.50f)), 6.8f * density);
+                }
+            }
+        }
     }
 
     // =========================================================================
@@ -423,13 +677,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 canvas.drawArc(ovalRect, -90f, 360f * Math.max(0.03f, macroProgress), false, arcPaint);
             }
 
-            String text = shortDisplayForWidget(w);
-            textPaint.setTextSize(Math.max(10f * density, Math.min(14f * density, r * 0.54f)));
+            BadgeInfo badge = badgeInfoForWidget(w);
             textPaint.setShadowLayer(2f * density, 0f, 0.5f * density, LiquidGlass.GLASS_TEXT_SHADOW);
-            textPaint.setAlpha(Math.min(255, alpha255 + 40));
-            Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float ty = cy - (fm.ascent + fm.descent) / 2f;
-            canvas.drawText(text, cx, ty, textPaint);
+            drawBadgeContent(canvas, badge, isPill, cx, cy, r, alpha255, density,
+                    fillPaint, strokePaint, textPaint, subTextPaint, ovalRect);
         }
 
         private void draw8WayWheelWidget(Canvas canvas, JSONObject w, float cx, float cy, float r,
@@ -475,9 +726,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             }
 
             // Direction labels (W/A/S/D or Arrows)
-            String rawLabel = w.optString("label", "W+A+S+D");
-            boolean arrows = rawLabel.contains("Up");
-            String[] dirs = arrows ? new String[]{"↑", "←", "↓", "→"} : new String[]{"W", "A", "S", "D"};
+            String[] dirs = wheelDirectionLabels(w.optString("label", "W+A+S+D"));
             subTextPaint.setTextSize(11.5f * density);
             subTextPaint.setAlpha(Math.min(255, alpha255 + 30));
             Paint.FontMetrics fm = subTextPaint.getFontMetrics();
@@ -940,36 +1189,39 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     }
 
     // =========================================================================
-    // Layer 7A: Plan Library Modal (Light Theme) & Global VK Settings
+    // Layer 7A: Plan Library Modal (Builtin 490 + Custom, Search, Categories, Preview)
     // =========================================================================
     void openPlanLibraryModal() {
         Context ctx = getContext();
+        FrameLayout root = new FrameLayout(ctx);
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.BRAND_BLUE));
-        int pad = UuTheme.dp(ctx, 16);
-        page.setPadding(pad, UuTheme.dp(ctx, 12), pad, UuTheme.dp(ctx, 12));
+        int pad = UuTheme.dp(ctx, 14);
+        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
 
-        // Top Bar (responsive 2-row header on narrow portrait widths)
         int availW = getWidth() > 0 ? getWidth() : ctx.getResources().getDisplayMetrics().widthPixels;
-        boolean compactWidth = availW < UuTheme.dp(ctx, 520);
+        boolean compactWidth = availW < UuTheme.dp(ctx, 560);
+        int numColumns = availW >= UuTheme.dp(ctx, 760) ? 3 : (availW >= UuTheme.dp(ctx, 520) ? 2 : 1);
 
-        TextView backBtn = UuTheme.label(ctx, "‹ 返回", 14, UuTheme.TEXT_PRIMARY_LIGHT, true);
-        backBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
+        // Top Header Bar
+        TextView backBtn = UuTheme.label(ctx, "‹ 返回", 14, LiquidGlass.INK_PRIMARY, true);
+        backBtn.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
         backBtn.setOnClickListener(v -> closeModal());
 
-        TextView title = UuTheme.label(ctx, "虚拟按键方案管理", 16, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        TextView title = UuTheme.label(ctx, "操控方案", 16, LiquidGlass.INK_PRIMARY, true);
         title.setSingleLine(true);
 
         TextView settingsBtn = UuTheme.pillButton(ctx, "全局设置", false, this::showGlobalVkSettingsDialog);
         TextView importBtn = UuTheme.pillButton(ctx, "导入JSON", false, this::showImportPlanDialog);
-        TextView newBtn = UuTheme.pillButton(ctx, "＋ 新建方案", true, () -> {
+        TextView newBtn = UuTheme.pillButton(ctx, "＋ 新建", true, () -> {
             try {
                 JSONObject blank = new JSONObject();
                 blank.put("plan_id", "");
                 JSONObject info = new JSONObject();
                 info.put("name", "自定义方案");
                 info.put("source", "custom");
+                info.put("category", "自定义");
                 blank.put("config_info", info);
                 blank.put("virtual_keys", new JSONArray());
                 JSONObject saved = prefs.upsertUserVkPlan(blank);
@@ -989,17 +1241,15 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(backBtn);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
         if (compactWidth) {
             top.addView(newBtn);
             page.addView(top);
-
             LinearLayout subBar = new LinearLayout(ctx);
             subBar.setOrientation(LinearLayout.HORIZONTAL);
             subBar.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subLp.topMargin = UuTheme.dp(ctx, 8);
+            subLp.topMargin = UuTheme.dp(ctx, 6);
             subLp.bottomMargin = UuTheme.dp(ctx, 6);
             subBar.addView(settingsBtn);
             LinearLayout.LayoutParams imLp = new LinearLayout.LayoutParams(
@@ -1019,129 +1269,530 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             top.addView(newBtn, nwLp);
             page.addView(top);
         }
+
+        List<UuPrefs.BuiltinPlanMeta> allBuiltins = UuPrefs.loadBuiltinVkCatalog();
+        List<JSONObject> allUsers = prefs.loadUserVkPlans();
+
+        // Tab Strip + Live Search Bar
+        LinearLayout tabRow = new LinearLayout(ctx);
+        tabRow.setOrientation(compactWidth ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        tabRow.setGravity(compactWidth ? Gravity.LEFT : Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        trLp.topMargin = UuTheme.dp(ctx, 6);
+        trLp.bottomMargin = UuTheme.dp(ctx, 6);
+
+        LinearLayout tabsGroup = new LinearLayout(ctx);
+        tabsGroup.setOrientation(LinearLayout.HORIZONTAL);
+        tabsGroup.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tabBuiltin = UuTheme.label(ctx, "内置方案 (" + allBuiltins.size() + ")", 12.5f, Color.WHITE, true);
+        TextView tabCustom = UuTheme.label(ctx, "我的方案 (" + allUsers.size() + ")", 12.5f, Color.WHITE, true);
+        int tpH = UuTheme.dp(ctx, 12), tpV = UuTheme.dp(ctx, 6);
+        tabBuiltin.setPadding(tpH, tpV, tpH, tpV);
+        tabCustom.setPadding(tpH, tpV, tpH, tpV);
+        tabsGroup.addView(tabBuiltin);
+        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tcLp.leftMargin = UuTheme.dp(ctx, 6);
+        tabsGroup.addView(tabCustom, tcLp);
+
+        EditText searchInput = LiquidGlass.styledInput(ctx, "搜索游戏、办公或简称 (如 魔兽/LOL/CAD)…",
+                InputType.TYPE_CLASS_TEXT);
+        searchInput.setSingleLine(true);
+        searchInput.setTextSize(12.5f);
+        searchInput.setText(libSearchQuery);
+        searchInput.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
+
+        tabRow.addView(tabsGroup);
+        if (compactWidth) {
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 36));
+            sLp.topMargin = UuTheme.dp(ctx, 6);
+            tabRow.addView(searchInput, sLp);
+        } else {
+            View spc = new View(ctx);
+            tabRow.addView(spc, new LinearLayout.LayoutParams(0, 1, 1f));
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                    UuTheme.dp(ctx, 290), UuTheme.dp(ctx, 34));
+            tabRow.addView(searchInput, sLp);
+        }
+        page.addView(tabRow, trLp);
+
+        // Category Filter Chips (Horizontal Scroll, visible on Builtin tab)
+        HorizontalScrollView catScroll = new HorizontalScrollView(ctx);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout catStrip = new LinearLayout(ctx);
+        catStrip.setOrientation(LinearLayout.HORIZONTAL);
+        catScroll.addView(catStrip);
+        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        csLp.bottomMargin = UuTheme.dp(ctx, 6);
+        page.addView(catScroll, csLp);
+
         page.addView(UuTheme.divider(ctx, false));
 
-        // Plans Scroll List
-        ScrollView scroll = new ScrollView(ctx);
-        LinearLayout listCol = new LinearLayout(ctx);
-        listCol.setOrientation(LinearLayout.VERTICAL);
-        listCol.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 12));
+        // Recycled GridView for 120fps scrolling across all 490 built-in plans
+        GridView gridView = new GridView(ctx);
+        gridView.setNumColumns(numColumns);
+        gridView.setHorizontalSpacing(UuTheme.dp(ctx, 8));
+        gridView.setVerticalSpacing(UuTheme.dp(ctx, 8));
+        gridView.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 12));
+        gridView.setClipToPadding(false);
+        gridView.setSelector(android.R.color.transparent);
 
-        List<JSONObject> plans = prefs.loadAllVkPlans();
-        String activeId = prefs.activeVkPlanId();
-        for (JSONObject plan : plans) {
-            String pid = plan.optString("plan_id");
-            JSONObject info = plan.optJSONObject("config_info");
-            String name = info != null ? info.optString("name", "未命名方案") : "未命名方案";
-            boolean builtin = "default_pc".equals(pid) || (info != null && "builtin".equals(info.optString("source")));
-            boolean isCurrent = pid.equals(activeId);
-            JSONArray keys = plan.optJSONArray("virtual_keys");
-            int keyCount = keys != null ? keys.length() : 0;
+        TextView emptyLabel = UuTheme.label(ctx, "未找到匹配的方案", 13f, LiquidGlass.INK_SECONDARY, false);
+        emptyLabel.setGravity(Gravity.CENTER);
+        emptyLabel.setPadding(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36));
+        emptyLabel.setVisibility(GONE);
 
-            LinearLayout card = new LinearLayout(ctx);
-            card.setOrientation(LinearLayout.HORIZONTAL);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            int cp = UuTheme.dp(ctx, 12);
-            card.setPadding(cp, cp, cp, cp);
-            card.setBackground(isCurrent
-                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_LG)
-                    : LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
-            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cLp.bottomMargin = UuTheme.dp(ctx, 8);
-            card.setLayoutParams(cLp);
+        List<Object> filteredItems = new ArrayList<>();
 
-            LinearLayout metaCol = new LinearLayout(ctx);
-            metaCol.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout titleRow = new LinearLayout(ctx);
-            titleRow.setOrientation(LinearLayout.HORIZONTAL);
-            titleRow.setGravity(Gravity.CENTER_VERTICAL);
-            titleRow.addView(UuTheme.label(ctx, name, 14.5f, LiquidGlass.INK_PRIMARY, true));
-            if (isCurrent) {
-                TextView badge = LiquidGlass.microBadge(ctx, "使用中",
-                        LiquidGlass.ACCENT_EMERALD_GLASS,
-                        LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.55f),
-                        LiquidGlass.INK_PRIMARY);
-                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-2, -2);
-                bLp.leftMargin = UuTheme.dp(ctx, 8);
-                titleRow.addView(badge, bLp);
+        Runnable[] refreshRef = new Runnable[1];
+        BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return filteredItems.size(); }
+            @Override public Object getItem(int position) { return filteredItems.get(position); }
+            @Override public long getItemId(int position) { return position; }
+
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                Object obj = filteredItems.get(position);
+                String activeId = prefs.activeVkPlanId();
+                String pid, name, category, subMeta;
+                boolean has3d = false;
+                boolean builtin;
+                if (obj instanceof UuPrefs.BuiltinPlanMeta m) {
+                    pid = m.planId();
+                    name = m.name();
+                    category = m.category();
+                    subMeta = m.widgetCount() + " 键";
+                    has3d = m.has3dView();
+                    builtin = true;
+                } else {
+                    JSONObject p = (JSONObject) obj;
+                    pid = p.optString("plan_id");
+                    JSONObject info = p.optJSONObject("config_info");
+                    name = info != null ? info.optString("name", "未命名方案") : "未命名方案";
+                    category = "自定义";
+                    JSONArray arr = p.optJSONArray("virtual_keys");
+                    subMeta = (arr != null ? arr.length() : 0) + " 键";
+                    builtin = false;
+                }
+                boolean isCur = pid.equals(activeId);
+
+                LinearLayout card = new LinearLayout(ctx);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                int cpH = UuTheme.dp(ctx, 10), cpV = UuTheme.dp(ctx, 9);
+                card.setPadding(cpH, cpV, cpH, cpV);
+                card.setBackground(isCur
+                        ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_MD)
+                        : LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_MD));
+
+                LinearLayout metaCol = new LinearLayout(ctx);
+                metaCol.setOrientation(LinearLayout.VERTICAL);
+
+                LinearLayout titleRow = new LinearLayout(ctx);
+                titleRow.setOrientation(LinearLayout.HORIZONTAL);
+                titleRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView nameTv = UuTheme.label(ctx, name, 13f, isCur ? LiquidGlass.ACCENT_BLUE : LiquidGlass.INK_PRIMARY, true);
+                nameTv.setSingleLine(true);
+                nameTv.setEllipsize(TextUtils.TruncateAt.END);
+                titleRow.addView(nameTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                if (isCur) {
+                    TextView badge = LiquidGlass.microBadge(ctx, "使用中",
+                            LiquidGlass.ACCENT_EMERALD_GLASS,
+                            LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.55f),
+                            LiquidGlass.INK_PRIMARY);
+                    LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-2, -2);
+                    bLp.leftMargin = UuTheme.dp(ctx, 4);
+                    titleRow.addView(badge, bLp);
+                }
+                metaCol.addView(titleRow);
+
+                LinearLayout subRow = new LinearLayout(ctx);
+                subRow.setOrientation(LinearLayout.HORIZONTAL);
+                subRow.setGravity(Gravity.CENTER_VERTICAL);
+                subRow.setPadding(0, UuTheme.dp(ctx, 3), 0, 0);
+                TextView catTv = UuTheme.label(ctx, category, 9.5f, LiquidGlass.INK_SECONDARY, false);
+                catTv.setPadding(UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1));
+                catTv.setBackground(UuTheme.roundRect(0x1CFFFFFF, UuTheme.dpF(ctx, 4), 0, 0));
+                subRow.addView(catTv);
+                if (has3d) {
+                    TextView v3d = UuTheme.label(ctx, "3D视角", 9.5f, LiquidGlass.ACCENT_BLUE, true);
+                    v3d.setPadding(UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1));
+                    v3d.setBackground(UuTheme.roundRect(0x2A3A7BFC, UuTheme.dpF(ctx, 4), 0, 0));
+                    LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(-2, -2);
+                    vLp.leftMargin = UuTheme.dp(ctx, 4);
+                    subRow.addView(v3d, vLp);
+                }
+                TextView cntTv = UuTheme.label(ctx, subMeta, 10.5f, LiquidGlass.INK_SECONDARY, false);
+                LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(-2, -2);
+                kLp.leftMargin = UuTheme.dp(ctx, 5);
+                subRow.addView(cntTv, kLp);
+                metaCol.addView(subRow);
+
+                card.addView(metaCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView applyBtn = UuTheme.pillButton(ctx, isCur ? "使用中" : "应用", !isCur, () -> {
+                    prefs.setActiveVkPlanId(pid);
+                    prefs.setKeymappingEnabled(true);
+                    reloadActivePlanIntoEngine();
+                    callbacks.onActivePlanApplied();
+                    callbacks.onToast("已应用方案：" + name);
+                    if (refreshRef[0] != null) refreshRef[0].run();
+                });
+                LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(-2, -2);
+                aLp.leftMargin = UuTheme.dp(ctx, 6);
+                card.addView(applyBtn, aLp);
+
+                card.setOnClickListener(v -> {
+                    JSONObject fullPlan = builtin ? UuPrefs.loadBuiltinVkPlan(pid) : (JSONObject) obj;
+                    if (fullPlan != null) {
+                        showPlanPreviewOverlay(root, fullPlan, builtin, refreshRef[0]);
+                    }
+                });
+                return card;
             }
-            metaCol.addView(titleRow);
-            TextView subLabel = UuTheme.label(ctx,
-                    (builtin ? "内置官方默认方案" : "自定义方案") + " · 共 " + keyCount + " 个控件",
-                    12f, UuTheme.TEXT_SECONDARY_LIGHT, false);
-            LiquidGlass.setTabular(subLabel);
-            subLabel.setPadding(0, UuTheme.dp(ctx, 3), 0, 0);
-            metaCol.addView(subLabel);
-            card.addView(metaCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        };
+        gridView.setAdapter(adapter);
 
-            TextView applyBtn = UuTheme.pillButton(ctx, isCurrent ? "使用中" : "应用", !isCurrent, () -> {
-                prefs.setActiveVkPlanId(pid);
-                prefs.setKeymappingEnabled(true);
-                reloadActivePlanIntoEngine();
-                callbacks.onActivePlanApplied();
-                callbacks.onToast("已应用方案：" + name);
-                openPlanLibraryModal();
-            });
-            card.addView(applyBtn);
+        Runnable rebuildCategoriesAndList = () -> {
+            // Update tab visuals
+            tabBuiltin.setBackground(libActiveTab == 0
+                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM)
+                    : UuTheme.roundRect(0x16FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+            tabBuiltin.setTextColor(libActiveTab == 0 ? Color.WHITE : LiquidGlass.INK_SECONDARY);
+            tabCustom.setBackground(libActiveTab == 1
+                    ? LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM)
+                    : UuTheme.roundRect(0x16FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+            tabCustom.setTextColor(libActiveTab == 1 ? Color.WHITE : LiquidGlass.INK_SECONDARY);
 
-            TextView editBtn = UuTheme.pillButton(ctx, "编辑", false, () -> openCanvasEditorForPlan(plan));
-            LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            eLp.leftMargin = UuTheme.dp(ctx, 6);
-            card.addView(editBtn, eLp);
+            List<JSONObject> latestUsers = prefs.loadUserVkPlans();
+            tabCustom.setText("我的方案 (" + latestUsers.size() + ")");
+            catScroll.setVisibility(libActiveTab == 0 ? VISIBLE : GONE);
 
-            TextView moreBtn = UuTheme.pillButton(ctx, "⋯", false, () -> showPlanMoreDialog(plan, name, builtin));
-            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            mLp.leftMargin = UuTheme.dp(ctx, 6);
-            card.addView(moreBtn, mLp);
+            catStrip.removeAllViews();
+            if (libActiveTab == 0) {
+                for (String cat : PLAN_CATEGORIES) {
+                    boolean sel = cat.equals(libSelectedCategory);
+                    TextView chip = UuTheme.label(ctx, cat, 11.5f, sel ? Color.WHITE : LiquidGlass.INK_SECONDARY, sel);
+                    chip.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5));
+                    chip.setBackground(UuTheme.roundRect(sel ? UuTheme.BRAND_BLUE : 0x18FFFFFF, UuTheme.dpF(ctx, 14), 0, 0));
+                    chip.setOnClickListener(v -> {
+                        libSelectedCategory = cat;
+                        if (refreshRef[0] != null) refreshRef[0].run();
+                    });
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-2, -2);
+                    cLp.rightMargin = UuTheme.dp(ctx, 6);
+                    catStrip.addView(chip, cLp);
+                }
+            }
 
-            listCol.addView(card);
-        }
+            filteredItems.clear();
+            String q = libSearchQuery.trim().toLowerCase(Locale.ROOT);
+            if (libActiveTab == 0) {
+                for (UuPrefs.BuiltinPlanMeta m : allBuiltins) {
+                    if (!"全部".equals(libSelectedCategory) && !libSelectedCategory.equals(m.category())) {
+                        continue;
+                    }
+                    if (!q.isEmpty()) {
+                        boolean match = m.name().toLowerCase(Locale.ROOT).contains(q)
+                                || m.category().toLowerCase(Locale.ROOT).contains(q)
+                                || m.tags().toLowerCase(Locale.ROOT).contains(q);
+                        if (!match) continue;
+                    }
+                    filteredItems.add(m);
+                }
+            } else {
+                for (JSONObject p : latestUsers) {
+                    JSONObject info = p.optJSONObject("config_info");
+                    String n = info != null ? info.optString("name", "") : "";
+                    if (!q.isEmpty() && !n.toLowerCase(Locale.ROOT).contains(q)) continue;
+                    filteredItems.add(p);
+                }
+            }
+            adapter.notifyDataSetChanged();
+            boolean isEmpty = filteredItems.isEmpty();
+            emptyLabel.setVisibility(isEmpty ? VISIBLE : GONE);
+            gridView.setVisibility(isEmpty ? GONE : VISIBLE);
+            if (isEmpty) {
+                emptyLabel.setText(libActiveTab == 0
+                        ? "未找到匹配的内置方案，可尝试英文简称（如 wow / lol / cs2 / cad）"
+                        : (latestUsers.isEmpty() ? "暂无自定义方案，可点击「新建」或从内置方案中「复制」" : "未找到匹配的自定义方案"));
+            }
+        };
+        refreshRef[0] = rebuildCategoriesAndList;
 
-        scroll.addView(listCol);
-        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        showModal(page, this::closeModal);
+        tabBuiltin.setOnClickListener(v -> {
+            libActiveTab = 0;
+            rebuildCategoriesAndList.run();
+        });
+        tabCustom.setOnClickListener(v -> {
+            libActiveTab = 1;
+            rebuildCategoriesAndList.run();
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                libSearchQuery = s != null ? s.toString() : "";
+                rebuildCategoriesAndList.run();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        page.addView(emptyLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        page.addView(gridView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        rebuildCategoriesAndList.run();
+        root.addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        showModal(root, this::closeModal);
     }
 
-    private void showPlanMoreDialog(JSONObject plan, String name, boolean builtin) {
+    private void showPlanPreviewOverlay(FrameLayout host, JSONObject plan, boolean builtin, Runnable onRefresh) {
         Context ctx = getContext();
-        List<String> items = new ArrayList<>();
-        items.add("复制为新方案");
-        items.add("导出 JSON 到剪贴板");
-        if (!builtin) items.add("删除此方案");
+        String pid = plan.optString("plan_id", "default_pc");
+        JSONObject info = plan.optJSONObject("config_info");
+        String name = info != null ? info.optString("name", "未命名方案") : "未命名方案";
+        String category = info != null ? info.optString("category", builtin ? "内置方案" : "自定义") : "内置方案";
+        JSONObject gvc = plan.optJSONObject("game_view_control");
+        boolean has3d = gvc != null && gvc.optBoolean("is_open", false);
+        JSONArray allKeys = plan.optJSONArray("virtual_keys");
+        int totalCount = allKeys != null ? allKeys.length() : 0;
+        List<JSONObject> topKeys = new ArrayList<>();
+        if (allKeys != null) {
+            for (int i = 0; i < allKeys.length(); i++) {
+                JSONObject w = allKeys.optJSONObject(i);
+                if (w != null && !w.has("collection_info")) topKeys.add(w);
+            }
+        }
+        boolean isCur = pid.equals(prefs.activeVkPlanId());
 
-        new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle(name)
-                .setItems(items.toArray(new String[0]), (d, which) -> {
-                    d.dismiss();
-                    if (which == 0) {
-                        try {
-                            JSONObject dup = new JSONObject(plan.toString());
-                            dup.put("plan_id", "");
-                            JSONObject info = dup.optJSONObject("config_info");
-                            if (info != null) info.put("name", name + " 副本");
-                            prefs.upsertUserVkPlan(dup);
-                            callbacks.onToast("已创建方案副本");
-                            openPlanLibraryModal();
-                        } catch (Exception ignored) {
-                        }
-                    } else if (which == 1) {
-                        ClipboardManager cm = ctx.getSystemService(ClipboardManager.class);
-                        if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("CrossDesk_VK_Plan", plan.toString()));
-                            callbacks.onToast("方案 JSON 已复制到本机剪贴板");
-                        }
-                    } else if (which == 2 && !builtin) {
-                        prefs.deleteUserVkPlan(plan.optString("plan_id"));
-                        reloadActivePlanIntoEngine();
-                        callbacks.onToast("方案已删除");
-                        openPlanLibraryModal();
-                    }
-                })
-                .setNegative("取消", null)
-                .show();
+        FrameLayout scrim = new FrameLayout(ctx);
+        scrim.setBackgroundColor(0x9E000000);
+        scrim.setClickable(true);
+        Runnable dismiss = () -> host.removeView(scrim);
+        scrim.setOnClickListener(v -> dismiss.run());
+
+        int availW = Math.max(UuTheme.dp(ctx, 290), (getWidth() > 0 ? getWidth() : ctx.getResources().getDisplayMetrics().widthPixels) - UuTheme.dp(ctx, 32));
+        int availH = Math.max(UuTheme.dp(ctx, 240), (getHeight() > 0 ? getHeight() : ctx.getResources().getDisplayMetrics().heightPixels) - UuTheme.dp(ctx, 28));
+        int modalW = Math.min(availW, UuTheme.dp(ctx, 640));
+        int canvasH = Math.max(UuTheme.dp(ctx, 150), Math.min(availH - UuTheme.dp(ctx, 108), Math.round(modalW * 9f / 16f)));
+
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(LiquidGlass.auroraModalShell(ctx, LiquidGlass.AuroraPreset.BRAND_BLUE, LiquidGlass.R_2XL));
+        card.setClipToOutline(true);
+        card.setClickable(true);
+
+        // Header
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 8));
+
+        LinearLayout hdrMeta = new LinearLayout(ctx);
+        hdrMeta.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout titleRow = new LinearLayout(ctx);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(UuTheme.label(ctx, name, 15f, LiquidGlass.INK_PRIMARY, true));
+        TextView catBadge = UuTheme.label(ctx, category, 10f, LiquidGlass.INK_SECONDARY, true);
+        catBadge.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2));
+        catBadge.setBackground(UuTheme.roundRect(0x20FFFFFF, UuTheme.dpF(ctx, 8), 0, 0));
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(-2, -2);
+        cbLp.leftMargin = UuTheme.dp(ctx, 6);
+        titleRow.addView(catBadge, cbLp);
+        if (has3d) {
+            TextView b3d = UuTheme.label(ctx, "3D视角", 10f, LiquidGlass.ACCENT_BLUE, true);
+            b3d.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2));
+            b3d.setBackground(UuTheme.roundRect(0x2E3A7BFC, UuTheme.dpF(ctx, 8), 0, 0));
+            LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(-2, -2);
+            b3Lp.leftMargin = UuTheme.dp(ctx, 5);
+            titleRow.addView(b3d, b3Lp);
+        }
+        hdrMeta.addView(titleRow);
+        hdrMeta.addView(UuTheme.label(ctx,
+                "共 " + totalCount + " 个控件（桌面 " + topKeys.size() + " 个，收纳夹内 " + Math.max(0, totalCount - topKeys.size()) + " 个）",
+                11f, LiquidGlass.INK_SECONDARY, false));
+        hdr.addView(hdrMeta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView closeX = UuTheme.label(ctx, "✕", 16f, LiquidGlass.INK_SECONDARY, true);
+        closeX.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 4));
+        closeX.setOnClickListener(v -> dismiss.run());
+        hdr.addView(closeX);
+        card.addView(hdr);
+
+        // Live 16:9 Scaled Keymap Preview Canvas
+        PreviewVkCanvas previewView = new PreviewVkCanvas(ctx, topKeys);
+        previewView.setBackground(UuTheme.roundRect(0xFF121A2C, UuTheme.dpF(ctx, 12), UuTheme.dp(ctx, 1), 0x26FFFFFF));
+        previewView.setClipToOutline(true);
+        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, canvasH);
+        pvLp.leftMargin = UuTheme.dp(ctx, 12);
+        pvLp.rightMargin = UuTheme.dp(ctx, 12);
+        card.addView(previewView, pvLp);
+
+        // Bottom Action Bar
+        LinearLayout actionsRow = new LinearLayout(ctx);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setGravity(Gravity.CENTER_VERTICAL);
+        actionsRow.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 10));
+
+        if (!builtin) {
+            TextView delBtn = UuTheme.label(ctx, "删除", 12f, LiquidGlass.ACCENT_CORAL, true);
+            delBtn.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
+            delBtn.setBackground(UuTheme.roundRect(0x28FF5A5F, UuTheme.dpF(ctx, 8), 0, 0));
+            delBtn.setOnClickListener(v -> {
+                prefs.deleteUserVkPlan(pid);
+                reloadActivePlanIntoEngine();
+                callbacks.onActivePlanApplied();
+                callbacks.onToast("方案已删除");
+                dismiss.run();
+                if (onRefresh != null) onRefresh.run();
+            });
+            actionsRow.addView(delBtn);
+        }
+        actionsRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView exportBtn = UuTheme.pillButton(ctx, "导出", false, () -> {
+            ClipboardManager cm = ctx.getSystemService(ClipboardManager.class);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("CrossDesk_VK_Plan", plan.toString()));
+                callbacks.onToast("方案 JSON 已复制到剪贴板");
+            }
+        });
+        actionsRow.addView(exportBtn);
+
+        TextView copyBtn = UuTheme.pillButton(ctx, "复制", false, () -> {
+            try {
+                JSONObject dup = new JSONObject(plan.toString());
+                dup.put("plan_id", "");
+                JSONObject ci = dup.optJSONObject("config_info");
+                if (ci == null) { ci = new JSONObject(); dup.put("config_info", ci); }
+                ci.put("name", name + " 副本");
+                ci.put("source", "custom");
+                prefs.upsertUserVkPlan(dup);
+                callbacks.onToast("已复制到「我的方案」");
+                if (onRefresh != null) onRefresh.run();
+            } catch (Exception ignored) {
+            }
+        });
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(-2, -2);
+        cpLp.leftMargin = UuTheme.dp(ctx, 6);
+        actionsRow.addView(copyBtn, cpLp);
+
+        TextView editBtn = UuTheme.pillButton(ctx, "编辑", false, () -> {
+            dismiss.run();
+            openCanvasEditorForPlan(plan);
+        });
+        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(-2, -2);
+        edLp.leftMargin = UuTheme.dp(ctx, 6);
+        actionsRow.addView(editBtn, edLp);
+
+        TextView applyBtn = UuTheme.pillButton(ctx, isCur ? "使用中" : "应用", true, () -> {
+            prefs.setActiveVkPlanId(pid);
+            prefs.setKeymappingEnabled(true);
+            reloadActivePlanIntoEngine();
+            callbacks.onActivePlanApplied();
+            callbacks.onToast("已应用方案：" + name);
+            dismiss.run();
+            if (onRefresh != null) onRefresh.run();
+        });
+        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(-2, -2);
+        apLp.leftMargin = UuTheme.dp(ctx, 6);
+        actionsRow.addView(applyBtn, apLp);
+
+        card.addView(actionsRow);
+        scrim.addView(card, new LayoutParams(modalW, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        host.addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private final class PreviewVkCanvas extends View {
+        private final List<JSONObject> widgets;
+        private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokeP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint subP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+
+        PreviewVkCanvas(Context ctx, List<JSONObject> widgets) {
+            super(ctx);
+            this.widgets = widgets;
+            textP.setColor(Color.WHITE);
+            textP.setTextAlign(Paint.Align.CENTER);
+            textP.setTypeface(Typeface.DEFAULT_BOLD);
+            subP.setColor(0xCCFFFFFF);
+            subP.setTextAlign(Paint.Align.CENTER);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 10 || h <= 10) return;
+            float density = getResources().getDisplayMetrics().density;
+
+            // Subtle 4x4 reference grid
+            strokeP.setShader(null);
+            strokeP.setStyle(Paint.Style.STROKE);
+            strokeP.setColor(0x0EFFFFFF);
+            strokeP.setStrokeWidth(1f);
+            for (int i = 1; i < 4; i++) {
+                float gx = w * i / 4f;
+                float gy = h * i / 4f;
+                canvas.drawLine(gx, 0, gx, h, strokeP);
+                canvas.drawLine(0, gy, w, gy, strokeP);
+            }
+
+            float scale = Math.max(0.42f, Math.min(0.82f, (h / density) / 390f));
+            for (JSONObject item : widgets) {
+                String type = item.optString("type", "single_key");
+                JSONObject icon = item.optJSONObject("icon");
+                JSONObject pos = icon != null ? icon.optJSONObject("position") : null;
+                float cx = (float) (pos != null ? pos.optDouble("rel_x", 50.0) : 50.0) / 100f * w;
+                float cy = (float) (pos != null ? pos.optDouble("rel_y", 50.0) : 50.0) / 100f * h;
+                float r = Math.max(9f * density, widgetRadiusPx(item, scale));
+
+                if ("direction_swipehold".equals(type) || "letter_wheel".equals(type)) {
+                    fillP.setShader(null);
+                    fillP.setStyle(Paint.Style.FILL);
+                    fillP.setColor(0x28FFFFFF);
+                    canvas.drawCircle(cx, cy, r, fillP);
+                    strokeP.setColor(0x88FFFFFF);
+                    strokeP.setStrokeWidth(1.1f * density);
+                    canvas.drawCircle(cx, cy, r, strokeP);
+                    fillP.setColor(0x66FFFFFF);
+                    canvas.drawCircle(cx, cy, r * 0.25f, fillP);
+                    String[] dirs = wheelDirectionLabels(item.optString("label", "W+A+S+D"));
+                    float lr = r * 0.66f;
+                    float ds = Math.max(7f * density, r * 0.26f);
+                    drawFittedText(canvas, textP, dirs[0], cx, cy - lr, r, ds, 6f * density);
+                    drawFittedText(canvas, textP, dirs[1], cx - lr, cy, r, ds, 6f * density);
+                    drawFittedText(canvas, textP, dirs[2], cx, cy + lr, r, ds, 6f * density);
+                    drawFittedText(canvas, textP, dirs[3], cx + lr, cy, r, ds, 6f * density);
+                    continue;
+                }
+
+                boolean isPill = "combination_key".equals(type) || "collection_table".equals(type)
+                        || "directional_mouse_scroll".equals(type);
+                fillP.setShader(null);
+                fillP.setStyle(Paint.Style.FILL);
+                fillP.setColor(0x2EFFFFFF);
+                strokeP.setColor(0x99FFFFFF);
+                strokeP.setStrokeWidth(1f * density);
+                if (isPill) {
+                    float hw = r * 1.28f, hh = r * 0.88f;
+                    rect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                    canvas.drawRoundRect(rect, hh, hh, fillP);
+                    canvas.drawRoundRect(rect, hh, hh, strokeP);
+                } else {
+                    canvas.drawCircle(cx, cy, r, fillP);
+                    canvas.drawCircle(cx, cy, r, strokeP);
+                }
+                BadgeInfo badge = badgeInfoForWidget(item);
+                drawBadgeContent(canvas, badge, isPill, cx, cy, r, 230, density * scale,
+                        fillP, strokeP, textP, subP, rect);
+            }
+        }
     }
 
     private void showImportPlanDialog() {
@@ -1155,7 +1806,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 .setView(input)
                 .setNegative("取消", null)
                 .setPositive("导入", () -> {
-                    String raw = input.getText().toString().trim();
+                    String raw = input.getText().toString().trim().replace("\uFEFF", "");
                     try {
                         JSONObject parsed = new JSONObject(raw);
                         if (!parsed.has("virtual_keys")) {
@@ -1166,7 +1817,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                         JSONObject saved = prefs.upsertUserVkPlan(parsed);
                         if (saved != null) {
                             prefs.setActiveVkPlanId(saved.optString("plan_id"));
+                            prefs.setKeymappingEnabled(true);
                             reloadActivePlanIntoEngine();
+                            callbacks.onActivePlanApplied();
+                            libActiveTab = 1;
                             callbacks.onToast("方案导入成功");
                             openPlanLibraryModal();
                         }
@@ -1474,11 +2128,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
             View node;
             if (isWheelDial) {
-                String[] dirs = w.optString("label", "W+A+S+D").split("\\+");
-                final String dU = dirs.length > 0 && !dirs[0].isEmpty() ? dirs[0] : "W";
-                final String dL = dirs.length > 1 && !dirs[1].isEmpty() ? dirs[1] : "A";
-                final String dD = dirs.length > 2 && !dirs[2].isEmpty() ? dirs[2] : "S";
-                final String dR = dirs.length > 3 && !dirs[3].isEmpty() ? dirs[3] : "D";
+                String[] dirs = wheelDirectionLabels(w.optString("label", "W+A+S+D"));
+                final String dU = dirs[0], dL = dirs[1], dD = dirs[2], dR = dirs[3];
                 final boolean selFinal = selected;
                 node = new View(ctx) {
                     private final Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1509,8 +2160,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     }
                 };
             } else {
-                TextView tvNode = UuTheme.label(ctx, shortDisplayForWidget(w), 11.5f, Color.WHITE, true);
+                BadgeInfo badge = badgeInfoForWidget(w);
+                String labelText = !badge.secondary().isEmpty()
+                        ? (badge.primary() + "\n" + badge.secondary())
+                        : shortDisplayForWidget(w);
+                TextView tvNode = UuTheme.label(ctx, labelText, badge.secondary().isEmpty() ? 11.5f : 9.5f, Color.WHITE, true);
                 tvNode.setGravity(Gravity.CENTER);
+                tvNode.setMaxLines(2);
+                tvNode.setLineSpacing(0f, 0.92f);
                 tvNode.setBackground(UuTheme.roundRect(
                         selected ? UuTheme.VK_LOCKED_FILL : 0x88181A22,
                         boxH / 2f,

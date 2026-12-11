@@ -248,6 +248,22 @@ final class UuNativeEngine implements AutoCloseable {
         catch (Exception ignored) { return new JSONObject(); }
     }
 
+    static JSONArray getBuiltinVkPlanCatalog() {
+        try { return new JSONArray(nGetBuiltinVkPlanCatalogJson()); }
+        catch (Exception ignored) { return new JSONArray(); }
+    }
+
+    static JSONObject getBuiltinVkPlan(String planId) {
+        if (planId == null || planId.isEmpty()) return null;
+        try {
+            String raw = nGetBuiltinVkPlanJson(planId);
+            if (raw == null || raw.isEmpty()) return null;
+            return new JSONObject(raw);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     static String formatChord(String canonicalChord, String platform) {
         return nFormatChord(canonicalChord == null ? "" : canonicalChord,
                 platform == null ? "windows" : platform);
@@ -410,6 +426,8 @@ final class UuNativeEngine implements AutoCloseable {
     private static native void nCollapseAllVkFolders(long handle);
     private static native String nTick(long handle, long nowMs, long[] outNextWake);
     private static native String nGetStaticCatalogJson(String platform);
+    private static native String nGetBuiltinVkPlanCatalogJson();
+    private static native String nGetBuiltinVkPlanJson(String planId);
     private static native String nFormatChord(String canonicalChord, String platform);
     private static native String nComputeWheelGeometryJson(int rate, float scale, float density, int slotCountN);
     private static native String nComputeTableGeometryJson(int rate, float scale, float density, int slotCountN, int nonEmptyK);

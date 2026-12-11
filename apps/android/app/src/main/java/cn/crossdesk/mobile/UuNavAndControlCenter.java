@@ -566,9 +566,7 @@ final class UuNavAndControlCenter extends FrameLayout {
                 });
 
         if (kmEnabled && !voDisabled) {
-            JSONObject activePlan = prefs.findVkPlan(prefs.activeVkPlanId());
-            JSONObject planInfo = activePlan.optJSONObject("config_info");
-            String planName = planInfo != null ? planInfo.optString("name", "默认键鼠方案") : "默认键鼠方案";
+            String planName = prefs.activeVkPlanName();
 
             vkCard.addView(UuTheme.divider(ctx, true));
             addNavRow(ctx, vkCard, R.drawable.uu_ic_keymapping, "切换操控方案", planName, () -> {

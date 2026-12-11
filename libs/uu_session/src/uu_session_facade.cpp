@@ -255,6 +255,40 @@ void UuSessionFacade::TriggerSystemAction(SystemActionKind kind) {
 void UuSessionFacade::SetActiveVkPlan(const VkPlanDocument& plan) {
   vk_.StopAllRuntimeInputs(macro_runner_, ledger_, pending_out_);
   vk_.SetActivePlan(plan, ledger_, pending_out_);
+
+  UuGestureArbiter::VkViewControlConfig cfg;
+  if (plan.game_view_control.has_value()) {
+    const auto& g = *plan.game_view_control;
+    cfg.has_config = true;
+    cfg.is_open = g.is_open && g.drag_enable;
+    cfg.game_touch_forbidden = g.game_touch_forbidden;
+    cfg.right_half_only = (g.zone == "right_half");
+    cfg.sens_x = std::clamp(g.sensitivity_x / 4.0f, 0.25f, 3.0f);
+    cfg.sens_y = std::clamp(g.sensitivity_y / 3.0f, 0.25f, 3.0f);
+    if (g.drag_type == "right") {
+      cfg.drag_button = 2;
+    } else if (g.drag_type == "left") {
+      cfg.drag_button = 1;
+    } else if (g.drag_type == "middle") {
+      cfg.drag_button = 3;
+    } else {
+      cfg.drag_button = 0;
+    }
+    cfg.move_to_click = g.drag_move_to_click;
+  } else {
+    cfg.has_config = false;
+    cfg.is_open = true;
+    cfg.sens_x = std::clamp(plan.viewport_x_sens, 0.25f, 3.0f);
+    cfg.sens_y = std::clamp(plan.viewport_y_sens, 0.25f, 3.0f);
+  }
+  gesture_.SetVkViewControl(cfg);
+  gesture_.SetVkCameraSensitivity(vk_.GlobalSettings().camera_sensitivity);
+}
+
+void UuSessionFacade::SetVkGlobalSettings(const VkGlobalSettings& settings) {
+  vk_.SetGlobalSettings(settings);
+  gesture_.SetVkPinchZoomAllowed(settings.pinch_zoom_enabled);
+  gesture_.SetVkCameraSensitivity(settings.camera_sensitivity);
 }
 
 void UuSessionFacade::OnVkWidgetTouchDown(int32_t widget_id, float x_px, float y_px,

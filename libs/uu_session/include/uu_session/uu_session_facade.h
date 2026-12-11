@@ -77,6 +77,7 @@ class UuSessionFacade {
 
   // Gaming Virtual Controls (VKWidget)
   void SetActiveVkPlan(const VkPlanDocument& plan);
+  void SetVkGlobalSettings(const VkGlobalSettings& settings);
   UuVkEngine& VkEngine() { return vk_; }
   const UuVkEngine& VkEngine() const { return vk_; }
   MacroSequenceRunner& MacroRunner() { return macro_runner_; }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <unordered_map>
 
 #include "uu_session/uu_embedded_data.h"
 
@@ -11,6 +12,48 @@ namespace crossdesk::uu {
 namespace {
 constexpr int64_t kOneWayScrollIntervalMs = 160;
 constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
+
+bool JsonBool(const nlohmann::json& obj, const char* key, bool fallback) {
+  auto it = obj.find(key);
+  if (it == obj.end() || it->is_null()) return fallback;
+  if (it->is_boolean()) return it->get<bool>();
+  if (it->is_number_integer()) return it->get<int64_t>() != 0;
+  return fallback;
+}
+
+int32_t JsonInt(const nlohmann::json& obj, const char* key, int32_t fallback) {
+  auto it = obj.find(key);
+  if (it == obj.end() || it->is_null()) return fallback;
+  if (it->is_number_integer()) return static_cast<int32_t>(it->get<int64_t>());
+  if (it->is_number_float()) return static_cast<int32_t>(std::lround(it->get<double>()));
+  return fallback;
+}
+
+float JsonFloat(const nlohmann::json& obj, const char* key, float fallback) {
+  auto it = obj.find(key);
+  if (it == obj.end() || it->is_null()) return fallback;
+  if (it->is_number()) return static_cast<float>(it->get<double>());
+  return fallback;
+}
+
+std::string JsonStr(const nlohmann::json& obj, const char* key, const std::string& fallback = "") {
+  auto it = obj.find(key);
+  if (it == obj.end() || it->is_null()) return fallback;
+  if (it->is_string()) return it->get<std::string>();
+  return fallback;
+}
+
+std::string JsonIdToKey(const nlohmann::json& val) {
+  if (val.is_string()) return val.get<std::string>();
+  if (val.is_number_integer()) return std::to_string(val.get<int64_t>());
+  return {};
+}
+
+bool IsFunctionalWidget(const VkWidgetConfig& w) {
+  if (w.type != "single_key" && w.type != "function_key") return false;
+  return w.label == "visibility_switch" || w.label == "keyboard_switch" ||
+         w.label == "right_mouse_mode" || w.label == "quick_zoom";
+}
 
 std::array<std::string, 4> SplitWheelDirections(std::string_view label) {
   // UU format: "W+A+S+D" or "DPAD_UP+DPAD_LEFT+DPAD_DOWN+DPAD_RIGHT" -> [0]=Up, [1]=Left, [2]=Down, [3]=Right
@@ -41,71 +84,149 @@ VkPlanDocument UuVkEngine::LoadDefaultPlan() {
 
 std::optional<VkPlanDocument> UuVkEngine::ParsePlanJson(std::string_view json_text,
                                                         std::string_view fallback_id) {
+  if (json_text.size() >= 3 && static_cast<unsigned char>(json_text[0]) == 0xEF &&
+      static_cast<unsigned char>(json_text[1]) == 0xBB &&
+      static_cast<unsigned char>(json_text[2]) == 0xBF) {
+    json_text.remove_prefix(3);
+  }
   nlohmann::json root = nlohmann::json::parse(json_text, nullptr, false);
   if (root.is_discarded()) return std::nullopt;
   if (root.is_array() && !root.empty()) root = root[0];
   if (!root.is_object()) return std::nullopt;
 
   VkPlanDocument doc;
-  doc.plan_id = root.value("plan_id", std::string(fallback_id));
+  doc.plan_id = JsonStr(root, "plan_id", std::string(fallback_id));
   if (root.contains("config_info") && root["config_info"].is_object()) {
     const auto& ci = root["config_info"];
-    doc.name = ci.value("name", "默认方案");
-    doc.source = ci.value("source", "custom");
-    doc.viewport_x_sens = ci.value("viewport_x_sens", 1.0f);
-    doc.viewport_y_sens = ci.value("viewport_y_sens", 1.0f);
+    doc.name = JsonStr(ci, "name", "默认方案");
+    doc.source = JsonStr(ci, "source", "custom");
+    doc.category = JsonStr(ci, "category", "通用");
+    doc.viewport_x_sens = JsonFloat(ci, "viewport_x_sens", 1.0f);
+    doc.viewport_y_sens = JsonFloat(ci, "viewport_y_sens", 1.0f);
   }
 
-  int32_t next_auto_id = 1;
-  if (root.contains("virtual_keys") && root["virtual_keys"].is_array()) {
-    for (const auto& item : root["virtual_keys"]) {
-      if (!item.is_object()) continue;
-      VkWidgetConfig w;
-      w.id = item.value("id", next_auto_id++);
-      next_auto_id = std::max(next_auto_id, w.id + 1);
-      w.type = item.value("type", "single_key");
-      w.label = item.value("label", "");
-      w.display_name = item.value("display_name", w.label);
-      w.description = item.value("description", "");
+  if (root.contains("game_view_control") && root["game_view_control"].is_object()) {
+    const auto& gvc_j = root["game_view_control"];
+    VkGameViewControl gvc;
+    gvc.is_open = JsonBool(gvc_j, "is_open", false);
+    gvc.game_touch_forbidden = JsonBool(gvc_j, "game_touch_forbidden", false);
+    gvc.auto_hide_open = JsonBool(gvc_j, "auto_hide_open", false);
+    if (gvc_j.contains("config") && gvc_j["config"].is_object()) {
+      const auto& cfg = gvc_j["config"];
+      gvc.sensitivity_x = JsonFloat(cfg, "sensitivity_x", 4.0f);
+      gvc.sensitivity_y = JsonFloat(cfg, "sensitivity_y", 3.0f);
+      gvc.zone = JsonStr(cfg, "zone", "full");
+    }
+    if (gvc_j.contains("in_scene") && gvc_j["in_scene"].is_object() &&
+        gvc_j["in_scene"].contains("drag") && gvc_j["in_scene"]["drag"].is_object()) {
+      const auto& dr = gvc_j["in_scene"]["drag"];
+      gvc.drag_enable = JsonBool(dr, "enable", true);
+      gvc.drag_type = JsonStr(dr, "type", "mouse");
+      gvc.drag_mouse_move = JsonStr(dr, "mouse_move", "relative");
+      gvc.drag_move_to_click = JsonBool(dr, "move_to_click", false);
+    }
+    doc.game_view_control = std::move(gvc);
+  }
 
-      // Protocol Cleanliness Rule (D3): Filter out unsupported side mouse buttons
-      if (w.label == "MOUSE_BACK" || w.label == "MOUSE_FORWARD") {
+  // Two-pass widget ID normalization supporting integer, string (UU official JSONs), and missing IDs,
+  // while preserving collection_info.owner_id parent-child links losslessly.
+  if (root.contains("virtual_keys") && root["virtual_keys"].is_array()) {
+    const auto& vk_arr = root["virtual_keys"];
+    std::unordered_map<std::string, int32_t> orig_to_int_id;
+    std::vector<int32_t> assigned_ids;
+    std::vector<const nlohmann::json*> kept_items;
+    kept_items.reserve(vk_arr.size());
+    assigned_ids.reserve(vk_arr.size());
+
+    std::unordered_map<int32_t, bool> used_int_ids;
+    int32_t next_auto_id = 1;
+    for (const auto& item : vk_arr) {
+      if (!item.is_object()) continue;
+      const std::string wt = JsonStr(item, "type", "single_key");
+      const std::string lb = JsonStr(item, "label", "");
+      if (wt == "single_key" && (lb == "MOUSE_BACK" || lb == "MOUSE_FORWARD")) {
         continue;
       }
+      int32_t id = 0;
+      auto id_it = item.find("id");
+      if (id_it != item.end() && id_it->is_number_integer()) {
+        const int32_t cand = static_cast<int32_t>(id_it->get<int64_t>());
+        if (cand > 0 && !used_int_ids[cand]) {
+          id = cand;
+        }
+      }
+      if (id <= 0) {
+        while (used_int_ids[next_auto_id]) ++next_auto_id;
+        id = next_auto_id++;
+      }
+      used_int_ids[id] = true;
+      next_auto_id = std::max(next_auto_id, id + 1);
+      if (id_it != item.end()) {
+        const std::string orig_key = JsonIdToKey(*id_it);
+        if (!orig_key.empty()) {
+          orig_to_int_id[orig_key] = id;
+        }
+      }
+      kept_items.push_back(&item);
+      assigned_ids.push_back(id);
+    }
+
+    for (std::size_t idx = 0; idx < kept_items.size(); ++idx) {
+      const auto& item = *kept_items[idx];
+      VkWidgetConfig w;
+      w.id = assigned_ids[idx];
+      w.type = JsonStr(item, "type", "single_key");
+      w.label = JsonStr(item, "label", "");
+      if (w.type == "direction_swipehold" && w.label.empty()) {
+        w.label = "W+A+S+D";
+      }
+      if (w.label == "DELETE") {
+        w.label = "FORWARD_DEL";
+      }
+      w.display_name = JsonStr(item, "display_name", w.label);
+      w.description = JsonStr(item, "description", "");
 
       if (item.contains("icon") && item["icon"].is_object()) {
         const auto& ic = item["icon"];
-        w.visible = ic.value("visibility", true);
-        w.radius_dp = ic.value("radius", 18.0f);
-        w.size_rate = std::clamp(ic.value("rate", 5), 1, 20);
-        if (ic.contains("alpha") && ic["alpha"].is_number_integer()) {
-          w.idle_alpha_pct = std::clamp(ic["alpha"].get<int32_t>(), 0, 100);
+        w.visible = JsonBool(ic, "visibility", true);
+        w.radius_dp = JsonFloat(ic, "radius", 18.0f);
+        w.size_rate = std::clamp(JsonInt(ic, "rate", 5), 1, 20);
+        if (ic.contains("alpha") && ic["alpha"].is_number()) {
+          w.idle_alpha_pct = std::clamp(JsonInt(ic, "alpha", 100), 0, 100);
         }
         if (ic.contains("position") && ic["position"].is_object()) {
-          w.rel_x_pct = ic["position"].value("rel_x", 50.0f);
-          w.rel_y_pct = ic["position"].value("rel_y", 50.0f);
+          w.rel_x_pct = JsonFloat(ic["position"], "rel_x", 50.0f);
+          w.rel_y_pct = JsonFloat(ic["position"], "rel_y", 50.0f);
         }
       }
 
       if (item.contains("extra") && item["extra"].is_object()) {
         const auto& ex = item["extra"];
-        w.press_can_be_dragged = ex.value("press_can_be_dragged", false);
-        w.press_and_lock = ex.value("press_and_lock", false);
-        w.movable_x_sens = ex.value("movable_x_sens", 1.0f);
-        w.movable_y_sens = ex.value("movable_y_sens", 1.0f);
-        w.quick_zoom_factor = ex.value("zoom_factor", 1.5f);
-        w.deadzone_percent = ex.value("deadzone_percent", 0.0f);
-        w.bind_quadrant = ex.value("bind_quadrant", 0);
-        w.scroll_sensitivity = std::clamp(ex.value("sensitivity", 50), 1, 100);
-        w.scroll_direction = ex.value("direction", "up");
-        w.round_part_slots = ex.value("round_part", 4);
+        w.press_can_be_dragged = JsonBool(ex, "press_can_be_dragged", false);
+        w.press_and_lock = JsonBool(ex, "press_and_lock", false);
+        w.movable_x_sens = JsonFloat(ex, "movable_x_sens", 1.0f);
+        w.movable_y_sens = JsonFloat(ex, "movable_y_sens", 1.0f);
+        w.quick_zoom_factor = JsonFloat(ex, "zoom_factor", 1.5f);
+        w.deadzone_percent = JsonFloat(ex, "deadzone_percent", 0.0f);
+        w.bind_quadrant = JsonInt(ex, "bind_quadrant", 0);
+        w.scroll_sensitivity = std::clamp(JsonInt(ex, "sensitivity", 50), 1, 100);
+        w.scroll_direction = JsonStr(ex, "direction", "up");
+        w.round_part_slots = JsonInt(ex, "round_part", 4);
       }
 
       if (item.contains("collection_info") && item["collection_info"].is_object()) {
         const auto& col = item["collection_info"];
-        if (col.contains("owner_id") && col["owner_id"].is_number_integer()) {
-          w.owner_folder_id = col["owner_id"].get<int32_t>();
-          w.folder_slot_index = col.value("index", -1);
+        auto oit = col.find("owner_id");
+        if (oit != col.end() && !oit->is_null()) {
+          const std::string okey = JsonIdToKey(*oit);
+          auto mit = orig_to_int_id.find(okey);
+          if (mit != orig_to_int_id.end()) {
+            w.owner_folder_id = mit->second;
+            w.folder_slot_index = JsonInt(col, "index", -1);
+          } else if (oit->is_number_integer()) {
+            w.owner_folder_id = static_cast<int32_t>(oit->get<int64_t>());
+            w.folder_slot_index = JsonInt(col, "index", -1);
+          }
         }
       }
 
@@ -189,18 +310,44 @@ nlohmann::json UuVkEngine::SerializePlanJson(const VkPlanDocument& plan) {
     vk_arr.push_back(std::move(obj));
   }
 
-  return {
+  nlohmann::json out = {
       {"plan_id", plan.plan_id},
       {"config_info",
        {
            {"name", plan.name},
            {"source", plan.source},
+           {"category", plan.category},
            {"plan_type", "keyboard"},
            {"viewport_x_sens", plan.viewport_x_sens},
            {"viewport_y_sens", plan.viewport_y_sens},
        }},
       {"virtual_keys", std::move(vk_arr)},
   };
+  if (plan.game_view_control.has_value()) {
+    const auto& gvc = *plan.game_view_control;
+    out["game_view_control"] = {
+        {"is_open", gvc.is_open},
+        {"game_touch_forbidden", gvc.game_touch_forbidden},
+        {"auto_hide_open", gvc.auto_hide_open},
+        {"config",
+         {
+             {"sensitivity_x", gvc.sensitivity_x},
+             {"sensitivity_y", gvc.sensitivity_y},
+             {"zone", gvc.zone},
+         }},
+        {"in_scene",
+         {
+             {"drag",
+              {
+                  {"enable", gvc.drag_enable},
+                  {"type", gvc.drag_type},
+                  {"mouse_move", gvc.drag_mouse_move},
+                  {"move_to_click", gvc.drag_move_to_click},
+              }},
+         }},
+    };
+  }
+  return out;
 }
 
 void UuVkEngine::SetActivePlan(const VkPlanDocument& plan, ReleaseLedger& ledger,
@@ -418,10 +565,12 @@ void UuVkEngine::OnWidgetTouchDown(int32_t widget_id, float touch_x_px, float to
     return;
   }
 
-  // single_key
-  if (w->label == "visibility_switch" || w->label == "keyboard_switch" ||
-      w->label == "right_mouse_mode" || w->label == "quick_zoom") {
+  // single_key & function_key
+  if (IsFunctionalWidget(*w)) {
     // Functional keys act on TouchUp per UU Spec §8.2
+    return;
+  }
+  if (w->type == "function_key") {
     return;
   }
 
@@ -542,7 +691,7 @@ void UuVkEngine::OnWidgetTouchUpOrCancel(int32_t widget_id, bool is_cancel, int6
     return;
   }
 
-  if (w->type == "single_key") {
+  if (w->type == "single_key" || w->type == "function_key") {
     if (!is_cancel) {
       if (w->label == "visibility_switch") {
         runtime_widgets_visible_ = !runtime_widgets_visible_;
@@ -569,6 +718,9 @@ void UuVkEngine::OnWidgetTouchUpOrCancel(int32_t widget_id, bool is_cancel, int6
         out.push_back(std::move(vp_cmd));
         return;
       }
+    }
+    if (w->type == "function_key") {
+      return;
     }
 
     if (!w->press_can_be_dragged && w->press_and_lock) {

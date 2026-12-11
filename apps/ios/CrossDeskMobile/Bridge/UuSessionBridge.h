@@ -101,6 +101,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)folderDraftCommand:(NSString *)commandJSON;
 
 + (NSString *)staticCatalogJSONForPlatform:(NSString *)platform;
++ (NSString *)builtinVkPlanCatalogJSON;
++ (NSString *)builtinVkPlanJSONForId:(NSString *)planId;
 + (NSString *)formatChord:(NSString *)canonicalChord forPlatform:(NSString *)platform;
 + (NSString *)computeWheelGeometryJSONWithRate:(NSInteger)rate
                                          scale:(float)scale

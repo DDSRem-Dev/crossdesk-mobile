@@ -10,6 +10,7 @@
 #include "uu_session/uu_folder_engine.h"
 #include "uu_session/uu_macro_engine.h"
 #include "uu_session/uu_session_facade.h"
+#include "uu_session/uu_vk_presets.h"
 
 namespace crossdesk::uu {
 namespace {
@@ -377,7 +378,7 @@ std::string UuBridgeContext::GetActiveVkPlanJson() {
 void UuBridgeContext::SetVkGlobalSettings(int opacity, float scale, int cam_sens, bool pinch,
                                           bool vibrate) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->facade.VkEngine().SetGlobalSettings({opacity, scale, cam_sens, pinch, vibrate});
+  impl_->facade.SetVkGlobalSettings({opacity, scale, cam_sens, pinch, vibrate});
 }
 
 std::string UuBridgeContext::OnVkTouch(int action, int widget_id, float x, float y, float dx,
@@ -579,6 +580,14 @@ std::string UuBridgeContext::GetStaticCatalogJson(const std::string& platform_st
            {"landscape", json::parse(data::GetFloatingKeyboardLayoutJson(land_kb), nullptr, false)},
        }},
   });
+}
+
+std::string UuBridgeContext::GetBuiltinVkPlanCatalogJson() {
+  return presets::GetBuiltinVkPresetCatalogJson();
+}
+
+std::string UuBridgeContext::GetBuiltinVkPlanJson(const std::string& plan_id) {
+  return presets::GetBuiltinVkPresetJson(plan_id);
 }
 
 std::string UuBridgeContext::FormatChord(const std::string& canonical_chord,

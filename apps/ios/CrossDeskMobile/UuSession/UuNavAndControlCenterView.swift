@@ -430,8 +430,7 @@ struct UuNavAndControlCenterOverlay: View {
                 )
 
                 if prefs.keymappingEnabled && !session.viewOnly {
-                    let plan = prefs.findVkPlan(id: prefs.activeVkPlanId)
-                    let planName = ((plan["config_info"] as? [String: Any])?["name"] as? String) ?? "默认键鼠方案"
+                    let planName = prefs.activeVkPlanName()
                     Divider().overlay(UuColors.dividerDark)
                     navRow(icon: "uu_ic_keymapping", title: "切换操控方案", detail: planName) {
                         closeControlCenter()

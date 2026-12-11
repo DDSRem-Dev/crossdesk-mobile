@@ -62,12 +62,27 @@ struct VkWidgetConfig {
   std::vector<MacroTimelineStep> macro_steps;
 };
 
+struct VkGameViewControl {
+  bool is_open = false;
+  bool game_touch_forbidden = false;
+  bool auto_hide_open = false;
+  float sensitivity_x = 4.0f;
+  float sensitivity_y = 3.0f;
+  std::string zone = "full";  // "full" or "right_half"
+  bool drag_enable = true;
+  std::string drag_type = "mouse";           // "mouse", "right", "left", "middle"
+  std::string drag_mouse_move = "relative";  // "relative", "absolute", ""
+  bool drag_move_to_click = false;
+};
+
 struct VkPlanDocument {
   std::string plan_id = "default_pc";
   std::string name = "默认方案";
   std::string source = "builtin";
+  std::string category = "通用";
   float viewport_x_sens = 1.0f;
   float viewport_y_sens = 1.0f;
+  std::optional<VkGameViewControl> game_view_control;
   std::vector<VkWidgetConfig> widgets;
 };
 

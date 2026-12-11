@@ -234,24 +234,107 @@ final class UuPrefsStore: ObservableObject {
         shortcutsRevision &+= 1
     }
 
+    struct BuiltinPlanMeta: Identifiable, Hashable {
+        let planId: String
+        let name: String
+        let category: String
+        let tags: String
+        let widgetCount: Int
+        let has3dView: Bool
+        var id: String { planId }
+    }
+
+    private static var cachedBuiltinCatalog: [BuiltinPlanMeta]?
+    private static var cachedBuiltinById: [String: BuiltinPlanMeta]?
+
+    static func loadBuiltinVkCatalog() -> [BuiltinPlanMeta] {
+        if let cached = cachedBuiltinCatalog { return cached }
+        let raw = UuSessionBridge.builtinVkPlanCatalogJSON()
+        var list: [BuiltinPlanMeta] = []
+        var byId: [String: BuiltinPlanMeta] = [:]
+        if let data = raw.data(using: .utf8),
+           let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+            list.reserveCapacity(arr.count)
+            for o in arr {
+                guard let pid = o["plan_id"] as? String, !pid.isEmpty else { continue }
+                let m = BuiltinPlanMeta(
+                    planId: pid,
+                    name: (o["name"] as? String) ?? "未命名方案",
+                    category: (o["category"] as? String) ?? "通用",
+                    tags: (o["tags"] as? String) ?? "",
+                    widgetCount: (o["widget_count"] as? Int) ?? 0,
+                    has3dView: (o["has_3d_view"] as? Bool) ?? false
+                )
+                list.append(m)
+                byId[pid] = m
+            }
+        }
+        cachedBuiltinById = byId
+        cachedBuiltinCatalog = list
+        return list
+    }
+
+    static func isBuiltinVkPlanId(_ planId: String) -> Bool {
+        if planId.isEmpty { return false }
+        if planId == "default_pc" || planId == "single_joystick" || planId.hasPrefix("uu_") {
+            return true
+        }
+        _ = loadBuiltinVkCatalog()
+        return cachedBuiltinById?[planId] != nil
+    }
+
+    static func loadBuiltinVkPlan(id planId: String) -> [String: Any]? {
+        let raw = UuSessionBridge.builtinVkPlanJSON(forId: planId)
+        guard !raw.isEmpty,
+              let data = raw.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        return normalizeWidgetIds(in: obj)
+    }
+
     static func normalizeWidgetIds(in plan: [String: Any]) -> [String: Any] {
         var copy = plan
         guard var arr = copy["virtual_keys"] as? [[String: Any]] else { return copy }
         var used = Set<Int>()
+        var origToNew: [String: Int] = [:]
         var nextId = 1
-        for w in arr {
-            if let id = w["id"] as? Int, id > 0, !used.contains(id) {
-                used.insert(id)
-                nextId = max(nextId, id + 1)
+        for idx in arr.indices {
+            let rawId = arr[idx]["id"]
+            var assigned = 0
+            if let num = rawId as? Int, num > 0, !used.contains(num) {
+                assigned = num
+            } else if let num = rawId as? NSNumber, !(rawId is Bool), num.intValue > 0, !used.contains(num.intValue) {
+                assigned = num.intValue
             }
+            if assigned <= 0 {
+                while used.contains(nextId) { nextId += 1 }
+                assigned = nextId
+                nextId += 1
+            }
+            used.insert(assigned)
+            nextId = max(nextId, assigned + 1)
+            if let s = rawId as? String, !s.isEmpty {
+                origToNew[s] = assigned
+            } else if let n = rawId as? Int {
+                origToNew[String(n)] = assigned
+            } else if let n = rawId as? NSNumber {
+                origToNew[n.stringValue] = assigned
+            }
+            arr[idx]["id"] = assigned
         }
         for idx in arr.indices {
-            if let id = arr[idx]["id"] as? Int, id > 0, used.remove(id) != nil {
-                continue
+            guard var col = arr[idx]["collection_info"] as? [String: Any],
+                  let rawOwner = col["owner_id"] else { continue }
+            let key: String
+            if let s = rawOwner as? String { key = s }
+            else if let n = rawOwner as? Int { key = String(n) }
+            else if let n = rawOwner as? NSNumber { key = n.stringValue }
+            else { continue }
+            if let mapped = origToNew[key] {
+                col["owner_id"] = mapped
+                arr[idx]["collection_info"] = col
             }
-            while used.contains(nextId) { nextId += 1 }
-            arr[idx]["id"] = nextId
-            nextId += 1
         }
         copy["virtual_keys"] = arr
         return copy
@@ -270,34 +353,49 @@ final class UuPrefsStore: ObservableObject {
         keymappingEnabled = preferences.gameMode
     }
 
-    func loadAllVkPlans() -> [[String: Any]] {
-        var out: [[String: Any]] = []
-        let catStr = UuSessionBridge.staticCatalogJSON(forPlatform: "windows")
-        if let data = catStr.data(using: .utf8),
-           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           var builtin = obj["defaultVkPlan"] as? [String: Any] {
-            builtin["plan_id"] = "default_pc"
-            var info = (builtin["config_info"] as? [String: Any]) ?? [:]
-            info["name"] = "默认键鼠方案"
-            info["source"] = "builtin"
-            builtin["config_info"] = info
-            out.append(Self.normalizeWidgetIds(in: builtin))
+    func activeVkPlanName() -> String {
+        let id = activeVkPlanId
+        for p in loadUserVkPlans() where (p["plan_id"] as? String) == id {
+            if let name = (p["config_info"] as? [String: Any])?["name"] as? String, !name.isEmpty {
+                return name
+            }
         }
+        _ = Self.loadBuiltinVkCatalog()
+        if let meta = Self.cachedBuiltinById?[id] {
+            return meta.name
+        }
+        return "默认键鼠方案"
+    }
+
+    func loadUserVkPlans() -> [[String: Any]] {
+        var out: [[String: Any]] = []
         if let raw = ud.string(forKey: "uu.ios.user_vk_plans_v1"),
            let data = raw.data(using: .utf8),
            let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
-            for p in arr where (p["plan_id"] as? String) != "default_pc" {
-                out.append(Self.normalizeWidgetIds(in: p))
+            for p in arr {
+                let pid = p["plan_id"] as? String ?? ""
+                if !Self.isBuiltinVkPlanId(pid) {
+                    out.append(Self.normalizeWidgetIds(in: p))
+                }
             }
         }
         return out
     }
 
-    func saveUserVkPlans(_ allPlans: [[String: Any]]) {
-        let userPlans = allPlans.filter { p in
+    func loadAllVkPlans() -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        if let def = Self.loadBuiltinVkPlan(id: "default_pc") {
+            out.append(def)
+        }
+        out.append(contentsOf: loadUserVkPlans())
+        return out
+    }
+
+    func saveUserVkPlans(_ plans: [[String: Any]]) {
+        let userPlans = plans.filter { p in
             let id = p["plan_id"] as? String ?? ""
             let src = (p["config_info"] as? [String: Any])?["source"] as? String ?? ""
-            return id != "default_pc" && src != "builtin"
+            return !Self.isBuiltinVkPlanId(id) && src != "builtin"
         }
         if let data = try? JSONSerialization.data(withJSONObject: userPlans),
            let raw = String(data: data, encoding: .utf8) {
@@ -307,11 +405,15 @@ final class UuPrefsStore: ObservableObject {
     }
 
     func findVkPlan(id: String) -> [String: Any] {
-        let all = loadAllVkPlans()
-        if let found = all.first(where: { ($0["plan_id"] as? String) == id }) {
-            return found
+        if !id.isEmpty {
+            if let found = loadUserVkPlans().first(where: { ($0["plan_id"] as? String) == id }) {
+                return found
+            }
+            if let builtin = Self.loadBuiltinVkPlan(id: id) {
+                return builtin
+            }
         }
-        return all.first ?? [:]
+        return Self.loadBuiltinVkPlan(id: "default_pc") ?? [:]
     }
 
     @discardableResult
@@ -319,11 +421,11 @@ final class UuPrefsStore: ObservableObject {
         var copy = plan
         var id = copy["plan_id"] as? String ?? ""
         var info = (copy["config_info"] as? [String: Any]) ?? [:]
-        if id.isEmpty || id == "default_pc" || (info["source"] as? String) == "builtin" {
+        if id.isEmpty || Self.isBuiltinVkPlanId(id) || (info["source"] as? String) == "builtin" {
             id = "plan_" + String(UUID().uuidString.prefix(8)).lowercased()
             copy["plan_id"] = id
             let curName = info["name"] as? String ?? ""
-            if curName.isEmpty || curName == "默认键鼠方案" {
+            if curName.isEmpty {
                 info["name"] = "我的方案"
             }
         }
@@ -331,21 +433,21 @@ final class UuPrefsStore: ObservableObject {
         copy["config_info"] = info
         copy = Self.normalizeWidgetIds(in: copy)
 
-        var all = loadAllVkPlans()
-        if let idx = all.firstIndex(where: { ($0["plan_id"] as? String) == id }) {
-            all[idx] = copy
+        var userPlans = loadUserVkPlans()
+        if let idx = userPlans.firstIndex(where: { ($0["plan_id"] as? String) == id }) {
+            userPlans[idx] = copy
         } else {
-            all.append(copy)
+            userPlans.append(copy)
         }
-        saveUserVkPlans(all)
+        saveUserVkPlans(userPlans)
         return copy
     }
 
     func deleteUserVkPlan(id: String) {
-        guard id != "default_pc" else { return }
-        var all = loadAllVkPlans()
-        all.removeAll { ($0["plan_id"] as? String) == id }
-        saveUserVkPlans(all)
+        guard !Self.isBuiltinVkPlanId(id) else { return }
+        var userPlans = loadUserVkPlans()
+        userPlans.removeAll { ($0["plan_id"] as? String) == id }
+        saveUserVkPlans(userPlans)
         if activeVkPlanId == id {
             activeVkPlanId = "default_pc"
         }

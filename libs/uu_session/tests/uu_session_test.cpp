@@ -2,6 +2,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "uu_session/uu_embedded_data.h"
@@ -12,6 +13,7 @@
 #include "uu_session/uu_session_facade.h"
 #include "uu_session/uu_viewport.h"
 #include "uu_session/uu_vk_engine.h"
+#include "uu_session/uu_vk_presets.h"
 
 using namespace crossdesk::uu;
 
@@ -442,6 +444,156 @@ void TestTouchCursorSafetyZoneRotationAndKeyboard() {
   }
 }
 
+void TestBuiltinVkPresetLibraryAnd3DView() {
+  std::size_t count = 0;
+  const auto* tbl = crossdesk::uu::presets::GetBuiltinVkPresetTable(&count);
+  assert(tbl != nullptr && count >= 490);
+
+  const std::string cat_json = crossdesk::uu::presets::GetBuiltinVkPresetCatalogJson();
+  auto cat_arr = nlohmann::json::parse(cat_json, nullptr, false);
+  assert(cat_arr.is_array() && cat_arr.size() == count);
+
+  UuKeyMapper km;
+  std::size_t total_widgets = 0;
+  std::size_t total_folders = 0;
+  std::size_t total_folder_children = 0;
+  std::size_t total_function_keys = 0;
+  std::size_t total_3d_plans = 0;
+
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::string raw = crossdesk::uu::presets::GetBuiltinVkPresetJson(tbl[i].plan_id);
+    assert(!raw.empty());
+    auto doc_opt = UuVkEngine::ParsePlanJson(raw, tbl[i].plan_id);
+    assert(doc_opt.has_value());
+    const auto& doc = *doc_opt;
+    assert(doc.plan_id == tbl[i].plan_id);
+    assert(!doc.widgets.empty());
+    if (doc.game_view_control.has_value() && doc.game_view_control->is_open) {
+      ++total_3d_plans;
+    }
+
+    std::unordered_map<int32_t, std::string> id_to_type;
+    for (const auto& w : doc.widgets) {
+      assert(w.id > 0);
+      assert(id_to_type.find(w.id) == id_to_type.end());
+      id_to_type[w.id] = w.type;
+      ++total_widgets;
+      if (w.type == "collection_round" || w.type == "collection_table") {
+        ++total_folders;
+      } else if (w.type == "function_key") {
+        ++total_function_keys;
+      } else if (w.type == "single_key") {
+        const bool special = (w.label == "MOUSE_PRIMARY" || w.label == "MOUSE_SECONDARY" ||
+                              w.label == "MOUSE_TERTIARY" || w.label == "visibility_switch" ||
+                              w.label == "keyboard_switch" || w.label == "right_mouse_mode" ||
+                              w.label == "quick_zoom");
+        if (!special) {
+          assert(km.UiKeyNameToWindowsVk(w.label) > 0);
+        }
+      } else if (w.type == "combination_key") {
+        const auto targets = km.ParseVkCombinationTargets(w.label);
+        assert(!targets.empty());
+      }
+    }
+
+    for (const auto& w : doc.widgets) {
+      if (w.owner_folder_id.has_value()) {
+        auto it = id_to_type.find(*w.owner_folder_id);
+        assert(it != id_to_type.end());
+        assert(it->second == "collection_round" || it->second == "collection_table");
+        ++total_folder_children;
+      }
+    }
+  }
+  assert(total_widgets > 10000);
+  assert(total_folders > 400);
+  assert(total_folder_children > 2500);
+  assert(total_function_keys > 50);
+  assert(total_3d_plans > 350);
+
+  // Verify raw UU string widget IDs + string owner_id + null game_view_control fields parse cleanly
+  const std::string raw_uu_string_ids = R"({
+    "config_info": {"name": "RawImportTest", "source": "custom"},
+    "game_view_control": {
+      "is_open": true,
+      "game_touch_forbidden": false,
+      "config": {"sensitivity_x": 4.0, "sensitivity_y": 3.0, "zone": "full"},
+      "in_scene": {"drag": {"enable": true, "type": "right", "mouse_move": null, "move_to_click": null}}
+    },
+    "virtual_keys": [
+      {"id": "f_abc", "type": "collection_round", "label": "collection_round", "display_name": "", "description": "技能",
+       "icon": {"visibility": true, "radius": 20, "position": {"layout": "global", "rel_x": 80, "rel_y": 60}},
+       "extra": {"round_part": 4}},
+      {"id": "k_xyz", "type": "single_key", "label": "DELETE", "display_name": "Del", "description": "拆除",
+       "icon": {"visibility": true, "radius": 18, "position": {"layout": "global", "rel_x": 80, "rel_y": 60}},
+       "collection_info": {"owner_id": "f_abc", "index": 0}},
+      {"id": "fn_z", "type": "function_key", "label": "quick_zoom", "display_name": "放大", "description": "",
+       "icon": {"visibility": true, "radius": 18, "position": {"layout": "global", "rel_x": 90, "rel_y": 20}},
+       "extra": {"zoom_factor": 2.0}}
+    ]
+  })";
+  auto parsed = UuVkEngine::ParsePlanJson(raw_uu_string_ids, "raw_test");
+  assert(parsed.has_value());
+  assert(parsed->widgets.size() == 3);
+  assert(parsed->widgets[1].owner_folder_id.has_value());
+  assert(*parsed->widgets[1].owner_folder_id == parsed->widgets[0].id);
+  assert(parsed->widgets[1].label == "FORWARD_DEL");
+  assert(parsed->game_view_control.has_value() && parsed->game_view_control->drag_type == "right");
+
+  // Verify function_key quick_zoom + MMO right-drag game_view_control runtime execution
+  UuSessionFacade facade;
+  DeviceMetrics dm;
+  dm.density = 3.0f;
+  dm.container_width_px = 2400;
+  dm.container_height_px = 1080;
+  dm.remote_frame_width = 1920;
+  dm.remote_frame_height = 1080;
+  facade.UpdateDeviceMetrics(dm);
+  facade.SetActiveVkPlan(*parsed);
+  facade.SetKeymappingEnabled(true, 1000);
+  facade.DrainOutboundCommands();
+
+  facade.OnVkWidgetTouchDown(parsed->widgets[2].id, 2160.0f, 216.0f, 1010);
+  facade.OnVkWidgetTouchUpOrCancel(parsed->widgets[2].id, false, 1060);
+  auto zcmds = facade.DrainOutboundCommands();
+  bool zoomed = false;
+  for (const auto& c : zcmds) {
+    if (c.kind == OutboundCommand::Kind::ViewportUpdated && c.viewport.scale > 1.5f) zoomed = true;
+  }
+  assert(zoomed);
+
+  std::vector<TouchPointSample> pts{{1, 1600.0f, 540.0f, 1.0f}};
+  facade.OnTouchEvent(TouchEventAction::Down, 1, pts, 1100);
+  pts[0].x_px = 1660.0f;
+  pts[0].y_px = 520.0f;
+  facade.OnTouchEvent(TouchEventAction::Move, 1, pts, 1120);
+  auto mcmds = facade.DrainOutboundCommands();
+  bool saw_right_down = false, saw_rel_move = false;
+  for (const auto& c : mcmds) {
+    if (c.kind == OutboundCommand::Kind::SendWireAction &&
+        c.wire_action.type == crossdesk::ControlType::mouse &&
+        c.wire_action.m.flag == crossdesk::MouseFlag::right_down) {
+      saw_right_down = true;
+    }
+    if (c.kind == OutboundCommand::Kind::SendRelativeMouse) {
+      saw_rel_move = true;
+    }
+  }
+  assert(saw_right_down && saw_rel_move);
+  facade.OnTouchEvent(TouchEventAction::Up, 1, {}, 1150);
+  auto ucmds = facade.DrainOutboundCommands();
+  bool saw_right_up = false;
+  for (const auto& c : ucmds) {
+    if (c.kind == OutboundCommand::Kind::SendWireAction &&
+        c.wire_action.type == crossdesk::ControlType::mouse &&
+        c.wire_action.m.flag == crossdesk::MouseFlag::right_up) {
+      saw_right_up = true;
+    }
+  }
+  assert(saw_right_up);
+  assert(!facade.Ledger().HasAnyHeld());
+}
+
 }  // namespace
 
 int main() {
@@ -452,6 +604,7 @@ int main() {
   TestFolderGeometryAndSlotGuards();
   TestVkEngine8WayAndDefaultPlan();
   TestTouchCursorSafetyZoneRotationAndKeyboard();
+  TestBuiltinVkPresetLibraryAnd3DView();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

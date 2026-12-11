@@ -247,6 +247,14 @@ std::string FromNS(NSString *s) {
   return ToNS(crossdesk::uu::UuBridgeContext::GetStaticCatalogJson(FromNS(platform)));
 }
 
++ (NSString *)builtinVkPlanCatalogJSON {
+  return ToNS(crossdesk::uu::UuBridgeContext::GetBuiltinVkPlanCatalogJson());
+}
+
++ (NSString *)builtinVkPlanJSONForId:(NSString *)planId {
+  return ToNS(crossdesk::uu::UuBridgeContext::GetBuiltinVkPlanJson(FromNS(planId)));
+}
+
 + (NSString *)formatChord:(NSString *)canonicalChord forPlatform:(NSString *)platform {
   return ToNS(crossdesk::uu::UuBridgeContext::FormatChord(FromNS(canonicalChord), FromNS(platform)));
 }

@@ -42,7 +42,22 @@ class UuGestureArbiter {
   }
   bool RightMouseModeOverride() const { return right_mouse_default_; }
 
+  struct VkViewControlConfig {
+    bool has_config = false;
+    bool is_open = true;
+    bool game_touch_forbidden = false;
+    bool right_half_only = false;
+    float sens_x = 1.0f;
+    float sens_y = 1.0f;
+    int drag_button = 0;  // 0 = pure relative mouse look, 1 = left, 2 = right, 3 = middle
+    bool move_to_click = false;
+  };
+
   void SetVkPinchZoomAllowed(bool allowed) { vk_pinch_zoom_allowed_ = allowed; }
+  void SetVkViewControl(const VkViewControlConfig& cfg) { vk_view_ = cfg; }
+  void SetVkCameraSensitivity(int32_t sens_0_to_100) {
+    vk_camera_sens_ = (sens_0_to_100 < 5) ? 5 : (sens_0_to_100 > 100 ? 100 : sens_0_to_100);
+  }
   void SetHostSupportsRelativeMouse(bool supported) { host_relative_mouse_ = supported; }
   void SetHostSupportsPreciseWheel(bool supported) { host_precise_wheel_ = supported; }
   void SetPointerSensitivity(float speed_factor) {
@@ -136,6 +151,10 @@ class UuGestureArbiter {
   ArbiterFlags flags_{};
   bool right_mouse_default_ = false;
   bool vk_pinch_zoom_allowed_ = false;
+  VkViewControlConfig vk_view_{};
+  int32_t vk_camera_sens_ = 50;
+  bool vk_view_drag_active_ = false;
+  bool vk_view_drag_btn_held_ = false;
   bool host_relative_mouse_ = true;
   bool host_precise_wheel_ = true;
   float pointer_speed_ = 1.0f;

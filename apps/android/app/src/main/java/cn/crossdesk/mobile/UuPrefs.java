@@ -304,7 +304,56 @@ final class UuPrefs {
         sp.edit().remove("shortcuts_" + normalizePlatformKey(hostPlatform)).apply();
     }
 
-    // VK Plan Library Management
+    // VK Plan Library Management (490 built-in presets via C++ compressed catalog + unlimited user plans)
+    record BuiltinPlanMeta(String planId, String name, String category, String tags,
+                           int widgetCount, boolean has3dView) {}
+
+    private static volatile List<BuiltinPlanMeta> cachedBuiltinCatalog = null;
+    private static volatile java.util.Map<String, BuiltinPlanMeta> cachedBuiltinById = null;
+
+    static List<BuiltinPlanMeta> loadBuiltinVkCatalog() {
+        List<BuiltinPlanMeta> cached = cachedBuiltinCatalog;
+        if (cached != null) return cached;
+        List<BuiltinPlanMeta> list = new ArrayList<>();
+        java.util.Map<String, BuiltinPlanMeta> byId = new java.util.HashMap<>();
+        JSONArray arr = UuNativeEngine.getBuiltinVkPlanCatalog();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            String pid = o.optString("plan_id");
+            if (pid.isEmpty()) continue;
+            BuiltinPlanMeta meta = new BuiltinPlanMeta(
+                    pid,
+                    o.optString("name", "未命名方案"),
+                    o.optString("category", "通用"),
+                    o.optString("tags", ""),
+                    o.optInt("widget_count", 0),
+                    o.optBoolean("has_3d_view", false));
+            list.add(meta);
+            byId.put(pid, meta);
+        }
+        cachedBuiltinById = java.util.Collections.unmodifiableMap(byId);
+        cachedBuiltinCatalog = java.util.Collections.unmodifiableList(list);
+        return cachedBuiltinCatalog;
+    }
+
+    static boolean isBuiltinVkPlanId(String planId) {
+        if (planId == null || planId.isEmpty()) return false;
+        if ("default_pc".equals(planId) || "single_joystick".equals(planId) || planId.startsWith("uu_")) {
+            return true;
+        }
+        loadBuiltinVkCatalog();
+        return cachedBuiltinById != null && cachedBuiltinById.containsKey(planId);
+    }
+
+    static JSONObject loadBuiltinVkPlan(String planId) {
+        JSONObject plan = UuNativeEngine.getBuiltinVkPlan(planId);
+        if (plan != null) {
+            normalizePlanWidgetIds(plan);
+        }
+        return plan;
+    }
+
     String activeVkPlanId() {
         return sp.getString("active_vk_plan_id", "default_pc");
     }
@@ -313,61 +362,81 @@ final class UuPrefs {
         sp.edit().putString("active_vk_plan_id", planId == null || planId.isEmpty() ? "default_pc" : planId).apply();
     }
 
+    String activeVkPlanName() {
+        String id = activeVkPlanId();
+        for (JSONObject p : loadUserVkPlans()) {
+            if (id.equals(p.optString("plan_id"))) {
+                JSONObject info = p.optJSONObject("config_info");
+                String n = info != null ? info.optString("name") : "";
+                if (!n.isEmpty()) return n;
+            }
+        }
+        loadBuiltinVkCatalog();
+        if (cachedBuiltinById != null) {
+            BuiltinPlanMeta meta = cachedBuiltinById.get(id);
+            if (meta != null) return meta.name();
+        }
+        return "默认键鼠方案";
+    }
+
     static void normalizePlanWidgetIds(JSONObject planDoc) {
         if (planDoc == null) return;
         JSONArray arr = planDoc.optJSONArray("virtual_keys");
         if (arr == null) return;
         java.util.Set<Integer> used = new java.util.HashSet<>();
+        java.util.Map<String, Integer> origToNew = new java.util.HashMap<>();
         int nextId = 1;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject w = arr.optJSONObject(i);
             if (w == null) continue;
-            int id = w.optInt("id", 0);
-            if (id > 0 && !used.contains(id)) {
-                used.add(id);
-                nextId = Math.max(nextId, id + 1);
+            Object rawId = w.opt("id");
+            int assigned = 0;
+            if (rawId instanceof Number num) {
+                int cand = num.intValue();
+                if (cand > 0 && !used.contains(cand)) {
+                    assigned = cand;
+                }
+            }
+            if (assigned <= 0) {
+                while (used.contains(nextId)) nextId++;
+                assigned = nextId++;
+            }
+            used.add(assigned);
+            nextId = Math.max(nextId, assigned + 1);
+            if (rawId != null && rawId != JSONObject.NULL) {
+                origToNew.put(String.valueOf(rawId), assigned);
+            }
+            try {
+                w.put("id", assigned);
+            } catch (Exception ignored) {
             }
         }
         for (int i = 0; i < arr.length(); i++) {
             JSONObject w = arr.optJSONObject(i);
             if (w == null) continue;
-            int id = w.optInt("id", 0);
-            if (id <= 0 || !used.remove(id)) {
-                while (used.contains(nextId)) nextId++;
-                try {
-                    w.put("id", nextId++);
-                } catch (Exception ignored) {
+            JSONObject col = w.optJSONObject("collection_info");
+            if (col == null) continue;
+            Object rawOwner = col.opt("owner_id");
+            if (rawOwner != null && rawOwner != JSONObject.NULL) {
+                Integer mapped = origToNew.get(String.valueOf(rawOwner));
+                if (mapped != null) {
+                    try {
+                        col.put("owner_id", mapped.intValue());
+                    } catch (Exception ignored) {
+                    }
                 }
             }
         }
     }
 
-    List<JSONObject> loadAllVkPlans() {
+    List<JSONObject> loadUserVkPlans() {
         List<JSONObject> out = new ArrayList<>();
-        JSONObject catalog = UuNativeEngine.getStaticCatalog("windows");
-        JSONObject builtin = catalog.optJSONObject("defaultVkPlan");
-        if (builtin != null) {
-            try {
-                JSONObject copy = new JSONObject(builtin.toString());
-                copy.put("plan_id", "default_pc");
-                JSONObject info = copy.optJSONObject("config_info");
-                if (info == null) {
-                    info = new JSONObject();
-                    copy.put("config_info", info);
-                }
-                info.put("name", "默认键鼠方案");
-                info.put("source", "builtin");
-                normalizePlanWidgetIds(copy);
-                out.add(copy);
-            } catch (Exception ignored) {
-            }
-        }
         String raw = sp.getString("user_vk_plans_v1", "[]");
         try {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject p = arr.optJSONObject(i);
-                if (p != null && !"default_pc".equals(p.optString("plan_id"))) {
+                if (p != null && !isBuiltinVkPlanId(p.optString("plan_id"))) {
                     normalizePlanWidgetIds(p);
                     out.add(p);
                 }
@@ -377,15 +446,23 @@ final class UuPrefs {
         return out;
     }
 
-    void saveUserVkPlans(List<JSONObject> allPlans) {
+    List<JSONObject> loadAllVkPlans() {
+        List<JSONObject> out = new ArrayList<>();
+        JSONObject def = loadBuiltinVkPlan("default_pc");
+        if (def != null) out.add(def);
+        out.addAll(loadUserVkPlans());
+        return out;
+    }
+
+    void saveUserVkPlans(List<JSONObject> plans) {
         JSONArray userArr = new JSONArray();
-        if (allPlans != null) {
-            for (JSONObject p : allPlans) {
+        if (plans != null) {
+            for (JSONObject p : plans) {
                 if (p == null) continue;
                 String id = p.optString("plan_id");
                 JSONObject info = p.optJSONObject("config_info");
                 String src = info != null ? info.optString("source") : "";
-                if ("default_pc".equals(id) || "builtin".equals(src)) continue;
+                if (isBuiltinVkPlanId(id) || "builtin".equals(src)) continue;
                 userArr.put(p);
             }
         }
@@ -393,11 +470,15 @@ final class UuPrefs {
     }
 
     JSONObject findVkPlan(String planId) {
-        List<JSONObject> plans = loadAllVkPlans();
-        for (JSONObject p : plans) {
-            if (p.optString("plan_id").equals(planId)) return p;
+        if (planId != null && !planId.isEmpty()) {
+            for (JSONObject p : loadUserVkPlans()) {
+                if (planId.equals(p.optString("plan_id"))) return p;
+            }
+            JSONObject builtin = loadBuiltinVkPlan(planId);
+            if (builtin != null) return builtin;
         }
-        return plans.isEmpty() ? new JSONObject() : plans.get(0);
+        JSONObject def = loadBuiltinVkPlan("default_pc");
+        return def != null ? def : new JSONObject();
     }
 
     JSONObject upsertUserVkPlan(JSONObject planDoc) {
@@ -410,27 +491,27 @@ final class UuPrefs {
                 info = new JSONObject();
                 copy.put("config_info", info);
             }
-            if (id.isEmpty() || "default_pc".equals(id) || "builtin".equals(info.optString("source"))) {
+            if (id.isEmpty() || isBuiltinVkPlanId(id) || "builtin".equals(info.optString("source"))) {
                 id = "plan_" + UUID.randomUUID().toString().substring(0, 8);
                 copy.put("plan_id", id);
-                if ("默认键鼠方案".equals(info.optString("name")) || info.optString("name").isEmpty()) {
+                if (info.optString("name").isEmpty()) {
                     info.put("name", "我的方案");
                 }
             }
             info.put("source", "custom");
             normalizePlanWidgetIds(copy);
 
-            List<JSONObject> all = loadAllVkPlans();
+            List<JSONObject> userPlans = loadUserVkPlans();
             boolean replaced = false;
-            for (int i = 0; i < all.size(); i++) {
-                if (all.get(i).optString("plan_id").equals(id)) {
-                    all.set(i, copy);
+            for (int i = 0; i < userPlans.size(); i++) {
+                if (userPlans.get(i).optString("plan_id").equals(id)) {
+                    userPlans.set(i, copy);
                     replaced = true;
                     break;
                 }
             }
-            if (!replaced) all.add(copy);
-            saveUserVkPlans(all);
+            if (!replaced) userPlans.add(copy);
+            saveUserVkPlans(userPlans);
             return copy;
         } catch (Exception e) {
             return null;
@@ -438,10 +519,10 @@ final class UuPrefs {
     }
 
     void deleteUserVkPlan(String planId) {
-        if (planId == null || "default_pc".equals(planId)) return;
-        List<JSONObject> all = loadAllVkPlans();
-        all.removeIf(p -> planId.equals(p.optString("plan_id")));
-        saveUserVkPlans(all);
+        if (planId == null || isBuiltinVkPlanId(planId)) return;
+        List<JSONObject> userPlans = loadUserVkPlans();
+        userPlans.removeIf(p -> planId.equals(p.optString("plan_id")));
+        saveUserVkPlans(userPlans);
         if (planId.equals(activeVkPlanId())) {
             setActiveVkPlanId("default_pc");
         }

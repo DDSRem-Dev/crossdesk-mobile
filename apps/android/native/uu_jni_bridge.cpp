@@ -267,6 +267,14 @@ JNIEXPORT jstring JNICALL UU_JNI(nGetStaticCatalogJson)(JNIEnv* env, jclass, jst
   return ToJStr(env, UuBridgeContext::GetStaticCatalogJson(JStr(env, platform_str)));
 }
 
+JNIEXPORT jstring JNICALL UU_JNI(nGetBuiltinVkPlanCatalogJson)(JNIEnv* env, jclass) {
+  return ToJStr(env, UuBridgeContext::GetBuiltinVkPlanCatalogJson());
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nGetBuiltinVkPlanJson)(JNIEnv* env, jclass, jstring plan_id) {
+  return ToJStr(env, UuBridgeContext::GetBuiltinVkPlanJson(JStr(env, plan_id)));
+}
+
 JNIEXPORT jstring JNICALL UU_JNI(nFormatChord)(
     JNIEnv* env, jclass, jstring canonical_chord, jstring platform_str) {
   return ToJStr(env, UuBridgeContext::FormatChord(JStr(env, canonical_chord),

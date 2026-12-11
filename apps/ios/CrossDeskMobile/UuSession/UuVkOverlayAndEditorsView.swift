@@ -66,38 +66,239 @@ struct UuVkOverlayAndEditorsContainer: View {
 
 // MARK: - Widget Formatting Helpers
 
+private enum UuVkGlyphKind {
+    case none, mouseLeft, mouseRight, mouseMiddle, scrollAll, scrollUp, scrollDown
+    case folderRound, folderTable, eye, zoom, camera, keyboard
+}
+
+private struct UuVkBadgeInfo {
+    let primary: String
+    let secondary: String?
+    let glyph: UuVkGlyphKind
+}
+
 private func uuWidgetRadiusPt(_ w: [String: Any], globalScale: CGFloat) -> CGFloat {
     let icon = w["icon"] as? [String: Any]
-    let rate = CGFloat(icon?["rate"] as? Int ?? 5)
     let type = w["type"] as? String ?? "single_key"
     let isWheel = (type == "direction_swipehold" || type == "letter_wheel")
-    let basePt: CGFloat = isWheel ? (44.0 + rate * 3.2) : (16.0 + rate * 2.1)
+    let basePt: CGFloat
+    if let rateNum = icon?["rate"] as? NSNumber, !(icon?["rate"] is Bool) {
+        let rate = CGFloat(max(1, min(20, rateNum.intValue)))
+        basePt = isWheel ? (44.0 + rate * 3.2) : (16.0 + rate * 2.1)
+    } else if let radNum = icon?["radius"] as? NSNumber, !(icon?["radius"] is Bool) {
+        let rad = CGFloat(radNum.doubleValue)
+        basePt = isWheel ? max(46.0, min(86.0, rad)) : max(16.0, min(34.0, rad))
+    } else {
+        basePt = isWheel ? 60.0 : 22.0
+    }
     return basePt * globalScale
 }
 
-private func uuShortWidgetTitle(_ w: [String: Any]) -> String {
+private func uuWidgetBadgeInfo(_ w: [String: Any]) -> UuVkBadgeInfo {
     let type = w["type"] as? String ?? "single_key"
     let label = w["label"] as? String ?? ""
-    let disp = w["display_name"] as? String ?? ""
-    let desc = w["description"] as? String ?? ""
-    if type == "collection_round" { return desc.isEmpty ? "轮盘夹" : desc }
-    if type == "collection_table" { return desc.isEmpty ? "表格夹" : desc }
-    if type == "macro_key" { return !desc.isEmpty ? desc : (disp.isEmpty ? "宏" : disp) }
-    if type == "combination_key" { return !desc.isEmpty ? desc : (disp.isEmpty ? label : disp) }
-    if type == "directional_mouse_scroll" { return "滚轮↕" }
+    let disp = (w["display_name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let desc = (w["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+    if type == "collection_round" {
+        return UuVkBadgeInfo(primary: desc.isEmpty ? "轮盘" : desc, secondary: nil, glyph: .folderRound)
+    }
+    if type == "collection_table" {
+        return UuVkBadgeInfo(primary: desc.isEmpty ? "列表" : desc, secondary: nil, glyph: .folderTable)
+    }
+    if type == "directional_mouse_scroll" {
+        return UuVkBadgeInfo(primary: desc, secondary: nil, glyph: .scrollAll)
+    }
     if type == "oneway_mouse_scroll" {
         let dir = ((w["extra"] as? [String: Any])?["direction"] as? String ?? "up").lowercased()
-        return dir == "down" ? "滚轮↓" : "滚轮↑"
+        return UuVkBadgeInfo(primary: desc, secondary: nil, glyph: dir == "down" ? .scrollDown : .scrollUp)
     }
     switch label {
-    case "MOUSE_PRIMARY": return "左键"
-    case "MOUSE_SECONDARY": return "右键"
-    case "MOUSE_TERTIARY": return "中键"
-    case "visibility_switch": return "显隐"
-    case "keyboard_switch": return "键盘"
-    case "right_mouse_mode": return "视角"
-    case "quick_zoom": return "放大"
-    default: return !disp.isEmpty ? disp : label
+    case "MOUSE_PRIMARY":
+        return UuVkBadgeInfo(primary: desc, secondary: nil, glyph: .mouseLeft)
+    case "MOUSE_SECONDARY":
+        return UuVkBadgeInfo(primary: desc, secondary: nil, glyph: .mouseRight)
+    case "MOUSE_TERTIARY":
+        return UuVkBadgeInfo(primary: desc, secondary: nil, glyph: .mouseMiddle)
+    case "visibility_switch":
+        return UuVkBadgeInfo(primary: "", secondary: nil, glyph: .eye)
+    case "quick_zoom":
+        return UuVkBadgeInfo(primary: "", secondary: nil, glyph: .zoom)
+    case "right_mouse_mode":
+        return UuVkBadgeInfo(primary: "", secondary: nil, glyph: .camera)
+    case "keyboard_switch":
+        return UuVkBadgeInfo(primary: "", secondary: nil, glyph: .keyboard)
+    default:
+        break
+    }
+
+    if type == "macro_key" {
+        let top = !desc.isEmpty ? desc : (disp.isEmpty ? "宏" : disp)
+        return UuVkBadgeInfo(primary: top, secondary: nil, glyph: .none)
+    }
+    if type == "combination_key" {
+        if !desc.isEmpty && !disp.isEmpty && desc.caseInsensitiveCompare(disp) != .orderedSame {
+            return UuVkBadgeInfo(primary: desc, secondary: disp, glyph: .none)
+        }
+        return UuVkBadgeInfo(primary: !desc.isEmpty ? desc : (disp.isEmpty ? label : disp), secondary: nil, glyph: .none)
+    }
+
+    let keyText = !disp.isEmpty ? disp : label
+    if !desc.isEmpty && !keyText.isEmpty && desc.caseInsensitiveCompare(keyText) != .orderedSame {
+        return UuVkBadgeInfo(primary: desc, secondary: keyText, glyph: .none)
+    }
+    return UuVkBadgeInfo(primary: !desc.isEmpty ? desc : keyText, secondary: nil, glyph: .none)
+}
+
+private func uuShortWidgetTitle(_ w: [String: Any]) -> String {
+    let info = uuWidgetBadgeInfo(w)
+    if !info.primary.isEmpty { return info.primary }
+    switch info.glyph {
+    case .mouseLeft: return "左键"
+    case .mouseRight: return "右键"
+    case .mouseMiddle: return "中键"
+    case .scrollAll: return "滚轮↕"
+    case .scrollUp: return "滚轮↑"
+    case .scrollDown: return "滚轮↓"
+    case .folderRound: return "轮盘夹"
+    case .folderTable: return "列表夹"
+    case .eye: return "显隐"
+    case .zoom: return "放大"
+    case .camera: return "视角"
+    case .keyboard: return "键盘"
+    case .none: return w["label"] as? String ?? ""
+    }
+}
+
+private func uuWheelDirectionLabels(_ label: String) -> [String] {
+    if label.uppercased().contains("UP") {
+        return ["↑", "←", "↓", "→"]
+    }
+    let parts = label.split(separator: "+").map(String.init)
+    if parts.count >= 4 {
+        return Array(parts.prefix(4))
+    }
+    return ["W", "A", "S", "D"]
+}
+
+private func uuDrawMouseGlyph(in ctx: CGContext, cx: CGFloat, cy: CGFloat, size: CGFloat,
+                              highlight: UuVkGlyphKind, alpha: CGFloat) {
+    let mw = size * 0.72
+    let mh = size * 1.02
+    let rect = CGRect(x: cx - mw / 2, y: cy - mh / 2, width: mw, height: mh)
+    let body = UIBezierPath(roundedRect: rect, cornerRadius: mw * 0.46)
+    UIColor(white: 1.0, alpha: 0.16 * alpha).setFill()
+    body.fill()
+
+    // Highlight active mouse button quadrant in brand blue
+    ctx.saveGState()
+    body.addClip()
+    let splitY = rect.minY + mh * 0.44
+    let accent = UIColor(red: 0x3A/255, green: 0x7B/255, blue: 0xFC/255, alpha: min(1.0, alpha + 0.1))
+    accent.setFill()
+    switch highlight {
+    case .mouseLeft:
+        UIRectFill(CGRect(x: rect.minX, y: rect.minY, width: mw * 0.5, height: splitY - rect.minY))
+    case .mouseRight:
+        UIRectFill(CGRect(x: cx, y: rect.minY, width: mw * 0.5, height: splitY - rect.minY))
+    case .mouseMiddle:
+        let wRect = CGRect(x: cx - mw * 0.14, y: rect.minY + mh * 0.10, width: mw * 0.28, height: mh * 0.26)
+        UIBezierPath(roundedRect: wRect, cornerRadius: mw * 0.12).fill()
+    default:
+        break
+    }
+    ctx.restoreGState()
+
+    UIColor(white: 1.0, alpha: 0.90 * alpha).setStroke()
+    body.lineWidth = max(1.1, size * 0.065)
+    body.stroke()
+
+    let div = UIBezierPath()
+    div.move(to: CGPoint(x: rect.minX, y: splitY))
+    div.addLine(to: CGPoint(x: rect.maxX, y: splitY))
+    div.move(to: CGPoint(x: cx, y: rect.minY))
+    div.addLine(to: CGPoint(x: cx, y: splitY))
+    div.lineWidth = max(0.9, size * 0.05)
+    div.stroke()
+}
+
+private func uuDrawSymbolGlyph(in ctx: CGContext, glyph: UuVkGlyphKind, cx: CGFloat, cy: CGFloat,
+                               r: CGFloat, label: String, alpha: CGFloat) {
+    let iconSize = max(11, r * 0.86)
+    let color = UIColor(white: 1.0, alpha: min(1.0, alpha + 0.15))
+
+    switch glyph {
+    case .mouseLeft, .mouseRight, .mouseMiddle:
+        let offsetY: CGFloat = label.isEmpty ? 0 : -r * 0.18
+        uuDrawMouseGlyph(in: ctx, cx: cx, cy: cy + offsetY, size: label.isEmpty ? r * 1.12 : r * 0.86,
+                         highlight: glyph, alpha: alpha)
+        if !label.isEmpty {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: max(7.5, min(10, r * 0.34)), weight: .semibold),
+                .foregroundColor: color
+            ]
+            let ns = label as NSString
+            let sz = ns.size(withAttributes: attrs)
+            ns.draw(at: CGPoint(x: cx - sz.width / 2, y: cy + r * 0.42 - sz.height / 2), withAttributes: attrs)
+        }
+    case .scrollAll, .scrollUp, .scrollDown:
+        let sym = (glyph == .scrollAll) ? "⇅" : (glyph == .scrollUp ? "▲" : "▼")
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.boldSystemFont(ofSize: max(11, min(16, r * 0.62))),
+            .foregroundColor: color
+        ]
+        let ns = sym as NSString
+        let sz = ns.size(withAttributes: attrs)
+        ns.draw(at: CGPoint(x: cx - sz.width / 2, y: cy - sz.height / 2), withAttributes: attrs)
+    case .folderRound:
+        // 6-spoke radial wheel badge + optional caption
+        let spokeR = label.isEmpty ? r * 0.48 : r * 0.34
+        let iconY = label.isEmpty ? cy : (cy - r * 0.22)
+        let ring = UIBezierPath(ovalIn: CGRect(x: cx - spokeR, y: iconY - spokeR, width: spokeR * 2, height: spokeR * 2))
+        color.withAlphaComponent(0.85 * alpha).setStroke()
+        ring.lineWidth = max(1.0, r * 0.06)
+        ring.stroke()
+        let spokes = UIBezierPath()
+        for k in 0..<3 {
+            let a = CGFloat(k) * .pi / 3.0
+            spokes.move(to: CGPoint(x: cx - cos(a) * spokeR, y: iconY - sin(a) * spokeR))
+            spokes.addLine(to: CGPoint(x: cx + cos(a) * spokeR, y: iconY + sin(a) * spokeR))
+        }
+        spokes.lineWidth = max(0.8, r * 0.045)
+        spokes.stroke()
+        if !label.isEmpty {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.boldSystemFont(ofSize: max(8.5, min(11, r * 0.38))),
+                .foregroundColor: color
+            ]
+            let ns = label as NSString
+            let sz = ns.size(withAttributes: attrs)
+            ns.draw(at: CGPoint(x: cx - sz.width / 2, y: cy + r * 0.34 - sz.height / 2), withAttributes: attrs)
+        }
+    case .folderTable:
+        let txt = label.isEmpty ? "列表" : label
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.boldSystemFont(ofSize: max(9.5, min(13, r * 0.48))),
+            .foregroundColor: color
+        ]
+        let ns = ("⊞ " + txt) as NSString
+        let sz = ns.size(withAttributes: attrs)
+        ns.draw(at: CGPoint(x: cx - sz.width / 2, y: cy - sz.height / 2), withAttributes: attrs)
+    case .eye, .zoom, .camera, .keyboard:
+        let sfName: String
+        switch glyph {
+        case .eye: sfName = "eye"
+        case .zoom: sfName = "plus.magnifyingglass"
+        case .camera: sfName = "viewfinder"
+        default: sfName = "keyboard"
+        }
+        let cfg = UIImage.SymbolConfiguration(pointSize: iconSize * 0.85, weight: .semibold)
+        if let img = UIImage(systemName: sfName, withConfiguration: cfg)?.withTintColor(color, renderingMode: .alwaysOriginal) {
+            let sz = img.size
+            img.draw(in: CGRect(x: cx - sz.width / 2, y: cy - sz.height / 2, width: sz.width, height: sz.height))
+        }
+    case .none:
+        break
     }
 }
 
@@ -547,8 +748,24 @@ final class UuVkRuntimeUIView: UIView {
             arc.stroke()
         }
 
-        drawCenteredText(uuShortWidgetTitle(w), at: CGPoint(x: cx, y: cy),
-                         fontSize: max(10, min(14, r * 0.52)), alpha: min(1.0, alpha + 0.15))
+        let badge = uuWidgetBadgeInfo(w)
+        let textAlpha = min(1.0, alpha + 0.15)
+        if badge.glyph != .none {
+            uuDrawSymbolGlyph(in: ctx, glyph: badge.glyph, cx: cx, cy: cy, r: r,
+                              label: badge.primary, alpha: alpha)
+        } else if let sub = badge.secondary, !sub.isEmpty {
+            let maxW = isPill ? (r * 2.35) : (r * 1.75)
+            let topFont = max(8.5, min(12.5, r * 0.44))
+            let subFont = max(7.0, min(10.0, r * 0.34))
+            drawFittedText(badge.primary, at: CGPoint(x: cx, y: cy - r * 0.24),
+                           maxWidth: maxW, fontSize: topFont, weight: .bold, alpha: textAlpha)
+            drawFittedText(sub, at: CGPoint(x: cx, y: cy + r * 0.30),
+                           maxWidth: maxW, fontSize: subFont, weight: .medium, alpha: textAlpha * 0.78)
+        } else {
+            let maxW = isPill ? (r * 2.35) : (r * 1.75)
+            drawFittedText(badge.primary, at: CGPoint(x: cx, y: cy),
+                           maxWidth: maxW, fontSize: max(9.5, min(14, r * 0.50)), weight: .bold, alpha: textAlpha)
+        }
     }
 
     private func draw8WayWheel(ctx: CGContext, w: [String: Any], cx: CGFloat, cy: CGFloat, r: CGFloat,
@@ -584,8 +801,7 @@ final class UuVkRuntimeUIView: UIView {
             }
         }
 
-        let arrows = (w["label"] as? String ?? "").contains("Up")
-        let dirs = arrows ? ["↑", "←", "↓", "→"] : ["W", "A", "S", "D"]
+        let dirs = uuWheelDirectionLabels(w["label"] as? String ?? "W+A+S+D")
         let lr = r * 0.68
         drawCenteredText(dirs[0], at: CGPoint(x: cx, y: cy - lr), fontSize: 11.5, alpha: alpha)
         drawCenteredText(dirs[1], at: CGPoint(x: cx - lr, y: cy), fontSize: 11.5, alpha: alpha)
@@ -672,17 +888,29 @@ final class UuVkRuntimeUIView: UIView {
     }
 
     private func drawCenteredText(_ text: String, at center: CGPoint, fontSize: CGFloat, alpha: CGFloat) {
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.boldSystemFont(ofSize: fontSize),
+        drawFittedText(text, at: center, maxWidth: 200, fontSize: fontSize, weight: .bold, alpha: alpha)
+    }
+
+    private func drawFittedText(_ text: String, at center: CGPoint, maxWidth: CGFloat,
+                                fontSize: CGFloat, weight: UIFont.Weight, alpha: CGFloat) {
+        guard !text.isEmpty else { return }
+        let ns = text as NSString
+        var fSize = fontSize
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: fSize, weight: weight),
             .foregroundColor: UIColor(white: 1.0, alpha: alpha)
         ]
-        let ns = text as NSString
-        let size = ns.size(withAttributes: attrs)
+        var size = ns.size(withAttributes: attrs)
+        while size.width > maxWidth && fSize > 6.5 {
+            fSize -= 0.8
+            attrs[.font] = UIFont.systemFont(ofSize: fSize, weight: weight)
+            size = ns.size(withAttributes: attrs)
+        }
         ns.draw(at: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), withAttributes: attrs)
     }
 }
 
-// MARK: - Layer 7A: Plan Library Modal & Global VK Settings (Light Theme)
+// MARK: - Layer 7A: Plan Library Modal, Live Preview & Global VK Settings
 
 private struct UuVkPlanLibraryModalView: View {
     @ObservedObject var controller: UuSessionController
@@ -693,16 +921,26 @@ private struct UuVkPlanLibraryModalView: View {
     let onClose: () -> Void
     let onEditPlan: ([String: Any]) -> Void
 
+    private static let categories = [
+        "全部", "通用", "办公效率", "动作魂系", "开放二次元",
+        "射击战术", "MMO网游", "MOBA策略", "生存沙盒", "竞速模拟", "联机休闲"
+    ]
+
+    @State private var activeTab = 0 // 0 = 内置方案, 1 = 我的方案
+    @State private var selectedCategory = "全部"
+    @State private var searchQuery = ""
+    @State private var previewPlan: [String: Any]?
+    @State private var previewIsBuiltin = true
     @State private var showGlobalSettings = false
     @State private var showImportAlert = false
     @State private var importJsonText = ""
 
-    private var isCompactWidth: Bool { containerSize.width < 540 }
+    private var isCompactWidth: Bool { containerSize.width < 560 }
 
     private func createBlankPlan() {
         let blank: [String: Any] = [
             "plan_id": "",
-            "config_info": ["name": "自定义方案", "source": "custom"],
+            "config_info": ["name": "自定义方案", "source": "custom", "category": "自定义"],
             "virtual_keys": [[String: Any]]()
         ]
         let saved = prefs.upsertUserVkPlan(blank)
@@ -713,37 +951,219 @@ private struct UuVkPlanLibraryModalView: View {
         onEditPlan(saved)
     }
 
+    private func applyPlan(id pid: String, name: String) {
+        prefs.activeVkPlanId = pid
+        prefs.keymappingEnabled = true
+        controller.loadActivePlanFromPrefs()
+        controller.syncSettingsFromPrefs()
+        controller.showToast("已应用方案：\(name)")
+    }
+
+    private func duplicatePlan(_ plan: [String: Any]) {
+        var dup = plan
+        let oldName = ((plan["config_info"] as? [String: Any])?["name"] as? String) ?? "自定义方案"
+        dup["plan_id"] = ""
+        var ci = (dup["config_info"] as? [String: Any]) ?? [:]
+        ci["name"] = "\(oldName) 副本"
+        ci["source"] = "custom"
+        dup["config_info"] = ci
+        prefs.upsertUserVkPlan(dup)
+        controller.showToast("已复制到「我的方案」")
+    }
+
+    private func exportPlanToClipboard(_ plan: [String: Any]) {
+        if let data = try? JSONSerialization.data(withJSONObject: plan),
+           let raw = String(data: data, encoding: .utf8) {
+            UIPasteboard.general.string = raw
+            controller.showToast("方案 JSON 已复制到剪贴板")
+        }
+    }
+
+    private func openPreviewForBuiltin(_ meta: UuPrefsStore.BuiltinPlanMeta) {
+        if let plan = UuPrefsStore.loadBuiltinVkPlan(id: meta.planId) {
+            previewIsBuiltin = true
+            previewPlan = plan
+        }
+    }
+
+    private func filteredBuiltins(_ catalog: [UuPrefsStore.BuiltinPlanMeta]) -> [UuPrefsStore.BuiltinPlanMeta] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return catalog.filter { m in
+            if selectedCategory != "全部" && m.category != selectedCategory {
+                return false
+            }
+            if q.isEmpty { return true }
+            return m.name.lowercased().contains(q)
+                || m.category.lowercased().contains(q)
+                || m.tags.lowercased().contains(q)
+        }
+    }
+
+    private func filteredUserPlans(_ userPlans: [[String: Any]]) -> [[String: Any]] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return userPlans }
+        return userPlans.filter { p in
+            let name = ((p["config_info"] as? [String: Any])?["name"] as? String ?? "").lowercased()
+            return name.contains(q)
+        }
+    }
+
     var body: some View {
         let _ = prefs.vkPlansRevision
-        let plans = prefs.loadAllVkPlans()
+        let catalog = UuPrefsStore.loadBuiltinVkCatalog()
+        let userPlans = prefs.loadUserVkPlans()
+        let shownBuiltins = filteredBuiltins(catalog)
+        let shownCustom = filteredUserPlans(userPlans)
+        let gridCols: [GridItem] = {
+            if containerSize.width >= 760 {
+                return Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+            } else if containerSize.width >= 520 {
+                return Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
+            }
+            return [GridItem(.flexible(), spacing: 10)]
+        }()
 
-        VStack(spacing: 0) {
+        ZStack {
+            VStack(spacing: 0) {
+                // Header Bar
+                headerBar
+
+                // Tab Bar + Search Input
+                tabAndSearchBar(builtinCount: catalog.count, customCount: userPlans.count)
+
+                // Category Chips (Builtin tab only)
+                if activeTab == 0 {
+                    categoryFilterBar
+                }
+
+                Divider().overlay(Color.white.opacity(0.14))
+
+                // 120fps Lazy Multi-Column Grid
+                ScrollView(.vertical) {
+                    if activeTab == 0 {
+                        if shownBuiltins.isEmpty {
+                            emptyStateView(text: "未找到匹配的内置方案，可尝试英文简称（如 wow / lol / cs2 / cad）")
+                        } else {
+                            LazyVGrid(columns: gridCols, spacing: 10) {
+                                ForEach(shownBuiltins) { meta in
+                                    builtinPlanCard(meta)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                        }
+                    } else {
+                        if shownCustom.isEmpty {
+                            emptyStateView(text: userPlans.isEmpty
+                                ? "暂无自定义方案，点击右上角「新建」或从内置方案「复制」开始"
+                                : "未找到匹配的自定义方案")
+                        } else {
+                            LazyVGrid(columns: gridCols, spacing: 10) {
+                                ForEach(Array(shownCustom.enumerated()), id: \.offset) { _, plan in
+                                    customPlanCard(plan)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                        }
+                    }
+                }
+            }
+            .padding(.top, max(8, safeInsets.top))
+            .padding(.bottom, max(8, safeInsets.bottom))
+            .padding(.leading, safeInsets.leading)
+            .padding(.trailing, safeInsets.trailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(LGAuroraBackground(preset: .brandBlue))
+
+            // Visual Keymap Preview Modal Overlay
+            if let pPlan = previewPlan {
+                UuVkPlanPreviewModal(
+                    plan: pPlan,
+                    isBuiltin: previewIsBuiltin,
+                    isActive: (pPlan["plan_id"] as? String ?? "") == prefs.activeVkPlanId,
+                    containerSize: containerSize,
+                    safeInsets: safeInsets,
+                    onClose: { previewPlan = nil },
+                    onCopy: {
+                        duplicatePlan(pPlan)
+                    },
+                    onExport: {
+                        exportPlanToClipboard(pPlan)
+                    },
+                    onApply: {
+                        let pid = pPlan["plan_id"] as? String ?? "default_pc"
+                        let name = ((pPlan["config_info"] as? [String: Any])?["name"] as? String) ?? "未命名方案"
+                        applyPlan(id: pid, name: name)
+                        previewPlan = nil
+                    },
+                    onEdit: {
+                        previewPlan = nil
+                        onEditPlan(pPlan)
+                    },
+                    onDelete: previewIsBuiltin ? nil : {
+                        let pid = pPlan["plan_id"] as? String ?? ""
+                        prefs.deleteUserVkPlan(id: pid)
+                        controller.loadActivePlanFromPrefs()
+                        controller.showToast("方案已删除")
+                        previewPlan = nil
+                    }
+                )
+                .zIndex(90)
+            }
+        }
+        .sheet(isPresented: $showGlobalSettings) {
+            globalSettingsSheet
+        }
+        .alert("导入虚拟按键方案 JSON", isPresented: $showImportAlert) {
+            TextField("粘贴方案 JSON", text: $importJsonText)
+            Button("取消", role: .cancel) {}
+            Button("导入") {
+                let cleaned = importJsonText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\u{FEFF}", with: "")
+                if let data = cleaned.data(using: .utf8),
+                   var parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   parsed["virtual_keys"] != nil {
+                    parsed["plan_id"] = ""
+                    let saved = prefs.upsertUserVkPlan(parsed)
+                    prefs.activeVkPlanId = saved["plan_id"] as? String ?? "default_pc"
+                    prefs.keymappingEnabled = true
+                    controller.loadActivePlanFromPrefs()
+                    controller.syncSettingsFromPrefs()
+                    activeTab = 1
+                    controller.showToast("方案导入成功")
+                } else {
+                    controller.showToast("无效的方案 JSON")
+                }
+            }
+        }
+    }
+
+    private var headerBar: some View {
+        Group {
             if isCompactWidth {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
                         Button("‹ 返回") { onClose() }
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(UuColors.textPrimaryLight)
+                            .foregroundStyle(LGColors.inkPrimary)
                             .fixedSize(horizontal: true, vertical: false)
 
-                        Text("虚拟按键方案管理")
+                        Text("操控方案")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(UuColors.textPrimaryLight)
+                            .foregroundStyle(LGColors.inkPrimary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
 
                         Spacer(minLength: 4)
 
                         Button { createBlankPlan() } label: {
-                            pill("＋ 新建方案", primary: true)
+                            pill("＋ 新建", primary: true)
                         }
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
                     HStack(spacing: 8) {
-                        Button {
-                            showGlobalSettings = true
-                        } label: {
+                        Button { showGlobalSettings = true } label: {
                             pill("全局设置", primary: false)
                         }
                         .fixedSize(horizontal: true, vertical: false)
@@ -759,25 +1179,21 @@ private struct UuVkPlanLibraryModalView: View {
                         Spacer()
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
             } else {
                 HStack(spacing: 8) {
                     Button("‹ 返回") { onClose() }
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(UuColors.textPrimaryLight)
+                        .foregroundStyle(LGColors.inkPrimary)
                         .fixedSize(horizontal: true, vertical: false)
 
-                    Text("虚拟按键方案管理")
+                    Text("操控方案")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(UuColors.textPrimaryLight)
+                        .foregroundStyle(LGColors.inkPrimary)
                         .lineLimit(1)
 
                     Spacer()
 
-                    Button {
-                        showGlobalSettings = true
-                    } label: {
+                    Button { showGlobalSettings = true } label: {
                         pill("全局设置", primary: false)
                     }
                     .fixedSize(horizontal: true, vertical: false)
@@ -791,127 +1207,248 @@ private struct UuVkPlanLibraryModalView: View {
                     .fixedSize(horizontal: true, vertical: false)
 
                     Button { createBlankPlan() } label: {
-                        pill("＋ 新建方案", primary: true)
+                        pill("＋ 新建", primary: true)
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
             }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
 
-            Divider()
+    private func tabAndSearchBar(builtinCount: Int, customCount: Int) -> some View {
+        let tabs = HStack(spacing: 6) {
+            tabPill(title: "内置方案 (\(builtinCount))", selected: activeTab == 0) {
+                activeTab = 0
+            }
+            tabPill(title: "我的方案 (\(customCount))", selected: activeTab == 1) {
+                activeTab = 1
+            }
+        }
 
-            ScrollView(.vertical) {
-                VStack(spacing: 10) {
-                    ForEach(Array(plans.enumerated()), id: \.offset) { _, plan in
-                        let pid = plan["plan_id"] as? String ?? ""
-                        let info = plan["config_info"] as? [String: Any]
-                        let name = info?["name"] as? String ?? "未命名方案"
-                        let builtin = pid == "default_pc" || (info?["source"] as? String) == "builtin"
-                        let isCur = (pid == prefs.activeVkPlanId)
-                        let keyCount = (plan["virtual_keys"] as? [[String: Any]])?.count ?? 0
+        let searchField = HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(LGColors.inkSecondary)
+            TextField("搜索游戏、办公或简称 (如 魔兽/LOL/CAD)…", text: $searchQuery)
+                .font(.system(size: 13))
+                .foregroundStyle(LGColors.inkPrimary)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+            if !searchQuery.isEmpty {
+                Button { searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(LGColors.inkSecondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.7)
+        )
 
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(name + (isCur ? "  [当前使用]" : ""))
-                                    .font(.system(size: 14.5, weight: .bold))
-                                    .foregroundStyle(isCur ? UuColors.brandBlue : UuColors.textPrimaryLight)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
-                                Text("\(builtin ? "内置官方默认方案" : "自定义方案") · 共 \(keyCount) 个控件")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(UuColors.textSecondaryLight)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
+        return Group {
+            if isCompactWidth {
+                VStack(alignment: .leading, spacing: 8) {
+                    tabs
+                    searchField
+                }
+            } else {
+                HStack(spacing: 12) {
+                    tabs
+                    Spacer(minLength: 8)
+                    searchField
+                        .frame(maxWidth: 340)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+    }
 
-                            Button {
-                                prefs.activeVkPlanId = pid
-                                prefs.keymappingEnabled = true
-                                controller.loadActivePlanFromPrefs()
-                                controller.syncSettingsFromPrefs()
-                                controller.showToast("已应用方案：\(name)")
-                            } label: {
-                                pill(isCur ? "使用中" : "应用", primary: !isCur)
-                            }
-                            .fixedSize(horizontal: true, vertical: false)
+    private func tabPill(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: selected ? .bold : .medium))
+                .foregroundStyle(selected ? .white : LGColors.inkSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(selected ? LGColors.blue.opacity(0.35) : Color.white.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(selected ? LGColors.blue.opacity(0.75) : Color.white.opacity(0.14), lineWidth: 0.8)
+                )
+        }
+        .buttonStyle(.plain)
+    }
 
-                            Button {
-                                onEditPlan(plan)
-                            } label: {
-                                pill("编辑", primary: false)
-                            }
-                            .fixedSize(horizontal: true, vertical: false)
+    private var categoryFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Self.categories, id: \.self) { cat in
+                    let sel = (selectedCategory == cat)
+                    Button {
+                        selectedCategory = cat
+                    } label: {
+                        Text(cat)
+                            .font(.system(size: 12, weight: sel ? .bold : .medium))
+                            .foregroundStyle(sel ? .white : LGColors.inkSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(sel ? LGColors.blue : Color.white.opacity(0.09))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+        }
+    }
 
-                            Menu {
-                                Button("复制为新方案") {
-                                    var dup = plan
-                                    dup["plan_id"] = ""
-                                    var ci = (dup["config_info"] as? [String: Any]) ?? [:]
-                                    ci["name"] = "\(name) 副本"
-                                    dup["config_info"] = ci
-                                    prefs.upsertUserVkPlan(dup)
-                                    controller.showToast("已创建方案副本")
-                                }
-                                Button("导出 JSON 到剪贴板") {
-                                    if let data = try? JSONSerialization.data(withJSONObject: plan),
-                                       let raw = String(data: data, encoding: .utf8) {
-                                        UIPasteboard.general.string = raw
-                                        controller.showToast("方案 JSON 已复制到剪贴板")
-                                    }
-                                }
-                                if !builtin {
-                                    Button("删除此方案", role: .destructive) {
-                                        prefs.deleteUserVkPlan(id: pid)
-                                        controller.loadActivePlanFromPrefs()
-                                        controller.showToast("方案已删除")
-                                    }
-                                }
-                            } label: {
-                                pill("⋯", primary: false)
-                            }
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(UuColors.lightCardBg)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(isCur ? UuColors.brandBlue : Color.gray.opacity(0.25), lineWidth: isCur ? 1.6 : 1)
-                                )
-                        )
+    private func builtinPlanCard(_ meta: UuPrefsStore.BuiltinPlanMeta) -> some View {
+        let isCur = (meta.planId == prefs.activeVkPlanId)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(meta.name)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(isCur ? LGColors.blue : LGColors.inkPrimary)
+                        .lineLimit(1)
+                    if isCur {
+                        Text("使用中")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(LGColors.emerald, in: Capsule())
                     }
                 }
-                .padding(14)
-            }
-        }
-        .padding(.top, max(8, safeInsets.top))
-        .padding(.bottom, max(8, safeInsets.bottom))
-        .padding(.leading, safeInsets.leading)
-        .padding(.trailing, safeInsets.trailing)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(LGAuroraBackground(preset: .brandBlue))
-        .sheet(isPresented: $showGlobalSettings) {
-            globalSettingsSheet
-        }
-        .alert("导入虚拟按键方案 JSON", isPresented: $showImportAlert) {
-            TextField("粘贴方案 JSON", text: $importJsonText)
-            Button("取消", role: .cancel) {}
-            Button("导入") {
-                if let data = importJsonText.data(using: .utf8),
-                   var parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                   parsed["virtual_keys"] != nil {
-                    parsed["plan_id"] = ""
-                    let saved = prefs.upsertUserVkPlan(parsed)
-                    prefs.activeVkPlanId = saved["plan_id"] as? String ?? "default_pc"
-                    controller.loadActivePlanFromPrefs()
-                    controller.showToast("方案导入成功")
-                } else {
-                    controller.showToast("无效的方案 JSON")
+                HStack(spacing: 5) {
+                    Text(meta.category)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(LGColors.inkSecondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
+                    if meta.has3dView {
+                        Text("3D视角")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(LGColors.blue)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(LGColors.blue.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    Text("\(meta.widgetCount) 键")
+                        .font(.system(size: 11))
+                        .foregroundStyle(LGColors.inkSecondary)
+                        .lineLimit(1)
                 }
             }
+            Spacer(minLength: 4)
+            Button {
+                applyPlan(id: meta.planId, name: meta.name)
+            } label: {
+                pill(isCur ? "使用中" : "应用", primary: !isCur)
+            }
+            .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
         }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isCur ? LGColors.blue.opacity(0.16) : Color.white.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : Color.white.opacity(0.14), lineWidth: isCur ? 1.4 : 0.7)
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            openPreviewForBuiltin(meta)
+        }
+    }
+
+    private func customPlanCard(_ plan: [String: Any]) -> some View {
+        let pid = plan["plan_id"] as? String ?? ""
+        let info = plan["config_info"] as? [String: Any]
+        let name = info?["name"] as? String ?? "未命名方案"
+        let isCur = (pid == prefs.activeVkPlanId)
+        let keyCount = (plan["virtual_keys"] as? [[String: Any]])?.count ?? 0
+
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(name)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(isCur ? LGColors.blue : LGColors.inkPrimary)
+                        .lineLimit(1)
+                    if isCur {
+                        Text("使用中")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(LGColors.emerald, in: Capsule())
+                    }
+                }
+                Text("自定义方案 · 共 \(keyCount) 个控件")
+                    .font(.system(size: 11))
+                    .foregroundStyle(LGColors.inkSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                applyPlan(id: pid, name: name)
+            } label: {
+                pill(isCur ? "使用中" : "应用", primary: !isCur)
+            }
+            .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isCur ? LGColors.blue.opacity(0.16) : Color.white.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(isCur ? LGColors.blue.opacity(0.70) : Color.white.opacity(0.14), lineWidth: isCur ? 1.4 : 0.7)
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            previewIsBuiltin = false
+            previewPlan = plan
+        }
+    }
+
+    private func emptyStateView(text: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "gamecontroller")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(LGColors.inkSecondary.opacity(0.7))
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundStyle(LGColors.inkSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+        .padding(.horizontal, 24)
     }
 
     private var globalSettingsSheet: some View {
@@ -980,6 +1517,276 @@ private struct UuVkPlanLibraryModalView: View {
             .padding(.vertical, 6)
             .background(primary ? UuColors.brandBlue : UuColors.cardDarkElevated,
                         in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+private struct UuVkPlanPreviewModal: View {
+    let plan: [String: Any]
+    let isBuiltin: Bool
+    let isActive: Bool
+    let containerSize: CGSize
+    let safeInsets: EdgeInsets
+    let onClose: () -> Void
+    let onCopy: () -> Void
+    let onExport: () -> Void
+    let onApply: () -> Void
+    let onEdit: () -> Void
+    let onDelete: (() -> Void)?
+
+    var body: some View {
+        let info = plan["config_info"] as? [String: Any]
+        let name = info?["name"] as? String ?? "未命名方案"
+        let category = info?["category"] as? String ?? (isBuiltin ? "内置方案" : "自定义")
+        let allWidgets = plan["virtual_keys"] as? [[String: Any]] ?? []
+        let topWidgets = allWidgets.filter { $0["collection_info"] == nil }
+        let gvcOpen = ((plan["game_view_control"] as? [String: Any])?["is_open"] as? Bool) ?? false
+
+        let availW = max(280, containerSize.width - safeInsets.leading - safeInsets.trailing - 28)
+        let availH = max(240, containerSize.height - safeInsets.top - safeInsets.bottom - 28)
+        let modalW = min(availW, 680)
+        let canvasH = min(availH - 108, modalW * 9.0 / 16.0)
+
+        ZStack {
+            Color.black.opacity(0.62)
+                .ignoresSafeArea()
+                .onTapGesture { onClose() }
+
+            VStack(spacing: 0) {
+                // Top Header
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(name)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(LGColors.inkPrimary)
+                                .lineLimit(1)
+                            Text(category)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(LGColors.inkSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                            if gvcOpen {
+                                Text("3D视角")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(LGColors.blue)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(LGColors.blue.opacity(0.20), in: Capsule())
+                            }
+                        }
+                        Text("共 \(allWidgets.count) 个控件（桌面显示 \(topWidgets.count) 个，收纳夹内 \(max(0, allWidgets.count - topWidgets.count)) 个）")
+                            .font(.system(size: 11))
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button { onClose() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(LGColors.inkSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                // Live 16:9 Scaled Keymap Layout Preview Canvas
+                UuVkPreviewCanvasRepresentable(widgets: topWidgets)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(150, canvasH))
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(red: 0.08, green: 0.11, blue: 0.18))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8)
+                            )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 12)
+
+                // Bottom Action Bar
+                HStack(spacing: 8) {
+                    if let onDelete {
+                        Button(action: onDelete) {
+                            Label("删除", systemImage: "trash")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(LGColors.coral)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(LGColors.coral.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+
+                    Button(action: onExport) {
+                        Label("导出", systemImage: "square.and.arrow.up")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: onCopy) {
+                        Label("复制", systemImage: "doc.on.doc")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: onEdit) {
+                        Label("编辑", systemImage: "pencil")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: onApply) {
+                        Label(isActive ? "使用中" : "应用", systemImage: "checkmark")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(isActive ? LGColors.emerald : LGColors.blue, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .frame(width: modalW)
+            .background(
+                LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
+        }
+    }
+}
+
+private struct UuVkPreviewCanvasRepresentable: UIViewRepresentable {
+    let widgets: [[String: Any]]
+
+    func makeUIView(context: Context) -> UuVkPreviewCanvasUIView {
+        let v = UuVkPreviewCanvasUIView()
+        v.widgets = widgets
+        return v
+    }
+
+    func updateUIView(_ uiView: UuVkPreviewCanvasUIView, context: Context) {
+        uiView.widgets = widgets
+        uiView.setNeedsDisplay()
+    }
+}
+
+private final class UuVkPreviewCanvasUIView: UIView {
+    var widgets: [[String: Any]] = []
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext(), bounds.width > 10, bounds.height > 10 else { return }
+        // Subtle 16:9 desktop grid reference
+        let gridColor = UIColor(white: 1.0, alpha: 0.05)
+        gridColor.setStroke()
+        let grid = UIBezierPath()
+        for i in 1..<4 {
+            let x = bounds.width * CGFloat(i) / 4.0
+            grid.move(to: CGPoint(x: x, y: 0))
+            grid.addLine(to: CGPoint(x: x, y: bounds.height))
+            let y = bounds.height * CGFloat(i) / 4.0
+            grid.move(to: CGPoint(x: 0, y: y))
+            grid.addLine(to: CGPoint(x: bounds.width, y: y))
+        }
+        grid.lineWidth = 0.6
+        grid.stroke()
+
+        // Scale widget radii proportionally to preview height (reference phone landscape ~390pt)
+        let scale = max(0.42, min(0.82, bounds.height / 390.0))
+
+        for w in widgets {
+            let type = w["type"] as? String ?? "single_key"
+            let icon = w["icon"] as? [String: Any]
+            let pos = icon?["position"] as? [String: Any]
+            let cx = CGFloat(pos?["rel_x"] as? Double ?? 50.0) / 100.0 * bounds.width
+            let cy = CGFloat(pos?["rel_y"] as? Double ?? 50.0) / 100.0 * bounds.height
+            let r = max(9.0, uuWidgetRadiusPt(w, globalScale: scale))
+
+            if type == "direction_swipehold" || type == "letter_wheel" {
+                let oval = UIBezierPath(ovalIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+                UIColor(white: 1.0, alpha: 0.14).setFill()
+                oval.fill()
+                UIColor(white: 1.0, alpha: 0.55).setStroke()
+                oval.lineWidth = 1.1
+                oval.stroke()
+                let knobR = r * 0.26
+                UIColor(white: 1.0, alpha: 0.45).setFill()
+                UIBezierPath(ovalIn: CGRect(x: cx - knobR, y: cy - knobR, width: knobR * 2, height: knobR * 2)).fill()
+                let dirs = uuWheelDirectionLabels(w["label"] as? String ?? "W+A+S+D")
+                let lr = r * 0.66
+                drawPreviewText(dirs[0], at: CGPoint(x: cx, y: cy - lr), maxW: r, size: max(7, r * 0.25), bold: true, alpha: 0.92)
+                drawPreviewText(dirs[1], at: CGPoint(x: cx - lr, y: cy), maxW: r, size: max(7, r * 0.25), bold: true, alpha: 0.92)
+                drawPreviewText(dirs[2], at: CGPoint(x: cx, y: cy + lr), maxW: r, size: max(7, r * 0.25), bold: true, alpha: 0.92)
+                drawPreviewText(dirs[3], at: CGPoint(x: cx + lr, y: cy), maxW: r, size: max(7, r * 0.25), bold: true, alpha: 0.92)
+                continue
+            }
+
+            let isPill = (type == "combination_key" || type == "collection_table" || type == "directional_mouse_scroll")
+            let path: UIBezierPath = isPill
+                ? UIBezierPath(roundedRect: CGRect(x: cx - r * 1.28, y: cy - r * 0.88, width: r * 2.56, height: r * 1.76), cornerRadius: r * 0.88)
+                : UIBezierPath(ovalIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+            UIColor(white: 1.0, alpha: 0.18).setFill()
+            path.fill()
+            UIColor(white: 1.0, alpha: 0.60).setStroke()
+            path.lineWidth = 1.0
+            path.stroke()
+
+            let badge = uuWidgetBadgeInfo(w)
+            if badge.glyph != .none {
+                uuDrawSymbolGlyph(in: ctx, glyph: badge.glyph, cx: cx, cy: cy, r: r, label: badge.primary, alpha: 0.92)
+            } else if let sub = badge.secondary, !sub.isEmpty {
+                let maxW = isPill ? r * 2.25 : r * 1.75
+                drawPreviewText(badge.primary, at: CGPoint(x: cx, y: cy - r * 0.24), maxW: maxW, size: max(6.5, r * 0.44), bold: true, alpha: 0.95)
+                drawPreviewText(sub, at: CGPoint(x: cx, y: cy + r * 0.30), maxW: maxW, size: max(5.5, r * 0.34), bold: false, alpha: 0.78)
+            } else {
+                let maxW = isPill ? r * 2.25 : r * 1.75
+                drawPreviewText(badge.primary, at: CGPoint(x: cx, y: cy), maxW: maxW, size: max(7.0, r * 0.50), bold: true, alpha: 0.95)
+            }
+        }
+    }
+
+    private func drawPreviewText(_ text: String, at center: CGPoint, maxW: CGFloat, size: CGFloat, bold: Bool, alpha: CGFloat) {
+        guard !text.isEmpty else { return }
+        let ns = text as NSString
+        var f = size
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: f, weight: bold ? .bold : .medium),
+            .foregroundColor: UIColor(white: 1.0, alpha: alpha)
+        ]
+        var sz = ns.size(withAttributes: attrs)
+        while sz.width > maxW && f > 5.0 {
+            f -= 0.6
+            attrs[.font] = UIFont.systemFont(ofSize: f, weight: bold ? .bold : .medium)
+            sz = ns.size(withAttributes: attrs)
+        }
+        ns.draw(at: CGPoint(x: center.x - sz.width / 2, y: center.y - sz.height / 2), withAttributes: attrs)
     }
 }
 
@@ -1106,11 +1913,8 @@ private struct UuVkCanvasEditorModalView: View {
 
                 Group {
                     if isWheelDial {
-                        let dirs = (w["label"] as? String ?? "W+A+S+D").split(separator: "+").map(String.init)
-                        let dU = dirs.count > 0 ? dirs[0] : "W"
-                        let dL = dirs.count > 1 ? dirs[1] : "A"
-                        let dD = dirs.count > 2 ? dirs[2] : "S"
-                        let dR = dirs.count > 3 ? dirs[3] : "D"
+                        let dirs = uuWheelDirectionLabels(w["label"] as? String ?? "W+A+S+D")
+                        let dU = dirs[0], dL = dirs[1], dD = dirs[2], dR = dirs[3]
                         ZStack {
                             Circle()
                                 .fill(sel ? UuColors.brandBlue.opacity(0.45) : Color.black.opacity(0.45))
@@ -1137,18 +1941,31 @@ private struct UuVkCanvasEditorModalView: View {
                         .foregroundStyle(.white)
                         .frame(width: boxW, height: boxH)
                     } else {
-                        Text(uuShortWidgetTitle(w))
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: boxW, height: boxH)
-                            .background(
-                                RoundedRectangle(cornerRadius: boxH / 2)
-                                    .fill(sel ? UuColors.brandBlue.opacity(0.55) : Color.black.opacity(0.55))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: boxH / 2)
-                                            .strokeBorder(sel ? UuColors.selectedBorderBlue : Color.white.opacity(0.70), lineWidth: sel ? 2.2 : 1.2)
-                                    )
-                            )
+                        let badge = uuWidgetBadgeInfo(w)
+                        VStack(spacing: 1) {
+                            Text(badge.primary.isEmpty ? uuShortWidgetTitle(w) : badge.primary)
+                                .font(.system(size: badge.secondary != nil ? 10.5 : 11.5, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
+                            if let sub = badge.secondary, !sub.isEmpty {
+                                Text(sub)
+                                    .font(.system(size: 8.5, weight: .medium))
+                                    .opacity(0.78)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.70)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        .foregroundStyle(.white)
+                        .frame(width: boxW, height: boxH)
+                        .background(
+                            RoundedRectangle(cornerRadius: boxH / 2)
+                                .fill(sel ? UuColors.brandBlue.opacity(0.55) : Color.black.opacity(0.55))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: boxH / 2)
+                                        .strokeBorder(sel ? UuColors.selectedBorderBlue : Color.white.opacity(0.70), lineWidth: sel ? 2.2 : 1.2)
+                                )
+                        )
                     }
                 }
                     .position(x: rx / 100.0 * containerSize.width, y: ry / 100.0 * containerSize.height)

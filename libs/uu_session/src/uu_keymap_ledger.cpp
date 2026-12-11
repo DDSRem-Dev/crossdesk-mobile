@@ -274,6 +274,7 @@ UuKeyMapper::UuKeyMapper() {
   for (std::size_t i = 0; i < count; ++i) {
     label_to_vk_[lbl_tbl[i].label] = lbl_tbl[i].windows_vk;
   }
+  label_to_vk_["DELETE"] = 0x2E;
 
   const auto* adr_tbl = data::GetAndroidKeyTable(&count);
   for (std::size_t i = 0; i < count; ++i) {

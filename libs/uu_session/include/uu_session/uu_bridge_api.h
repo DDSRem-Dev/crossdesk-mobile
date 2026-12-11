@@ -73,6 +73,8 @@ class UuBridgeContext {
 
   // Static catalog & Report 26 float32 folder geometry helpers
   static std::string GetStaticCatalogJson(const std::string& platform_str);
+  static std::string GetBuiltinVkPlanCatalogJson();
+  static std::string GetBuiltinVkPlanJson(const std::string& plan_id);
   static std::string FormatChord(const std::string& canonical_chord,
                                  const std::string& platform_str);
   static std::string ComputeWheelGeometryJson(int rate, float view_scale, float density,

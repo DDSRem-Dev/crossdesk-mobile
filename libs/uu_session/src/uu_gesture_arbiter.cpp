@@ -10,6 +10,7 @@ constexpr int64_t kTapMaxDurationMs = 300;
 constexpr int64_t kLongPressThresholdMs = 300;
 constexpr int32_t kTouchDragMouseSlot = 1;
 constexpr int32_t kLongDragMouseSlot = 2;
+constexpr int32_t kVkViewDragMouseSlot = 3;
 constexpr float kPi = 3.14159265358979323846f;
 }  // namespace
 
@@ -65,6 +66,8 @@ void UuGestureArbiter::CancelAll(int64_t now_ms, ReleaseLedger& ledger,
   two_finger_ever_armed_ = false;
   right_click_fired_in_gesture_ = false;
   local_pan_only_drag_ = false;
+  vk_view_drag_active_ = false;
+  vk_view_drag_btn_held_ = false;
   two_finger_kind_ = TwoFingerKind::Unclassified;
   two_finger_start_ms_ = 0;
   prev_pinch_dist_ = 0.0f;
@@ -312,6 +315,8 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       two_finger_ever_armed_ = false;
       right_click_fired_in_gesture_ = false;
       local_pan_only_drag_ = false;
+      vk_view_drag_active_ = false;
+      vk_view_drag_btn_held_ = false;
       single_finger_scroll_continuation_ = false;
       two_finger_kind_ = TwoFingerKind::Unclassified;
       long_press_consumed_as_right_click_ = false;
@@ -445,17 +450,55 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       }
 
       if (mode_ == SessionControlMode::KeymappingVk) {
-        // Free-space camera look in VK mode
+        // Blank-space 3D camera / game_view_control drag in VK mode
+        if (vk_view_.has_config && !vk_view_.is_open) {
+          return;
+        }
+        if (vk_view_.right_half_only && p.start_x < static_cast<float>(m.container_width_px) * 0.5f) {
+          return;
+        }
+        const float dist = std::hypot(p.curr_x - p.start_x, p.curr_y - p.start_y);
+        if (!vk_view_drag_active_ && dist < std::max(2.0f, slop * 0.35f)) {
+          return;
+        }
+        vk_view_drag_active_ = true;
+
+        const int held_btn = right_mouse_default_ ? 2 : vk_view_.drag_button;
+        if (held_btn != 0 && !vk_view_drag_btn_held_) {
+          vk_view_drag_btn_held_ = true;
+          auto snap = viewport.Snapshot();
+          float btn_u = snap.cursor_norm_u;
+          float btn_v = snap.cursor_norm_v;
+          if (vk_view_.move_to_click) {
+            if (auto norm = viewport.ScreenToNormalizedDesktop(p.start_x, p.start_y)) {
+              btn_u = norm->first;
+              btn_v = norm->second;
+              viewport.SetCursorNormalized(btn_u, btn_v);
+              EmitAbsoluteMove(btn_u, btn_v, out);
+            }
+          }
+          const LedgerMouseButton mb = (held_btn == 2)   ? LedgerMouseButton::Right
+                                       : (held_btn == 3) ? LedgerMouseButton::Middle
+                                                         : LedgerMouseButton::Left;
+          if (auto down_cmd = ledger.AcquireMouseButton(InputSourceKind::TouchGesture, 0,
+                                                        kVkViewDragMouseSlot, mb, btn_u, btn_v,
+                                                        false)) {
+            out.push_back(std::move(*down_cmd));
+          }
+        }
+
+        const float cam_factor = static_cast<float>(vk_camera_sens_) / 50.0f;
+        const float sx = dx * pointer_speed_ * vk_view_.sens_x * cam_factor;
+        const float sy = dy * pointer_speed_ * vk_view_.sens_y * cam_factor;
         if (host_relative_mouse_) {
           OutboundCommand rel;
           rel.kind = OutboundCommand::Kind::SendRelativeMouse;
           rel.mouse_flag = static_cast<int>(crossdesk::MouseFlag::move);
-          rel.rel_dx = dx * pointer_speed_;
-          rel.rel_dy = dy * pointer_speed_;
+          rel.rel_dx = sx;
+          rel.rel_dy = sy;
           out.push_back(std::move(rel));
         } else {
-          auto [u, v] =
-              viewport.MoveCursorByScreenDelta(dx * pointer_speed_, dy * pointer_speed_);
+          auto [u, v] = viewport.MoveCursorByScreenDelta(sx, sy);
           EmitAbsoluteMove(u, v, out);
         }
         return;
@@ -721,6 +764,34 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
             }
           }
         }
+      }
+
+      // Release any held VK 3D camera drag mouse button, or allow blank-space menu tap if permitted
+      if (mode_ == SessionControlMode::KeymappingVk) {
+        const auto vk_snap = viewport.Snapshot();
+        if (vk_view_drag_btn_held_) {
+          vk_view_drag_btn_held_ = false;
+          if (auto rel = ledger.ReleaseMouseSlot(InputSourceKind::TouchGesture, 0,
+                                                 kVkViewDragMouseSlot, vk_snap.cursor_norm_u,
+                                                 vk_snap.cursor_norm_v)) {
+            out.push_back(std::move(*rel));
+          }
+        } else if (!vk_view_drag_active_ && !two_finger_ever_armed_ && !flags_.scale_active &&
+                   !vk_view_.game_touch_forbidden) {
+          const int64_t dur = now_ms - lifted.down_time_ms;
+          if (dur < kTapMaxDurationMs && lifted.max_axis_drift <= slop) {
+            if (auto norm = viewport.ScreenToNormalizedDesktop(lifted.start_x, lifted.start_y)) {
+              viewport.SetCursorNormalized(norm->first, norm->second);
+              ScheduleTapClick(DefaultTapButton(), norm->first, norm->second, false, now_ms, ledger,
+                               out);
+              OutboundCommand vp_cmd;
+              vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+              vp_cmd.viewport = viewport.Snapshot();
+              out.push_back(std::move(vp_cmd));
+            }
+          }
+        }
+        vk_view_drag_active_ = false;
       }
 
       // Release any held touch drag or long-press drag button
