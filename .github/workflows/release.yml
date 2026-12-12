@@ -263,11 +263,12 @@ jobs:
           echo "MACOS_SDK_VERSION=${SDK_VERSION}" >> "${GITHUB_ENV}"
           echo "Using macOS SDK ${SDK_VERSION}"
 
-      - name: Cache xmake dependencies
-        uses: actions/cache@v5
+      - name: Restore xmake dependencies cache
+        id: xmake-cache
+        uses: actions/cache/restore@v5
         with:
           path: ~/.xmake/packages
-          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-sdk${{ steps.xcode.outputs.sdk }}-${{ github.run_id }}"
+          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-sdk${{ steps.xcode.outputs.sdk }}-${{ github.run_id }}-${{ github.run_attempt }}"
           restore-keys: |
             ${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-sdk${{ steps.xcode.outputs.sdk }}-
             ${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-
@@ -285,15 +286,54 @@ jobs:
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
-      - name: Update xmake repositories
-        run: xmake repo -u
-
-      - name: Configure, test Show Desktop & build CrossDesk macOS
+      - name: Update xmake repositories & configure dependencies (with DNS retry)
+        shell: bash
         run: |
-          xmake f -m release --CROSSDESK_BUILD_DESKTOP=true \
+          wait_for_dns() {
+            dscacheutil -flushcache 2>/dev/null || true
+            sudo killall -HUP mDNSResponder 2>/dev/null || true
+            for i in $(seq 1 12); do
+              if curl -fsSIL --connect-timeout 5 --max-time 10 https://github.com >/dev/null 2>&1; then
+                return 0
+              fi
+              echo "Waiting for DNS/network recovery (${i}/12)..." >&2
+              sleep 5
+            done
+          }
+
+          run_with_retry() {
+            local max_attempts=5
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                echo "Command failed after ${max_attempts} attempts: $*" >&2
+                return 1
+              fi
+              echo "Attempt ${attempt}/${max_attempts} failed; flushing DNS and retrying in $((attempt * 15))s..." >&2
+              wait_for_dns
+              sleep $((attempt * 15))
+              attempt=$((attempt + 1))
+            done
+          }
+
+          run_with_retry xmake repo -u
+          run_with_retry xmake f -m release --CROSSDESK_BUILD_DESKTOP=true \
             --target_minver=${MACOSX_DEPLOYMENT_TARGET} \
             --CROSSDESK_VERSION=${VERSION_NUM} \
             --USE_CUDA=false -vy
+
+      - name: Save xmake dependencies cache
+        if: always() && steps.xmake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.xmake/packages
+          key: "${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-sdk${{ steps.xcode.outputs.sdk }}-${{ github.run_id }}-${{ github.run_attempt }}"
+
+      - name: Test Show Desktop & build CrossDesk macOS
+        run: |
           xmake b macos_keyboard_capturer_test
           xmake run macos_keyboard_capturer_test
           xmake b -vy crossdesk
