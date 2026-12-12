@@ -89,6 +89,7 @@ xcodebuild -project apps/ios/CrossDeskMobile.xcodeproj \
 | [apps/android/README.md](apps/android/README.md) | Android 特性说明、Gradle / NDK 构建、MediaCodec、签名发布与 APK 校验 |
 | [apps/desktop/MACOS_MAINTENANCE.md](apps/desktop/MACOS_MAINTENANCE.md) | macOS 桌面端维护边界、原生显示桌面实现与本地签名打包指南 |
 | [localization/README.md](localization/README.md) | 12 种界面语言目录与离线资源生成说明 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本更新日志（含上游 CrossDesk 同步记录） |
 | [PRIVACY.md](PRIVACY.md) | 应用内嵌离线隐私政策 |
 
 ## 开源许可与上游致谢

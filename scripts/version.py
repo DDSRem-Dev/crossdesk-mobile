@@ -147,14 +147,23 @@ class Snapshot:
         self.read(file)
         self.current[file] = value
 
+    def present_clients(self):
+        return tuple(
+            platform for platform in CLIENTS
+            if all((self.root / field.file).exists() for group in fields(self, platform).values() for field in group)
+        )
+
     def state(self, component, check=True):
         if component in CLIENT_GROUPS:
-            clients = {platform: self.state(platform, check=check) for platform in CLIENTS}
+            active_clients = self.present_clients()
+            active_mobile = tuple(p for p in MOBILE if p in active_clients)
+            clients = {platform: self.state(platform, check=check) for platform in active_clients}
             if len({data["version"] for data in clients.values()}) != 1:
                 versions = ", ".join(f"{platform}={data['version']}" for platform, data in clients.items())
                 raise ValueError(f"Client versions differ: {versions}; use set client X.Y.Z to synchronize them")
-            return {"version": clients["desktop"]["version"],
-                    **{f"{platform}_build": clients[platform]["build"] for platform in MOBILE}}
+            first = active_clients[0]
+            return {"version": clients[first]["version"],
+                    **{f"{platform}_build": clients[platform]["build"] for platform in active_mobile}}
         result = {}
         for key, group in fields(self, component).items():
             values = [value for field in group for value in field.values(self)]
@@ -248,7 +257,7 @@ def update(snapshot, component, version, build=None,
         builds = {"android": android_build, "ios": ios_build, "harmony": harmony_build}
         if component in MOBILE:
             builds[component] = build
-        for platform in CLIENTS:
+        for platform in snapshot.present_clients():
             update_component(snapshot, platform, version, builds.get(platform))
         snapshot.state("client")
     else:

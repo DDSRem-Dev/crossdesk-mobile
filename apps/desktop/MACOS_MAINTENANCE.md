@@ -43,6 +43,6 @@ CROSSDESK_MACOS_SIGN_IDENTITY="Apple Development: <你的开发证书名称>" \
 xmake f -m debug --CROSSDESK_BUILD_DESKTOP=false -y
 ```
 
-Intel Mac 请使用 `./apps/desktop/scripts/macos/pkg_x64.sh "v<version>"`。CI 构建定义见 [`.github/workflows/build-macos.yml`](../../.github/workflows/build-macos.yml)。
+Intel Mac 请使用 `./apps/desktop/scripts/macos/pkg_x64.sh "v<version>"`。统一三端 Tag 发布流水线见 [`.github/workflows/release.yml`](../../.github/workflows/release.yml)，日常校验见 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)。
 
 > **TCC 权限提示**：首次从官方签名版本切换到本地开发证书签名版本时，建议先在终端执行一次 `tccutil reset All cn.crossdesk.app`（或在「系统设置 → 隐私与安全性」移除旧条目后重新勾选「辅助功能」与「录屏与系统录音」），此后使用同一证书重编升级不会再丢失权限。

@@ -89,6 +89,7 @@ xcodebuild -project apps/ios/CrossDeskMobile.xcodeproj \
 | [apps/android/README.md](apps/android/README.md) | Android 機能詳細・Gradle / NDK ビルド・MediaCodec・署名と APK 検証 |
 | [apps/desktop/MACOS_MAINTENANCE.md](apps/desktop/MACOS_MAINTENANCE.md) | macOS デスクトップ版の保守範囲・ネイティブデスクトップ表示・ローカル署名パッケージング |
 | [localization/README.md](localization/README.md) | 12 言語ローカライズカタログとリソース生成ガイド |
+| [CHANGELOG.md](CHANGELOG.md) | 変更履歴（上流 CrossDesk 同期内容を含む） |
 | [PRIVACY.md](PRIVACY.md) | アプリ同梱のオフラインプライバシーポリシー |
 
 ## ライセンスと上流クレジット

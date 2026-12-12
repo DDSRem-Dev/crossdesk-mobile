@@ -122,7 +122,30 @@ See [apps/desktop/MACOS_MAINTENANCE.md](../apps/desktop/MACOS_MAINTENANCE.md) fo
 
 ---
 
-## 5. Upstream Synchronization & Submodule Notes
+## 5. Tag-Triggered Tri-Platform Release (`release.yml`)
+
+Pushing any `v*` tag triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml) to test and publish **macOS (`arm64` & `x64` `.pkg`)**, **Android (`arm64-v8a` `.apk`)**, and **iOS (`arm64` `.ipa` + `.zip`)** binaries along with `SHA256SUMS.txt` and auto-generated release notes:
+
+```sh
+# 1. Synchronize client versions across macOS Desktop, Android, and iOS
+python3 scripts/version.py set client <X.Y.Z>
+python3 scripts/version.py check client
+
+# 2. Update CHANGELOG.md (optional; commits and upstream release-notes.json are also collected automatically)
+# 3. Commit, tag, and push to trigger the tri-platform GitHub Release
+git tag v<X.Y.Z>
+git push origin main --tags
+```
+
+- **Automated ChangeLog**: `.github/scripts/generate_release_notes.py` merges the matching `CHANGELOG.md` entry, grouped Conventional Commits since the previous tag, upstream `apps/desktop/resources/release-notes.json`, and an artifacts table with SHA-256 digests.
+- **Optional Release Signing Secrets**:
+  - **Android** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`): When configured, an isolated no-checkout `sign-android` job runs `zipalign -P 16` + `apksigner` and publishes the signed Release APK; otherwise the verified unsigned Release APK + Debug APK are published.
+  - **macOS** (`MACOS_APP_CERTIFICATE_P12_BASE64`, `MACOS_INSTALLER_CERTIFICATE_P12_BASE64`, `MACOS_P12_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`): When configured, `.github/scripts/setup_macos_signing.sh` signs, notarizes, and staples both `arm64` and `x64` installers; otherwise ad-hoc signed `.pkg` installers are published cleanly.
+- **Continuous Integration**: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs version checks, Markdown link checks, release-notes self-tests, `uu_session_test`, `crossdesk_wire_test`, and `macos_keyboard_capturer_test` on PRs and `main` pushes.
+
+---
+
+## 6. Upstream Synchronization & Submodule Notes
 
 1. **Fetching Upstream Releases**:
    ```sh

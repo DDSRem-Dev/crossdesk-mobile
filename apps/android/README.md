@@ -98,9 +98,8 @@ python3 test/verify_apk.py app/build/outputs/apk/debug/app-debug.apk
 
 ## CI 工作流与 Release 签名
 
-- [`.github/workflows/build-android.yml`](../../.github/workflows/build-android.yml)：自动构建 Debug/Release APK 并校验包名、ABI、16 KB 对齐、隐私政策与构建元数据。
-- [`.github/workflows/sign-android.yml`](../../.github/workflows/sign-android.yml)：在独立无源码 job 中完成 `zipalign -P 16`、`apksigner` 签名与校验。
-- [`.github/workflows/release-mobile.yml`](../../.github/workflows/release-mobile.yml)：通过 `android-v<versionName>-YYYYMMDD` 标签触发移动端独立发布。
+- [`.github/workflows/release.yml`](../../.github/workflows/release.yml)：推送 `v*` 标签后统一构建 macOS、Android、iOS 三端二进制并发布 GitHub Release（自动生成 ChangeLog 与 `SHA256SUMS.txt`）。Android 作业验证 16 KB 对齐、包名、ABI、隐私政策与构建元数据；当配置下方签名 Secrets 时，在独立无源码 `sign-android` 作业中完成 `zipalign -P 16` 与 `apksigner` 签名发布，未配置时自动回退发布未签名 Release APK 与 Debug APK。
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)：在 PR 与 `main` 推送时执行三端版本一致性检查、文档校验与 C++ 核心单元测试。
 
 ### Release 签名配置
 

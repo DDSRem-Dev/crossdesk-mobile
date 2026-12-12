@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XMAKE_MIN_VERSION: "3.1.1"
+
+jobs:
+  verify-core:
+    name: Verify C++ Engine, Versions & Docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Verify synchronized client versions
+        run: |
+          python3 scripts/version.py show client
+          python3 scripts/version.py check client
+
+      - name: Self-test release notes generator
+        run: python3 .github/scripts/generate_release_notes.py --self-test
+
+      - name: Validate Markdown links
+        shell: python
+        run: |
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(".")
+          exclude = {"deps", "build", ".git", ".gradle", "Vendor", ".native", ".xmake"}
+          link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+          errors = []
+          for f in sorted(root.rglob("*.md")):
+              if any(part in exclude for part in f.parts):
+                  continue
+              text = f.read_text(encoding="utf-8")
+              if "/Users/" in text:
+                  errors.append(f"{f}: contains hardcoded local path")
+              for target in link_re.findall(text):
+                  t = target.strip()
+                  if not t or t.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  path_part = t.split("#", 1)[0]
+                  if path_part and not (f.parent / path_part).resolve().exists():
+                      errors.append(f"{f}: broken relative link {t!r}")
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print("All Markdown links verified.")
+
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_MIN_VERSION }}
+          actions-cache-folder: .xmake-toolchain-cache
+          actions-cache-key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-core-xmake${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Build & run uu_session_test and crossdesk_wire_test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev
+          xmake f -m debug --CROSSDESK_BUILD_DESKTOP=false --CROSSDESK_BUILD_CLI=false -y
+          xmake b uu_session_test crossdesk_wire_test
+          xmake run uu_session_test
+          xmake run crossdesk_wire_test
+
+  verify-macos-keyboard:
+    name: Verify macOS Show Desktop Test
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Ensure minimum Xmake version
+        uses: ./.github/actions/ensure-xmake
+        with:
+          minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Build & run macos_keyboard_capturer_test
+        run: |
+          xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=14.0 --USE_CUDA=false -y
+          xmake b macos_keyboard_capturer_test
+          xmake run macos_keyboard_capturer_test

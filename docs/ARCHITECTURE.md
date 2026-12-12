@@ -73,15 +73,16 @@ flowchart TD
 ```text
 crossdesk-mobile/
 ├── README.md / README_ZH.md / README_JA.md   # Trilingual user-facing landing pages
+├── CHANGELOG.md                              # Curated release changelog aligned with upstream
 ├── PRIVACY.md                                # Offline privacy policy bundled into mobile builds
 ├── LICENSE                                   # GNU GPL-3.0-only
 ├── xmake.lua                                 # Root Xmake build (CROSSDESK_BUILD_DESKTOP=false by default)
-├── .github/workflows/
-│   ├── build-android.yml                     # Android arm64 build & APK verification
-│   ├── build-ios.yml                         # iOS arm64 build & bundle verification
-│   ├── build-macos.yml                       # macOS desktop build & keyboard capturer test
-│   ├── sign-android.yml                      # Isolated Android Release signing job
-│   └── release-mobile.yml                    # Independent mobile release workflow
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml                            # PR/push verification (C++ tests, versions, docs, macOS keyboard test)
+│   │   └── release.yml                       # Tag-triggered (v*) tri-platform release (macOS / Android / iOS)
+│   ├── actions/ensure-xmake/                 # Minimum Xmake version check action
+│   └── scripts/                              # Auto release notes generator & macOS Developer ID signing setup
 ├── deps/
 │   ├── submodules/minirtc/                   # MiniRTC media/ICE/TLS submodule
 │   └── thirdparty/slint/                     # Slint desktop UI dependency & patches (macOS Desktop)

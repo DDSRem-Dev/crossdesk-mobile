@@ -88,8 +88,8 @@ xcrun devicectl device install app --device <UDID> <path-to-CrossDeskMobile.app>
 
 ## CI, Xcode Cloud & Bundle Verification
 
-- [`.github/workflows/build-ios.yml`](../../.github/workflows/build-ios.yml): Runs with minimum supported Xmake (`3.1.1`), produces unsigned arm64 Release artifacts (`.ipa` + `.zip` with source metadata and dSYMs), and runs bundle checks.
-- [`.github/workflows/release-mobile.yml`](../../.github/workflows/release-mobile.yml): Independent release triggered by `ios-v<marketing-version>-YYYYMMDD` tags.
+- [`.github/workflows/release.yml`](../../.github/workflows/release.yml): Triggered on `v*` tags to build and publish macOS, Android, and iOS binaries together in a single GitHub Release (with automatic ChangeLog & `SHA256SUMS.txt`). The iOS job uses minimum supported Xmake (`3.1.1`), validates the built bundle with `verify_app_bundle.py`, and packages unsigned arm64 `.ipa` + `.zip` artifacts (including dSYMs, `SourceMetadata.json`, and license notices).
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml): Runs version checks, doc link validation, and C++ unit tests on PRs and `main` pushes.
 - **Xcode Cloud**: `ci_scripts/ci_post_clone.sh` installs host tools and initializes submodules; `ci_scripts/ci_pre_xcodebuild.sh` prebuilds native archives for `Archive - iOS` with heartbeat logging.
 - **Local Bundle Validation**:
   ```sh

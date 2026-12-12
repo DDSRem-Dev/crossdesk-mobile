@@ -89,6 +89,7 @@ For full toolchain prerequisites, simulator builds, release signing, and macOS d
 | [apps/android/README.md](apps/android/README.md) | Android capabilities, Gradle/NDK build, MediaCodec, signing, and APK verification |
 | [apps/desktop/MACOS_MAINTENANCE.md](apps/desktop/MACOS_MAINTENANCE.md) | macOS Desktop maintenance scope, native Show Desktop, and local signing/packaging |
 | [localization/README.md](localization/README.md) | 12-language UI localization catalog and resource generator |
+| [CHANGELOG.md](CHANGELOG.md) | Release history aligned with upstream CrossDesk |
 | [PRIVACY.md](PRIVACY.md) | Bundled offline privacy policy |
 
 ## License & Upstream Attribution
