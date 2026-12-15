@@ -9,7 +9,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.List;
-import static cn.crossdesk.mobile.MobileUi.*;
 
 /** Mirrors the iOS About / component / source / document navigation in Liquid Glass. */
 final class AboutPages {
@@ -30,6 +29,40 @@ final class AboutPages {
         try { loaded = new LicenseCatalog(activity); } catch (Exception error) { loaded = null; }
         catalog = loaded;
     }
+    // A document route stores its parent and catalog asset, never the document body.
+    void restore(String route) {
+        if (catalog == null || route.equals("about")) { show(); return; }
+        String[] parts = route.split("#", 2);
+        String parent = parts[0];
+        if (parent.equals("open-source")) { components(); return; }
+        if (parent.equals("source")) {
+            if (parts.length == 2 && catalog.source != null) {
+                try {
+                    for (LicenseCatalog.Document doc : LicenseCatalog.documents(catalog.source.optJSONArray("buildDocuments"))) {
+                        if (doc.asset.equals(parts[1])) { document(parent, L10n.tr("构建说明"), doc, this::source); return; }
+                    }
+                } catch (org.json.JSONException ignored) {
+                    // The source page below displays the catalog error.
+                }
+            }
+            source();
+            return;
+        }
+        LicenseCatalog.Component item = catalog.find(parent.substring(parent.indexOf(':') + 1));
+        if (item == null) { show(); return; }
+        boolean build = parent.startsWith("build:");
+        Runnable back = item.id.equals("crossdesk") ? this::show : this::components;
+        Runnable openParent = build ? () -> buildSources(item, back) : () -> component(item, back);
+        if (parts.length == 2) {
+            for (LicenseCatalog.Document doc : build ? item.buildDocuments : item.documents) {
+                if (doc.asset.equals(parts[1])) {
+                    document(parent, build ? doc.title : item.documentTitle(doc), doc, openParent);
+                    return;
+                }
+            }
+        }
+        openParent.run();
+    }
 
     void show() {
         LinearLayout content = activity.formPage("about", L10n.tr("关于 CrossDesk"), settings);
@@ -49,7 +82,7 @@ final class AboutPages {
         hero.addView(heroTop);
         ui.gap(hero, 6);
         TextView tagline = ui.text(L10n.tr("跨平台低延迟远程桌面控制端"), 12, false);
-        tagline.setTextColor(SECONDARY);
+        tagline.setTextColor(ui.secondary);
         hero.addView(tagline);
         content.addView(ui.shadowCard(hero, LiquidGlass.R_XL));
         ui.gap(content, 16);
@@ -59,7 +92,7 @@ final class AboutPages {
         updateRow = ui.row();
         updateRow.setPadding(ui.dp(16), 0, ui.dp(16), 0);
         updateRow.addView(activity.updateDot(), ui.size(10, 10));
-        updateLink = ui.action("", BLUE, () -> open("https://crossdesk.cn"));
+        updateLink = ui.action("", ui.blue, () -> open("https://crossdesk.cn"));
         updateLink.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         updateLink.setPadding(ui.dp(8), ui.dp(10), 0, ui.dp(10));
         updateRow.addView(updateLink, new LinearLayout.LayoutParams(0, -2, 1));
@@ -68,7 +101,7 @@ final class AboutPages {
         updateStatus.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(8));
         version.addView(updateStatus);
         ui.divider(version);
-        checkButton = ui.action(L10n.tr("检查更新"), BLUE, activity::checkAppUpdates);
+        checkButton = ui.action(L10n.tr("检查更新"), ui.blue, activity::checkAppUpdates);
         version.addView(checkButton);
         renderUpdates();
         ui.divider(version);
@@ -103,7 +136,7 @@ final class AboutPages {
         };
         updateStatus.setText(status);
         updateStatus.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
-        updateStatus.setTextColor(updates.status == AppUpdateChecker.Status.FAILED ? RED : SECONDARY);
+        updateStatus.setTextColor(updates.status == AppUpdateChecker.Status.FAILED ? ui.red : ui.secondary);
         checkButton.setEnabled(updates.status != AppUpdateChecker.Status.CHECKING);
         checkButton.setAlpha(checkButton.isEnabled() ? 1f : .45f);
     }
@@ -111,9 +144,9 @@ final class AboutPages {
     private void components() {
         LinearLayout content = activity.formPage("open-source", L10n.tr("开源组件"), this::show);
         LinearLayout notice = activity.section(content, L10n.tr("OpenFEC 告知"));
-        paragraph(notice, L10n.tr("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。"), SECONDARY);
+        paragraph(notice, L10n.tr("本应用使用 OpenFEC 提供前向纠错功能，遵循 CeCILL-C 1.0 许可。该许可规定了有限保证及责任限制，详情见许可全文。"), ui.secondary);
         ui.divider(notice);
-        paragraph(notice, "(c) Copyright 2009 - 2012 INRIA - All rights reserved", INK);
+        paragraph(notice, "(c) Copyright 2009 - 2012 INRIA - All rights reserved", ui.ink);
         ui.divider(notice);
         activity.link(notice, L10n.tr("OpenFEC 许可与源码"), "", () -> component(catalog.find("openfec"), this::components));
         ui.gap(content, 20);
@@ -129,11 +162,11 @@ final class AboutPages {
             labels.addView(ui.text(item.name, 15, false));
             ui.gap(labels, 4);
             TextView license = ui.text(item.license, 12, false);
-            license.setTextColor(SECONDARY);
+            license.setTextColor(ui.secondary);
             labels.addView(license);
             row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
             TextView chevron = ui.text(" ›", 22, false);
-            chevron.setTextColor(TERTIARY);
+            chevron.setTextColor(ui.mutedIcon);
             row.addView(chevron);
             row.setContentDescription(item.name + "，" + item.license);
             row.setClickable(true);
@@ -163,7 +196,7 @@ final class AboutPages {
         for (int i = 0; i < item.documents.size(); i++) {
             if (i > 0) ui.divider(docs);
             LicenseCatalog.Document document = item.documents.get(i);
-            activity.link(docs, item.documentTitle(document), "", () -> document(item.documentTitle(document), document, () -> component(item, back)));
+            activity.link(docs, item.documentTitle(document), "", () -> document("license:" + item.id, item.documentTitle(document), document, () -> component(item, back)));
         }
     }
 
@@ -171,7 +204,7 @@ final class AboutPages {
         LinearLayout content = activity.formPage("source", L10n.tr("源码与构建说明"), this::show);
         LinearLayout info = activity.section(content, L10n.tr("本版本源码与构建说明"));
         if (catalog.source == null) {
-            paragraph(info, L10n.tr("本版本源码信息暂不可用。"), SECONDARY);
+            paragraph(info, L10n.tr("本版本源码信息暂不可用。"), ui.secondary);
             ui.divider(info);
             external(info, L10n.tr("项目主页"), "https://github.com/kunkundi/crossdesk");
             return;
@@ -181,17 +214,17 @@ final class AboutPages {
         value(info, L10n.tr("源码版本"), tag.isEmpty() ? revision.substring(0, Math.min(12, revision.length())) : tag);
         ui.divider(info);
         if (catalog.source.optBoolean("isModified")) {
-            paragraph(info, L10n.tr("开发版本包含尚未发布的修改，以下链接为基础版本源码。"), SECONDARY);
+            paragraph(info, L10n.tr("开发版本包含尚未发布的修改，以下链接为基础版本源码。"), ui.secondary);
             ui.divider(info);
         }
         external(info, L10n.tr("查看源码"), catalog.source.optString("sourceURL", catalog.find("crossdesk").sourceURL));
         ui.divider(info);
         try {
             List<LicenseCatalog.Document> documents = LicenseCatalog.documents(catalog.source.optJSONArray("buildDocuments"));
-            if (!documents.isEmpty()) actionLink(info, L10n.tr("构建说明"), () -> document(L10n.tr("构建说明"), documents.get(0), this::source));
+            if (!documents.isEmpty()) actionLink(info, L10n.tr("构建说明"), () -> document("source", L10n.tr("构建说明"), documents.get(0), this::source));
             else external(info, L10n.tr("构建说明"), catalog.source.optString("buildInstructionsURL", "https://github.com/kunkundi/crossdesk"));
         } catch (org.json.JSONException error) {
-            paragraph(info, L10n.tr("本版本源码信息暂不可用。"), SECONDARY);
+            paragraph(info, L10n.tr("本版本源码信息暂不可用。"), ui.secondary);
         }
     }
 
@@ -206,15 +239,15 @@ final class AboutPages {
         for (int i = 0; i < item.buildDocuments.size(); i++) {
             if (i > 0) ui.divider(docs);
             LicenseCatalog.Document document = item.buildDocuments.get(i);
-            activity.link(docs, document.title, "", () -> document(document.title, document, () -> buildSources(item, back)));
+            activity.link(docs, document.title, "", () -> document("build:" + item.id, document.title, document, () -> buildSources(item, back)));
         }
     }
 
-    private void document(String title, LicenseCatalog.Document document, Runnable back) {
+    private void document(String parent, String title, LicenseCatalog.Document document, Runnable back) {
         try {
-            activity.licenseDocument(title, LicenseCatalog.read(activity, document.asset), back);
+            activity.licenseDocument(parent + "#" + document.asset, title, LicenseCatalog.read(activity, document.asset), back);
         } catch (java.io.IOException error) {
-            unavailable(activity.formPage("license-error", title, back));
+            unavailable(activity.formPage(parent + "#" + document.asset, title, back));
         }
     }
 
@@ -225,7 +258,7 @@ final class AboutPages {
         key.setPadding(0, 0, ui.dp(16), 0);
         row.addView(key);
         TextView content = ui.text(value, 15, false);
-        content.setTextColor(SECONDARY);
+        content.setTextColor(ui.secondary);
         LiquidGlass.setTabular(content);
         content.setGravity(Gravity.END);
         content.setTextIsSelectable(true);
@@ -240,13 +273,12 @@ final class AboutPages {
         view.setLineSpacing(ui.dp(3), 1);
         parent.addView(view);
     }
-
     private void external(LinearLayout parent, String title, String url) {
         actionLink(parent, title, () -> open(url));
     }
 
     private void actionLink(LinearLayout parent, String title, Runnable action) {
-        TextView link = ui.action(title, BLUE, action);
+        TextView link = ui.action(title, ui.blue, action);
         link.setTypeface(android.graphics.Typeface.DEFAULT);
         link.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         link.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
@@ -267,13 +299,13 @@ final class AboutPages {
         content.setGravity(Gravity.CENTER);
         ui.gap(content, 32);
         TextView icon = ui.text("▤", 36, false);
-        icon.setTextColor(SECONDARY);
+        icon.setTextColor(ui.secondary);
         content.addView(icon);
         ui.gap(content, 12);
         content.addView(ui.text(L10n.tr("无法读取开源许可"), 17, true));
         TextView message = ui.text(L10n.tr("应用中的许可文件缺失或损坏，请重新安装应用。"), 14, false);
         message.setGravity(Gravity.CENTER);
-        message.setTextColor(SECONDARY);
+        message.setTextColor(ui.secondary);
         content.addView(message);
     }
 }

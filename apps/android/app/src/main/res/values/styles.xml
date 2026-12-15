@@ -1,5 +1,24 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <attr name="appDarkTheme" format="boolean" />
+    <color name="app_background_light">#F4F6FA</color>
+    <color name="app_background_dark">#0A0C12</color>
+
+    <style name="AppTheme" parent="AppThemeLight" />
+    <style name="AppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="appDarkTheme">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:colorAccent">#2563EB</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:windowBackground">@color/app_background_light</item>
+    </style>
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="appDarkTheme">true</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:colorAccent">#5C94FA</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -7,9 +26,9 @@
         <item name="android:statusBarColor">#00000000</item>
         <item name="android:navigationBarColor">#00000000</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#0A0C12</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">shortEdges</item>
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:windowBackground">@color/app_background_dark</item>
     </style>
     <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>

@@ -4,11 +4,14 @@ import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 
 /** Shared Liquid Glass visual primitives for non-session pages. Values are in dp/sp. */
 final class MobileUi {
+    static final int DANGER_FILL = 0xFFD63026;
     static int BACKGROUND = LiquidGlass.CANVAS_BASE;
     static int INK = LiquidGlass.INK_PRIMARY;
     static int SECONDARY = LiquidGlass.INK_SECONDARY;
@@ -37,7 +40,33 @@ final class MobileUi {
     static final int SEGMENT_INSET = 3;
 
     final Context context;
-    MobileUi(Context context) { this.context = context; }
+    final boolean dark;
+    final int background, surface, input, ink, secondary, mutedIcon, line, blue, red, green;
+    final int primaryFill, control, selection, accentSurface, warning, warningSurface, errorSurface, successSurface;
+
+    MobileUi(Context context) {
+        this.context = context;
+        dark = LiquidGlass.isDark();
+        background = LiquidGlass.CANVAS_BASE;
+        surface = LiquidGlass.INSET_CARD_SOLID;
+        input = LiquidGlass.INPUT_FIELD;
+        ink = LiquidGlass.INK_PRIMARY;
+        secondary = LiquidGlass.INK_SECONDARY;
+        mutedIcon = LiquidGlass.INK_TERTIARY;
+        line = LiquidGlass.HAIRLINE;
+        blue = LiquidGlass.ACCENT_BLUE;
+        red = LiquidGlass.ACCENT_CORAL;
+        green = LiquidGlass.ACCENT_EMERALD;
+        primaryFill = dark ? 0xFF3567DB : 0xFF2563EB;
+        control = LiquidGlass.SEGMENT_TRACK;
+        selection = dark ? 0x28FFFFFF : Color.WHITE;
+        accentSurface = dark ? 0xFF24344F : 0xFFD5E7FF;
+        warning = LiquidGlass.ACCENT_AMBER;
+        warningSurface = dark ? 0xFF463827 : 0xFFFFEBD2;
+        errorSurface = dark ? 0xFF43292E : 0xFFFFE8E6;
+        successSurface = dark ? 0xFF20382D : 0xFFE5F4E8;
+    }
+
     int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
 
     GradientDrawable background(int color, int radius) {
@@ -47,7 +76,18 @@ final class MobileUi {
         return shape;
     }
 
-    /** Single-layer dark inset card (NO glass-on-glass). */
+    Drawable fieldBackground() {
+        StateListDrawable states = new StateListDrawable();
+        GradientDrawable focused = background(dark ? 0xFF292C32 : Color.WHITE, 12);
+        focused.setStroke(dp(1.5f), blue);
+        states.addState(new int[]{android.R.attr.state_focused}, focused);
+        GradientDrawable normal = background(input, 12);
+        normal.setStroke(Math.max(1, dp(0.75f)), line);
+        states.addState(new int[]{}, normal);
+        return states;
+    }
+
+    /** Single-layer inset card (NO glass-on-glass). */
     void card(View view, int radius) {
         view.setBackground(LiquidGlass.insetCardDrawable(context, radius));
         view.setClipToOutline(true);
@@ -81,7 +121,6 @@ final class MobileUi {
         v.setOrientation(LinearLayout.VERTICAL);
         return v;
     }
-
     LinearLayout row() {
         LinearLayout v = new LinearLayout(context);
         v.setGravity(Gravity.CENTER_VERTICAL);
@@ -99,7 +138,6 @@ final class MobileUi {
         if (size >= 20) v.setLetterSpacing(-0.02f);
         return v;
     }
-
     TextView action(String title, int color, Runnable click) {
         TextView v = text(title, 15, true);
         v.setGravity(Gravity.CENTER);
@@ -118,7 +156,7 @@ final class MobileUi {
         return v;
     }
 
-    /** Primary Glass CTA (white-tinted luminous glass + #0F0F0F ink). */
+    /** Primary Glass CTA. */
     TextView primary(String title, Runnable click) {
         TextView v = LiquidGlass.primaryButton(context, title, false, click);
         v.setMaxLines(2);
@@ -126,7 +164,7 @@ final class MobileUi {
         return v;
     }
 
-    /** Secondary Clear Glass CTA (white 0.06 tint + white 0.88 ink). */
+    /** Secondary Clear Glass CTA. */
     TextView secondary(String title, Runnable click) {
         return LiquidGlass.secondaryButton(context, title, false, click);
     }
@@ -162,7 +200,7 @@ final class MobileUi {
     }
 
     @android.annotation.SuppressLint("ViewConstructor")
-    static final class Icon extends View {
+    static class Icon extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private String name;
         Icon(Context context, String name, int color) {
@@ -176,9 +214,17 @@ final class MobileUi {
             name = value;
             invalidate();
         }
+        void setColor(int color) {
+            if (paint.getColor() != color) {
+                paint.setColor(color);
+                invalidate();
+            }
+        }
         @Override protected void onDraw(Canvas c) {
             c.save();
-            c.scale(getWidth() / 24f, getHeight() / 24f);
+            c.translate(getPaddingLeft(), getPaddingTop());
+            c.scale((getWidth() - getPaddingLeft() - getPaddingRight()) / 24f,
+                    (getHeight() - getPaddingTop() - getPaddingBottom()) / 24f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.75f);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -201,6 +247,31 @@ final class MobileUi {
                 case "history":
                     c.drawArc(4, 4, 21, 21, 215, 315, false, paint); path(c, 3, 4, 3, 10, 9, 10); path(c, 12, 7, 12, 13, 16, 15); break;
                 case "back": path(c, 15, 4, 7, 12, 15, 20); break;
+                case "chevron": path(c, 9, 5, 16, 12, 9, 19); break;
+                case "home": path(c, 2, 11, 12, 3, 22, 11); path(c, 5, 9, 5, 21, 10, 21, 10, 14, 14, 14, 14, 21, 19, 21, 19, 9); break;
+                case "drive": path(c, 2, 14, 5, 5, 19, 5, 22, 14); c.drawRoundRect(2, 13, 22, 20, 2, 2, paint); c.drawPoint(6, 16.5f, paint); break;
+                case "up": path(c, 5, 11, 12, 4, 19, 11); path(c, 12, 4, 12, 20); break;
+                case "upload":
+                case "download":
+                    path(c, 3, 15, 3, 20, 21, 20, 21, 15); path(c, 12, 3, 12, 15);
+                    if (name.equals("upload")) path(c, 6, 9, 12, 3, 18, 9); else path(c, 6, 9, 12, 15, 18, 9);
+                    break;
+                case "check": path(c, 5, 12, 10, 17, 19, 7); break;
+                case "document":
+                    path(c, 5, 2, 14, 2, 20, 8, 20, 22, 5, 22, 5, 2); path(c, 14, 2, 14, 8, 20, 8);
+                    path(c, 9, 12, 16, 12); path(c, 9, 16, 14, 16); break;
+                case "sheet":
+                    c.drawRoundRect(3, 3, 21, 21, 2, 2, paint); path(c, 3, 9, 21, 9); path(c, 3, 15, 21, 15); path(c, 10, 9, 10, 21); break;
+                case "archive":
+                    path(c, 3, 7, 12, 2, 21, 7, 21, 17, 12, 22, 3, 17, 3, 7, 12, 12, 21, 7);
+                    path(c, 12, 12, 12, 22); path(c, 7.5f, 4.5f, 16.5f, 9.5f); break;
+                case "photo":
+                    c.drawRoundRect(2, 3, 22, 21, 2, 2, paint); c.drawCircle(8, 9, 2, paint);
+                    path(c, 3, 19, 9, 13, 12, 16, 17, 10, 22, 15); break;
+                case "film":
+                    c.drawRoundRect(2, 4, 22, 20, 3, 3, paint); path(c, 10, 9, 15, 12, 10, 15, 10, 9); break;
+                case "audiofile":
+                    path(c, 9, 17, 9, 6, 20, 3, 20, 14); c.drawOval(3, 15, 9, 20, paint); c.drawOval(14, 12, 20, 17, paint); break;
                 case "rotate":
                     c.drawRoundRect(8, 5, 16, 19, 1.5f, 1.5f, paint);
                     c.drawArc(2, 2, 22, 22, 155, 105, false, paint); path(c, 2, 12, 3, 16, 6, 13);
@@ -237,6 +308,15 @@ final class MobileUi {
                 case "microphone": c.drawRoundRect(9, 2, 15, 14, 3, 3, paint); c.drawArc(5, 4, 19, 18, 0, 180, false, paint); path(c, 12, 18, 12, 22); path(c, 8, 22, 16, 22); break;
                 case "audio": path(c, 3, 9, 7, 9, 12, 4, 12, 20, 7, 15, 3, 15, 3, 9); c.drawArc(10, 5, 21, 19, -65, 130, false, paint); break;
                 case "mouse": c.drawRoundRect(5, 2, 19, 22, 7, 7, paint); path(c, 12, 3, 12, 10); break;
+                case "invert_wheel":
+                    c.drawRoundRect(1, 3, 13, 21, 6, 6, paint); path(c, 7, 6, 7, 10);
+                    path(c, 19, 4, 19, 20); path(c, 16, 7, 19, 4, 22, 7); path(c, 16, 17, 19, 20, 22, 17);
+                    break;
+                case "cursor_follow":
+                    path(c, 1, 2, 12, 9, 6.5f, 10, 10, 17, 7, 18.5f, 4, 12, 1, 16, 1, 2);
+                    c.drawRoundRect(14, 9, 23, 22, 4.5f, 4.5f, paint);
+                    path(c, 18.5f, 11.5f, 18.5f, 14);
+                    break;
                 case "cursor_lock":
                     path(c, 1, 2, 13, 10, 7, 11, 10, 17, 7, 18.5f, 4, 12, 1, 16, 1, 2);
                     c.drawRoundRect(12.5f, 16, 20, 22, 1.5f, 1.5f, paint);

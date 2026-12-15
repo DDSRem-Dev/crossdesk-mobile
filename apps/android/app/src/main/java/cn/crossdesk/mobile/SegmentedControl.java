@@ -3,6 +3,7 @@ package cn.crossdesk.mobile;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -47,7 +48,7 @@ final class SegmentedControl extends LinearLayout {
         track.setStroke(Math.max(1, ui.dp(0.5f)), LiquidGlass.CARD_STROKE);
         setBackground(track);
 
-        fillPaint.setColor(0x28FFFFFF);
+        fillPaint.setColor(ui.selection);
         rimPaint.setStyle(Paint.Style.STROKE);
         rimPaint.setStrokeWidth(Math.max(1f, ui.dp(0.65f)));
 

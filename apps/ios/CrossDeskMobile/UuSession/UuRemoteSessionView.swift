@@ -273,8 +273,31 @@ struct UuRemoteSessionView: View {
         .sheet(isPresented: $manualClipboardOpen) {
             manualClipboardSheet
         }
+        .sheet(isPresented: Binding(
+            get: { session.windowsUnlockPrompt },
+            set: { if !$0 && session.windowsUnlockPrompt { session.cancelWindowsUnlock() } }
+        )) {
+            WindowsUnlockSheet(session: session)
+        }
+        .onValueChange(of: session.windowsUnlockPrompt) { visible in
+            if visible {
+                controller.onPauseOrBackground()
+                controller.keyboardPanelVisible = false
+                controller.controlCenterVisible = false
+            }
+        }
+        .alert(NSLocalizedString("解锁", comment: ""), isPresented: Binding(
+            get: { session.windowsUnlockNotice != nil },
+            set: { if !$0 { session.windowsUnlockNotice = nil } }
+        )) {
+            Button(NSLocalizedString("确认", comment: ""), role: .cancel) {
+                session.windowsUnlockNotice = nil
+            }
+        } message: {
+            Text(session.windowsUnlockNotice ?? "")
+        }
         .alert(NSLocalizedString("升级提示", comment: ""), isPresented: Binding(
-            get: { !session.privacyScreen.unlockNotice && session.remoteUpdateMessage != nil },
+            get: { !session.privacyScreen.unlockNotice && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil && session.remoteUpdateMessage != nil },
             set: { if !$0 && !session.privacyScreen.unlockNotice { session.dismissRemoteUpdate() } }
         )) {
             Button(NSLocalizedString("知道了", comment: ""), role: .cancel) {
@@ -402,6 +425,13 @@ struct UuRemoteSessionView: View {
     private var manualClipboardSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
+                Toggle(NSLocalizedString("双向自动同步文本剪贴板", comment: ""),
+                       isOn: Binding(get: { session.clipboardSyncEnabled }, set: session.setClipboardSync))
+                    .disabled(session.viewOnly)
+                Text(NSLocalizedString("仅本次会话。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+
                 Text(NSLocalizedString("要发送到远端的文本", comment: ""))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -485,7 +515,7 @@ struct UuRemoteSessionView: View {
     private func closeOnboardingGuide() {
         onboardingOpen = false
         prefs.onboardingSeen = true
-        AppOrientation.setSessionAutoRotate(session.preferences.autoRotate)
+        AppOrientation.setSessionOrientation(session.preferences.orientation)
     }
 
     private func onboardingGuideOverlay(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {

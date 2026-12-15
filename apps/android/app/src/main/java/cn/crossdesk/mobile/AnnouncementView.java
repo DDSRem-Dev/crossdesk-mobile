@@ -11,7 +11,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.function.Consumer;
-import static cn.crossdesk.mobile.MobileUi.*;
+import static cn.crossdesk.mobile.MobileUi.DANGER_FILL;
 
 /** Grouped announcement list and plain-text detail styled with Liquid Glass & Dark Micro-Aurora. */
 @android.annotation.SuppressLint("ViewConstructor")
@@ -22,7 +22,7 @@ final class AnnouncementView extends ScrollView {
     private final Consumer<AnnouncementInbox.Item> open;
     private final Runnable authorize;
     private final boolean detail;
-    private final long id, revision;
+    final long id, revision;
     private final SimpleDateFormat dates = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
     private TextView countLabel;
     private Dialog deleteDialog;
@@ -41,6 +41,7 @@ final class AnnouncementView extends ScrollView {
         id = detail ? selected.id : 0;
         revision = detail ? selected.revision : 0;
         slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        setId(R.id.page_scroll);
         setFillViewport(true);
         setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
         setBackgroundColor(Color.TRANSPARENT);
@@ -67,15 +68,14 @@ final class AnnouncementView extends ScrollView {
         text.setLineSpacing(ui.dp(3), 1);
         return text;
     }
-
     private void renderList() {
-        if (inbox.readSaveFailed) { content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"), RED)); ui.gap(content, 12); }
-        if (inbox.deleteFailed) { content.addView(message(L10n.tr("无法删除这条公告，请重试。"), RED)); ui.gap(content, 12); }
+        if (inbox.readSaveFailed) { content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"), ui.red)); ui.gap(content, 12); }
+        if (inbox.deleteFailed) { content.addView(message(L10n.tr("无法删除这条公告，请重试。"), ui.red)); ui.gap(content, 12); }
         if (!inbox.isConnected()) {
             LinearLayout banner = ui.column();
             ui.card(banner, LiquidGlass.R_LG);
             banner.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
-            banner.addView(message(L10n.tr("连接服务器后可获取最新公告。"), SECONDARY));
+            banner.addView(message(L10n.tr("连接服务器后可获取最新公告。"), ui.secondary));
             ui.gap(banner, 10);
             banner.addView(ui.primary(L10n.tr("连接服务器"), authorize), ui.size(-1, LiquidGlass.H_MD));
             content.addView(banner);
@@ -84,7 +84,7 @@ final class AnnouncementView extends ScrollView {
             LinearLayout error = ui.row();
             ui.card(error, LiquidGlass.R_LG);
             error.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
-            error.addView(message(L10n.tr("公告加载失败，请重试。"), AMBER), new LinearLayout.LayoutParams(0, -2, 1));
+            error.addView(message(L10n.tr("公告加载失败，请重试。"), ui.warning), new LinearLayout.LayoutParams(0, -2, 1));
             error.addView(LiquidGlass.secondaryButton(getContext(), L10n.tr("重试"), true, inbox::refresh), ui.size(72, LiquidGlass.H_MD));
             content.addView(error);
             ui.gap(content, 12);
@@ -93,11 +93,11 @@ final class AnnouncementView extends ScrollView {
         header.setPaddingRelative(ui.dp(6), 0, ui.dp(6), 0);
         header.setMinimumHeight(ui.dp(40));
         countLabel = ui.text(L10n.format("共 {0} 条 · {1} 条未读", inbox.total, inbox.unread), 12, false);
-        countLabel.setTextColor(SECONDARY);
+        countLabel.setTextColor(ui.secondary);
         LiquidGlass.setTabular(countLabel);
         header.addView(countLabel, new LinearLayout.LayoutParams(0, -2, 1));
         if (inbox.unread > 0) {
-            TextView readAll = ui.action(L10n.tr("全部已读"), BLUE, inbox::markAllRead);
+            TextView readAll = ui.action(L10n.tr("全部已读"), ui.blue, inbox::markAllRead);
             readAll.setTextSize(13);
             readAll.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             readAll.setPaddingRelative(ui.dp(8), 0, 0, 0);
@@ -117,18 +117,18 @@ final class AnnouncementView extends ScrollView {
             loading.setGravity(Gravity.CENTER);
             loading.setPadding(0, ui.dp(20), 0, ui.dp(20));
             ProgressBar spinner = new ProgressBar(getContext());
-            spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(ui.blue));
             loading.addView(spinner, ui.size(20, 20));
-            TextView label = message(L10n.tr("加载中…"), SECONDARY);
+            TextView label = message(L10n.tr("加载中…"), ui.secondary);
             label.setPadding(ui.dp(10), 0, 0, 0);
             loading.addView(label);
             card.addView(loading);
         } else if (inbox.items.size() < inbox.total && !inbox.failed) {
-            TextView more = ui.action(L10n.tr("加载更多"), BLUE, inbox::loadMore);
+            TextView more = ui.action(L10n.tr("加载更多"), ui.blue, inbox::loadMore);
             more.setEnabled(inbox.isConnected());
             card.addView(more, ui.size(-1, LiquidGlass.H_LG));
         } else if (inbox.loaded && inbox.total == 0 && !inbox.failed && inbox.isConnected()) {
-            TextView empty = message(L10n.tr("暂无公告"), SECONDARY);
+            TextView empty = message(L10n.tr("暂无公告"), ui.secondary);
             empty.setGravity(Gravity.CENTER);
             card.addView(empty, ui.size(-1, 120));
         }
@@ -141,7 +141,7 @@ final class AnnouncementView extends ScrollView {
         LinearLayout words = ui.column();
         LinearLayout top = ui.row();
         top.setGravity(Gravity.TOP);
-        View dot = item.read ? new View(getContext()) : LiquidGlass.semanticDot(getContext(), BLUE);
+        View dot = item.read ? new View(getContext()) : LiquidGlass.semanticDot(getContext(), ui.blue);
         LinearLayout.LayoutParams dotLayout = ui.size(10, 10);
         dotLayout.topMargin = ui.dp(5);
         dotLayout.rightMargin = ui.dp(10);
@@ -152,13 +152,13 @@ final class AnnouncementView extends ScrollView {
         words.addView(title, ui.size(-1, -2));
         ui.gap(words, 6);
         TextView date = ui.text(date(item), 12, false);
-        date.setTextColor(TERTIARY);
+        date.setTextColor(ui.mutedIcon);
         LiquidGlass.setTabular(date);
         words.addView(date);
         top.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(top, new LinearLayout.LayoutParams(0, -2, 1));
         TextView chevron = ui.text("›", 22, false);
-        chevron.setTextColor(TERTIARY);
+        chevron.setTextColor(ui.mutedIcon);
         chevron.setPadding(ui.dp(10), 0, 0, 0);
         row.addView(chevron);
         row.setContentDescription(item.title + "，" + date(item) + "，" + (item.read ? L10n.tr("已读") : L10n.tr("未读")));
@@ -178,11 +178,10 @@ final class AnnouncementView extends ScrollView {
                 .setOnDismissListener(d -> deleteDialog = null)
                 .show();
     }
-
     private void renderDetail() {
         AnnouncementInbox.Item item = inbox.find(id, revision);
         if (item == null) {
-            content.addView(message(L10n.tr("这条公告已更新或删除，请返回公告列表查看。"), SECONDARY));
+            content.addView(message(L10n.tr("这条公告已更新或删除，请返回公告列表查看。"), ui.secondary));
             return;
         }
         LinearLayout card = ui.column();
@@ -191,7 +190,7 @@ final class AnnouncementView extends ScrollView {
         card.addView(ui.text(item.title, 20, true));
         ui.gap(card, 10);
         TextView date = ui.text(date(item) + " · " + (item.read ? L10n.tr("已读") : L10n.tr("未读")), 12, false);
-        date.setTextColor(TERTIARY);
+        date.setTextColor(ui.mutedIcon);
         LiquidGlass.setTabular(date);
         card.addView(date);
         ui.gap(card, 14);
@@ -199,28 +198,28 @@ final class AnnouncementView extends ScrollView {
         ui.gap(card, 14);
 
         if (inbox.readSaveFailed) {
-            card.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"), RED));
-            card.addView(ui.action(L10n.tr("重试保存阅读状态"), BLUE, () -> inbox.markRead(item)));
+            card.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"), ui.red));
+            card.addView(ui.action(L10n.tr("重试保存阅读状态"), ui.blue, () -> inbox.markRead(item)));
             ui.gap(card, 12);
         }
         if (item.body.isEmpty()) {
             if (inbox.loading) {
-                card.addView(message(L10n.tr("加载中…"), SECONDARY));
+                card.addView(message(L10n.tr("加载中…"), ui.secondary));
             } else if (inbox.isConnected()) {
                 card.addView(ui.secondary(L10n.tr("重试"), () -> inbox.markRead(item)), ui.size(-1, LiquidGlass.H_MD));
             } else {
-                card.addView(message(L10n.tr("连接服务器后可获取最新公告。"), SECONDARY));
+                card.addView(message(L10n.tr("连接服务器后可获取最新公告。"), ui.secondary));
             }
             content.addView(card);
             return;
         }
         TextView body = ui.text("", 15, false);
         body.setText(AnnouncementText.format(item.body));
-        body.setTextColor(LiquidGlass.INK_PRIMARY);
+        body.setTextColor(ui.ink);
         body.setTextIsSelectable(true);
         body.setMovementMethod(LinkMovementMethod.getInstance());
         body.setLinksClickable(true);
-        body.setLinkTextColor(BLUE);
+        body.setLinkTextColor(ui.blue);
         body.setLineSpacing(ui.dp(4), 1);
         card.addView(body, ui.size(-1, -2));
         content.addView(card);
@@ -278,7 +277,7 @@ final class AnnouncementView extends ScrollView {
             this.front = front;
             setClipChildren(true);
             remove = ui.action(L10n.tr("删除"), Color.WHITE, delete);
-            remove.setBackgroundColor(0xCCFF524C);
+            remove.setBackgroundColor(DANGER_FILL);
             remove.setVisibility(INVISIBLE);
             remove.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             remove.setFocusable(false);

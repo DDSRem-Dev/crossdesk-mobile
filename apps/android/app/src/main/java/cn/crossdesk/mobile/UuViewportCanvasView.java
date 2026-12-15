@@ -600,7 +600,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             if (!showInMode) return;
 
             if (cursorBitmap != null) {
-                cursorBitmap.draw(canvas, cursorX, cursorY, density, Float.POSITIVE_INFINITY);
+                cursorBitmap.draw(canvas, cursorX, cursorY, density);
                 return;
             }
             if (glyph != null) {

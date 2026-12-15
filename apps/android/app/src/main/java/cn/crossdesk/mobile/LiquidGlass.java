@@ -61,6 +61,27 @@ final class LiquidGlass {
         return lightTheme;
     }
 
+    static boolean isDark() {
+        return !lightTheme;
+    }
+
+    static ThemeMode.Choice readThemeChoice(android.content.SharedPreferences preferences) {
+        if (!preferences.contains("themeMode") && preferences.contains(THEME_PREF_KEY)) {
+            int legacy = preferences.getInt(THEME_PREF_KEY, THEME_SYSTEM);
+            ThemeMode.Choice migrated = legacy == THEME_LIGHT ? ThemeMode.Choice.LIGHT
+                    : legacy == THEME_DARK ? ThemeMode.Choice.DARK : ThemeMode.Choice.SYSTEM;
+            ThemeMode.save(preferences, migrated);
+            return migrated;
+        }
+        return ThemeMode.read(preferences);
+    }
+
+    static boolean applyThemeChoice(Context ctx, ThemeMode.Choice choice) {
+        int mode = choice == ThemeMode.Choice.LIGHT ? THEME_LIGHT
+                : choice == ThemeMode.Choice.DARK ? THEME_DARK : THEME_SYSTEM;
+        return applyTheme(ctx, mode);
+    }
+
     /**
      * Resolves and applies Dark or Light Liquid Glass tokens across LiquidGlass, MobileUi, and UuTheme.
      * Returns true if the resolved light/dark polarity changed.

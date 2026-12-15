@@ -7,8 +7,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
 
-import static cn.crossdesk.mobile.MobileUi.*;
-
 /** The same bundled policy as iOS, readable before any network consent. */
 final class PrivacyPolicyDocument {
     final boolean available;
@@ -28,6 +26,7 @@ final class PrivacyPolicyDocument {
     }
     ScrollView view(MobileUi ui) {
         ScrollView scroll = new ScrollView(ui.context);
+        scroll.setId(R.id.page_scroll);
         scroll.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout content = ui.column();
         content.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(24));
@@ -42,8 +41,8 @@ final class PrivacyPolicyDocument {
             TextView label = ui.text(value, date ? 12 : heading ? 16 : 14, heading);
             label.setTextIsSelectable(true);
             label.setLineSpacing(ui.dp(4), 1);
-            if (date) label.setTextColor(TERTIARY);
-            else if (!heading) label.setTextColor(0xD8FFFFFF);
+            if (date) label.setTextColor(ui.secondary);
+            else label.setTextColor(ui.ink);
             LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
             spacing.bottomMargin = ui.dp(12);
             card.addView(label, spacing);

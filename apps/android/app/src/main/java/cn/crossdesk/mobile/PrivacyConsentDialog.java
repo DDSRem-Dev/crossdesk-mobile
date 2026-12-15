@@ -9,8 +9,6 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import static cn.crossdesk.mobile.MobileUi.*;
-
 /** Explicit agreement is required; refusal dismisses only the current visit. */
 final class PrivacyConsentDialog extends Dialog {
     private final Activity activity;
@@ -44,7 +42,7 @@ final class PrivacyConsentDialog extends Dialog {
 
         CheckBox hasReadPolicy = new CheckBox(activity);
         hasReadPolicy.setText(L10n.tr("我已阅读并同意《隐私政策》"));
-        hasReadPolicy.setTextColor(INK);
+        hasReadPolicy.setTextColor(ui.ink);
         hasReadPolicy.setButtonTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
         hasReadPolicy.setTextSize(14);
         hasReadPolicy.setMinHeight(ui.dp(44));
@@ -71,7 +69,7 @@ final class PrivacyConsentDialog extends Dialog {
         Window window = getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.56f);
+            window.setDimAmount(ui.dark ? 0.56f : 0.28f);
         }
     }
 

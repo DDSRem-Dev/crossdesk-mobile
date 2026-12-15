@@ -33,6 +33,7 @@ enum HomeDestination: Hashable {
 }
 
 struct ContentView: View {
+    @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var session: RemoteSessionModel
 
@@ -94,6 +95,7 @@ struct ContentView: View {
         } message: {
             Text(session.connectionFailureMessage ?? "")
         }
+        .preferredColorScheme(themeMode.scheme)
         .onAppear {
             if !session.sessionVisible {
                 AppOrientation.endSession()
@@ -225,9 +227,13 @@ private struct ConnectionHomeView: View {
     @State private var promptRememberPassword = false
     @State private var groupFilter: String?
     @State private var groupDevice: RecentConnection?
+    @State private var passwordEdit: RecentPasswordEdit?
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
 
-    private let connectionAccent = Color(red: 0.18, green: 0.48, blue: 0.86)
+    @Environment(\.colorScheme) private var colorScheme
+    private var connectionAccent: Color {
+        colorScheme == .dark ? MobileTheme.accent : Color(red: 0.18, green: 0.48, blue: 0.86)
+    }
     private let connectionAccentEnd = Color(red: 0.12, green: 0.38, blue: 0.78)
 
     private var trimmedRemoteID: String {
@@ -377,6 +383,12 @@ private struct ConnectionHomeView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(item: $passwordEdit) { edit in
+            RecentPasswordEditor(device: edit.device, lock: edit.lock) { password, blank in
+                session.editRecentPassword(edit.id, in: edit.history, lock: edit.lock, password: password, blank: blank)
+            }
+            .presentationDetents([.medium, .large])
+        }
         .onValueChange(of: session.history) { _ in
             passwordPromptVisible = false
             promptRemoteID = ""
@@ -384,6 +396,7 @@ private struct ConnectionHomeView: View {
             promptRememberPassword = false
             groupFilter = nil
             groupDevice = nil
+            passwordEdit = nil
             groupToDelete = nil
         }
         .onValueChange(of: recentGroups) { groups in
@@ -426,7 +439,7 @@ private struct ConnectionHomeView: View {
             NavigationLink(value: HomeDestination.announcements) {
                 AnnouncementBadge(inbox: session.announcements)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(MobileTheme.ink)
             .disabled(session.isConnecting)
         }
         ToolbarItem(placement: .navigationBarTrailing) {
@@ -489,7 +502,9 @@ private struct ConnectionHomeView: View {
             }
 
             HStack(spacing: 10) {
-                TextField(NSLocalizedString("设备 ID、IP 或域名", comment: ""), text: groupedRemoteID)
+                let placeholder = NSLocalizedString("设备 ID、IP 或域名", comment: "")
+                TextField(placeholder, text: groupedRemoteID,
+                          prompt: Text(placeholder).foregroundColor(MobileTheme.placeholder))
                     .keyboardType(.asciiCapable)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
@@ -569,7 +584,7 @@ private struct ConnectionHomeView: View {
             } else {
                 let count = Text(String(format: NSLocalizedString("%1$@ 台设备", comment: ""), String(connections.count)))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MobileTheme.secondary)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
                         title
@@ -597,13 +612,13 @@ private struct ConnectionHomeView: View {
                         .font(.headline)
                     Text(NSLocalizedString("成功连接后，这里会显示远端桌面的缩略图。", comment: ""))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if connections.isEmpty {
                 Text(NSLocalizedString("该分组暂无近期连接", comment: ""))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MobileTheme.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.vertical) {
@@ -617,6 +632,7 @@ private struct ConnectionHomeView: View {
                                 watch: { connectOrPromptForPassword(for: connection.remoteID, viewOnly: true) },
                                 rename: { session.editRecentConnection(connection.id, alias: $0) },
                                 editGroups: { groupDevice = connection },
+                                editPassword: { passwordEdit = RecentPasswordEdit(device: connection, history: session.history, lock: $0) },
                                 delete: {
                                     session.removeRecentConnection(connection)
                                 }
@@ -753,6 +769,7 @@ private struct RecentConnectionCard: View {
     let watch: () -> Void
     let rename: (String) -> Void
     let editGroups: () -> Void
+    let editPassword: (Bool) -> Void
     let delete: () -> Void
     @State private var renaming = false
     @State private var nameDraft = ""
@@ -875,9 +892,79 @@ private struct RecentConnectionCard: View {
             renaming = true
         } label: { Label(NSLocalizedString("修改名称", comment: ""), systemImage: "pencil") }
         Button(action: editGroups) { Label(NSLocalizedString("修改分组", comment: ""), systemImage: "folder") }
+        Button { editPassword(false) } label: { Label("修改连接密码", systemImage: "key") }
+        if connection.platform == .windows || connection.platform == .unknown {
+            Button { editPassword(true) } label: { Label("修改锁屏密码", systemImage: "lock") }
+        }
         Button(role: .destructive, action: delete) {
             Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
         }
+    }
+}
+
+private struct RecentPasswordEdit: Identifiable {
+    let device: RecentConnection
+    let history: ConnectionHistory
+    let lock: Bool
+    var id: String { device.id }
+}
+
+private struct RecentPasswordEditor: View {
+    let device: RecentConnection
+    let lock: Bool
+    let save: (String, Bool) -> String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var blank = false
+    @State private var error: String?
+
+    private var title: LocalizedStringKey { lock ? "修改锁屏密码" : "修改连接密码" }
+    private var placeholder: LocalizedStringKey { lock ? "Windows 账号密码" : "访问密码" }
+
+    private var hint: LocalizedStringKey {
+        if lock {
+            return device.remembersPassword ? "保存在本机，供解锁此设备上的账号时使用。" : "下次连接时请勾选「保存密码」，才能使用锁屏密码。"
+        }
+        return device.id.contains(":") ? "访问密码必须为 6 位英文字母或数字，区分大小写。" : "请输入 1–6 位英文字母或数字密码"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField(placeholder, text: $password)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .disabled(blank)
+                        .onValueChange(of: password) { _ in error = nil }
+                    if lock && device.platform == .windows {
+                        Toggle("此账号未设置密码", isOn: $blank)
+                            .onValueChange(of: blank) {
+                                if $0 { password = "" }
+                                error = nil
+                            }
+                    }
+                } header: {
+                    Text("\(device.displayName) · \(device.id)").textCase(nil)
+                } footer: {
+                    if let error { Text(error).foregroundStyle(.red) }
+                    else { Text(hint) }
+                }
+                .listRowBackground(MobileTheme.surface)
+            }
+            .mobileListBackground()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        error = save(password, blank)
+                        if error == nil { dismiss() }
+                    }.disabled(!blank && password.isEmpty)
+                }
+            }
+        }
+        .onDisappear { password = "" }
     }
 }
 
@@ -911,7 +998,7 @@ private struct RecentGroupEditor: View {
                         } label: {
                             HStack {
                                 Text(group.isEmpty ? NSLocalizedString("未分组", comment: "") : group)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(MobileTheme.ink)
                                 Spacer()
                                 if checked { Image(systemName: "checkmark") }
                             }
@@ -922,7 +1009,9 @@ private struct RecentGroupEditor: View {
                 } header: {
                     Text("\(device.displayName) · ID \(device.id)").textCase(nil)
                 }
+                .listRowBackground(MobileTheme.surface)
             }
+            .mobileListBackground()
             .navigationTitle(NSLocalizedString("修改分组", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1048,12 +1137,13 @@ private struct DevicePairingView: View {
                         UIPasteboard.general.setItems([["public.utf8-plain-text": pairing]], options: [.localOnly: true])
                         copied = true
                     }
-                    if copied { Text(NSLocalizedString("配对信息已复制。", comment: "")).foregroundStyle(.secondary) }
+                    if copied { Text(NSLocalizedString("配对信息已复制。", comment: "")).foregroundStyle(MobileTheme.secondary) }
                 } else {
-                    Text(NSLocalizedString("安全存储不可用，请解锁设备后重试", comment: "")).foregroundStyle(.orange)
+                    Text(NSLocalizedString("安全存储不可用，请解锁设备后重试", comment: "")).foregroundStyle(MobileTheme.warning)
                     Button(NSLocalizedString("重试", comment: "")) { load() }
                 }
             }
+            .listRowBackground(MobileTheme.surface)
         }
         .scrollContentBackground(.hidden)
         .readableContentWidth()
@@ -1065,7 +1155,7 @@ private struct DevicePairingView: View {
     private func load() { info = CrossDeskRTCBridge.deviceTrustInfo(forDeviceID: deviceID); copied = false }
 }
 
-struct VideoSettingSegments: UIViewRepresentable {
+struct SettingsSegments: UIViewRepresentable {
     let labels: [String]
     let selectedIndex: Int?
     let select: (Int) -> Void
@@ -1112,7 +1202,33 @@ struct VideoSettingSegments: UIViewRepresentable {
     }
 }
 
+private struct PencilShortcutSettings: View {
+    @StateObject private var store = RemoteShortcutStore()
+    @State private var managingShortcuts = false
+
+    var body: some View {
+        Section {
+            Picker(NSLocalizedString("双击笔身", comment: ""), selection: $store.pencilDoubleTapID) {
+                ForEach(store.pencilShortcuts) { item in
+                    Text(verbatim: "\(item.title) (\(item.chord))").tag(item.id)
+                }
+                Text(NSLocalizedString("无操作", comment: "")).tag("")
+            }
+            Button(NSLocalizedString("管理快捷键", comment: "")) { managingShortcuts = true }
+                .sheet(isPresented: $managingShortcuts) {
+                    RemoteShortcutManager(store: store, platform: "windows")
+                }
+        } header: {
+            Text("Apple Pencil")
+        } footer: {
+            Text(NSLocalizedString("双击笔身仅在连接支持原生笔输入的 Windows 电脑时生效。", comment: ""))
+        }
+        .listRowBackground(MobileTheme.surface)
+    }
+}
+
 private struct ServerSettingsView: View {
+    @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject private var pictureInPicture: RemotePictureInPicture
@@ -1193,7 +1309,10 @@ private struct ServerSettingsView: View {
                 .pickerStyle(.segmented)
             }
             Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
+            Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
+            Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
         }
+        .listRowBackground(MobileTheme.surface)
         let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
         let panHelp = NSLocalizedString("双指滚动远程页面。放大后可用三指拖动画面。", comment: "")
         Section {
@@ -1206,6 +1325,7 @@ private struct ServerSettingsView: View {
         } header: {
             Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
         }
+        .listRowBackground(MobileTheme.surface)
         Section(NSLocalizedString("画面偏好", comment: "")) {
             VStack(alignment: .leading) {
                 Text(NSLocalizedString("偏好模式", comment: "")).font(.subheadline)
@@ -1222,7 +1342,7 @@ private struct ServerSettingsView: View {
                 let labels = qualityTitles.enumerated().map { index, title in
                     index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
                 }
-                VideoSettingSegments(labels: labels,
+                SettingsSegments(labels: labels,
                     selectedIndex: RemoteVideoSettings.quality(saved: profile.wrappedValue.savedVideoQuality, recommended: recommended)
                 ) { profile.wrappedValue.savedVideoQuality = $0 }
             }
@@ -1236,16 +1356,22 @@ private struct ServerSettingsView: View {
                 .pickerStyle(.segmented)
             }
         }
+        .listRowBackground(MobileTheme.surface)
         Section(NSLocalizedString("屏幕方向", comment: "")) {
             settingsToggle(NSLocalizedString("自动旋转屏幕", comment: ""), isOn: profile.autoRotate,
-                           help: NSLocalizedString("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。", comment: ""))
+                           help: NSLocalizedString("手机全屏会话中，开启后遵循系统旋转设置，关闭后锁定当前屏幕方向。", comment: ""))
         }
+        .listRowBackground(MobileTheme.surface)
     }
 
     @ViewBuilder private var applicationSettings: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            PencilShortcutSettings()
+        }
         Section {
             Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
         }
+        .listRowBackground(MobileTheme.surface)
         Section {
             Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
                 .disabled(session.isConnecting || session.isConnected)
@@ -1288,17 +1414,17 @@ private struct ServerSettingsView: View {
                     Text(NSLocalizedString("服务器", comment: ""))
                     Spacer()
                     Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MobileTheme.secondary)
                 }
             }
         } footer: {
             if let serverConfigurationError {
                 Text(serverConfigurationError)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(MobileTheme.error)
             }
             if let warning = session.identityStorageWarning {
                 Text(warning)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(MobileTheme.warning)
             }
             VStack(spacing: 4) {
                 Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
@@ -1309,17 +1435,19 @@ private struct ServerSettingsView: View {
                 Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
             }
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(MobileTheme.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.top, 16)
         }
+        .listRowBackground(MobileTheme.surface)
         PrivacySettingsSection(session: session)
         Section {
             NavigationLink(NSLocalizedString("本机配对信息", comment: "")) {
                 DevicePairingView(deviceID: session.localIdentity)
             }
         }
+        .listRowBackground(MobileTheme.surface)
         Section {
             NavigationLink {
                 ThirdPartyLicensesView(session: session)
@@ -1328,13 +1456,14 @@ private struct ServerSettingsView: View {
                     Text(NSLocalizedString("关于", comment: ""))
                     Spacer()
                     if appUpdates.updateAvailable {
-                        Text(NSLocalizedString("新版本", comment: "")).foregroundStyle(.secondary)
+                        Text(NSLocalizedString("新版本", comment: "")).foregroundStyle(MobileTheme.secondary)
                         UpdateDot()
                     }
                 }
             }
             .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
         }
+        .listRowBackground(MobileTheme.surface)
     }
 
     private var appearanceBinding: Binding<AppThemeMode> {
@@ -1347,8 +1476,8 @@ private struct ServerSettingsView: View {
     var body: some View {
         Form {
             if profileKey == nil {
-                Section(NSLocalizedString("外观主题", comment: "")) {
-                    Picker(NSLocalizedString("外观主题", comment: ""), selection: appearanceBinding) {
+                Section(NSLocalizedString("主题模式", comment: "")) {
+                    Picker(NSLocalizedString("主题模式", comment: ""), selection: appearanceBinding) {
                         ForEach(AppThemeMode.allCases) { mode in
                             Text(mode.title).tag(mode)
                         }
@@ -1374,6 +1503,7 @@ private struct ServerSettingsView: View {
                             }))
                     }
                 }
+                .listRowBackground(MobileTheme.surface)
             }
             if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
             if profileKey == nil { applicationSettings }

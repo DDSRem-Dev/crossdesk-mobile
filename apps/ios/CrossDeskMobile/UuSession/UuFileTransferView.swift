@@ -70,18 +70,24 @@ struct UuFileTransferModalView: View {
         .fileImporter(
             isPresented: $showingFileImporter,
             allowedContentTypes: [.item],
-            allowsMultipleSelection: false
+            allowsMultipleSelection: true
         ) { result in
             switch result {
             case .success(let urls):
-                if let first = urls.first {
-                    session.sendFile(first)
+                if !urls.isEmpty {
+                    session.sendFiles(urls, generation: session.transfers.generation)
                     activeTab = 0
-                    controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                    if urls.count == 1, let first = urls.first {
+                        controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                    } else {
+                        controller.showToast("已加入发送队列（共 \(urls.count) 个文件）")
+                    }
                 }
-            case .failure:
-                session.fileImportFailed()
-                controller.showToast("无法读取所选文件，请重试")
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled {
+                    session.transfers.importFailed = true
+                    controller.showToast("无法读取所选文件，请重试")
+                }
             }
         }
         .sheet(isPresented: Binding(

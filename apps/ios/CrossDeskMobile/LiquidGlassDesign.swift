@@ -8,15 +8,24 @@ enum AppThemeMode: String, CaseIterable, Identifiable {
     case light
     case dark
 
-    static let storageKey = "crossdesk.mobile.app-theme-mode"
+    static let storageKey = ThemeMode.preference
+    private static let legacyStorageKey = "crossdesk.mobile.app-theme-mode"
+
+    static func migrateLegacyPreferenceIfNeeded() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: storageKey) == nil,
+           let legacy = defaults.string(forKey: legacyStorageKey) {
+            defaults.set(legacy, forKey: storageKey)
+        }
+    }
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .system: return NSLocalizedString("跟随系统", comment: "")
-        case .light: return NSLocalizedString("明亮", comment: "")
-        case .dark: return NSLocalizedString("暗黑", comment: "")
+        case .system: return NSLocalizedString("跟随系统主题", comment: "")
+        case .light: return NSLocalizedString("亮色", comment: "")
+        case .dark: return NSLocalizedString("暗色", comment: "")
         }
     }
 

@@ -194,7 +194,7 @@ bool UuRemoteFileBrowser::TryHandleControlPacket(const char* data, std::size_t s
   {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto wit = impl_->wire_waiters.find(wire_id);
-    if (wit == impl_->wire_waiters.end()) return true;
+    if (wit == impl_->wire_waiters.end()) return false;
     const Impl::WireWaiter waiter = wit->second;
     impl_->wire_waiters.erase(wit);
 
