@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.12.2] - 2026-12-16
+
+### Fixed — Android Control Center Scrolling
+- **Eliminated 1 Hz Scroll Snap-Back in Control Center Drawer**: Stopped periodic `statisticsTick` / `service_status` privacy heartbeats from unconditionally rebuilding `UuNavAndControlCenter` and destroying its `ScrollView` / `HorizontalScrollView` every second.
+- **In-Place Updates & Scroll Offset Preservation**: Added state-signature diffing across host/video/resolution/privacy/microphone callbacks, in-place `TextView` updates for main drawer summaries and 1 Hz network telemetry rows, and `OnPreDrawListener` scroll-position restoration across same-page refreshes and sub-page back navigation.
+
+### Improved — Android Free Release Signing (CI)
+- **Always-Signed Release APK (No `unsigned` Release Tag)**: Updated `.github/workflows/release.yml` so the isolated no-checkout `sign-android` job always runs `zipalign -P 16` + `apksigner` (APK Signature Scheme v2/v3) and publishes `crossdesk-mobile-android-arm64-<version>.apk` directly—removing `-unsigned` and Debug APKs from GitHub Releases.
+- **Flexible Free Signing Modes**: Supports persistent repository keystore secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, optional `ANDROID_KEY_PASSWORD`) for in-place upgrades across releases, with automatic free RSA-4096 PKCS12 keystore generation via `keytool` when secrets are not yet configured.
+
 ## [1.7.12.1] - 2026-12-16
 
 ### Improved — Glacier Mist Liquid Glass & Cutout Adaptation (iOS & Android)
