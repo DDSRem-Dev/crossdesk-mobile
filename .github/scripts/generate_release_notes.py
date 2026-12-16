@@ -252,7 +252,12 @@ def build_release_notes(
     changelog_path = repo_root / "CHANGELOG.md"
     curated = ""
     if changelog_path.exists():
-        curated = extract_changelog_section(changelog_path.read_text(encoding="utf-8"), base_version)
+        changelog_text = changelog_path.read_text(encoding="utf-8")
+        exact_version = (tag or artifact_version).strip().lstrip("v")
+        if exact_version:
+            curated = extract_changelog_section(changelog_text, exact_version)
+        if not curated:
+            curated = extract_changelog_section(changelog_text, base_version)
 
     if curated:
         sections.append("## 📝 更新日志 / Changelog\n\n" + curated)
@@ -309,7 +314,11 @@ def run_self_test() -> None:
     assert normalize_base_version("v1.7.10-1") == "1.7.10"
     assert normalize_base_version("1.7.10") == "1.7.10"
 
-    sample_cl = "# Changelog\n\n## [1.7.10] - 2026-12-12\n\n### Added\n- Hello\n\n## [1.7.9] - 2026-12-08\n- Old\n"
+    sample_cl = (
+        "# Changelog\n\n## [1.7.12.1] - 2026-12-16\n\n### Changed\n- Hotfix\n\n"
+        "## [1.7.10] - 2026-12-12\n\n### Added\n- Hello\n\n## [1.7.9] - 2026-12-08\n- Old\n"
+    )
+    assert extract_changelog_section(sample_cl, "1.7.12.1") == "### Changed\n- Hotfix"
     assert extract_changelog_section(sample_cl, "1.7.10") == "### Added\n- Hello"
     assert extract_changelog_section(sample_cl, "9.9.9") == ""
 

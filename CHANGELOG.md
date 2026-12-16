@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.12.1] - 2026-12-16
+
+### Improved — Glacier Mist Liquid Glass & Cutout Adaptation (iOS & Android)
+- **Unified Glacier Mist Palette (`冰川海雾`)**: Harmonized Light (`#F7FBFF` + Glacier Sky `#0284C7` + Aurora Mint `#059669`) and Dark (`#070D17` + Ice Sky `#38BDF8` + Emerald `#34D399`) tokens across Home, Settings, Announcements, Privacy, Licenses, Session HUD, File Transfer, Keymap Plan Library, and Editors—unifying `LGColors`, `MobileTheme`, `MobileUi`, and dynamic `UuTheme` with consistent primary glass CTAs across both modes.
+- **Next-Gen Liquid Glass Optics**:
+  - **iOS 26+**: Removed opaque top gradients that previously masked native `.glassEffect`, switching page chrome and controls to unobstructed `.glassEffect(.regular.tint(...).interactive())` grouped with `GlassEffectContainer`, while using translucent dark arctic backing + `.glassEffect(.clear)` lens for over-video HUDs.
+  - **Android**: Added an API 33+ AGSL procedural Liquid Glass shader (`sdRoundBox` Fresnel rim glow + diagonal specular sheen + glacier tint) and API 31+ `FLAG_BLUR_BEHIND` real window blur on `GlassDialog`.
+- **Edge-to-Edge Dynamic Island / Notch / Cutout Chrome**:
+  - Full-bleed Glacier Mist Aurora backgrounds with scroll-edge floating glass headers on portrait/landscape fullscreen modals.
+  - **Asymmetric Single-Side Landscape Cutout Avoidance**: Detects which physical side holds the Dynamic Island/notch/cutout (`LGCutoutInsets` on iOS, per-side `DisplayCutout` insets on Android) and clears only that side while keeping a crisp 14pt/dp margin on the cutout-free edge; removed Android `safeArea` outer black letterbox bars during remote sessions.
+
+### Fixed — File Transfer & Modal Back Navigation (C++ / iOS / Android)
+- **Root Directory Loop Fix (`libs/uu_session`)**: Normalized `parent == path` (e.g., macOS `/` and Windows `C:\`) to `@roots` in `UuRemoteFileBrowser`, with regression coverage in `uu_session_test`.
+- **Step-by-Step Remote Directory Back & Clickable Breadcrumbs**: Tapping `‹ 上一级` (or Android system Back) now steps up directory-by-directory before returning to the File Transfer page, paired with a clickable horizontal path breadcrumb bar (`电脑磁盘 › ...`), scroll-position preservation on selection, and a dedicated top-right `✕` 1-tap close button.
+- **44pt / 42dp Tactile Back & Close Hit Targets**: Replaced low-hit-area plain text back buttons across File Transfer, Keymap Plan Library, Plan Preview, Canvas & Sub-Editors, Shortcut Editor, and Control Center Drawer with full-hit-area interactive Liquid Glass capsule/circle buttons.
+
 ## [1.7.12] - 2026-12-15
 
 ### Synced — Upstream CrossDesk `v1.7.11` – `v1.7.12`

@@ -33,6 +33,10 @@ def validate_version(value, prerelease=False):
 
 def client_release_versions(version):
     """Return the client manifest and npm versions, excluding the artifact date."""
+    dot_patch = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)\.([1-9][0-9]*)(?:-[0-9]{8})?", version)
+    if dot_patch:
+        validate_version(dot_patch.group(1))
+        return dot_patch.group(1), f"{dot_patch.group(1)}-{dot_patch.group(2)}"
     base, *suffix = version.split("-")
     validate_version(base)
     # Release tags accept both -N-YYYYMMDD and -YYYYMMDD-N.

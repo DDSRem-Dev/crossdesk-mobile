@@ -134,8 +134,11 @@ jobs:
               build_date, patch = rm.group(1), rm.group(2)
           elif re.fullmatch(r"-([0-9]{8})", rest):
               build_date = rest[1:]
-          elif re.fullmatch(r"-([0-9]+)", rest) and patch == "0":
+          elif re.fullmatch(r"[-.]([0-9]+)", rest) and patch == "0":
               patch = rest[1:]
+          elif re.fullmatch(r"\.([0-9]+)-([0-9]{8})", rest):
+              rm = re.fullmatch(r"\.([0-9]+)-([0-9]{8})", rest)
+              patch, build_date = rm.group(1), rm.group(2)
 
           datetime.datetime.strptime(build_date, "%Y%m%d")
 
