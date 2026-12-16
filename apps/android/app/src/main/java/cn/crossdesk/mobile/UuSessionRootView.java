@@ -87,6 +87,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     private int remoteWidth = 1920;
     private int remoteHeight = 1080;
+    private int safeInsetL = 0, safeInsetT = 0, safeInsetR = 0, safeInsetB = 0;
     private int systemImeHeightPx = 0;
     private boolean systemImeVisible = false;
     private int keyboardPanelTopPx = 0;
@@ -596,12 +597,11 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         } else if (systemImeVisible && systemImeHeightPx > 0) {
             effectiveKbTop = Math.max(0, h - systemImeHeightPx);
         }
-        int inL = 0, inT = 0, inR = 0, inB = 0;
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
+        int inL = safeInsetL, inT = safeInsetT, inR = safeInsetR, inB = safeInsetB;
+        if (inL == 0 && inT == 0 && inR == 0 && inB == 0 && android.os.Build.VERSION.SDK_INT >= 28) {
             android.view.WindowInsets wi = getRootWindowInsets();
             android.view.DisplayCutout cutout = wi != null ? wi.getDisplayCutout() : null;
             if (cutout != null) {
-                // Subtract any cutout padding already applied by parent safeArea to avoid double-insetting.
                 int[] loc = new int[2];
                 getLocationInWindow(loc);
                 View rootDecor = getRootView();
@@ -614,6 +614,47 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             }
         }
         engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, inL, inT, inR, inB, effectiveKbTop);
+    }
+
+    /** Delivers exact per-side DisplayCutout/system-bar insets to every full-bleed session layer. */
+    void onSystemSafeInsets(int left, int top, int right, int bottom) {
+        if (safeInsetL == left && safeInsetT == top && safeInsetR == right && safeInsetB == bottom) {
+            return;
+        }
+        safeInsetL = left;
+        safeInsetT = top;
+        safeInsetR = right;
+        safeInsetB = bottom;
+
+        Context ctx = getContext();
+        // Position top HUD pills/banners gracefully clear of cutout/status bar
+        LayoutParams nhLp = (LayoutParams) networkHudPill.getLayoutParams();
+        if (nhLp != null) {
+            nhLp.leftMargin = Math.max(UuTheme.dp(ctx, 12), safeInsetL + UuTheme.dp(ctx, 6));
+            nhLp.topMargin = Math.max(UuTheme.dp(ctx, 10), safeInsetT + UuTheme.dp(ctx, 4));
+            networkHudPill.setLayoutParams(nhLp);
+        }
+        LayoutParams pbLp = (LayoutParams) privacyBanner.getLayoutParams();
+        if (pbLp != null) {
+            pbLp.topMargin = Math.max(UuTheme.dp(ctx, 10), safeInsetT + UuTheme.dp(ctx, 4));
+            privacyBanner.setLayoutParams(pbLp);
+        }
+        LayoutParams cbLp = (LayoutParams) clipboardBanner.getLayoutParams();
+        if (cbLp != null) {
+            cbLp.topMargin = Math.max(UuTheme.dp(ctx, 48), safeInsetT + UuTheme.dp(ctx, 44));
+            clipboardBanner.setLayoutParams(cbLp);
+        }
+
+        navAndDrawer.setSafeInsets(left, top, right, bottom);
+        fileTransferLayer.setSafeInsets(left, top, right, bottom);
+        vkLayer.setSafeInsets(left, top, right, bottom);
+        keyboardLayer.setSafeInsets(left, top, right, bottom);
+        onboardingOverlay.setPadding(
+                Math.max(UuTheme.dp(ctx, 14), left),
+                Math.max(UuTheme.dp(ctx, 10), top),
+                Math.max(UuTheme.dp(ctx, 14), right),
+                Math.max(UuTheme.dp(ctx, 10), bottom));
+        pushMetricsToEngine();
     }
 
     @Override

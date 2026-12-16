@@ -5,11 +5,14 @@
 #include <unordered_map>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "uu_session/uu_embedded_data.h"
 #include "uu_session/uu_folder_engine.h"
 #include "uu_session/uu_gesture_arbiter.h"
 #include "uu_session/uu_keymap_ledger.h"
 #include "uu_session/uu_macro_engine.h"
+#include "uu_session/uu_remote_file_browser.h"
 #include "uu_session/uu_session_facade.h"
 #include "uu_session/uu_viewport.h"
 #include "uu_session/uu_vk_engine.h"
@@ -594,6 +597,86 @@ void TestBuiltinVkPresetLibraryAnd3DView() {
   assert(!facade.Ledger().HasAnyHeld());
 }
 
+void TestRemoteFileBrowserParentNormalization() {
+  std::vector<nlohmann::json> sent_packets;
+  std::vector<nlohmann::json> events;
+
+  UuRemoteFileBrowser browser(
+      [&](const std::string& payload) {
+        sent_packets.push_back(nlohmann::json::parse(payload));
+        return true;
+      },
+      [&](const std::string& ev) { events.push_back(nlohmann::json::parse(ev)); });
+
+  // 1. @roots should emit empty parent
+  const uint32_t req_roots = browser.RequestList("@roots");
+  assert(req_roots > 0 && sent_packets.size() == 1);
+  const uint32_t wire_roots = sent_packets.back()["id"].get<uint32_t>();
+  const std::string reply_roots = nlohmann::json({
+      {"type", "file_browser"},
+      {"version", 1},
+      {"op", "reply"},
+      {"id", wire_roots},
+      {"ok", true},
+      {"path", "@roots"},
+      {"parent", "@roots"},
+      {"entries", {{{"name", "/"}, {"directory", true}}}},
+  }).dump();
+  assert(browser.TryHandleControlPacket(reply_roots.data(), reply_roots.size()));
+  assert(events.size() == 1);
+  assert(events.back()["event"] == "list_result");
+  assert(events.back()["parent"] == "");
+
+  // 2. macOS root "/" where host reports parent == "/" must normalize parent to "@roots"
+  const uint32_t req_mac_root = browser.RequestList("/");
+  const uint32_t wire_mac_root = sent_packets.back()["id"].get<uint32_t>();
+  const std::string reply_mac_root = nlohmann::json({
+      {"type", "file_browser"},
+      {"version", 1},
+      {"op", "reply"},
+      {"id", wire_mac_root},
+      {"ok", true},
+      {"path", "/"},
+      {"parent", "/"},
+      {"entries", {{{"name", "Users"}, {"directory", true}}}},
+  }).dump();
+  assert(browser.TryHandleControlPacket(reply_mac_root.data(), reply_mac_root.size()));
+  assert(events.back()["path"] == "/");
+  assert(events.back()["parent"] == "@roots");
+
+  // 3. Windows drive root "C:\\" where host reports parent == "C:\\" must normalize to "@roots"
+  const uint32_t req_win_root = browser.RequestList("C:\\");
+  const uint32_t wire_win_root = sent_packets.back()["id"].get<uint32_t>();
+  const std::string reply_win_root = nlohmann::json({
+      {"type", "file_browser"},
+      {"version", 1},
+      {"op", "reply"},
+      {"id", wire_win_root},
+      {"ok", true},
+      {"path", "C:\\"},
+      {"parent", "C:\\"},
+      {"entries", {{{"name", "Users"}, {"directory", true}}}},
+  }).dump();
+  assert(browser.TryHandleControlPacket(reply_win_root.data(), reply_win_root.size()));
+  assert(events.back()["parent"] == "@roots");
+
+  // 4. Nested path preserves true parent
+  const uint32_t req_nested = browser.RequestList("/Users/rem/Desktop");
+  const uint32_t wire_nested = sent_packets.back()["id"].get<uint32_t>();
+  const std::string reply_nested = nlohmann::json({
+      {"type", "file_browser"},
+      {"version", 1},
+      {"op", "reply"},
+      {"id", wire_nested},
+      {"ok", true},
+      {"path", "/Users/rem/Desktop"},
+      {"parent", "/Users/rem"},
+      {"entries", nlohmann::json::array()},
+  }).dump();
+  assert(browser.TryHandleControlPacket(reply_nested.data(), reply_nested.size()));
+  assert(events.back()["parent"] == "/Users/rem");
+}
+
 }  // namespace
 
 int main() {
@@ -605,6 +688,7 @@ int main() {
   TestVkEngine8WayAndDefaultPlan();
   TestTouchCursorSafetyZoneRotationAndKeyboard();
   TestBuiltinVkPresetLibraryAnd3DView();
+  TestRemoteFileBrowserParentNormalization();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

@@ -1023,22 +1023,27 @@ private struct UuVkPlanLibraryModalView: View {
             return [GridItem(.flexible(), spacing: 10)]
         }()
 
-        ZStack {
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 14)
+
+        return ZStack {
+            LGAuroraBackground(preset: .brandBlue)
+
             VStack(spacing: 0) {
-                // Header Bar
-                headerBar
-
-                // Tab Bar + Search Input
-                tabAndSearchBar(builtinCount: catalog.count, customCount: userPlans.count)
-
-                // Category Chips (Builtin tab only)
-                if activeTab == 0 {
-                    categoryFilterBar
+                // Floating Glass Header + Tab/Search + Category Filter Chrome
+                VStack(spacing: 0) {
+                    headerBar
+                    tabAndSearchBar(builtinCount: catalog.count, customCount: userPlans.count)
+                    if activeTab == 0 {
+                        categoryFilterBar
+                    }
                 }
+                .padding(.top, cutout.top + 4)
+                .padding(.leading, cutout.leading)
+                .padding(.trailing, cutout.trailing)
+                .padding(.bottom, 6)
+                .background(LGFloatingHeaderBackdrop())
 
-                Divider().overlay(Color.white.opacity(0.14))
-
-                // 120fps Lazy Multi-Column Grid
+                // 120fps Lazy Multi-Column Grid (full-bleed bottom scrolling behind home indicator)
                 ScrollView(.vertical) {
                     if activeTab == 0 {
                         if shownBuiltins.isEmpty {
@@ -1049,8 +1054,10 @@ private struct UuVkPlanLibraryModalView: View {
                                     builtinPlanCard(meta)
                                 }
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
+                            .padding(.top, 10)
+                            .padding(.bottom, cutout.bottom + 18)
+                            .padding(.leading, cutout.leading)
+                            .padding(.trailing, cutout.trailing)
                         }
                     } else {
                         if shownCustom.isEmpty {
@@ -1063,18 +1070,15 @@ private struct UuVkPlanLibraryModalView: View {
                                     customPlanCard(plan)
                                 }
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
+                            .padding(.top, 10)
+                            .padding(.bottom, cutout.bottom + 18)
+                            .padding(.leading, cutout.leading)
+                            .padding(.trailing, cutout.trailing)
                         }
                     }
                 }
             }
-            .padding(.top, max(8, safeInsets.top))
-            .padding(.bottom, max(8, safeInsets.bottom))
-            .padding(.leading, safeInsets.leading)
-            .padding(.trailing, safeInsets.trailing)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(LGAuroraBackground(preset: .brandBlue))
 
             // Visual Keymap Preview Modal Overlay
             if let pPlan = previewPlan {
@@ -1144,13 +1148,12 @@ private struct UuVkPlanLibraryModalView: View {
             if isCompactWidth {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
-                        Button("‹ 返回") { onClose() }
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(LGColors.inkPrimary)
-                            .fixedSize(horizontal: true, vertical: false)
+                        LGGlassGroup(spacing: 8) {
+                            LGHeaderBackButton(title: "返回", compact: true) { onClose() }
+                        }
 
                         Text("操控方案")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 16.5, weight: .bold))
                             .foregroundStyle(LGColors.inkPrimary)
                             .lineLimit(1)
 
@@ -1180,14 +1183,13 @@ private struct UuVkPlanLibraryModalView: View {
                     }
                 }
             } else {
-                HStack(spacing: 8) {
-                    Button("‹ 返回") { onClose() }
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(LGColors.inkPrimary)
-                        .fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 10) {
+                    LGGlassGroup(spacing: 8) {
+                        LGHeaderBackButton(title: "返回", compact: true) { onClose() }
+                    }
 
                     Text("操控方案")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: 16.5, weight: .bold))
                         .foregroundStyle(LGColors.inkPrimary)
                         .lineLimit(1)
 
@@ -1213,8 +1215,6 @@ private struct UuVkPlanLibraryModalView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
         .padding(.bottom, 6)
     }
 
@@ -1269,7 +1269,6 @@ private struct UuVkPlanLibraryModalView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
         .padding(.bottom, 8)
     }
 
@@ -1277,19 +1276,20 @@ private struct UuVkPlanLibraryModalView: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 13, weight: selected ? .bold : .medium))
-                .foregroundStyle(selected ? .white : LGColors.inkSecondary)
+                .foregroundStyle(selected ? LGColors.onPrimaryGlassButton : LGColors.inkSecondary)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(minHeight: 34)
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    Capsule(style: .continuous)
                         .fill(selected ? LGColors.blue : LGColors.chipSurface)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(selected ? LGColors.blue.opacity(0.85) : LGColors.glassBorder, lineWidth: 0.8)
+                    Capsule(style: .continuous)
+                        .strokeBorder(selected ? LGColors.blue.opacity(0.85) : LGColors.glassBorder, lineWidth: 0.7)
                 )
+                .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
     }
 
     private var categoryFilterBar: some View {
@@ -1302,19 +1302,19 @@ private struct UuVkPlanLibraryModalView: View {
                     } label: {
                         Text(cat)
                             .font(.system(size: 12, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? .white : LGColors.inkSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : LGColors.inkSecondary)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 30)
                             .background(
-                                Capsule()
+                                Capsule(style: .continuous)
                                     .fill(sel ? LGColors.blue : LGColors.chipSurface)
                             )
+                            .contentShape(Capsule(style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 8)
+            .padding(.bottom, 4)
         }
     }
 
@@ -1545,10 +1545,11 @@ private struct UuVkPlanPreviewModal: View {
         let topWidgets = allWidgets.filter { $0["collection_info"] == nil }
         let gvcOpen = ((plan["game_view_control"] as? [String: Any])?["is_open"] as? Bool) ?? false
 
-        let availW = max(280, containerSize.width - safeInsets.leading - safeInsets.trailing - 28)
-        let availH = max(240, containerSize.height - safeInsets.top - safeInsets.bottom - 28)
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 14)
+        let availW = max(280, containerSize.width - cutout.leading - cutout.trailing)
+        let availH = max(240, containerSize.height - cutout.top - cutout.bottom - 16)
         let modalW = min(availW, 680)
-        let canvasH = min(availH - 108, modalW * 9.0 / 16.0)
+        let canvasH = min(availH - 114, modalW * 9.0 / 16.0)
 
         ZStack {
             Color.black.opacity(0.62)
@@ -1585,12 +1586,7 @@ private struct UuVkPlanPreviewModal: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button { onClose() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(LGColors.inkSecondary)
-                    }
-                    .buttonStyle(.plain)
+                    LGHeaderCloseButton(size: 36) { onClose() }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -1805,10 +1801,13 @@ private struct UuVkCanvasEditorModalView: View {
 
     private var isLandscape: Bool { containerSize.width >= containerSize.height }
     private var isCompactWidth: Bool { containerSize.width < 560 }
-    private var safeTopPad: CGFloat { max(12, safeInsets.top + 4) }
-    private var safeBottomPad: CGFloat { max(12, safeInsets.bottom + 4) }
-    private var safeLeadPad: CGFloat { max(14, safeInsets.leading + 6) }
-    private var safeTrailPad: CGFloat { max(14, safeInsets.trailing + 6) }
+    private var cutout: LGCutoutInsets {
+        LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 14)
+    }
+    private var safeTopPad: CGFloat { cutout.top + 4 }
+    private var safeBottomPad: CGFloat { cutout.bottom + 4 }
+    private var safeLeadPad: CGFloat { cutout.leading }
+    private var safeTrailPad: CGFloat { cutout.trailing }
 
     private enum SubEditor {
         case none
@@ -2035,18 +2034,18 @@ private struct UuVkCanvasEditorModalView: View {
                     .padding(.vertical, 6)
                     .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xl, feather: .dock))
                 }
-                .padding(.top, max(8, safeInsets.top + 4))
-                .padding(.leading, max(10, safeInsets.leading + 4))
-                .padding(.trailing, max(10, safeInsets.trailing + 4))
+                .padding(.top, cutout.top + 2)
+                .padding(.leading, cutout.leading)
+                .padding(.trailing, cutout.trailing)
 
                 Spacer()
 
                 // Bottom Attribute Inspector
                 if let selW = findDraftWidget(id: selectedWidgetId) {
                     bottomInspector(for: selW)
-                        .padding(.bottom, max(10, safeInsets.bottom + 4))
-                        .padding(.leading, max(10, safeInsets.leading + 4))
-                        .padding(.trailing, max(10, safeInsets.trailing + 4))
+                        .padding(.bottom, cutout.bottom + 2)
+                        .padding(.leading, cutout.leading)
+                        .padding(.trailing, cutout.trailing)
                 }
             }
         }
@@ -3081,10 +3080,11 @@ private struct UuVkCanvasEditorModalView: View {
     private func barBtn(_ text: String, primary: Bool) -> some View {
         Text(text)
             .font(.system(size: 12.5, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .foregroundStyle(primary ? LGColors.onPrimaryGlassButton : .white)
+            .padding(.horizontal, 13)
+            .frame(minHeight: 34)
             .background(primary ? UuColors.brandBlue : UuColors.cardDarkElevated,
-                        in: RoundedRectangle(cornerRadius: 8))
+                        in: Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
     }
 }

@@ -22,7 +22,8 @@ enum ThemeMode: String, CaseIterable {
     }
 }
 
-// Dynamic UIColors also update existing UIKit controls inside SwiftUI sheets.
+// Unified Glacier Mist color bridge so all Settings, Announcements, Privacy,
+// License, and Sheet controls inherit the exact same harmonious Liquid Glass palette.
 enum MobileTheme {
     static func adaptive(_ light: UIColor, _ rgb: UInt32, lightOpacity: CGFloat = 1) -> UIColor {
         let dark = UIColor(red: CGFloat(rgb >> 16) / 255,
@@ -36,40 +37,53 @@ enum MobileTheme {
         }
     }
 
-    static let canvas = Color(uiColor: adaptive(.systemGroupedBackground, 0x18191B))
-    static let surface = Color(uiColor: adaptive(.secondarySystemGroupedBackground, 0x232427))
-    static let document = adaptive(.systemBackground, 0x232427)
-    static let input = Color(uiColor: adaptive(.systemGroupedBackground, 0x2D2F33))
-    static let focusedInput = Color(uiColor: adaptive(.systemGroupedBackground, 0x292C32))
-    static let ink = Color(uiColor: adaptive(.label, 0xECEDEF))
-    static let secondary = Color(uiColor: adaptive(.secondaryLabel, 0xB2B5BD))
-    static let accent = Color(uiColor: adaptive(.systemBlue, 0x82ADFF))
-    static let primaryFill = adaptive(.systemBlue, 0x3567DB)
-    static let success = Color(uiColor: adaptive(.systemGreen, 0x9AE1BC))
-    static let warning = Color(uiColor: adaptive(.systemOrange, 0xFFDA9F))
-    static let error = Color(uiColor: adaptive(.systemRed, 0xFF9799))
-    static let separator = Color(uiColor: adaptive(.separator, 0x393B40))
-    static let placeholder = Color(uiColor: adaptive(.placeholderText, 0xADB1BA))
-    static let switchOn = Color(uiColor: adaptive(.darkGray, 0x3567DB))
-    static let switchOff = Color(uiColor: adaptive(.systemGray4, 0x393B40))
-    static let badge = Color(uiColor: adaptive(.secondarySystemBackground, 0x303236))
-    static let passwordInput = Color(uiColor: adaptive(.secondarySystemGroupedBackground, 0x2D2F33))
+    static let canvas = LGColors.canvasBase
+    static let surface = LGColors.insetCard
+    static let document = LGColors.insetCardSolidUI
+    static let input = LGColors.inputField
+    static let focusedInput = LGColors.inputField
+    static let ink = LGColors.inkPrimary
+    static let secondary = LGColors.inkSecondary
+    static let accent = LGColors.blue
+    static let primaryFill = LGColors.blueUI
+    static let success = LGColors.emerald
+    static let warning = LGColors.amber
+    static let error = LGColors.coral
+    static let separator = LGColors.hairlineDivider
+    static let placeholder = LGColors.inkTertiary
+    static let switchOn = LGColors.blue
+    static let switchOff = LGColors.segmentTrack
+    static let badge = LGColors.chipSurface
+    static let passwordInput = LGColors.inputField
 
     static func edge(_ lightOpacity: CGFloat) -> Color {
-        Color(uiColor: adaptive(.separator, 0x393B40, lightOpacity: lightOpacity))
+        LGColors.dynamic(
+            dark: UIColor(red: 0.729, green: 0.902, blue: 0.992, alpha: 0.14),
+            light: UIColor(red: 0.047, green: 0.141, blue: 0.251, alpha: 0.14 * lightOpacity)
+        )
     }
 
     @MainActor static func configureSegments() {
         let control = UISegmentedControl.appearance()
-        control.selectedSegmentTintColor = adaptive(.white, 0x3567DB)
-        control.setTitleTextAttributes([.foregroundColor: adaptive(.label, 0xFFFFFF)], for: .selected)
-        control.setTitleTextAttributes([.foregroundColor: adaptive(.label, 0xB2B5BD)], for: .normal)
+        control.selectedSegmentTintColor = LGColors.dynamicUI(
+            dark: UIColor(red: 0.055, green: 0.647, blue: 0.914, alpha: 1.0),
+            light: UIColor.white
+        )
+        control.setTitleTextAttributes([
+            .foregroundColor: LGColors.dynamicUI(
+                dark: UIColor(red: 0.016, green: 0.082, blue: 0.141, alpha: 1.0),
+                light: UIColor(red: 0.047, green: 0.098, blue: 0.161, alpha: 1.0)
+            )
+        ], for: .selected)
+        control.setTitleTextAttributes([
+            .foregroundColor: LGColors.inkSecondaryUI
+        ], for: .normal)
     }
 }
 
 extension View {
     func mobileListBackground() -> some View {
         scrollContentBackground(.hidden)
-            .background(MobileTheme.canvas.ignoresSafeArea())
+            .background(LGAuroraBackground(preset: .substageIndigo))
     }
 }

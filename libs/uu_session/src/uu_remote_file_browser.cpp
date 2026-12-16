@@ -229,6 +229,11 @@ bool UuRemoteFileBrowser::TryHandleControlPacket(const char* data, std::size_t s
         pl.resolved_path = msg.value("path", pl.requested_path);
         pl.parent_path = msg.value("parent", "");
         const bool is_roots = (pl.resolved_path == "@roots" || pl.requested_path == "@roots");
+        if (is_roots) {
+          pl.parent_path.clear();
+        } else if (pl.parent_path.empty() || pl.parent_path == pl.resolved_path) {
+          pl.parent_path = "@roots";
+        }
         const bool windows_sep =
             pl.resolved_path.find('\\') != std::string::npos ||
             (pl.resolved_path.size() >= 2 && std::isalpha(static_cast<unsigned char>(pl.resolved_path[0])) &&

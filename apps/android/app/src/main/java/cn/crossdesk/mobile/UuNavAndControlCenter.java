@@ -89,6 +89,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     private boolean navCollapsedToBall = false;
     private boolean drawerOpen = false;
     private boolean isLandscape = true;
+    private int safeL = 0, safeT = 0, safeR = 0, safeB = 0;
 
     // Live session snapshots pushed from MainActivity
     private String hostName = "";
@@ -289,6 +290,18 @@ final class UuNavAndControlCenter extends FrameLayout {
         });
     }
 
+    void setSafeInsets(int left, int top, int right, int bottom) {
+        if (safeL == left && safeT == top && safeR == right && safeB == bottom) return;
+        safeL = left;
+        safeT = top;
+        safeR = right;
+        safeB = bottom;
+        post(() -> {
+            positionDrawerAndNav();
+            floatingBall.snapToSavedEdge(false);
+        });
+    }
+
     private void rebuildOrientationLayout() {
         rebuildPrimaryNavItems();
         positionDrawerAndNav();
@@ -297,35 +310,39 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void positionDrawerAndNav() {
         Context ctx = getContext();
+        int edgeL = Math.max(UuTheme.dp(ctx, 10), safeL + UuTheme.dp(ctx, 4));
+        int edgeR = Math.max(UuTheme.dp(ctx, 10), safeR + UuTheme.dp(ctx, 4));
+        int edgeT = Math.max(UuTheme.dp(ctx, 8), safeT + UuTheme.dp(ctx, 4));
+        int edgeB = Math.max(UuTheme.dp(ctx, 8), safeB + UuTheme.dp(ctx, 4));
         if (isLandscape) {
             int navW = UuTheme.dp(ctx, 48);
             int availH = getHeight() > 0
-                    ? Math.max(UuTheme.dp(ctx, 200), getHeight() - UuTheme.dp(ctx, 16))
+                    ? Math.max(UuTheme.dp(ctx, 200), getHeight() - edgeT - edgeB)
                     : UuTheme.dp(ctx, 260);
             int navH = Math.min(availH, UuTheme.dp(ctx, 260));
             LayoutParams navLp = new LayoutParams(navW, navH, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            navLp.rightMargin = UuTheme.dp(ctx, 8);
+            navLp.rightMargin = edgeR;
             primaryNavContainer.setOrientation(LinearLayout.VERTICAL);
             int pH = UuTheme.dp(ctx, 3);
             int pV = UuTheme.dp(ctx, 4);
             primaryNavContainer.setPadding(pH, pV, pH, pV);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int rightOffset = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navW + UuTheme.dp(ctx, 16));
-            int maxDrawerW = getWidth() > 0 ? Math.max(UuTheme.dp(ctx, 220), getWidth() - rightOffset - UuTheme.dp(ctx, 12)) : UuTheme.dp(ctx, 320);
+            int rightOffset = navCollapsedToBall ? edgeR : (edgeR + navW + UuTheme.dp(ctx, 8));
+            int maxDrawerW = getWidth() > 0 ? Math.max(UuTheme.dp(ctx, 220), getWidth() - rightOffset - edgeL - UuTheme.dp(ctx, 6)) : UuTheme.dp(ctx, 320);
             int drawerW = Math.min(UuTheme.dp(ctx, 344), maxDrawerW);
             LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
             dLp.rightMargin = rightOffset;
-            dLp.leftMargin = UuTheme.dp(ctx, 10);
-            dLp.topMargin = UuTheme.dp(ctx, 8);
-            dLp.bottomMargin = UuTheme.dp(ctx, 8);
+            dLp.leftMargin = edgeL;
+            dLp.topMargin = edgeT;
+            dLp.bottomMargin = edgeB;
             drawerHost.setLayoutParams(dLp);
         } else {
             int navH = UuTheme.dp(ctx, 50);
             LayoutParams navLp = new LayoutParams(LayoutParams.MATCH_PARENT, navH, Gravity.BOTTOM | Gravity.LEFT);
-            navLp.leftMargin = UuTheme.dp(ctx, 12);
-            navLp.rightMargin = UuTheme.dp(ctx, 12);
-            navLp.bottomMargin = UuTheme.dp(ctx, 8);
+            navLp.leftMargin = Math.max(UuTheme.dp(ctx, 12), safeL);
+            navLp.rightMargin = Math.max(UuTheme.dp(ctx, 12), safeR);
+            navLp.bottomMargin = edgeB;
             primaryNavContainer.setOrientation(LinearLayout.HORIZONTAL);
             int pH = UuTheme.dp(ctx, 5);
             int pV = UuTheme.dp(ctx, 3);
@@ -334,9 +351,9 @@ final class UuNavAndControlCenter extends FrameLayout {
 
             int maxH = getHeight() > 0 ? Math.min(Math.round(getHeight() * 0.48f), UuTheme.dp(ctx, 430)) : UuTheme.dp(ctx, 360);
             LayoutParams dLp = new LayoutParams(LayoutParams.MATCH_PARENT, maxH, Gravity.BOTTOM | Gravity.LEFT);
-            dLp.bottomMargin = navCollapsedToBall ? UuTheme.dp(ctx, 10) : (navH + UuTheme.dp(ctx, 16));
-            dLp.leftMargin = UuTheme.dp(ctx, 12);
-            dLp.rightMargin = UuTheme.dp(ctx, 12);
+            dLp.bottomMargin = navCollapsedToBall ? edgeB : (edgeB + navH + UuTheme.dp(ctx, 8));
+            dLp.leftMargin = Math.max(UuTheme.dp(ctx, 12), safeL);
+            dLp.rightMargin = Math.max(UuTheme.dp(ctx, 12), safeR);
             drawerHost.setLayoutParams(dLp);
         }
     }
@@ -440,11 +457,16 @@ final class UuNavAndControlCenter extends FrameLayout {
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         if (currentPage != SubPage.MAIN) {
-            ImageView backBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_back, Color.WHITE, 20);
-            int bp = UuTheme.dp(ctx, 8);
+            ImageView backBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_back, Color.WHITE, 18);
+            int bp = UuTheme.dp(ctx, 9);
             backBtn.setPadding(bp, bp, bp, bp);
-            backBtn.setOnClickListener(v -> handleBackPressed());
-            header.addView(backBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 36)));
+            backBtn.setBackground(UuTheme.circle(0x1EBAE6FD, Math.max(1, UuTheme.dp(ctx, 0.6f)), 0x33BAE6FD));
+            LiquidGlass.attachPressFeedback(backBtn, true);
+            backBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                handleBackPressed();
+            });
+            header.addView(backBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 38), UuTheme.dp(ctx, 38)));
         }
 
         String headerTitle = switch (currentPage) {
@@ -473,11 +495,16 @@ final class UuNavAndControlCenter extends FrameLayout {
             header.addView(foldPill);
         }
 
-        ImageView closeIc = UuTheme.iconView(ctx, R.drawable.uu_ic_close, UuTheme.TEXT_SECONDARY_DARK, 18);
-        int cp = UuTheme.dp(ctx, 9);
+        ImageView closeIc = UuTheme.iconView(ctx, R.drawable.uu_ic_close, UuTheme.TEXT_SECONDARY_DARK, 17);
+        int cp = UuTheme.dp(ctx, 10);
         closeIc.setPadding(cp, cp, cp, cp);
-        closeIc.setOnClickListener(v -> closeControlCenter());
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 36));
+        closeIc.setBackground(UuTheme.circle(0x18BAE6FD, Math.max(1, UuTheme.dp(ctx, 0.6f)), 0x29BAE6FD));
+        LiquidGlass.attachPressFeedback(closeIc, true);
+        closeIc.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            closeControlCenter();
+        });
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 38), UuTheme.dp(ctx, 38));
         cLp.leftMargin = UuTheme.dp(ctx, 6);
         header.addView(closeIc, cLp);
 

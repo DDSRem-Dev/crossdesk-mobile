@@ -3,12 +3,16 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// M7 Layer 7 UU Full-Screen Light-Theme File Transfer Page & Remote PC Directory Browser on iOS:
-/// - 3 Action Cards: 发送照片＆视频 | 发送文件 | 从电脑下载 (Remote PC Directory Browser over "file_browser" v1)
+/// M7 Layer 7 Glacier Mist Liquid Glass File Transfer & Remote PC Directory Browser on iOS:
+/// - Full-bleed Glacier Mist Aurora + Floating Scroll-Edge Glass Header + Single-Side Landscape Cutout Avoidance
+/// - 44pt+ tactile interactive glass Back & Close buttons (never drops taps on padding)
+/// - Step-by-step parent directory navigation + clickable path breadcrumbs + 1-tap direct Close
+/// - 3 Action Cards: 发送照片＆视频 | 发送文件 | 从电脑下载
 /// - 3 Task Tabs: 传输中 | 已接收 (with duplicate-save confirmation & Files export) | 已发送
 struct UuFileTransferModalView: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject var controller: UuSessionController
+    let containerSize: CGSize
     let safeInsets: EdgeInsets
     let onClose: () -> Void
 
@@ -25,6 +29,12 @@ struct UuFileTransferModalView: View {
         }
     }
 
+    private struct BreadcrumbSegment: Identifiable {
+        let id: String
+        let title: String
+        let path: String
+    }
+
     @State private var activeTab: Int = 0 // 0=传输中, 1=已接收, 2=已发送
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
@@ -38,26 +48,30 @@ struct UuFileTransferModalView: View {
     @State private var listLoading = false
     @State private var currentRemotePath = ""
     @State private var parentRemotePath = ""
+    @State private var dirHistory: [String] = []
     @State private var listError = ""
     @State private var remoteEntries: [RemoteEntry] = []
     @State private var selectedRemotePaths: Set<String> = []
+
+    private var cutout: LGCutoutInsets {
+        LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 14)
+    }
+
+    private var isAtRoots: Bool {
+        currentRemotePath.isEmpty || currentRemotePath == "@roots"
+    }
 
     var body: some View {
         ZStack {
             LGAuroraBackground(preset: .brandBlue)
 
-            Group {
-                if browsingRemotePC {
-                    remoteDirectoryBrowserView
-                } else {
-                    mainTransferView
-                }
+            if browsingRemotePC {
+                remoteDirectoryBrowserView
+            } else {
+                mainTransferView
             }
-            .padding(.top, max(8, safeInsets.top))
-            .padding(.bottom, max(8, safeInsets.bottom))
-            .padding(.leading, safeInsets.leading)
-            .padding(.trailing, safeInsets.trailing)
         }
+        .frame(width: containerSize.width, height: containerSize.height)
         .sheet(isPresented: $showingPhotoPicker) {
             UuPhotoVideoPickerSheet { pickedURL in
                 if let url = pickedURL {
@@ -122,182 +136,209 @@ struct UuFileTransferModalView: View {
         }
     }
 
-    // MARK: - Main File Transfer View
+    // MARK: - Main File Transfer View (Scroll-Edge Floating Header)
 
     private var mainTransferView: some View {
-        VStack(spacing: 10) {
-            // Top Bar
-            HStack(spacing: 12) {
-                Button {
-                    cancelActiveRemoteListIfNeeded()
-                    onClose()
-                } label: {
-                    HStack(spacing: 4) {
-                        UuIconView(name: "uu_ic_back", size: 16, tint: UuColors.textPrimaryLight)
-                        Text("返回")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(UuColors.textPrimaryLight)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("文件传输")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(UuColors.textPrimaryLight)
-                    Text("正在与 \(session.currentHostDisplayName) 互传文件")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(UuColors.textSecondaryLight)
-                        .lineLimit(1)
-                }
-                Spacer()
+        let headerH: CGFloat = cutout.top + 60
+        let canTransfer = !session.viewOnly && session.isConnected
+        let transferring = session.fileTransferRecords.filter { !$0.failed && $0.progress < 1.0 && $0.completedURL == nil }
+        let received = session.fileTransferRecords.filter { !$0.sending && ($0.failed || $0.progress >= 1.0 || $0.completedURL != nil) }
+        let sent = session.fileTransferRecords.filter { $0.sending && ($0.failed || $0.progress >= 1.0) }
+        let activeRecords: [UuFileTransferRecord] = {
+            switch activeTab {
+            case 0: return transferring
+            case 1: return received
+            default: return sent
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
+        }()
 
-            Divider()
+        return ZStack(alignment: .top) {
+            // Full-bleed scrollable content gliding smoothly beneath the floating glass header
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 12) {
+                    // 3 Action Cards
+                    HStack(spacing: 10) {
+                        actionCard(
+                            icon: "uu_ic_photo",
+                            title: "发送照片＆视频",
+                            subtitle: "从手机相册选择",
+                            enabled: canTransfer
+                        ) {
+                            showingPhotoPicker = true
+                        }
 
-            // 3 Action Cards
-            let canTransfer = !session.viewOnly && session.isConnected
-            HStack(spacing: 10) {
-                actionCard(
-                    icon: "uu_ic_photo",
-                    title: "发送照片＆视频",
-                    subtitle: "从手机相册选择",
-                    enabled: canTransfer
-                ) {
-                    showingPhotoPicker = true
-                }
+                        actionCard(
+                            icon: "uu_ic_folder",
+                            title: "发送文件",
+                            subtitle: "浏览“文件”App",
+                            enabled: canTransfer
+                        ) {
+                            showingFileImporter = true
+                        }
 
-                actionCard(
-                    icon: "uu_ic_folder",
-                    title: "发送文件",
-                    subtitle: "浏览“文件”App",
-                    enabled: canTransfer
-                ) {
-                    showingFileImporter = true
-                }
-
-                actionCard(
-                    icon: "uu_ic_download",
-                    title: "从电脑下载",
-                    subtitle: "浏览远端磁盘目录",
-                    enabled: canTransfer
-                ) {
-                    openRemoteDirectoryBrowser()
-                }
-            }
-            .padding(.horizontal, 14)
-
-            // 3 Task Tabs: 传输中 | 已接收 | 已发送
-            let transferring = session.fileTransferRecords.filter { !$0.failed && $0.progress < 1.0 && $0.completedURL == nil }
-            let received = session.fileTransferRecords.filter { !$0.sending && ($0.failed || $0.progress >= 1.0 || $0.completedURL != nil) }
-            let sent = session.fileTransferRecords.filter { $0.sending && ($0.failed || $0.progress >= 1.0) }
-
-            HStack(spacing: 6) {
-                taskTabButton(title: "传输中 (\(transferring.count))", index: 0)
-                taskTabButton(title: "已接收 (\(received.count))", index: 1)
-                taskTabButton(title: "已发送 (\(sent.count))", index: 2)
-            }
-            .padding(4)
-            .background(UuColors.lightSubtleBg, in: RoundedRectangle(cornerRadius: 9))
-            .padding(.horizontal, 14)
-
-            let activeRecords: [UuFileTransferRecord] = {
-                switch activeTab {
-                case 0: return transferring
-                case 1: return received
-                default: return sent
-                }
-            }()
-
-            ScrollView {
-                if activeRecords.isEmpty {
-                    VStack(spacing: 8) {
-                        Spacer(minLength: 42)
-                        UuIconView(name: "uu_ic_file_transfer", size: 32, tint: UuColors.textSecondaryLight.opacity(0.6))
-                        Text(activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件"))
-                            .font(.system(size: 13))
-                            .foregroundStyle(UuColors.textSecondaryLight)
-                        Spacer(minLength: 42)
-                    }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    LazyVStack(spacing: 8) {
-                        ForEach(activeRecords) { rec in
-                            transferRecordRow(rec)
+                        actionCard(
+                            icon: "uu_ic_download",
+                            title: "从电脑下载",
+                            subtitle: "浏览远端磁盘目录",
+                            enabled: canTransfer
+                        ) {
+                            openRemoteDirectoryBrowser()
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+
+                    // 3 Task Tabs: 传输中 | 已接收 | 已发送
+                    HStack(spacing: 5) {
+                        taskTabButton(title: "传输中 (\(transferring.count))", index: 0)
+                        taskTabButton(title: "已接收 (\(received.count))", index: 1)
+                        taskTabButton(title: "已发送 (\(sent.count))", index: 2)
+                    }
+                    .padding(4)
+                    .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                            .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
+                    )
+
+                    if activeRecords.isEmpty {
+                        VStack(spacing: 10) {
+                            UuIconView(name: "uu_ic_file_transfer", size: 34, tint: LGColors.blue.opacity(0.55))
+                            Text(activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件"))
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(LGColors.inkSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 44)
+                        .lgInsetSurface(cornerRadius: LGRadius.xl)
+                    } else {
+                        LazyVStack(spacing: 8) {
+                            ForEach(activeRecords) { rec in
+                                transferRecordRow(rec)
+                            }
+                        }
+                    }
                 }
+                .padding(.top, headerH + 6)
+                .padding(.bottom, cutout.bottom + 18)
+                .padding(.leading, cutout.leading)
+                .padding(.trailing, cutout.trailing)
             }
+
+            // Floating Glass Header with Scroll-Edge Feather
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    LGGlassGroup(spacing: 8) {
+                        LGHeaderBackButton(title: "返回") {
+                            cancelActiveRemoteListIfNeeded()
+                            onClose()
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("文件传输")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .lineLimit(1)
+                        Text("正在与 \(session.currentHostDisplayName) 互传文件")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    LGGlassGroup(spacing: 8) {
+                        LGHeaderCloseButton {
+                            cancelActiveRemoteListIfNeeded()
+                            onClose()
+                        }
+                    }
+                }
+                .padding(.top, cutout.top + 4)
+                .padding(.bottom, 10)
+                .padding(.leading, cutout.leading)
+                .padding(.trailing, cutout.trailing)
+            }
+            .background(LGFloatingHeaderBackdrop())
         }
     }
 
     private func actionCard(icon: String, title: String, subtitle: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            if enabled { action() }
+            guard enabled else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
         } label: {
-            VStack(spacing: 5) {
-                UuIconView(name: icon, size: 24, tint: enabled ? UuColors.brandBlue : UuColors.textSecondaryLight)
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(LGColors.blue.opacity(enabled ? 0.14 : 0.06))
+                        .frame(width: 40, height: 40)
+                    UuIconView(name: icon, size: 21, tint: enabled ? LGColors.blue : LGColors.inkTertiary)
+                }
                 Text(title)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(UuColors.textPrimaryLight)
+                    .foregroundStyle(LGColors.inkPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
                 Text(subtitle)
                     .font(.system(size: 11))
-                    .foregroundStyle(UuColors.textSecondaryLight)
+                    .foregroundStyle(LGColors.inkSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 13)
             .padding(.horizontal, 8)
-            .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11)
-                    .stroke(LGColors.cardSubtleStroke, lineWidth: 0.75)
+            .background(
+                LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .heroCard, accentGlow: enabled ? LGColors.blue : nil)
             )
-            .opacity(enabled ? 1.0 : 0.45)
+            .contentShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
+            .opacity(enabled ? 1.0 : 0.48)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.97))
+        .disabled(!enabled)
     }
 
     private func taskTabButton(title: String, index: Int) -> some View {
         let selected = (activeTab == index)
         return Button {
-            activeTab = index
+            withAnimation(LGMotion.press) {
+                activeTab = index
+            }
         } label: {
             Text(title)
                 .font(.system(size: 12.5, weight: selected ? .bold : .medium))
-                .foregroundStyle(selected ? Color.white : UuColors.textPrimaryLight)
+                .monospacedDigit()
+                .foregroundStyle(selected ? LGColors.onPrimaryGlassButton : LGColors.inkSecondary)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
+                .frame(minHeight: 34)
                 .background(
-                    selected ? UuColors.brandBlue : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 7)
+                    selected ? LGColors.blue : Color.clear,
+                    in: RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
                 )
+                .contentShape(RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.98))
     }
 
     private func transferRecordRow(_ rec: UuFileTransferRecord) -> some View {
         let completed = !rec.failed && (rec.progress >= 1.0 || rec.completedURL != nil)
-        return HStack(spacing: 10) {
-            UuIconView(
-                name: "uu_ic_file_transfer",
-                size: 20,
-                tint: rec.failed ? UuColors.dangerRed : UuColors.brandBlue
-            )
+        return HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                    .fill((rec.failed ? LGColors.coral : LGColors.blue).opacity(0.14))
+                    .frame(width: 36, height: 36)
+                UuIconView(
+                    name: "uu_ic_file_transfer",
+                    size: 18,
+                    tint: rec.failed ? LGColors.coral : LGColors.blue
+                )
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(rec.name)
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(UuColors.textPrimaryLight)
+                    .foregroundStyle(LGColors.inkPrimary)
                     .lineLimit(1)
 
                 let statusText: String = {
@@ -309,11 +350,12 @@ struct UuFileTransferModalView: View {
 
                 Text(statusText)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(rec.failed ? UuColors.dangerRed : UuColors.textSecondaryLight)
+                    .monospacedDigit()
+                    .foregroundStyle(rec.failed ? LGColors.coral : LGColors.inkSecondary)
 
                 if !rec.failed && !completed {
                     ProgressView(value: min(max(rec.progress, 0), 1), total: 1.0)
-                        .tint(UuColors.brandBlue)
+                        .tint(LGColors.blue)
                 }
             }
 
@@ -331,221 +373,224 @@ struct UuFileTransferModalView: View {
                 } label: {
                     Text(savedOnce ? "再次保存" : "保存至手机")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(savedOnce ? UuColors.textPrimaryLight : .white)
+                        .foregroundStyle(savedOnce ? LGColors.inkPrimary : LGColors.onPrimaryGlassButton)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .frame(minHeight: 34)
                         .background(
-                            savedOnce ? UuColors.lightSubtleBg : UuColors.brandBlue,
-                            in: RoundedRectangle(cornerRadius: 8)
+                            savedOnce ? LGColors.chipSurface : LGColors.blue,
+                            in: Capsule(style: .continuous)
                         )
+                        .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
             }
         }
         .padding(12)
-        .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.black.opacity(0.07), lineWidth: 1)
-        )
+        .lgInsetSurface(cornerRadius: LGRadius.lg)
     }
 
     // MARK: - Remote PC Directory Browser ("file_browser" v1)
 
     private var remoteDirectoryBrowserView: some View {
-        VStack(spacing: 8) {
-            // Top Bar
-            HStack(spacing: 10) {
-                Button {
-                    cancelActiveRemoteListIfNeeded()
-                    browsingRemotePC = false
-                } label: {
-                    HStack(spacing: 4) {
-                        UuIconView(name: "uu_ic_back", size: 16, tint: UuColors.textPrimaryLight)
-                        Text("返回传输页")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(UuColors.textPrimaryLight)
+        let headerH: CGFloat = cutout.top + 104
+
+        return ZStack(alignment: .top) {
+            // Directory Content Area (edge-to-edge scrolling underneath floating chrome)
+            Group {
+                if !session.supportsFileBrowser {
+                    VStack(spacing: 10) {
+                        Spacer()
+                        Image(systemName: "externaldrive.badge.xmark")
+                            .font(.system(size: 32, weight: .medium))
+                            .foregroundStyle(LGColors.inkTertiary)
+                        Text("当前被控端版本不支持远程目录浏览\n请升级电脑端 CrossDesk，或在电脑端直接将文件发送至本机。")
+                            .font(.system(size: 13.5))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(LGColors.inkSecondary)
+                        Spacer()
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-
-                Text("浏览远程电脑文件")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(UuColors.textPrimaryLight)
-
-                Spacer()
-
-                if !selectedRemotePaths.isEmpty {
-                    Button {
-                        downloadSelectedRemoteFiles()
-                    } label: {
-                        Text("下载选中 (\(selectedRemotePaths.count))")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(UuColors.brandBlue, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.top, headerH)
+                    .padding(.leading, cutout.leading + 12)
+                    .padding(.trailing, cutout.trailing + 12)
+                } else if listLoading {
+                    VStack(spacing: 12) {
+                        Spacer()
+                        ProgressView()
+                            .tint(LGColors.blue)
+                        Text("正在读取远程电脑目录…")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(LGColors.inkSecondary)
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
+                    .padding(.top, headerH)
+                } else if !listError.isEmpty {
+                    VStack(spacing: 12) {
+                        Spacer()
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 30, weight: .medium))
+                            .foregroundStyle(LGColors.coral)
+                        Text("目录读取失败：\(listError)")
+                            .font(.system(size: 13.5))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(LGColors.coral)
+                        Button("重试") {
+                            requestRemoteDirectory(isAtRoots ? "@roots" : currentRemotePath, pushHistory: false)
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle(compact: true, accent: LGColors.blue))
+                        Spacer()
+                    }
+                    .padding(.top, headerH)
+                    .padding(.leading, cutout.leading + 12)
+                    .padding(.trailing, cutout.trailing + 12)
+                } else if remoteEntries.isEmpty {
+                    VStack(spacing: 10) {
+                        Spacer()
+                        Image(systemName: "folder")
+                            .font(.system(size: 32, weight: .light))
+                            .foregroundStyle(LGColors.inkTertiary)
+                        Text("此目录为空")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(LGColors.inkSecondary)
+                        Spacer()
+                    }
+                    .padding(.top, headerH)
+                } else {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(spacing: 7) {
+                            ForEach(remoteEntries) { entry in
+                                remoteEntryRow(entry)
+                            }
+                        }
+                        .padding(.top, headerH + 6)
+                        .padding(.bottom, cutout.bottom + 18)
+                        .padding(.leading, cutout.leading)
+                        .padding(.trailing, cutout.trailing)
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
 
-            // Breadcrumb & Navigation Bar
-            HStack(spacing: 8) {
-                let pathTitle = (currentRemotePath.isEmpty || currentRemotePath == "@roots")
-                    ? "电脑磁盘列表"
-                    : currentRemotePath
-                Text("当前路径：\(pathTitle)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(UuColors.textSecondaryLight)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Spacer()
-
-                if !currentRemotePath.isEmpty && currentRemotePath != "@roots" {
-                    Button {
-                        let target = parentRemotePath.isEmpty ? "@roots" : parentRemotePath
-                        requestRemoteDirectory(target)
-                    } label: {
-                        Text("上级目录")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(UuColors.textPrimaryLight)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    let target = currentRemotePath.isEmpty ? "@roots" : currentRemotePath
-                    requestRemoteDirectory(target)
-                } label: {
-                    Text("刷新")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(UuColors.textPrimaryLight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(UuColors.lightSubtleBg, in: RoundedRectangle(cornerRadius: 8))
-            .padding(.horizontal, 14)
-
-            // Directory Content Area
-            if !session.supportsFileBrowser {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Text("当前被控端版本不支持远程目录浏览\n请升级电脑端 CrossDesk，或在电脑端直接将文件发送至本机。")
-                        .font(.system(size: 13.5))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(UuColors.textSecondaryLight)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-            } else if listLoading {
-                VStack(spacing: 10) {
-                    Spacer()
-                    ProgressView()
-                    Text("正在读取远程电脑目录…")
-                        .font(.system(size: 13))
-                        .foregroundStyle(UuColors.textSecondaryLight)
-                    Spacer()
-                }
-            } else if !listError.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Text("目录读取失败：\(listError)")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(UuColors.dangerRed)
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-            } else if remoteEntries.isEmpty {
-                VStack {
-                    Spacer()
-                    Text("此目录为空")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(UuColors.textSecondaryLight)
-                    Spacer()
-                }
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        ForEach(remoteEntries) { entry in
-                            remoteEntryRow(entry)
+            // Floating Top Bar + Clickable Path Breadcrumb Strip
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    LGGlassGroup(spacing: 8) {
+                        LGHeaderBackButton(title: isAtRoots ? "传输页" : "上一级") {
+                            navigateUpOrBack()
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+
+                    Text("远程电脑文件")
+                        .font(.system(size: 16.5, weight: .bold))
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 6)
+
+                    LGGlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            if !selectedRemotePaths.isEmpty {
+                                Button {
+                                    downloadSelectedRemoteFiles()
+                                } label: {
+                                    Text("下载 (\(selectedRemotePaths.count))")
+                                        .font(.system(size: 12.5, weight: .bold))
+                                        .monospacedDigit()
+                                }
+                                .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
+                            }
+
+                            LGHeaderCloseButton {
+                                cancelActiveRemoteListIfNeeded()
+                                browsingRemotePC = false
+                                dirHistory.removeAll()
+                                onClose()
+                            }
+                        }
+                    }
+                }
+
+                // Interactive Clickable Breadcrumb Bar + Refresh
+                HStack(spacing: 8) {
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                let crumbs = buildBreadcrumbs()
+                                ForEach(Array(crumbs.enumerated()), id: \.element.id) { idx, seg in
+                                    let isLast = (idx == crumbs.count - 1)
+                                    Button {
+                                        guard !isLast else { return }
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        navigateToBreadcrumb(seg.path)
+                                    } label: {
+                                        HStack(spacing: 3) {
+                                            if idx == 0 {
+                                                Image(systemName: "desktopcomputer")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                            }
+                                            Text(seg.title)
+                                                .font(.system(size: 12, weight: isLast ? .bold : .medium))
+                                                .lineLimit(1)
+                                        }
+                                        .foregroundStyle(isLast ? LGColors.inkPrimary : LGColors.blue)
+                                        .padding(.horizontal, 9)
+                                        .frame(minHeight: 30)
+                                        .background(
+                                            isLast ? LGColors.insetCard : LGColors.chipSurface,
+                                            in: Capsule(style: .continuous)
+                                        )
+                                        .contentShape(Capsule(style: .continuous))
+                                    }
+                                    .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
+                                    .disabled(isLast)
+                                    .id(seg.id)
+
+                                    if !isLast {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .foregroundStyle(LGColors.inkTertiary)
+                                    }
+                                }
+                            }
+                        }
+                        .onValueChange(of: currentRemotePath) { _ in
+                            if let lastID = buildBreadcrumbs().last?.id {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    scrollProxy.scrollTo(lastID, anchor: .trailing)
+                                }
+                            }
+                        }
+                    }
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        let target = isAtRoots ? "@roots" : currentRemotePath
+                        requestRemoteDirectory(target, pushHistory: false)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .frame(width: 34, height: 30)
+                            .background(LGColors.insetCard, in: Capsule(style: .continuous))
+                            .overlay(Capsule(style: .continuous).strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6))
+                            .contentShape(Capsule(style: .continuous))
+                    }
+                    .buttonStyle(LGTactileScaleButtonStyle(scale: 0.94))
+                    .accessibilityLabel("刷新")
                 }
             }
+            .padding(.top, cutout.top + 4)
+            .padding(.bottom, 10)
+            .padding(.leading, cutout.leading)
+            .padding(.trailing, cutout.trailing)
+            .background(LGFloatingHeaderBackdrop())
         }
     }
 
     private func remoteEntryRow(_ entry: RemoteEntry) -> some View {
         let isSelected = selectedRemotePaths.contains(entry.path)
-        return HStack(spacing: 10) {
-            if entry.kind.lowercased() != "drive" && !entry.path.isEmpty {
-                Button {
-                    if isSelected {
-                        selectedRemotePaths.remove(entry.path)
-                    } else {
-                        selectedRemotePaths.insert(entry.path)
-                    }
-                } label: {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 18))
-                        .foregroundStyle(isSelected ? UuColors.brandBlue : UuColors.textSecondaryLight)
-                }
-                .buttonStyle(.plain)
-            }
-
-            UuIconView(
-                name: entry.isDirectoryLike ? "uu_ic_folder" : "uu_ic_file_transfer",
-                size: 20,
-                tint: entry.isDirectoryLike ? UuColors.brandBlue : UuColors.textSecondaryLight
-            )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name.isEmpty ? entry.path : entry.name)
-                    .font(.system(size: 13.5, weight: entry.isDirectoryLike ? .bold : .medium))
-                    .foregroundStyle(UuColors.textPrimaryLight)
-                    .lineLimit(1)
-                if !entry.isDirectoryLike && entry.sizeBytes >= 0 {
-                    Text(Self.formatBytes(entry.sizeBytes))
-                        .font(.system(size: 11))
-                        .foregroundStyle(UuColors.textSecondaryLight)
-                }
-            }
-
-            Spacer()
-
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             if entry.isDirectoryLike {
-                Text("打开 ›")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(UuColors.brandBlue)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(UuColors.lightCardBg, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(isSelected ? UuColors.brandBlue : Color.black.opacity(0.06), lineWidth: 1)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if entry.isDirectoryLike {
-                requestRemoteDirectory(entry.path)
+                requestRemoteDirectory(entry.path, pushHistory: true)
             } else if !entry.path.isEmpty {
                 if isSelected {
                     selectedRemotePaths.remove(entry.path)
@@ -553,16 +598,181 @@ struct UuFileTransferModalView: View {
                     selectedRemotePaths.insert(entry.path)
                 }
             }
+        } label: {
+            HStack(spacing: 11) {
+                if !entry.isDirectoryLike && !entry.path.isEmpty {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(isSelected ? LGColors.blue : LGColors.inkTertiary)
+                }
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                        .fill((entry.isDirectoryLike ? LGColors.blue : LGColors.cyan).opacity(0.13))
+                        .frame(width: 34, height: 34)
+                    UuIconView(
+                        name: entry.isDirectoryLike ? "uu_ic_folder" : "uu_ic_file_transfer",
+                        size: 18,
+                        tint: entry.isDirectoryLike ? LGColors.blue : LGColors.inkSecondary
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name.isEmpty ? entry.path : entry.name)
+                        .font(.system(size: 13.5, weight: entry.isDirectoryLike ? .semibold : .medium))
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .lineLimit(1)
+                    if !entry.isDirectoryLike && entry.sizeBytes >= 0 {
+                        Text(Self.formatBytes(entry.sizeBytes))
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(LGColors.inkSecondary)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                if entry.isDirectoryLike {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(LGColors.blue)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 50)
+            .background(
+                isSelected ? LGColors.blue.opacity(0.11) : LGColors.insetCard,
+                in: RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+                    .strokeBorder(isSelected ? LGColors.blue.opacity(0.65) : LGColors.cardSubtleStroke, lineWidth: isSelected ? 1.1 : 0.6)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
         }
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.99))
     }
+
+    // MARK: - Step-by-Step Directory Navigation & Breadcrumbs
 
     private func openRemoteDirectoryBrowser() {
         browsingRemotePC = true
-        requestRemoteDirectory("@roots")
+        dirHistory.removeAll()
+        currentRemotePath = "@roots"
+        parentRemotePath = ""
+        requestRemoteDirectory("@roots", pushHistory: false)
     }
 
-    private func requestRemoteDirectory(_ remotePath: String) {
+    private func navigateUpOrBack() {
         cancelActiveRemoteListIfNeeded()
+        if isAtRoots {
+            browsingRemotePC = false
+            dirHistory.removeAll()
+            return
+        }
+        let target = resolveParentPath()
+        // Trim history so repeated back clicks never revisit the current folder
+        while let last = dirHistory.last, last == currentRemotePath || last == target {
+            dirHistory.removeLast()
+        }
+        requestRemoteDirectory(target, pushHistory: false)
+    }
+
+    private func navigateToBreadcrumb(_ target: String) {
+        cancelActiveRemoteListIfNeeded()
+        if target == "@roots" {
+            dirHistory.removeAll()
+        } else if let idx = dirHistory.firstIndex(of: target) {
+            dirHistory = Array(dirHistory.prefix(idx))
+        }
+        requestRemoteDirectory(target, pushHistory: false)
+    }
+
+    private func resolveParentPath() -> String {
+        if !parentRemotePath.isEmpty && parentRemotePath != currentRemotePath {
+            return parentRemotePath
+        }
+        if let prev = dirHistory.last, !prev.isEmpty, prev != currentRemotePath {
+            return prev
+        }
+        return Self.computeParentPath(of: currentRemotePath)
+    }
+
+    private static func computeParentPath(of path: String) -> String {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "@roots" || trimmed == "/" {
+            return "@roots"
+        }
+        // Windows drive root (e.g., "C:" or "C:\")
+        if trimmed.count <= 3, trimmed.count >= 2 {
+            let secondIdx = trimmed.index(after: trimmed.startIndex)
+            if trimmed[secondIdx] == ":" {
+                return "@roots"
+            }
+        }
+        let isWindows = trimmed.contains("\\") || (trimmed.count >= 2 && trimmed[trimmed.index(after: trimmed.startIndex)] == ":")
+        let sep: Character = isWindows ? "\\" : "/"
+        var s = trimmed
+        while s.count > 1 && (s.last == "/" || s.last == "\\") {
+            s.removeLast()
+        }
+        guard let lastSep = s.lastIndex(of: sep) else {
+            return "@roots"
+        }
+        let prefix = String(s[..<lastSep])
+        if prefix.isEmpty {
+            return isWindows ? "@roots" : "/"
+        }
+        if isWindows && prefix.count == 2 && prefix.last == ":" {
+            return prefix + "\\"
+        }
+        return prefix
+    }
+
+    private func buildBreadcrumbs() -> [BreadcrumbSegment] {
+        var result = [BreadcrumbSegment(id: "@roots", title: "电脑磁盘", path: "@roots")]
+        guard !isAtRoots else { return result }
+
+        let p = currentRemotePath
+        let isWindows = p.contains("\\") || (p.count >= 2 && p[p.index(after: p.startIndex)] == ":")
+        if isWindows {
+            let parts = p.split(whereSeparator: { $0 == "\\" || $0 == "/" }).map(String.init)
+            var acc = ""
+            for (idx, part) in parts.enumerated() {
+                if idx == 0 && part.hasSuffix(":") {
+                    acc = part + "\\"
+                } else if acc.isEmpty {
+                    acc = part
+                } else if acc.hasSuffix("\\") {
+                    acc += part
+                } else {
+                    acc += "\\" + part
+                }
+                result.append(BreadcrumbSegment(id: acc, title: part, path: acc))
+            }
+        } else {
+            result.append(BreadcrumbSegment(id: "/", title: "/", path: "/"))
+            let parts = p.split(separator: "/").map(String.init)
+            var acc = ""
+            for part in parts {
+                acc += "/" + part
+                result.append(BreadcrumbSegment(id: acc, title: part, path: acc))
+            }
+        }
+        return result
+    }
+
+    private func requestRemoteDirectory(_ remotePath: String, pushHistory: Bool) {
+        cancelActiveRemoteListIfNeeded()
+        if pushHistory && !currentRemotePath.isEmpty && currentRemotePath != remotePath {
+            if dirHistory.last != currentRemotePath {
+                dirHistory.append(currentRemotePath)
+            }
+        }
+        // Update displayed path & derived parent immediately so rapid back clicks work deterministically
+        currentRemotePath = remotePath
+        parentRemotePath = (remotePath == "@roots" || remotePath.isEmpty) ? "" : Self.computeParentPath(of: remotePath)
         selectedRemotePaths.removeAll()
         listError = ""
         guard session.supportsFileBrowser else {
@@ -596,6 +806,7 @@ struct UuFileTransferModalView: View {
                 controller.showToast("已请求从电脑下载 \(targets.count) 项文件")
                 selectedRemotePaths.removeAll()
                 browsingRemotePC = false
+                dirHistory.removeAll()
                 activeTab = 0
             } else {
                 controller.showToast("下载请求发送失败")
@@ -616,8 +827,17 @@ struct UuFileTransferModalView: View {
             listLoading = false
             let ok = obj["ok"] as? Bool ?? false
             if ok {
-                currentRemotePath = obj["path"] as? String ?? currentRemotePath
-                parentRemotePath = obj["parent"] as? String ?? ""
+                let resolved = obj["path"] as? String ?? currentRemotePath
+                currentRemotePath = resolved
+                let rawParent = obj["parent"] as? String ?? ""
+                if resolved.isEmpty || resolved == "@roots" {
+                    parentRemotePath = ""
+                } else if rawParent.isEmpty || rawParent == resolved {
+                    parentRemotePath = "@roots"
+                } else {
+                    parentRemotePath = rawParent
+                }
+
                 let rawEntries = obj["entries"] as? [[String: Any]] ?? []
                 let isRoots = currentRemotePath.isEmpty || currentRemotePath == "@roots"
                 let winSep = currentRemotePath.contains("\\")

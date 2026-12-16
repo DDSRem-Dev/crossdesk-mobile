@@ -100,73 +100,75 @@ final class LiquidGlass {
         lightTheme = nextLight;
 
         if (lightTheme) {
-            ACCENT_BLUE = 0xFF2563EB;
-            ACCENT_EMERALD = 0xFF0D9F57;
-            ACCENT_EMERALD_GLASS = 0x240D9F57;
-            ACCENT_EMERALD_FALLBACK = 0xFF0D9F57;
-            ACCENT_AMBER = 0xFFC77700;
-            ACCENT_VIOLET = 0xFF6D4AE8;
-            ACCENT_CYAN = 0xFF0284C7;
-            ACCENT_CORAL = 0xFFDC2626;
+            ACCENT_BLUE = 0xFF0284C7;
+            ACCENT_BLUE_DEEP = 0xFF0369A1;
+            ACCENT_EMERALD = 0xFF059669;
+            ACCENT_EMERALD_GLASS = 0x26059669;
+            ACCENT_EMERALD_FALLBACK = 0xFF059669;
+            ACCENT_AMBER = 0xFFD97706;
+            ACCENT_VIOLET = 0xFF4F46E5;
+            ACCENT_CYAN = 0xFF0891B2;
+            ACCENT_CORAL = 0xFFE11D48;
 
-            CANVAS_BASE = 0xFFF2F5FC;
-            SCRIM_TOP = 0xE0FAFCFF;
-            SCRIM_BOTTOM = 0xF0EFF4FC;
-            INSET_CARD = 0xCCFFFFFF;
-            INSET_CARD_SOLID = 0xF5FFFFFF;
-            INPUT_FIELD = 0xE8FFFFFF;
-            STATUS_PILL = 0xDBFFFFFF;
-            SEGMENT_TRACK = 0x120F172A;
-            CHIP_SURFACE = 0x120F172A;
-            SWIPE_ROW_BG = 0xFFF8FAFF;
+            CANVAS_BASE = 0xFFEEF5FB;
+            SCRIM_TOP = 0xE6F7FBFF;
+            SCRIM_BOTTOM = 0xF2E6F0F9;
+            INSET_CARD = 0xB8FFFFFF;
+            INSET_CARD_SOLID = 0xF5FCFEFF;
+            INPUT_FIELD = 0xDCFFFFFF;
+            STATUS_PILL = 0xCCFFFFFF;
+            SEGMENT_TRACK = 0x110C1929;
+            CHIP_SURFACE = 0x140284C7;
+            SWIPE_ROW_BG = 0xFFF4F9FD;
 
-            INK_PRIMARY = 0xF50F172A;
-            INK_SECONDARY = 0xE0475569;
-            INK_TERTIARY = 0xC764748B;
+            INK_PRIMARY = 0xF50C1929;
+            INK_SECONDARY = 0xE03E5570;
+            INK_TERTIARY = 0xC7647D99;
             INK_ON_PRIMARY = 0xFFFFFFFF;
             INK_ON_PRIMARY_DISABLED = 0xB8FFFFFF;
             GLASS_TEXT_SHADOW = 0x00000000;
 
-            BORDER_TOP_LIT_0 = 0xEBFFFFFF;
-            BORDER_TOP_LIT_1 = 0x1A0F172A;
-            BORDER_TOP_LIT_2 = 0x120F172A;
-            CARD_STROKE = 0x180F172A;
-            HAIRLINE = 0x180F172A;
-            FOCUS_RING = 0x9E2563EB;
+            BORDER_TOP_LIT_0 = 0xF5FFFFFF;
+            BORDER_TOP_LIT_1 = 0x52FFFFFF;
+            BORDER_TOP_LIT_2 = 0x1A0C2440;
+            CARD_STROKE = 0x170C2440;
+            HAIRLINE = 0x160C2440;
+            FOCUS_RING = 0xA80284C7;
         } else {
-            ACCENT_BLUE = 0xFF5C94FA;
-            ACCENT_EMERALD = 0xFF4CDB90;
-            ACCENT_EMERALD_GLASS = 0x662EDB7A;
-            ACCENT_EMERALD_FALLBACK = 0xFF29B86B;
-            ACCENT_AMBER = 0xFFFABE52;
-            ACCENT_VIOLET = 0xFFAD8FFF;
-            ACCENT_CYAN = 0xFF52D1EB;
-            ACCENT_CORAL = 0xFFFF7A75;
+            ACCENT_BLUE = 0xFF38BDF8;
+            ACCENT_BLUE_DEEP = 0xFF0EA5E9;
+            ACCENT_EMERALD = 0xFF34D399;
+            ACCENT_EMERALD_GLASS = 0x5C10B981;
+            ACCENT_EMERALD_FALLBACK = 0xFF10B981;
+            ACCENT_AMBER = 0xFFFBBF24;
+            ACCENT_VIOLET = 0xFF818CF8;
+            ACCENT_CYAN = 0xFF67E8F9;
+            ACCENT_CORAL = 0xFFFB7185;
 
-            CANVAS_BASE = 0xFF0A0C12;
-            SCRIM_TOP = 0xD610131C;
-            SCRIM_BOTTOM = 0xE6141824;
-            INSET_CARD = 0x38000000;
-            INSET_CARD_SOLID = 0x66000000;
-            INPUT_FIELD = 0x5C000000;
-            STATUS_PILL = 0x3D000000;
-            SEGMENT_TRACK = 0x47000000;
-            CHIP_SURFACE = 0x18FFFFFF;
-            SWIPE_ROW_BG = 0xFF10131C;
+            CANVAS_BASE = 0xFF070D17;
+            SCRIM_TOP = 0xDB070E1A;
+            SCRIM_BOTTOM = 0xEB0A1322;
+            INSET_CARD = 0x85132033;
+            INSET_CARD_SOLID = 0xF20E1828;
+            INPUT_FIELD = 0xA30A1526;
+            STATUS_PILL = 0x8F0D1B2E;
+            SEGMENT_TRACK = 0x7A060D18;
+            CHIP_SURFACE = 0x1C38BDF8;
+            SWIPE_ROW_BG = 0xFF0B1422;
 
-            INK_PRIMARY = 0xF5FFFFFF;
-            INK_SECONDARY = 0x9EFFFFFF;
-            INK_TERTIARY = 0x75FFFFFF;
-            INK_ON_PRIMARY = 0xFF0F0F0F;
-            INK_ON_PRIMARY_DISABLED = 0xFF424242;
-            GLASS_TEXT_SHADOW = 0x52000000;
+            INK_PRIMARY = 0xF5F3F8FF;
+            INK_SECONDARY = 0xD6A9BFD6;
+            INK_TERTIARY = 0xAD758FA8;
+            INK_ON_PRIMARY = 0xFF041524;
+            INK_ON_PRIMARY_DISABLED = 0x85041524;
+            GLASS_TEXT_SHADOW = 0x57000000;
 
-            BORDER_TOP_LIT_0 = 0x3DFFFFFF;
-            BORDER_TOP_LIT_1 = 0x14FFFFFF;
-            BORDER_TOP_LIT_2 = 0x0AFFFFFF;
-            CARD_STROKE = 0x14FFFFFF;
-            HAIRLINE = 0x12FFFFFF;
-            FOCUS_RING = 0x61FFFFFF;
+            BORDER_TOP_LIT_0 = 0x52D9F5FF;
+            BORDER_TOP_LIT_1 = 0x1AFFFFFF;
+            BORDER_TOP_LIT_2 = 0x1A38BDF8;
+            CARD_STROKE = 0x21BAE6FD;
+            HAIRLINE = 0x1ABAE6FD;
+            FOCUS_RING = 0xB838BDF8;
         }
         MobileUi.syncTheme();
         UuTheme.syncTheme();
@@ -174,53 +176,54 @@ final class LiquidGlass {
     }
 
     // -------------------------------------------------------------------------
-    // Dynamic Theme Accents
+    // Dynamic Glacier Mist Theme Accents
     // -------------------------------------------------------------------------
-    static int ACCENT_BLUE = 0xFF5C94FA;
-    static int ACCENT_EMERALD = 0xFF4CDB90;
-    static int ACCENT_EMERALD_GLASS = 0x662EDB7A;
-    static int ACCENT_EMERALD_FALLBACK = 0xFF29B86B;
-    static int ACCENT_AMBER = 0xFFFABE52;
-    static int ACCENT_VIOLET = 0xFFAD8FFF;
-    static int ACCENT_CYAN = 0xFF52D1EB;
-    static int ACCENT_CORAL = 0xFFFF7A75;
+    static int ACCENT_BLUE = 0xFF38BDF8;
+    static int ACCENT_BLUE_DEEP = 0xFF0EA5E9;
+    static int ACCENT_EMERALD = 0xFF34D399;
+    static int ACCENT_EMERALD_GLASS = 0x5C10B981;
+    static int ACCENT_EMERALD_FALLBACK = 0xFF10B981;
+    static int ACCENT_AMBER = 0xFFFBBF24;
+    static int ACCENT_VIOLET = 0xFF818CF8;
+    static int ACCENT_CYAN = 0xFF67E8F9;
+    static int ACCENT_CORAL = 0xFFFB7185;
 
     // -------------------------------------------------------------------------
-    // Dynamic Surfaces (dark in Dark mode, frosted porcelain in Light mode)
+    // Dynamic Surfaces (Arctic Deep Glass in Dark, Glacier Mist Crystal in Light)
     // -------------------------------------------------------------------------
-    static int CANVAS_BASE = 0xFF0A0C12;
-    static int SCRIM_TOP = 0xD610131C;
-    static int SCRIM_BOTTOM = 0xE6141824;
-    static int INSET_CARD = 0x38000000;
-    static int INSET_CARD_SOLID = 0x66000000;
+    static int CANVAS_BASE = 0xFF070D17;
+    static int SCRIM_TOP = 0xDB070E1A;
+    static int SCRIM_BOTTOM = 0xEB0A1322;
+    static int INSET_CARD = 0x85132033;
+    static int INSET_CARD_SOLID = 0xF20E1828;
     static final int INSET_CARD_DRAWER = 0x2EFFFFFF;
-    static final int DRAWER_INSET = 0x42000000;
-    static int INPUT_FIELD = 0x5C000000;
-    static int STATUS_PILL = 0x3D000000;
-    static int SEGMENT_TRACK = 0x47000000;
-    static int CHIP_SURFACE = 0x18FFFFFF;
-    static int SWIPE_ROW_BG = 0xFF10131C;
-    static final int ISLAND_DARK_CARD = 0xA30F1118;
+    static final int DRAWER_INSET = 0x52081222;
+    static int INPUT_FIELD = 0xA30A1526;
+    static int STATUS_PILL = 0x8F0D1B2E;
+    static int SEGMENT_TRACK = 0x7A060D18;
+    static int CHIP_SURFACE = 0x1C38BDF8;
+    static int SWIPE_ROW_BG = 0xFF0B1422;
+    static final int ISLAND_DARK_CARD = 0xAD081222;
 
     // -------------------------------------------------------------------------
     // Dynamic Ink
     // -------------------------------------------------------------------------
-    static int INK_PRIMARY = 0xF5FFFFFF;
-    static int INK_SECONDARY = 0x9EFFFFFF;
-    static int INK_TERTIARY = 0x75FFFFFF;
-    static int INK_ON_PRIMARY = 0xFF0F0F0F;
-    static int INK_ON_PRIMARY_DISABLED = 0xFF424242;
-    static int GLASS_TEXT_SHADOW = 0x52000000;
+    static int INK_PRIMARY = 0xF5F3F8FF;
+    static int INK_SECONDARY = 0xD6A9BFD6;
+    static int INK_TERTIARY = 0xAD758FA8;
+    static int INK_ON_PRIMARY = 0xFF041524;
+    static int INK_ON_PRIMARY_DISABLED = 0x85041524;
+    static int GLASS_TEXT_SHADOW = 0x57000000;
 
     // -------------------------------------------------------------------------
     // Dynamic Borders & Hairlines
     // -------------------------------------------------------------------------
-    static int BORDER_TOP_LIT_0 = 0x3DFFFFFF;
-    static int BORDER_TOP_LIT_1 = 0x14FFFFFF;
-    static int BORDER_TOP_LIT_2 = 0x0AFFFFFF;
-    static int CARD_STROKE = 0x14FFFFFF;
-    static int HAIRLINE = 0x12FFFFFF;
-    static int FOCUS_RING = 0x61FFFFFF;
+    static int BORDER_TOP_LIT_0 = 0x52D9F5FF;
+    static int BORDER_TOP_LIT_1 = 0x1AFFFFFF;
+    static int BORDER_TOP_LIT_2 = 0x1A38BDF8;
+    static int CARD_STROKE = 0x21BAE6FD;
+    static int HAIRLINE = 0x1ABAE6FD;
+    static int FOCUS_RING = 0xB838BDF8;
 
     // -------------------------------------------------------------------------
     // Converged Concentric Corner Radii & Control Heights (dp)
@@ -243,10 +246,10 @@ final class LiquidGlass {
     static final DecelerateInterpolator PRESS_EASE = new DecelerateInterpolator(1.6f);
 
     enum AuroraPreset {
-        BRAND_BLUE(0xFF2663EB, 0xFF38BDF8, 0xFF4F46E5, 0xFF5C94FA),
-        SUBSTAGE_INDIGO(0xFF4238C9, 0xFF828CF7, 0xFF6E29D9, 0xFFAD8FFF),
-        ACTIVE_EMERALD(0xFF059669, 0xFF34D399, 0xFF0385C7, 0xFF4CDB90),
-        WARNING_AMBER(0xFFC2400D, 0xFFFA913D, 0xFFBF175C, 0xFFFABE52);
+        BRAND_BLUE(0xFF0EA5E9, 0xFF2DD4BF, 0xFF3B82F6, 0xFF38BDF8),
+        SUBSTAGE_INDIGO(0xFF38BDF8, 0xFF818CF8, 0xFF2DD4BF, 0xFF67E8F9),
+        ACTIVE_EMERALD(0xFF10B981, 0xFF38BDF8, 0xFF0891B2, 0xFF34D399),
+        WARNING_AMBER(0xFFF59E0B, 0xFFFB7185, 0xFFD97706, 0xFFFBBF24);
 
         final int stop0, stop1, stop2, radialAccent;
         AuroraPreset(int s0, int s1, int s2, int radial) {
@@ -328,10 +331,10 @@ final class LiquidGlass {
             rect.set(b);
             baseGradient = lightMode
                     ? new LinearGradient(0, 0, 0, h,
-                            new int[]{0xFFF7FAFF, 0xFFF1F5FC, 0xFFEEF3FB},
+                            new int[]{0xFFF7FBFF, 0xFFEEF5FB, 0xFFE6F0F9},
                             new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP)
                     : new LinearGradient(0, 0, 0, h,
-                            new int[]{0xFF0C101A, 0xFF0A0D14, 0xFF0D1018},
+                            new int[]{0xFF070D17, 0xFF060A12, 0xFF09111E},
                             new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
 
             if (Build.VERSION.SDK_INT >= 33) {
@@ -341,30 +344,30 @@ final class LiquidGlass {
                               "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
                               "half4 main(float2 fragCoord) {" +
                               "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                              "  half3 base = mix(half3(0.969, 0.980, 1.000), half3(0.933, 0.953, 0.984), half(uv.y));" +
-                              "  float d0 = length((uv - float2(0.18, 0.08)) * float2(1.1, 1.35));" +
-                              "  float d1 = length((uv - float2(0.84, 0.14)) * float2(1.1, 1.45));" +
-                              "  float d2 = length((uv - float2(0.52, 0.92)) * float2(0.95, 1.55));" +
-                              "  float dg = length((uv - float2(0.50, -0.04)) * float2(1.15, 1.8));" +
-                              "  half3 col = mix(base, c0.rgb, half(exp(-d0 * d0 * 3.0) * 0.11));" +
-                              "  col = mix(col, c1.rgb, half(exp(-d1 * d1 * 3.4) * 0.095));" +
-                              "  col = mix(col, c2.rgb, half(exp(-d2 * d2 * 3.4) * 0.065));" +
-                              "  col = mix(col, glow.rgb, half(exp(-dg * dg * 4.2) * 0.08));" +
+                              "  half3 base = mix(half3(0.969, 0.984, 1.000), half3(0.902, 0.941, 0.976), half(uv.y));" +
+                              "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
+                              "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
+                              "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
+                              "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
+                              "  half3 col = mix(base, c0.rgb, half(exp(-d0 * d0 * 2.6) * 0.19));" +
+                              "  col = mix(col, c1.rgb, half(exp(-d1 * d1 * 3.0) * 0.16));" +
+                              "  col = mix(col, c2.rgb, half(exp(-d2 * d2 * 3.1) * 0.12));" +
+                              "  col = mix(col, glow.rgb, half(exp(-dg * dg * 3.8) * 0.12));" +
                               "  return half4(col, 1.0);" +
                               "}"
                             : "uniform float2 resolution;" +
                               "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
                               "half4 main(float2 fragCoord) {" +
                               "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                              "  half3 base = mix(half3(0.047, 0.059, 0.094), half3(0.039, 0.047, 0.074), half(uv.y));" +
-                              "  float d0 = length((uv - float2(0.18, 0.08)) * float2(1.1, 1.35));" +
-                              "  float d1 = length((uv - float2(0.84, 0.14)) * float2(1.1, 1.45));" +
-                              "  float d2 = length((uv - float2(0.52, 0.92)) * float2(0.95, 1.55));" +
-                              "  float dg = length((uv - float2(0.50, -0.04)) * float2(1.15, 1.8));" +
-                              "  float a0 = exp(-d0 * d0 * 3.2) * 0.22;" +
-                              "  float a1 = exp(-d1 * d1 * 3.6) * 0.16;" +
-                              "  float a2 = exp(-d2 * d2 * 3.4) * 0.14;" +
-                              "  float ag = exp(-dg * dg * 4.5) * 0.16;" +
+                              "  half3 base = mix(half3(0.027, 0.051, 0.090), half3(0.035, 0.067, 0.118), half(uv.y));" +
+                              "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
+                              "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
+                              "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
+                              "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
+                              "  float a0 = exp(-d0 * d0 * 2.7) * 0.28;" +
+                              "  float a1 = exp(-d1 * d1 * 3.1) * 0.21;" +
+                              "  float a2 = exp(-d2 * d2 * 3.1) * 0.19;" +
+                              "  float ag = exp(-dg * dg * 4.0) * 0.18;" +
                               "  half3 col = base + c0.rgb * half(a0) + c1.rgb * half(a1) + c2.rgb * half(a2) + glow.rgb * half(ag);" +
                               "  return half4(col, 1.0);" +
                               "}";
@@ -497,6 +500,7 @@ final class LiquidGlass {
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private Shader featherShader, tintShader, specularShader, borderShader;
+        private Object agslGlassShader; // API 33+ Fresnel & diagonal specular optical Liquid Glass shader
 
         GlassShellDrawable(float radiusPx, float strokePx,
                            float startOpacity, float floorOpacity,
@@ -517,15 +521,70 @@ final class LiquidGlass {
             borderPaint.setStrokeWidth(strokePx);
         }
 
+        @SuppressLint("NewApi")
         private void rebuild(Rect b) {
             float w = Math.max(1f, b.width());
             float h = Math.max(1f, b.height());
+            float r = Math.min(radiusPx, Math.min(w, h) * 0.5f);
+
+            // API 33+: procedural AGSL Fresnel rim + curved specular lens catchlight + chromatic glacier sheen
+            agslGlassShader = null;
+            if (Build.VERSION.SDK_INT >= 33) {
+                try {
+                    String sksl =
+                            "uniform float2 resolution;" +
+                            "uniform float radius;" +
+                            "uniform float startA; uniform float floorA;" +
+                            "uniform float lightMode;" +
+                            "uniform half4 tintCol; uniform float tintA;" +
+                            "float sdRoundBox(float2 p, float2 b, float r) {" +
+                            "  float2 q = abs(p) - b + float2(r);" +
+                            "  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;" +
+                            "}" +
+                            "half4 main(float2 fragCoord) {" +
+                            "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                            "  float2 center = resolution * 0.5;" +
+                            "  float d = sdRoundBox(fragCoord - center, center, radius);" +
+                            "  float edgeDist = max(0.0, -d);" +
+                            "  float rimBand = max(3.0, min(resolution.x, resolution.y) * 0.14);" +
+                            "  float fresnel = pow(clamp(1.0 - edgeDist / rimBand, 0.0, 1.0), 2.4);" +
+                            "  float topLight = clamp(1.15 - (uv.x * 0.55 + uv.y * 0.95), 0.0, 1.0);" +
+                            "  float diagSheen = exp(-pow((uv.x * 0.42 + uv.y * 0.90) - 0.12, 2.0) * 14.0);" +
+                            "  float s = uv.y * uv.y * (3.0 - 2.0 * uv.y);" +
+                            "  float alpha = mix(startA, floorA, s);" +
+                            "  half3 base = lightMode > 0.5 ? half3(0.976, 0.992, 1.000) : half3(0.031, 0.067, 0.122);" +
+                            "  half3 specCol = lightMode > 0.5 ? half3(1.000, 1.000, 1.000) : half3(0.840, 0.955, 1.000);" +
+                            "  float glowD = length((uv - float2(0.22, 0.0)) * float2(1.0, 1.35));" +
+                            "  float tintMix = exp(-glowD * glowD * 2.6) * tintA;" +
+                            "  half3 col = mix(base, tintCol.rgb, half(tintMix));" +
+                            "  float sheenAmt = (lightMode > 0.5 ? 0.42 : 0.13) * diagSheen;" +
+                            "  float rimAmt = (lightMode > 0.5 ? 0.52 : 0.24) * fresnel * (0.35 + 0.65 * topLight);" +
+                            "  col = mix(col, specCol, half(clamp(sheenAmt + rimAmt, 0.0, 0.72)));" +
+                            "  float outA = clamp(alpha + rimAmt * 0.22, 0.0, 0.98);" +
+                            "  return half4(col * half(outA), half(outA));" +
+                            "}";
+                    RuntimeShader rs = new RuntimeShader(sksl);
+                    rs.setFloatUniform("resolution", w, h);
+                    rs.setFloatUniform("radius", r);
+                    rs.setFloatUniform("startA", startOpacity);
+                    rs.setFloatUniform("floorA", floorOpacity);
+                    rs.setFloatUniform("lightMode", lightMode ? 1f : 0f);
+                    int tc = tintColor != 0 ? tintColor : ACCENT_BLUE;
+                    rs.setFloatUniform("tintCol",
+                            Color.red(tc) / 255f, Color.green(tc) / 255f, Color.blue(tc) / 255f, 1f);
+                    rs.setFloatUniform("tintA", lightMode ? tintAlpha * 0.60f : tintAlpha * 1.15f);
+                    agslGlassShader = rs;
+                } catch (Throwable ignored) {
+                    agslGlassShader = null;
+                }
+            }
+
             final int samples = 10;
             int[] colors = new int[samples];
             float[] positions = new float[samples];
-            int baseR = lightMode ? 253 : 11;
-            int baseG = lightMode ? 254 : 14;
-            int baseB = lightMode ? 255 : 22;
+            int baseR = lightMode ? 250 : 8;
+            int baseG = lightMode ? 253 : 17;
+            int baseB = lightMode ? 255 : 31;
             for (int i = 0; i < samples; i++) {
                 float p = i / (float) (samples - 1);
                 positions[i] = p;
@@ -546,7 +605,7 @@ final class LiquidGlass {
 
             if (tintAlpha > 0.001f) {
                 float effTint = lightMode ? tintAlpha * 0.55f : tintAlpha;
-                tintShader = new RadialGradient(w * 0.5f, 0f, Math.max(w, h) * 0.85f,
+                tintShader = new RadialGradient(w * 0.24f, 0f, Math.max(w, h) * 0.88f,
                         new int[]{withAlpha(tintColor, effTint), withAlpha(tintColor, effTint * 0.25f), 0x00000000},
                         new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
             } else {
@@ -554,19 +613,19 @@ final class LiquidGlass {
             }
             if (topSpecular) {
                 specularShader = lightMode
-                        ? new LinearGradient(0, 0, 0, Math.min(h * 0.34f, 64f),
-                                new int[]{0x75FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
-                                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP)
-                        : new LinearGradient(0, 0, 0, Math.min(h * 0.34f, 64f),
-                                new int[]{0x1EFFFFFF, 0x08FFFFFF, 0x00FFFFFF},
-                                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
+                        ? new LinearGradient(0, 0, w * 0.55f, Math.min(h * 0.45f, 84f),
+                                new int[]{0x85FFFFFF, 0x26FFFFFF, 0x00FFFFFF},
+                                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP)
+                        : new LinearGradient(0, 0, w * 0.55f, Math.min(h * 0.45f, 84f),
+                                new int[]{0x26D9F5FF, 0x0AFFFFFF, 0x00FFFFFF},
+                                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
             }
             borderShader = lightMode
-                    ? new LinearGradient(0, 0, 0, h,
-                            new int[]{0xF2FFFFFF, 0x1D0F172A, 0x140F172A},
-                            new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP)
-                    : new LinearGradient(0, 0, 0, h,
-                            new int[]{0x3DFFFFFF, 0x14FFFFFF, 0x0AFFFFFF},
+                    ? new LinearGradient(0, 0, w * 0.7f, h,
+                            new int[]{0xFAFFFFFF, 0x66FFFFFF, 0x1D0C2440},
+                            new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, w * 0.7f, h,
+                            new int[]{0x59D9F5FF, 0x1CFFFFFF, 0x1C38BDF8},
                             new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
         }
 
@@ -581,16 +640,21 @@ final class LiquidGlass {
             rect.set(b);
             float r = Math.min(radiusPx, Math.min(rect.width(), rect.height()) * 0.5f);
 
-            fillPaint.setShader(featherShader);
-            canvas.drawRoundRect(rect, r, r, fillPaint);
+            if (agslGlassShader instanceof Shader) {
+                fillPaint.setShader((Shader) agslGlassShader);
+                canvas.drawRoundRect(rect, r, r, fillPaint);
+            } else {
+                fillPaint.setShader(featherShader);
+                canvas.drawRoundRect(rect, r, r, fillPaint);
 
-            if (tintShader != null) {
-                tintPaint.setShader(tintShader);
-                canvas.drawRoundRect(rect, r, r, tintPaint);
-            }
-            if (topSpecular && specularShader != null) {
-                specularPaint.setShader(specularShader);
-                canvas.drawRoundRect(rect, r, r, specularPaint);
+                if (tintShader != null) {
+                    tintPaint.setShader(tintShader);
+                    canvas.drawRoundRect(rect, r, r, tintPaint);
+                }
+                if (topSpecular && specularShader != null) {
+                    specularPaint.setShader(specularShader);
+                    canvas.drawRoundRect(rect, r, r, specularPaint);
+                }
             }
             if (borderShader != null && strokePx > 0f) {
                 borderPaint.setShader(borderShader);
@@ -615,26 +679,83 @@ final class LiquidGlass {
                 accentTint, accentTint == 0 ? 0f : 0.14f, true, false);
     }
 
-    /** Theme-adaptive elevated hero card shell (dark smoked glass in Dark mode, frosted crystal glass in Light mode). */
+    /** Theme-adaptive elevated hero card shell (arctic optical glass in Dark, glacier crystal in Light). */
     static Drawable heroCardGlass(Context ctx, int radiusDp) {
         if (lightTheme) {
             return new GlassShellDrawable(
                     dpf(ctx, radiusDp), Math.max(1.5f, dpf(ctx, 0.85f)),
-                    0.92f, 0.80f,
+                    0.82f, 0.66f,
                     0.12f, 0.70f, 1.50f,
-                    ACCENT_BLUE, 0.10f, true, true);
+                    ACCENT_BLUE, 0.14f, true, true);
         }
-        return glassShell(ctx, radiusDp, 0.42f, 0.24f, ACCENT_BLUE);
+        return glassShell(ctx, radiusDp, 0.58f, 0.38f, ACCENT_BLUE);
+    }
+
+    /** Scroll-edge feathered header backdrop that smoothly blends behind status bar / punch-hole. */
+    static Drawable floatingHeaderBackdrop() {
+        int topCol = lightTheme ? 0xDCF4FAFF : 0xDE070D17;
+        int midCol = lightTheme ? 0xB8EEF5FB : 0xB8070D17;
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{topCol, midCol, 0x00000000});
     }
 
     /** Default in-session control drawer glass (always dark & readable over live remote video). */
     static Drawable drawerGlass(Context ctx, int radiusDp) {
-        return glassShell(ctx, radiusDp, 0.88f, 0.76f, 0xFF5C94FA);
+        return glassShell(ctx, radiusDp, 0.84f, 0.70f, 0xFF38BDF8);
     }
 
     /** Translucent primary nav bar & floating mouse / toolbar dock glass (always dark over video). */
     static Drawable dockGlass(Context ctx, int radiusDp) {
-        return glassShell(ctx, radiusDp, 0.76f, 0.58f, 0xFF5C94FA);
+        return glassShell(ctx, radiusDp, 0.72f, 0.52f, 0xFF38BDF8);
+    }
+
+    /** Tactile 48dp capsule Liquid Glass Back button for fullscreen modals & sub-pages. */
+    static TextView headerBackButton(Context ctx, String label, Runnable onClick) {
+        TextView btn = new TextView(ctx);
+        btn.setText("‹  " + label);
+        btn.setTextColor(INK_PRIMARY);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setGravity(Gravity.CENTER);
+        btn.setIncludeFontPadding(false);
+        btn.setSingleLine(true);
+        btn.setMinHeight(dp(ctx, 42));
+        btn.setMinimumHeight(dp(ctx, 42));
+        btn.setPadding(dp(ctx, 14), 0, dp(ctx, 16), 0);
+        btn.setBackground(secondaryGlassButtonDrawable(ctx, 999));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        attachPressFeedback(btn, false);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            if (onClick != null) onClick.run();
+        });
+        return btn;
+    }
+
+    /** Tactile 42dp circular Liquid Glass Close ("✕") button for fullscreen modals. */
+    static TextView headerCloseButton(Context ctx, Runnable onClick) {
+        TextView btn = new TextView(ctx);
+        btn.setText("✕");
+        btn.setTextColor(INK_PRIMARY);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setGravity(Gravity.CENTER);
+        btn.setIncludeFontPadding(false);
+        int sz = dp(ctx, 42);
+        btn.setMinWidth(sz);
+        btn.setMinHeight(sz);
+        btn.setWidth(sz);
+        btn.setHeight(sz);
+        btn.setBackground(secondaryGlassButtonDrawable(ctx, 999));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        attachPressFeedback(btn, true);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            if (onClick != null) onClick.run();
+        });
+        return btn;
     }
 
     /** Translucent dark optical glass pill/orb (floating ball, HUD pill, VK capsule). */
@@ -698,22 +819,22 @@ final class LiquidGlass {
     static GradientDrawable primaryGlassButtonDrawable(Context ctx, int radiusDp) {
         GradientDrawable d = lightTheme
                 ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xFA2563EB, 0xF51D4ED8})
+                        new int[]{0xF70284C7, 0xF50369A1})
                 : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xF2FFFFFF, 0xE6F2F4F8});
+                        new int[]{0xF738BDF8, 0xF50EA5E9});
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.6f)), lightTheme ? 0x44FFFFFF : 0x66FFFFFF);
+        d.setStroke(Math.max(1, dp(ctx, 0.7f)), lightTheme ? 0x4CFFFFFF : 0x66E0F2FE);
         return d;
     }
 
     static GradientDrawable secondaryGlassButtonDrawable(Context ctx, int radiusDp) {
         GradientDrawable d = lightTheme
                 ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0xE8FFFFFF, 0xD6F6F9FF})
+                        new int[]{0xDCFFFFFF, 0xB8F0F7FD})
                 : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0x18FFFFFF, 0x0EFFFFFF});
+                        new int[]{0x26BAE6FD, 0x1438BDF8});
         d.setCornerRadius(dpf(ctx, radiusDp));
-        d.setStroke(Math.max(1, dp(ctx, 0.7f)), lightTheme ? 0x1F0F172A : 0x29FFFFFF);
+        d.setStroke(Math.max(1, dp(ctx, 0.7f)), lightTheme ? 0x240C2440 : 0x33BAE6FD);
         return d;
     }
 
@@ -875,7 +996,7 @@ final class LiquidGlass {
         GlassSwitch(Context ctx, boolean forceDark) {
             super(ctx);
             this.forceDark = forceDark;
-            this.activeColor = forceDark ? 0xFF5C94FA : ACCENT_BLUE;
+            this.activeColor = forceDark ? 0xFF38BDF8 : ACCENT_BLUE;
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(Math.max(1f, dpf(ctx, 0.75f)));
             setClickable(true);
@@ -1188,7 +1309,15 @@ final class LiquidGlass {
             Window w = dialog.getWindow();
             if (w != null) {
                 w.setBackgroundDrawableResource(android.R.color.transparent);
-                w.setDimAmount(lightTheme ? 0.36f : 0.56f);
+                w.setDimAmount(lightTheme ? 0.30f : 0.52f);
+                if (Build.VERSION.SDK_INT >= 31) {
+                    try {
+                        w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                        WindowManager.LayoutParams attrs = w.getAttributes();
+                        attrs.setBlurBehindRadius(dp(ctx, 22));
+                        w.setAttributes(attrs);
+                    } catch (Throwable ignored) {}
+                }
                 @SuppressWarnings("deprecation")
                 int resizeMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
                 w.setSoftInputMode(resizeMode);

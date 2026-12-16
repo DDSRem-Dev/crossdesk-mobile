@@ -5,10 +5,12 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -17,15 +19,20 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
- * M7 Layer 7 UU Full-Screen Light-Theme File Transfer Page & Remote PC Directory Browser:
- * - 3 Action Cards: 发送照片＆视频 | 发送文件 | 从电脑下载文件到手机 (Remote PC Directory Browser over "file_browser" v1)
+ * M7 Layer 7 Glacier Mist Liquid Glass Full-Screen File Transfer & Remote PC Directory Browser:
+ * - Full-bleed Glacier Mist Aurora + Floating Scroll-Edge Glass Header + Single-Side Cutout Avoidance
+ * - 42dp tactile capsule Back & circular Close buttons (instant 1-tap response)
+ * - Step-by-step parent directory navigation + clickable path breadcrumbs + hardware Back parity
+ * - 3 Action Cards: 发送照片＆视频 | 发送文件 | 从电脑下载
  * - 3 Task Tabs: 传输中 | 已接收 (with duplicate-save confirmation) | 已发送
  */
 @SuppressLint("ViewConstructor")
@@ -62,16 +69,29 @@ final class UuFileTransferView extends FrameLayout {
         }
     }
 
+    private static final class BreadcrumbSegment {
+        final String title;
+        final String path;
+        BreadcrumbSegment(String title, String path) {
+            this.title = title;
+            this.path = path;
+        }
+    }
+
     private final NativeSession session;
     private final HostActions hostActions;
 
     private final List<TransferRecord> records = new ArrayList<>();
     private final Set<String> selectedRemotePaths = new HashSet<>();
+    private final Deque<String> dirHistory = new ArrayDeque<>();
 
     private boolean isOpen = false;
     private boolean browsingRemotePc = false;
     private int activeTab = 0; // 0=传输中, 1=已接收, 2=已发送
     private String hostDisplayName = "";
+
+    // Safe / cutout insets pushed from UuSessionRootView (px)
+    private int safeL = 0, safeT = 0, safeR = 0, safeB = 0;
 
     // Remote PC Directory Browser State
     private int activeListRequestId = 0;
@@ -80,6 +100,8 @@ final class UuFileTransferView extends FrameLayout {
     private String parentRemotePath = "";
     private String listError = "";
     private JSONArray currentEntries = new JSONArray();
+    private int savedBrowserScrollY = 0;
+    private ScrollView activeBrowserScroll = null;
 
     UuFileTransferView(Context context, NativeSession session, HostActions hostActions) {
         super(context);
@@ -89,6 +111,15 @@ final class UuFileTransferView extends FrameLayout {
         setClickable(true);
         setElevation(UuTheme.dpF(context, 18));
         setVisibility(GONE);
+    }
+
+    void setSafeInsets(int left, int top, int right, int bottom) {
+        if (safeL == left && safeT == top && safeR == right && safeB == bottom) return;
+        safeL = left;
+        safeT = top;
+        safeR = right;
+        safeB = bottom;
+        if (isOpen) render();
     }
 
     boolean isPageOpen() {
@@ -103,6 +134,9 @@ final class UuFileTransferView extends FrameLayout {
     void openPage() {
         isOpen = true;
         browsingRemotePc = false;
+        dirHistory.clear();
+        savedBrowserScrollY = 0;
+        setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.BRAND_BLUE));
         setVisibility(VISIBLE);
         render();
         hostActions.onPageStateChanged(true);
@@ -111,21 +145,145 @@ final class UuFileTransferView extends FrameLayout {
     void closePage() {
         cancelActiveListIfNeeded();
         browsingRemotePc = false;
+        dirHistory.clear();
+        savedBrowserScrollY = 0;
+        activeBrowserScroll = null;
         isOpen = false;
         removeAllViews();
         setVisibility(GONE);
         hostActions.onPageStateChanged(false);
     }
 
+    private boolean isAtRoots() {
+        return currentRemotePath == null || currentRemotePath.isEmpty() || "@roots".equals(currentRemotePath);
+    }
+
+    /**
+     * Step-by-step Back navigation:
+     * - Inside a nested remote folder -> steps up one directory level
+     * - At @roots -> returns to File Transfer main page
+     * - On main page -> closes File Transfer modal
+     */
+    private void navigateUpOrBack() {
+        cancelActiveListIfNeeded();
+        if (!browsingRemotePc) {
+            closePage();
+            return;
+        }
+        if (isAtRoots()) {
+            browsingRemotePc = false;
+            dirHistory.clear();
+            savedBrowserScrollY = 0;
+            render();
+            return;
+        }
+        String target = resolveParentPath();
+        while (!dirHistory.isEmpty()) {
+            String top = dirHistory.peek();
+            if (currentRemotePath.equals(top) || target.equals(top)) {
+                dirHistory.pop();
+            } else {
+                break;
+            }
+        }
+        savedBrowserScrollY = 0;
+        requestRemoteDirectory(target, false);
+    }
+
+    private void navigateToBreadcrumb(String target) {
+        cancelActiveListIfNeeded();
+        if ("@roots".equals(target)) {
+            dirHistory.clear();
+        } else {
+            while (!dirHistory.isEmpty() && !target.equals(dirHistory.peek())) {
+                dirHistory.pop();
+            }
+            if (!dirHistory.isEmpty() && target.equals(dirHistory.peek())) {
+                dirHistory.pop();
+            }
+        }
+        savedBrowserScrollY = 0;
+        requestRemoteDirectory(target, false);
+    }
+
+    private String resolveParentPath() {
+        if (parentRemotePath != null && !parentRemotePath.isEmpty() && !parentRemotePath.equals(currentRemotePath)) {
+            return parentRemotePath;
+        }
+        if (!dirHistory.isEmpty()) {
+            String prev = dirHistory.peek();
+            if (prev != null && !prev.isEmpty() && !prev.equals(currentRemotePath)) {
+                return prev;
+            }
+        }
+        return computeParentPath(currentRemotePath);
+    }
+
+    private static String computeParentPath(String path) {
+        if (path == null) return "@roots";
+        String trimmed = path.trim();
+        if (trimmed.isEmpty() || "@roots".equals(trimmed) || "/".equals(trimmed)) {
+            return "@roots";
+        }
+        if (trimmed.length() <= 3 && trimmed.length() >= 2 && trimmed.charAt(1) == ':') {
+            return "@roots";
+        }
+        boolean isWindows = trimmed.contains("\\") || (trimmed.length() >= 2 && trimmed.charAt(1) == ':');
+        char sep = isWindows ? '\\' : '/';
+        String s = trimmed;
+        while (s.length() > 1 && (s.endsWith("/") || s.endsWith("\\"))) {
+            s = s.substring(0, s.length() - 1);
+        }
+        int lastSep = s.lastIndexOf(sep);
+        if (lastSep < 0) return "@roots";
+        String prefix = s.substring(0, lastSep);
+        if (prefix.isEmpty()) return isWindows ? "@roots" : "/";
+        if (isWindows && prefix.length() == 2 && prefix.charAt(1) == ':') {
+            return prefix + "\\";
+        }
+        return prefix;
+    }
+
+    private List<BreadcrumbSegment> buildBreadcrumbs() {
+        List<BreadcrumbSegment> out = new ArrayList<>();
+        out.add(new BreadcrumbSegment("电脑磁盘", "@roots"));
+        if (isAtRoots()) return out;
+
+        String p = currentRemotePath;
+        boolean isWindows = p.contains("\\") || (p.length() >= 2 && p.charAt(1) == ':');
+        if (isWindows) {
+            String[] parts = p.split("[\\\\/]+");
+            StringBuilder acc = new StringBuilder();
+            for (int i = 0; i < parts.length; i++) {
+                String part = parts[i];
+                if (part.isEmpty()) continue;
+                if (i == 0 && part.endsWith(":")) {
+                    acc.append(part).append("\\");
+                } else if (acc.length() == 0) {
+                    acc.append(part);
+                } else if (acc.charAt(acc.length() - 1) == '\\') {
+                    acc.append(part);
+                } else {
+                    acc.append("\\").append(part);
+                }
+                out.add(new BreadcrumbSegment(part, acc.toString()));
+            }
+        } else {
+            out.add(new BreadcrumbSegment("/", "/"));
+            String[] parts = p.split("/");
+            StringBuilder acc = new StringBuilder();
+            for (String part : parts) {
+                if (part.isEmpty()) continue;
+                acc.append("/").append(part);
+                out.add(new BreadcrumbSegment(part, acc.toString()));
+            }
+        }
+        return out;
+    }
+
     boolean handleBackPressed() {
         if (!isOpen) return false;
-        if (browsingRemotePc) {
-            cancelActiveListIfNeeded();
-            browsingRemotePc = false;
-            render();
-            return true;
-        }
-        closePage();
+        navigateUpOrBack();
         return true;
     }
 
@@ -176,8 +334,16 @@ final class UuFileTransferView extends FrameLayout {
             activeListRequestId = 0;
             listLoading = false;
             if (event.optBoolean("ok", false)) {
-                currentRemotePath = event.optString("path", currentRemotePath);
-                parentRemotePath = event.optString("parent", "");
+                String resolved = event.optString("path", currentRemotePath);
+                currentRemotePath = resolved;
+                String rawParent = event.optString("parent", "");
+                if (resolved == null || resolved.isEmpty() || "@roots".equals(resolved)) {
+                    parentRemotePath = "";
+                } else if (rawParent.isEmpty() || rawParent.equals(resolved)) {
+                    parentRemotePath = "@roots";
+                } else {
+                    parentRemotePath = rawParent;
+                }
                 currentEntries = event.optJSONArray("entries");
                 if (currentEntries == null) currentEntries = new JSONArray();
                 listError = "";
@@ -190,6 +356,7 @@ final class UuFileTransferView extends FrameLayout {
             if (event.optBoolean("ok", false)) {
                 hostActions.onToast("已向被控端发起下载，请在“传输中 / 已接收”查看");
                 browsingRemotePc = false;
+                dirHistory.clear();
                 activeTab = 0;
                 if (isOpen) render();
             } else {
@@ -210,7 +377,7 @@ final class UuFileTransferView extends FrameLayout {
         listLoading = false;
     }
 
-    private void requestRemoteDirectory(String path) {
+    private void requestRemoteDirectory(String path, boolean pushHistory) {
         if (!session.supportsFileBrowser()) {
             listError = "当前被控端版本暂未开启远端目录浏览功能";
             listLoading = false;
@@ -218,9 +385,17 @@ final class UuFileTransferView extends FrameLayout {
             return;
         }
         cancelActiveListIfNeeded();
+        if (pushHistory && currentRemotePath != null && !currentRemotePath.isEmpty() && !currentRemotePath.equals(path)) {
+            if (!currentRemotePath.equals(dirHistory.peek())) {
+                dirHistory.push(currentRemotePath);
+            }
+        }
+        currentRemotePath = path;
+        parentRemotePath = ("@roots".equals(path) || path.isEmpty()) ? "" : computeParentPath(path);
         selectedRemotePaths.clear();
         listLoading = true;
         listError = "";
+        savedBrowserScrollY = 0;
         render();
         session.listRemoteDirectory(path, reqId -> {
             if (reqId <= 0) {
@@ -237,6 +412,10 @@ final class UuFileTransferView extends FrameLayout {
     // Render Dispatch
     // =========================================================================
     private void render() {
+        if (activeBrowserScroll != null && browsingRemotePc) {
+            savedBrowserScrollY = activeBrowserScroll.getScrollY();
+        }
+        activeBrowserScroll = null;
         removeAllViews();
         if (browsingRemotePc) {
             renderRemotePcBrowser();
@@ -245,59 +424,54 @@ final class UuFileTransferView extends FrameLayout {
         }
     }
 
+    private int padL(Context ctx) { return Math.max(UuTheme.dp(ctx, 14), safeL + UuTheme.dp(ctx, 6)); }
+    private int padR(Context ctx) { return Math.max(UuTheme.dp(ctx, 14), safeR + UuTheme.dp(ctx, 6)); }
+    private int padT(Context ctx) { return Math.max(UuTheme.dp(ctx, 10), safeT + UuTheme.dp(ctx, 4)); }
+    private int padB(Context ctx) { return Math.max(UuTheme.dp(ctx, 12), safeB + UuTheme.dp(ctx, 6)); }
+
     private void renderTransferMainPage() {
         Context ctx = getContext();
-        LinearLayout page = new LinearLayout(ctx);
-        page.setOrientation(LinearLayout.VERTICAL);
-        int pad = UuTheme.dp(ctx, 14);
-        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        int pL = padL(ctx), pR = padR(ctx), pT = padT(ctx), pB = padB(ctx);
 
-        // Header
-        LinearLayout top = new LinearLayout(ctx);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout frame = new FrameLayout(ctx);
 
-        TextView back = UuTheme.label(ctx, "‹ 返回远控", 14, UuTheme.BRAND_BLUE, true);
-        back.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 6));
-        back.setOnClickListener(v -> closePage());
-        top.addView(back);
+        // Edge-to-edge ScrollView gliding smoothly behind floating glass header
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.setClipToPadding(false);
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(pL, pT + UuTheme.dp(ctx, 62), pR, pB + UuTheme.dp(ctx, 14));
 
-        String titleStr = "文件传输" + (hostDisplayName.isEmpty() ? "" : (" · " + hostDisplayName));
-        TextView title = UuTheme.label(ctx, titleStr, 16, UuTheme.TEXT_PRIMARY_LIGHT, true);
-        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        page.addView(top);
-        page.addView(UuTheme.divider(ctx, false));
-
-        // 3 Top Action Cards (Report 27 §12.1)
+        // 3 Top Action Cards
         LinearLayout cardsRow = new LinearLayout(ctx);
         cardsRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        crLp.topMargin = UuTheme.dp(ctx, 10);
-        crLp.bottomMargin = UuTheme.dp(ctx, 10);
+        crLp.bottomMargin = UuTheme.dp(ctx, 12);
 
         boolean canSend = !session.isViewOnly();
         cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_photo, "发送照片＆视频", "从手机相册选择", canSend, () -> {
             if (canSend) hostActions.onPickPhotosAndVideos();
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        View g1 = new View(ctx);
-        cardsRow.addView(g1, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 8), 1));
+        cardsRow.addView(new View(ctx), new LinearLayout.LayoutParams(UuTheme.dp(ctx, 10), 1));
 
         cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_folder, "发送文件", "浏览本机文档", canSend, () -> {
             if (canSend) hostActions.onPickAnyFile();
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        View g2 = new View(ctx);
-        cardsRow.addView(g2, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 8), 1));
+        cardsRow.addView(new View(ctx), new LinearLayout.LayoutParams(UuTheme.dp(ctx, 10), 1));
 
         cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_download, "从电脑下载", "浏览远端磁盘目录", canSend, () -> {
             if (!canSend) return;
             browsingRemotePc = true;
-            requestRemoteDirectory("@roots");
+            dirHistory.clear();
+            currentRemotePath = "@roots";
+            parentRemotePath = "";
+            requestRemoteDirectory("@roots", false);
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        page.addView(cardsRow, crLp);
+        content.addView(cardsRow, crLp);
 
         // 3 Task Tabs: 传输中 | 已接收 | 已发送
         List<TransferRecord> transferring = new ArrayList<>();
@@ -311,7 +485,7 @@ final class UuFileTransferView extends FrameLayout {
 
         LinearLayout tabRow = new LinearLayout(ctx);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        int tp = UuTheme.dp(ctx, 3);
+        int tp = UuTheme.dp(ctx, 4);
         tabRow.setPadding(tp, tp, tp, tp);
         tabRow.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_MD),
                 Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
@@ -324,42 +498,78 @@ final class UuFileTransferView extends FrameLayout {
             final int idx = i;
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, tabNames[i], 12.5f,
-                    sel ? Color.WHITE : UuTheme.TEXT_SECONDARY_LIGHT, sel);
+                    sel ? LiquidGlass.INK_ON_PRIMARY : UuTheme.TEXT_SECONDARY_LIGHT, sel);
             LiquidGlass.setTabular(tab);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
+            tab.setMinHeight(UuTheme.dp(ctx, 34));
             if (sel) {
                 tab.setBackground(UuTheme.roundRect(LiquidGlass.ACCENT_BLUE, UuTheme.dpF(ctx, LiquidGlass.R_SM), 0, 0));
             }
             tab.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 activeTab = idx;
                 render();
             });
             tabRow.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
-        page.addView(tabRow);
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        trLp.bottomMargin = UuTheme.dp(ctx, 12);
+        content.addView(tabRow, trLp);
 
         // Task List
         List<TransferRecord> activeList = (activeTab == 0) ? transferring : ((activeTab == 1) ? received : sent);
-        ScrollView scroll = new ScrollView(ctx);
-        LinearLayout listCol = new LinearLayout(ctx);
-        listCol.setOrientation(LinearLayout.VERTICAL);
-        listCol.setPadding(0, UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10));
-
         if (activeList.isEmpty()) {
-            TextView empty = UuTheme.label(ctx, "暂无传输记录", 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UuTheme.dp(ctx, 36), 0, UuTheme.dp(ctx, 36));
-            listCol.addView(empty);
+            LinearLayout emptyBox = new LinearLayout(ctx);
+            emptyBox.setOrientation(LinearLayout.VERTICAL);
+            emptyBox.setGravity(Gravity.CENTER);
+            emptyBox.setPadding(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 42), UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 42));
+            emptyBox.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_XL));
+            emptyBox.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_file_transfer,
+                    LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.55f), 32));
+            TextView empty = UuTheme.label(ctx,
+                    activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件"),
+                    13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            empty.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
+            emptyBox.addView(empty);
+            content.addView(emptyBox, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
             for (TransferRecord rec : activeList) {
-                listCol.addView(makeTransferRecordRow(ctx, rec));
+                content.addView(makeTransferRecordRow(ctx, rec));
             }
         }
 
-        scroll.addView(listCol);
-        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        frame.addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // Floating Scroll-Edge Glass Header
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(pL, pT, pR, UuTheme.dp(ctx, 12));
+        header.setBackground(LiquidGlass.floatingHeaderBackdrop());
+
+        TextView back = LiquidGlass.headerBackButton(ctx, "返回", this::closePage);
+        header.addView(back);
+
+        LinearLayout titleCol = new LinearLayout(ctx);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
+        titleCol.addView(UuTheme.label(ctx, "文件传输", 17f, UuTheme.TEXT_PRIMARY_LIGHT, true));
+        if (!hostDisplayName.isEmpty()) {
+            TextView sub = UuTheme.label(ctx, "正在与 " + hostDisplayName + " 互传文件", 11.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            sub.setSingleLine(true);
+            titleCol.addView(sub);
+        }
+        header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView close = LiquidGlass.headerCloseButton(ctx, this::closePage);
+        header.addView(close);
+
+        frame.addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        addView(frame, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     private View makeActionCard(Context ctx, int iconRes, String title, String subtitle,
@@ -368,24 +578,37 @@ final class UuFileTransferView extends FrameLayout {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
         int p = UuTheme.dp(ctx, 10);
-        card.setPadding(p, UuTheme.dp(ctx, 12), p, UuTheme.dp(ctx, 12));
-        card.setBackground(LiquidGlass.secondaryGlassButtonDrawable(ctx, LiquidGlass.R_LG));
-        card.setAlpha(enabled ? 1.0f : 0.42f);
+        card.setPadding(p, UuTheme.dp(ctx, 13), p, UuTheme.dp(ctx, 13));
+        card.setBackground(LiquidGlass.heroCardGlass(ctx, LiquidGlass.R_LG));
+        card.setClipToOutline(true);
+        card.setAlpha(enabled ? 1.0f : 0.45f);
         if (enabled) LiquidGlass.attachPressFeedback(card, false);
 
-        card.addView(UuTheme.iconView(ctx, iconRes, UuTheme.BRAND_BLUE, 24));
+        FrameLayout badge = new FrameLayout(ctx);
+        badge.setBackground(UuTheme.circle(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, enabled ? 0.14f : 0.06f), 0, 0));
+        ImageView iv = UuTheme.iconView(ctx, iconRes, enabled ? LiquidGlass.ACCENT_BLUE : LiquidGlass.INK_TERTIARY, 21);
+        badge.addView(iv, new FrameLayout.LayoutParams(UuTheme.dp(ctx, 21), UuTheme.dp(ctx, 21), Gravity.CENTER));
+        card.addView(badge, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 40), UuTheme.dp(ctx, 40)));
+
         TextView t = UuTheme.label(ctx, title, 12.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
         t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tLp.topMargin = UuTheme.dp(ctx, 5);
+        tLp.topMargin = UuTheme.dp(ctx, 6);
         card.addView(t, tLp);
 
         TextView sub = UuTheme.label(ctx, subtitle, 10.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
         sub.setGravity(Gravity.CENTER);
+        sub.setSingleLine(true);
         card.addView(sub);
 
-        if (enabled) card.setOnClickListener(v -> onClick.run());
+        if (enabled) {
+            card.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                onClick.run();
+            });
+        }
         return card;
     }
 
@@ -393,12 +616,12 @@ final class UuFileTransferView extends FrameLayout {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        int p = UuTheme.dp(ctx, 11);
+        int p = UuTheme.dp(ctx, 12);
         card.setPadding(p, p, p, p);
         card.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = UuTheme.dp(ctx, 7);
+        lp.bottomMargin = UuTheme.dp(ctx, 8);
         card.setLayoutParams(lp);
 
         LinearLayout infoCol = new LinearLayout(ctx);
@@ -409,22 +632,25 @@ final class UuFileTransferView extends FrameLayout {
         String statusText = rec.failed ? "传输失败"
                 : (rec.isCompleted() ? (rec.sending ? "已发送至电脑" : "已接收完成")
                 : ((rec.sending ? "正在发送 · " : "正在接收 · ") + pct + "%"));
-        infoCol.addView(UuTheme.label(ctx, statusText, 11.5f,
-                rec.failed ? UuTheme.DANGER_RED : UuTheme.TEXT_SECONDARY_LIGHT, false));
+        TextView st = UuTheme.label(ctx, statusText, 11.5f,
+                rec.failed ? UuTheme.DANGER_RED : UuTheme.TEXT_SECONDARY_LIGHT, false);
+        LiquidGlass.setTabular(st);
+        infoCol.addView(st);
 
         if (!rec.isCompleted() && !rec.failed) {
             ProgressBar bar = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
             bar.setProgress(pct);
+            bar.setProgressTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 6));
-            bLp.topMargin = UuTheme.dp(ctx, 4);
+            bLp.topMargin = UuTheme.dp(ctx, 5);
             infoCol.addView(bar, bLp);
         }
         card.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (!rec.sending && rec.receivedFile != null && rec.receivedFile.exists()) {
-            TextView saveBtn = UuTheme.pillButton(ctx, rec.savedOnce ? "再次保存" : "保存到本机", true, () -> {
+            TextView saveBtn = UuTheme.pillButton(ctx, rec.savedOnce ? "再次保存" : "保存到本机", !rec.savedOnce, () -> {
                 if (rec.savedOnce) {
                     new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                             .setTitle("重复导出确认")
@@ -448,72 +674,42 @@ final class UuFileTransferView extends FrameLayout {
     // =========================================================================
     private void renderRemotePcBrowser() {
         Context ctx = getContext();
-        LinearLayout page = new LinearLayout(ctx);
-        page.setOrientation(LinearLayout.VERTICAL);
-        int pad = UuTheme.dp(ctx, 14);
-        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        int pL = padL(ctx), pR = padR(ctx), pT = padT(ctx), pB = padB(ctx);
 
-        // Top Navigation Bar
-        LinearLayout top = new LinearLayout(ctx);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout frame = new FrameLayout(ctx);
 
-        TextView back = UuTheme.label(ctx, "‹ 返回传输", 13.5f, UuTheme.BRAND_BLUE, true);
-        back.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
-        back.setOnClickListener(v -> {
-            cancelActiveListIfNeeded();
-            browsingRemotePc = false;
-            render();
-        });
-        top.addView(back);
-
-        String pathTitle = (currentRemotePath == null || currentRemotePath.isEmpty() || "@roots".equals(currentRemotePath))
-                ? "电脑磁盘 / 根目录" : currentRemotePath;
-        TextView pathTv = UuTheme.label(ctx, pathTitle, 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, true);
-        pathTv.setMaxLines(1);
-        top.addView(pathTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView rootsBtn = UuTheme.pillButton(ctx, "磁盘列表", false, () -> requestRemoteDirectory("@roots"));
-        top.addView(rootsBtn);
-
-        if (parentRemotePath != null && !parentRemotePath.isEmpty()) {
-            TextView upBtn = UuTheme.pillButton(ctx, "上级目录", false, () -> requestRemoteDirectory(parentRemotePath));
-            LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            uLp.leftMargin = UuTheme.dp(ctx, 6);
-            top.addView(upBtn, uLp);
-        }
-
-        TextView refBtn = UuTheme.pillButton(ctx, "刷新", false, () ->
-                requestRemoteDirectory(currentRemotePath.isEmpty() ? "@roots" : currentRemotePath));
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rLp.leftMargin = UuTheme.dp(ctx, 6);
-        top.addView(refBtn, rLp);
-
-        page.addView(top);
-        page.addView(UuTheme.divider(ctx, false));
-
-        // Directory Content List
+        // Edge-to-edge Directory List scrolling beneath floating header & sticky bottom bar
         ScrollView scroll = new ScrollView(ctx);
+        scroll.setClipToPadding(false);
+        activeBrowserScroll = scroll;
+
         LinearLayout listCol = new LinearLayout(ctx);
         listCol.setOrientation(LinearLayout.VERTICAL);
-        listCol.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
+        listCol.setPadding(pL, pT + UuTheme.dp(ctx, 102), pR, pB + UuTheme.dp(ctx, 74));
 
         if (listLoading) {
             TextView loading = UuTheme.label(ctx, "正在读取远端电脑目录…", 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             loading.setGravity(Gravity.CENTER);
-            loading.setPadding(0, UuTheme.dp(ctx, 36), 0, UuTheme.dp(ctx, 36));
+            loading.setPadding(0, UuTheme.dp(ctx, 44), 0, UuTheme.dp(ctx, 44));
             listCol.addView(loading);
         } else if (!listError.isEmpty()) {
+            LinearLayout errBox = new LinearLayout(ctx);
+            errBox.setOrientation(LinearLayout.VERTICAL);
+            errBox.setGravity(Gravity.CENTER);
+            errBox.setPadding(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36));
             TextView err = UuTheme.label(ctx, listError, 13.5f, UuTheme.DANGER_RED, false);
             err.setGravity(Gravity.CENTER);
-            err.setPadding(0, UuTheme.dp(ctx, 36), 0, UuTheme.dp(ctx, 36));
-            listCol.addView(err);
+            errBox.addView(err);
+            TextView retryBtn = UuTheme.pillButton(ctx, "重试", false, () ->
+                    requestRemoteDirectory(isAtRoots() ? "@roots" : currentRemotePath, false));
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, -2);
+            rLp.topMargin = UuTheme.dp(ctx, 12);
+            errBox.addView(retryBtn, rLp);
+            listCol.addView(errBox);
         } else if (currentEntries.length() == 0) {
             TextView empty = UuTheme.label(ctx, "此目录为空", 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UuTheme.dp(ctx, 36), 0, UuTheme.dp(ctx, 36));
+            empty.setPadding(0, UuTheme.dp(ctx, 44), 0, UuTheme.dp(ctx, 44));
             listCol.addView(empty);
         } else {
             for (int i = 0; i < currentEntries.length(); i++) {
@@ -522,10 +718,10 @@ final class UuFileTransferView extends FrameLayout {
                 String name = entry.optString("name", "");
                 String rawPath = entry.optString("path", "");
                 String kind = entry.optString("kind", "");
-                boolean isRoots = "@roots".equals(currentRemotePath) || currentRemotePath.isEmpty();
+                boolean roots = isAtRoots();
                 String fullPath = rawPath;
                 if (fullPath.isEmpty() && !name.isEmpty()) {
-                    if (isRoots) {
+                    if (roots) {
                         fullPath = name;
                     } else {
                         boolean winSep = currentRemotePath.contains("\\")
@@ -541,36 +737,40 @@ final class UuFileTransferView extends FrameLayout {
                         || "directory".equalsIgnoreCase(kind)
                         || "drive".equalsIgnoreCase(kind)
                         || "root".equalsIgnoreCase(kind)
-                        || isRoots;
+                        || roots;
                 long sizeBytes = entry.optLong("size", -1);
                 final String targetPath = fullPath;
+                final boolean selected = selectedRemotePaths.contains(targetPath);
 
                 LinearLayout row = new LinearLayout(ctx);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                int rp = UuTheme.dp(ctx, 10);
+                row.setMinimumHeight(UuTheme.dp(ctx, 50));
+                int rp = UuTheme.dp(ctx, 12);
                 row.setPadding(rp, UuTheme.dp(ctx, 9), rp, UuTheme.dp(ctx, 9));
-                row.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_MD));
+                row.setBackground(selected
+                        ? UuTheme.roundRect(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.13f),
+                                UuTheme.dpF(ctx, LiquidGlass.R_LG), Math.max(1, UuTheme.dp(ctx, 1f)),
+                                LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.65f))
+                        : LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
+                LiquidGlass.attachPressFeedback(row, false);
                 LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rowLp.bottomMargin = UuTheme.dp(ctx, 6);
+                rowLp.bottomMargin = UuTheme.dp(ctx, 7);
                 row.setLayoutParams(rowLp);
 
                 if (!isDir && !targetPath.isEmpty()) {
                     CheckBox cb = new CheckBox(ctx);
                     cb.setButtonTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
-                    cb.setChecked(selectedRemotePaths.contains(targetPath));
-                    cb.setOnCheckedChangeListener((b, checked) -> {
-                        if (checked) selectedRemotePaths.add(targetPath);
-                        else selectedRemotePaths.remove(targetPath);
-                        render();
-                    });
+                    cb.setChecked(selected);
+                    cb.setClickable(false);
+                    cb.setFocusable(false);
                     row.addView(cb);
                 }
 
                 ImageView ic = UuTheme.iconView(ctx,
                         isDir ? R.drawable.uu_ic_folder : R.drawable.uu_ic_file_transfer,
-                        isDir ? UuTheme.BRAND_BLUE : UuTheme.TEXT_SECONDARY_LIGHT, 20);
+                        isDir ? LiquidGlass.ACCENT_BLUE : UuTheme.TEXT_SECONDARY_LIGHT, 20);
                 row.addView(ic);
 
                 LinearLayout meta = new LinearLayout(ctx);
@@ -578,16 +778,22 @@ final class UuFileTransferView extends FrameLayout {
                 meta.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
                 meta.addView(UuTheme.label(ctx, name.isEmpty() ? targetPath : name, 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, isDir));
                 if (!isDir && sizeBytes >= 0) {
-                    meta.addView(UuTheme.label(ctx, formatBytes(sizeBytes), 11f, UuTheme.TEXT_SECONDARY_LIGHT, false));
+                    TextView sz = UuTheme.label(ctx, formatBytes(sizeBytes), 11f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+                    LiquidGlass.setTabular(sz);
+                    meta.addView(sz);
                 }
                 row.addView(meta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 if (isDir) {
-                    TextView openTv = UuTheme.label(ctx, "打开 ›", 12, UuTheme.BRAND_BLUE, true);
+                    TextView openTv = UuTheme.label(ctx, "›", 18, LiquidGlass.ACCENT_BLUE, true);
                     row.addView(openTv);
-                    row.setOnClickListener(v -> requestRemoteDirectory(targetPath));
+                    row.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        requestRemoteDirectory(targetPath, true);
+                    });
                 } else {
                     row.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         if (selectedRemotePaths.contains(targetPath)) selectedRemotePaths.remove(targetPath);
                         else selectedRemotePaths.add(targetPath);
                         render();
@@ -597,21 +803,99 @@ final class UuFileTransferView extends FrameLayout {
             }
         }
 
-        scroll.addView(listCol);
-        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        scroll.addView(listCol, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (savedBrowserScrollY > 0) {
+            final int restoreY = savedBrowserScrollY;
+            scroll.post(() -> scroll.scrollTo(0, restoreY));
+        }
+        frame.addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        // Sticky Bottom Download Action Bar
+        // Floating Top Bar + Clickable Path Breadcrumb Strip
+        LinearLayout topChrome = new LinearLayout(ctx);
+        topChrome.setOrientation(LinearLayout.VERTICAL);
+        topChrome.setPadding(pL, pT, pR, UuTheme.dp(ctx, 10));
+        topChrome.setBackground(LiquidGlass.floatingHeaderBackdrop());
+
+        LinearLayout headerRow = new LinearLayout(ctx);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView backBtn = LiquidGlass.headerBackButton(ctx, isAtRoots() ? "传输页" : "上一级", this::navigateUpOrBack);
+        headerRow.addView(backBtn);
+
+        TextView titleTv = UuTheme.label(ctx, "远程电脑文件", 16f, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        titleTv.setSingleLine(true);
+        titleTv.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
+        headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView refBtn = UuTheme.pillButton(ctx, "刷新", false, () ->
+                requestRemoteDirectory(isAtRoots() ? "@roots" : currentRemotePath, false));
+        headerRow.addView(refBtn);
+
+        TextView closeBtn = LiquidGlass.headerCloseButton(ctx, this::closePage);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 42), UuTheme.dp(ctx, 42));
+        clLp.leftMargin = UuTheme.dp(ctx, 8);
+        headerRow.addView(closeBtn, clLp);
+
+        topChrome.addView(headerRow);
+
+        // Clickable Horizontal Path Breadcrumbs
+        HorizontalScrollView crumbScroll = new HorizontalScrollView(ctx);
+        crumbScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout crumbRow = new LinearLayout(ctx);
+        crumbRow.setOrientation(LinearLayout.HORIZONTAL);
+        crumbRow.setGravity(Gravity.CENTER_VERTICAL);
+        List<BreadcrumbSegment> crumbs = buildBreadcrumbs();
+        for (int i = 0; i < crumbs.size(); i++) {
+            final BreadcrumbSegment seg = crumbs.get(i);
+            final boolean isLast = (i == crumbs.size() - 1);
+            TextView chip = UuTheme.label(ctx, seg.title, 12f,
+                    isLast ? UuTheme.TEXT_PRIMARY_LIGHT : LiquidGlass.ACCENT_BLUE, isLast);
+            chip.setSingleLine(true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(UuTheme.dp(ctx, 30));
+            chip.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 4));
+            chip.setBackground(UuTheme.roundRect(
+                    isLast ? LiquidGlass.INSET_CARD : LiquidGlass.CHIP_SURFACE,
+                    UuTheme.dpF(ctx, 999), Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
+            if (!isLast) {
+                LiquidGlass.attachPressFeedback(chip, false);
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    navigateToBreadcrumb(seg.path);
+                });
+            }
+            crumbRow.addView(chip);
+            if (!isLast) {
+                TextView sepTv = UuTheme.label(ctx, " › ", 12f, LiquidGlass.INK_TERTIARY, true);
+                crumbRow.addView(sepTv);
+            }
+        }
+        crumbScroll.addView(crumbRow);
+        crumbScroll.post(() -> crumbScroll.fullScroll(HorizontalScrollView.FOCUS_RIGHT));
+        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        csLp.topMargin = UuTheme.dp(ctx, 8);
+        topChrome.addView(crumbScroll, csLp);
+
+        frame.addView(topChrome, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        // Floating Bottom Glass Download Action Bar
         LinearLayout bottomBar = new LinearLayout(ctx);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
-        bottomBar.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
+        bottomBar.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 9));
+        bottomBar.setBackground(LiquidGlass.heroCardGlass(ctx, LiquidGlass.R_XL));
+        bottomBar.setClipToOutline(true);
 
-        bottomBar.addView(UuTheme.label(ctx, "已选择 " + selectedRemotePaths.size() + " 项",
-                13, UuTheme.TEXT_PRIMARY_LIGHT, true),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView selTv = UuTheme.label(ctx, "已选择 " + selectedRemotePaths.size() + " 项",
+                13, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        LiquidGlass.setTabular(selTv);
+        bottomBar.addView(selTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean canDl = !selectedRemotePaths.isEmpty() && !session.isViewOnly();
-        TextView dlBtn = UuTheme.pillButton(ctx, "下载选中文件到手机", canDl, () -> {
+        TextView dlBtn = UuTheme.pillButton(ctx, "下载选中文件", canDl, () -> {
             if (!canDl) return;
             List<String> paths = new ArrayList<>(selectedRemotePaths);
             session.downloadRemoteFiles(paths, reqId -> {
@@ -620,10 +904,16 @@ final class UuFileTransferView extends FrameLayout {
                 }
             });
         });
+        dlBtn.setAlpha(canDl ? 1.0f : 0.48f);
         bottomBar.addView(dlBtn);
-        page.addView(bottomBar);
 
-        addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        LayoutParams bbLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        bbLp.leftMargin = pL;
+        bbLp.rightMargin = pR;
+        bbLp.bottomMargin = pB;
+        frame.addView(bottomBar, bbLp);
+
+        addView(frame, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     private static String formatBytes(long bytes) {

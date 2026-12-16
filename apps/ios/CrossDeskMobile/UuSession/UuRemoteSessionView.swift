@@ -126,9 +126,10 @@ struct UuRemoteSessionView: View {
                         .environment(\.colorScheme, .dark)
                     }
 
-                    // Top-Left Persistent Network Status HUD Pill (matching UU networkStatusHint)
+                    // Top-Left Persistent Network Status HUD Pill (asymmetric cutout aware)
                     if prefs.showNetworkHud && vkModalMode == .none && !fileTransferOpen
                         && !onboardingOpen && !controller.shortcutEditorOpen {
+                        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 12)
                         TimelineView(.periodic(from: .now, by: 1.0)) { _ in
                             let snap = session.networkSnapshot
                             let rtt = snap.rttMilliseconds ?? 0
@@ -137,20 +138,22 @@ struct UuRemoteSessionView: View {
                             LGStatusPill(
                                 text: "\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds)) · \(snap.framesPerSecond) FPS",
                                 dotColor: dotColor,
-                                compact: true
+                                compact: true,
+                                overVideo: true
                             )
                         }
-                        .padding(.leading, max(12, safeInsets.leading + 6))
-                        .padding(.top, max(10, safeInsets.top + 4))
+                        .padding(.leading, cutout.leading)
+                        .padding(.top, cutout.top)
                         .environment(\.colorScheme, .dark)
                         .allowsHitTesting(false)
                     }
 
                     // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
+                    let bannerCutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 16)
                     topStatusBanners
-                        .padding(.top, max(6, safeInsets.top + 2))
-                        .padding(.leading, max(16, safeInsets.leading))
-                        .padding(.trailing, max(16, safeInsets.trailing))
+                        .padding(.top, max(6, bannerCutout.top - 2))
+                        .padding(.leading, bannerCutout.leading)
+                        .padding(.trailing, bannerCutout.trailing)
                         .frame(width: containerSize.width, alignment: .top)
                         .environment(\.colorScheme, .dark)
 
@@ -159,6 +162,7 @@ struct UuRemoteSessionView: View {
                         UuFileTransferModalView(
                             session: session,
                             controller: controller,
+                            containerSize: containerSize,
                             safeInsets: safeInsets,
                             onClose: { fileTransferOpen = false }
                         )
@@ -519,7 +523,8 @@ struct UuRemoteSessionView: View {
     }
 
     private func onboardingGuideOverlay(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {
-        let usableW = max(280, containerSize.width - safeInsets.leading - safeInsets.trailing - 32)
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 16)
+        let usableW = max(280, containerSize.width - cutout.leading - cutout.trailing)
         let titles = [
             "1 / 3  屏幕触控与双指无极缩放",
             "2 / 3  五项导航栏、控制中心与悬浮球",
@@ -614,10 +619,10 @@ struct UuRemoteSessionView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
-            .padding(.top, max(12, safeInsets.top + 4))
-            .padding(.bottom, max(12, safeInsets.bottom + 4))
-            .padding(.leading, max(12, safeInsets.leading + 4))
-            .padding(.trailing, max(12, safeInsets.trailing + 4))
+            .padding(.top, cutout.top)
+            .padding(.bottom, cutout.bottom)
+            .padding(.leading, cutout.leading)
+            .padding(.trailing, cutout.trailing)
         }
     }
 
@@ -687,7 +692,8 @@ struct UuRemoteSessionView: View {
 
     private func disconnectConfirmationModal(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {
         let pending = (session.disconnectLockRequest != 0)
-        let usableW = max(260, containerSize.width - safeInsets.leading - safeInsets.trailing - 36)
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 18)
+        let usableW = max(260, containerSize.width - cutout.leading - cutout.trailing)
         return ZStack {
             Color.black.opacity(0.56)
                 .ignoresSafeArea()
@@ -746,10 +752,10 @@ struct UuRemoteSessionView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: LGRadius.xxl, style: .continuous))
             }
-            .padding(.top, max(12, safeInsets.top + 4))
-            .padding(.bottom, max(12, safeInsets.bottom + 4))
-            .padding(.leading, max(12, safeInsets.leading + 4))
-            .padding(.trailing, max(12, safeInsets.trailing + 4))
+            .padding(.top, cutout.top)
+            .padding(.bottom, cutout.bottom)
+            .padding(.leading, cutout.leading)
+            .padding(.trailing, cutout.trailing)
         }
     }
 }

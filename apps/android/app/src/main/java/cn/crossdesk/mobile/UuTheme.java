@@ -18,34 +18,34 @@ import android.widget.TextView;
  * Shared in-session Liquid Glass & Dark Micro-Aurora visual design tokens and builders.
  */
 final class UuTheme {
-    // Canonical Liquid Glass Luminous Accents
-    static final int BRAND_BLUE = LiquidGlass.ACCENT_BLUE;             // #5C94FA
-    static final int BRAND_BLUE_PRESSED = 0xFF427CE8;
-    static final int SELECTED_BORDER_BLUE = 0xFF7CABFF;
-    static final int BRAND_BLUE_TRANSLUCENT = 0x335C94FA;
+    // Canonical Glacier Mist Luminous Accents (dynamic so Light/Dark switch syncs cleanly!)
+    static int BRAND_BLUE = LiquidGlass.ACCENT_BLUE;
+    static int BRAND_BLUE_PRESSED = LiquidGlass.ACCENT_BLUE_DEEP;
+    static int SELECTED_BORDER_BLUE = 0xFF67DAFC;
+    static int BRAND_BLUE_TRANSLUCENT = 0x3338BDF8;
 
-    // Translucent Dark Glass & Inset Surface Palette
-    static final int NAV_BAR_BG = 0xBF0B0E16;                          // Feathered dark dock fallback
-    static final int DRAWER_BG = 0xE00C0F18;                           // Translucent dark glass drawer fallback
-    static final int CARD_DARK_BG = 0x42000000;                        // Single-layer dark inset card inside drawer
-    static final int CARD_DARK_ELEVATED = 0x1AFFFFFF;                  // Subtle glass button / segment fill
-    static final int EDITOR_DARK_BG = LiquidGlass.CANVAS_BASE;         // Fullscreen editor aurora base
-    static final int KEYBOARD_DARK_BG = 0xEB0E111B;                    // Docked & floating PC keyboard shell
-    static final int KEYCAP_BG = 0x1EFFFFFF;                           // Luminous translucent alphanumeric keycap
-    static final int KEYCAP_SPECIAL_BG = 0x10FFFFFF;                   // Subtle translucent modifier keycap
-    static final int KEYCAP_ACTIVE_BG = LiquidGlass.ACCENT_BLUE;
+    // Translucent Arctic Dark Glass & Inset Surface Palette (in-session video overlays)
+    static final int NAV_BAR_BG = 0xB8070F1C;
+    static final int DRAWER_BG = 0xD608111F;
+    static final int CARD_DARK_BG = 0x52081222;
+    static final int CARD_DARK_ELEVATED = 0x1CBAE6FD;
+    static int EDITOR_DARK_BG = LiquidGlass.CANVAS_BASE;
+    static final int KEYBOARD_DARK_BG = 0xE608101D;
+    static final int KEYCAP_BG = 0x21D1EEFF;
+    static final int KEYCAP_SPECIAL_BG = 0x12BAE6FD;
+    static int KEYCAP_ACTIVE_BG = LiquidGlass.ACCENT_BLUE;
 
-    static final int FLOATING_BALL_BG = 0xB8101420;
-    static final int FLOATING_BALL_RING = 0x4DFFFFFF;
-    static final int VK_CAPSULE_FILL = 0x5C0E121E;                     // Optical smoked glass VK capsule
-    static final int VK_CAPSULE_STROKE = 0x80FFFFFF;
-    static final int VK_LOCKED_FILL = 0x8C5C94FA;
+    static final int FLOATING_BALL_BG = 0xB8081222;
+    static final int FLOATING_BALL_RING = 0x52BAE6FD;
+    static final int VK_CAPSULE_FILL = 0x62081222;
+    static final int VK_CAPSULE_STROKE = 0x80BAE6FD;
+    static final int VK_LOCKED_FILL = 0x8C38BDF8;
 
     // Canonical Fixed Dark HUD Ink & Hairline Tokens (in-session video overlays)
-    static final int TEXT_PRIMARY_DARK = 0xF5FFFFFF;      // white 0.96
-    static final int TEXT_SECONDARY_DARK = 0x9EFFFFFF;    // white 0.62
-    static final int TEXT_MUTED_DARK = 0x75FFFFFF;        // white 0.46
-    static final int DIVIDER_DARK = 0x12FFFFFF;           // white 0.07
+    static final int TEXT_PRIMARY_DARK = 0xF5F3F8FF;
+    static final int TEXT_SECONDARY_DARK = 0xC4A9BFD6;
+    static final int TEXT_MUTED_DARK = 0x8F758FA8;
+    static final int DIVIDER_DARK = 0x1ABAE6FD;
 
     // Theme-Adaptive Fullscreen Page Tokens (Plan Library & File Transfer)
     static int LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
@@ -55,20 +55,28 @@ final class UuTheme {
     static int TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
     static int DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
 
+    // Semantic Status Colors (dynamically synced for Light/Dark)
+    static int DANGER_RED = LiquidGlass.ACCENT_CORAL;
+    static final int WARNING_YELLOW_BG = 0xE0291D08;
+    static int WARNING_YELLOW_TEXT = LiquidGlass.ACCENT_AMBER;
+    static int SUCCESS_GREEN = LiquidGlass.ACCENT_EMERALD;
+
     static void syncTheme() {
+        BRAND_BLUE = LiquidGlass.ACCENT_BLUE;
+        BRAND_BLUE_PRESSED = LiquidGlass.ACCENT_BLUE_DEEP;
+        BRAND_BLUE_TRANSLUCENT = LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.20f);
+        EDITOR_DARK_BG = LiquidGlass.CANVAS_BASE;
+        KEYCAP_ACTIVE_BG = LiquidGlass.ACCENT_BLUE;
         LIGHT_PAGE_BG = LiquidGlass.CANVAS_BASE;
         LIGHT_CARD_BG = LiquidGlass.INSET_CARD;
         LIGHT_SUBTLE_BG = LiquidGlass.SEGMENT_TRACK;
         TEXT_PRIMARY_LIGHT = LiquidGlass.INK_PRIMARY;
         TEXT_SECONDARY_LIGHT = LiquidGlass.INK_SECONDARY;
         DIVIDER_LIGHT = LiquidGlass.HAIRLINE;
+        DANGER_RED = LiquidGlass.ACCENT_CORAL;
+        WARNING_YELLOW_TEXT = LiquidGlass.ACCENT_AMBER;
+        SUCCESS_GREEN = LiquidGlass.ACCENT_EMERALD;
     }
-
-    // Luminous Semantic Status Colors (fixed luminous for dark video HUDs)
-    static final int DANGER_RED = 0xFFFF7A75;
-    static final int WARNING_YELLOW_BG = 0xE0291D08;
-    static final int WARNING_YELLOW_TEXT = 0xFFFABE52;
-    static final int SUCCESS_GREEN = 0xFF4CDB90;
 
     private UuTheme() {}
 

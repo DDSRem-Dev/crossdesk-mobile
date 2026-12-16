@@ -1164,8 +1164,23 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     }
 
     // =========================================================================
-    // Modal Lifecycle Helper
+    // Modal Lifecycle & Asymmetric Cutout Insets Helper
     // =========================================================================
+    private int safeL = 0, safeT = 0, safeR = 0, safeB = 0;
+
+    void setSafeInsets(int left, int top, int right, int bottom) {
+        if (safeL == left && safeT == top && safeR == right && safeB == bottom) return;
+        safeL = left;
+        safeT = top;
+        safeR = right;
+        safeB = bottom;
+    }
+
+    private int modalPadL(Context ctx) { return Math.max(UuTheme.dp(ctx, 14), safeL + UuTheme.dp(ctx, 6)); }
+    private int modalPadR(Context ctx) { return Math.max(UuTheme.dp(ctx, 14), safeR + UuTheme.dp(ctx, 6)); }
+    private int modalPadT(Context ctx) { return Math.max(UuTheme.dp(ctx, 10), safeT + UuTheme.dp(ctx, 4)); }
+    private int modalPadB(Context ctx) { return Math.max(UuTheme.dp(ctx, 10), safeB + UuTheme.dp(ctx, 4)); }
+
     private void showModal(View content, Runnable onBack) {
         boolean wasOpen = modalOpen;
         modalOpen = true;
@@ -1197,20 +1212,18 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.BRAND_BLUE));
-        int pad = UuTheme.dp(ctx, 14);
-        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
         int availW = getWidth() > 0 ? getWidth() : ctx.getResources().getDisplayMetrics().widthPixels;
         boolean compactWidth = availW < UuTheme.dp(ctx, 560);
         int numColumns = availW >= UuTheme.dp(ctx, 760) ? 3 : (availW >= UuTheme.dp(ctx, 520) ? 2 : 1);
 
         // Top Header Bar
-        TextView backBtn = UuTheme.label(ctx, "‹ 返回", 14, LiquidGlass.INK_PRIMARY, true);
-        backBtn.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
-        backBtn.setOnClickListener(v -> closeModal());
+        TextView backBtn = LiquidGlass.headerBackButton(ctx, "返回", this::closeModal);
 
-        TextView title = UuTheme.label(ctx, "操控方案", 16, LiquidGlass.INK_PRIMARY, true);
+        TextView title = UuTheme.label(ctx, "操控方案", 16.5f, LiquidGlass.INK_PRIMARY, true);
         title.setSingleLine(true);
+        title.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
 
         TextView settingsBtn = UuTheme.pillButton(ctx, "全局设置", false, this::showGlobalVkSettingsDialog);
         TextView importBtn = UuTheme.pillButton(ctx, "导入JSON", false, this::showImportPlanDialog);
@@ -2081,7 +2094,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         topScroll.addView(topBar);
         LayoutParams topLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        topLp.topMargin = UuTheme.dp(ctx, 8);
+        topLp.topMargin = modalPadT(ctx);
+        topLp.leftMargin = modalPadL(ctx);
+        topLp.rightMargin = modalPadR(ctx);
         root.addView(topScroll, topLp);
 
         // Bottom Selected Widget Attribute Inspector
@@ -2454,8 +2469,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
                 page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
-                int pad = UuTheme.dp(ctx, 14);
-                page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+                page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
@@ -2581,8 +2595,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
                 page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
-                int pad = UuTheme.dp(ctx, 14);
-                page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+                page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
@@ -2727,8 +2740,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
-        int pad = UuTheme.dp(ctx, 14);
-        page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
         // Header: 取消 | Title Input | 清空 | 保存
         LinearLayout top = new LinearLayout(ctx);
@@ -3106,8 +3118,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout page = new LinearLayout(ctx);
                 page.setOrientation(LinearLayout.VERTICAL);
                 page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
-                int pad = UuTheme.dp(ctx, 14);
-                page.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+                page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
@@ -3230,8 +3241,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackground(LiquidGlass.darkAuroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
-        int pad = UuTheme.dp(ctx, 12);
-        page.setPadding(pad, UuTheme.dp(ctx, 8), pad, UuTheme.dp(ctx, 10));
+        page.setPadding(modalPadL(ctx), modalPadT(ctx), modalPadR(ctx), modalPadB(ctx));
 
         // 42dp Top Bar: 返回 | Folder Name | ＋添加栏位 | 删除栏位 | 保存 (Report 27 §11.3)
         LinearLayout topBar = new LinearLayout(ctx);

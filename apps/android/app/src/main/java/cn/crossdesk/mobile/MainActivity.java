@@ -332,12 +332,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     padR=Math.max(padR,Math.round(rR*0.48f));
                 }
                 if(sessionPage){
-                    if(isLand){
-                        int minSide=dp(12);
-                        padL=Math.max(padL,minSide);
-                        padR=Math.max(padR,minSide);
+                    if(uuSession!=null){
+                        // Full-bleed edge-to-edge session: zero hard black letterbox bars!
+                        // Exact per-side DisplayCutout/system insets flow directly into UuSessionRootView.
+                        view.setPadding(0,0,0,0);
+                        uuSession.onSystemSafeInsets(padL,padT,padR,padB);
+                    }else{
+                        if(isLand){
+                            int minSide=dp(12);
+                            padL=Math.max(padL,minSide);
+                            padR=Math.max(padR,minSide);
+                        }
+                        view.setPadding(padL,padT,padR,padB);
                     }
-                    view.setPadding(padL,padT,padR,padB);
                     int imeHeight=Math.max(0,insets.getInsets(WindowInsets.Type.ime()).bottom-padB);
                     boolean imeVis=insets.isVisible(WindowInsets.Type.ime());
                     if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,padB);
@@ -360,12 +367,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         b=Math.max(b,cutout.getSafeInsetBottom());
                     }
                 }
-                if(sessionPage&&isLand){
-                    int minSide=dp(12);
-                    l=Math.max(l,minSide);
-                    r=Math.max(r,minSide);
+                if(sessionPage&&uuSession!=null){
+                    view.setPadding(0,0,0,0);
+                    uuSession.onSystemSafeInsets(l,t,r,b);
+                }else{
+                    if(sessionPage&&isLand){
+                        int minSide=dp(12);
+                        l=Math.max(l,minSide);
+                        r=Math.max(r,minSide);
+                    }
+                    view.setPadding(l,t,r,b);
                 }
-                view.setPadding(l,t,r,b);
             }
             return insets;
         });

@@ -231,10 +231,8 @@ private struct ConnectionHomeView: View {
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
 
     @Environment(\.colorScheme) private var colorScheme
-    private var connectionAccent: Color {
-        colorScheme == .dark ? MobileTheme.accent : Color(red: 0.18, green: 0.48, blue: 0.86)
-    }
-    private let connectionAccentEnd = Color(red: 0.12, green: 0.38, blue: 0.78)
+    private var connectionAccent: Color { LGColors.blue }
+    private var connectionAccentEnd: Color { LGColors.blueDeep }
 
     private var trimmedRemoteID: String {
         session.remoteID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -330,9 +328,9 @@ private struct ConnectionHomeView: View {
                     .frame(height: max(isWide ? 260 : 420, proxy.size.height - 36),
                            alignment: .top)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
                     .background {
                         HomeScrollBounds().allowsHitTesting(false)
                     }
@@ -777,20 +775,20 @@ private struct RecentConnectionCard: View {
     private var platformColors: [Color] {
         switch connection.platform {
         case .windows:
-            return [Color(red: 0.11, green: 0.25, blue: 0.53),
-                    Color(red: 0.07, green: 0.14, blue: 0.29)]
+            return [Color(red: 0.04, green: 0.39, blue: 0.62),
+                    Color(red: 0.03, green: 0.21, blue: 0.38)]
         case .linux:
-            return [Color(red: 0.48, green: 0.26, blue: 0.10),
-                    Color(red: 0.20, green: 0.11, blue: 0.04)]
+            return [Color(red: 0.11, green: 0.43, blue: 0.46),
+                    Color(red: 0.06, green: 0.22, blue: 0.27)]
         case .macos:
-            return [Color(red: 0.30, green: 0.18, blue: 0.52),
-                    Color(red: 0.13, green: 0.08, blue: 0.26)]
+            return [Color(red: 0.23, green: 0.31, blue: 0.62),
+                    Color(red: 0.11, green: 0.16, blue: 0.36)]
         case .ios:
-            return [Color(red: 0.06, green: 0.32, blue: 0.31),
-                    Color(red: 0.04, green: 0.16, blue: 0.18)]
+            return [Color(red: 0.05, green: 0.45, blue: 0.44),
+                    Color(red: 0.03, green: 0.23, blue: 0.26)]
         case .unknown, .android, .harmonyos:
-            return [Color(red: 0.16, green: 0.20, blue: 0.27),
-                    Color(red: 0.08, green: 0.11, blue: 0.15)]
+            return [Color(red: 0.12, green: 0.26, blue: 0.38),
+                    Color(red: 0.06, green: 0.13, blue: 0.22)]
         }
     }
 
@@ -855,7 +853,7 @@ private struct RecentConnectionCard: View {
             .lgInsetSurface(cornerRadius: LGRadius.lg)
             .clipShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.985))
         .contextMenu { actions }
         .overlay(alignment: .topTrailing) {
             // The system animates the menu label. Keep the visible capsule on the card.

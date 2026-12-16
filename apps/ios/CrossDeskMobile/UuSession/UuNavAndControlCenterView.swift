@@ -261,10 +261,11 @@ struct UuNavAndControlCenterOverlay: View {
     // Control Center Drawer Container & Sub-Pages
     // =========================================================================
     private var drawerContainer: some View {
-        let rightEdge = isLandscape ? landscapeRightEdgeInset : max(12, safeInsets.trailing)
-        let leftEdge = isLandscape ? max(12, safeInsets.leading) : max(12, safeInsets.leading)
-        let topEdge = max(8, safeInsets.top)
-        let bottomEdge = max(8, safeInsets.bottom)
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 12)
+        let rightEdge = isLandscape ? landscapeRightEdgeInset : cutout.trailing
+        let leftEdge = cutout.leading
+        let topEdge = cutout.top
+        let bottomEdge = cutout.bottom
         let navOffset: CGFloat = navCollapsedToBall
             ? (isLandscape ? rightEdge + 4 : bottomEdge + 4)
             : (isLandscape ? (rightEdge + 56) : (bottomEdge + 58))
@@ -287,11 +288,18 @@ struct UuNavAndControlCenterOverlay: View {
             HStack(spacing: 8) {
                 if currentPage != .main {
                     Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         popPage()
                     } label: {
-                        UuIconView(name: "uu_ic_back", size: 18, tint: .white)
-                            .frame(width: 28, height: 28)
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(Color.white.opacity(0.10), in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(LGTactileScaleButtonStyle(scale: 0.94))
                 }
                 Text(drawerHeaderTitle)
                     .font(.system(size: 15, weight: .bold))
@@ -983,7 +991,7 @@ struct UuNavAndControlCenterOverlay: View {
                 let srtp = snap.report?.srtpActive ?? false
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
-                        UuIconView(name: "uu_ic_network", size: 17, tint: Color(red: 0.30, green: 0.86, blue: 0.56))
+                        UuIconView(name: "uu_ic_network", size: 17, tint: LGColors.emerald)
                         Text("网络延时：\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds))")
                             .font(.system(size: 14, weight: .bold).monospacedDigit())
                             .foregroundStyle(.white)

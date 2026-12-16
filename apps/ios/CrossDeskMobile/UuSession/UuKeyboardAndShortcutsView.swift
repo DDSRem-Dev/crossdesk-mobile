@@ -565,23 +565,24 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UuColors.dividerDark, lineWidth: 1))
             )
 
+        let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 14)
+
         return VStack(spacing: 10) {
             HStack {
-                Button {
-                    shortcutEditorModalOpen = false
-                } label: {
-                    headerActionPill("取消", primary: false)
+                LGGlassGroup(spacing: 8) {
+                    LGHeaderBackButton(title: "取消", compact: true) {
+                        shortcutEditorModalOpen = false
+                    }
                 }
                 Spacer()
                 Text("按键编辑")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16.5, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Button {
+                Button("保存") {
                     saveDraftShortcut()
-                } label: {
-                    headerActionPill("保存", primary: true)
                 }
+                .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
             }
 
             if isLandscape {
@@ -646,10 +647,10 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 }
             }
         }
-        .padding(.top, max(12, safeInsets.top + 4))
-        .padding(.bottom, max(12, safeInsets.bottom + 4))
-        .padding(.leading, max(14, safeInsets.leading + 6))
-        .padding(.trailing, max(14, safeInsets.trailing + 6))
+        .padding(.top, cutout.top + 4)
+        .padding(.bottom, cutout.bottom + 4)
+        .padding(.leading, cutout.leading)
+        .padding(.trailing, cutout.trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LGAuroraBackground(preset: .substageIndigo))
     }

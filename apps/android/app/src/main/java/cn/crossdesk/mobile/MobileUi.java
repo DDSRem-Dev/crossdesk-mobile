@@ -57,14 +57,14 @@ final class MobileUi {
         blue = LiquidGlass.ACCENT_BLUE;
         red = LiquidGlass.ACCENT_CORAL;
         green = LiquidGlass.ACCENT_EMERALD;
-        primaryFill = dark ? 0xFF3567DB : 0xFF2563EB;
+        primaryFill = LiquidGlass.ACCENT_BLUE;
         control = LiquidGlass.SEGMENT_TRACK;
-        selection = dark ? 0x28FFFFFF : Color.WHITE;
-        accentSurface = dark ? 0xFF24344F : 0xFFD5E7FF;
+        selection = dark ? 0x2EB8E6FF : Color.WHITE;
+        accentSurface = dark ? 0xFF102A42 : 0xFFD9F1FD;
         warning = LiquidGlass.ACCENT_AMBER;
-        warningSurface = dark ? 0xFF463827 : 0xFFFFEBD2;
-        errorSurface = dark ? 0xFF43292E : 0xFFFFE8E6;
-        successSurface = dark ? 0xFF20382D : 0xFFE5F4E8;
+        warningSurface = dark ? 0xFF3A2D14 : 0xFFFEF3C7;
+        errorSurface = dark ? 0xFF3B1A26 : 0xFFFFE4E8;
+        successSurface = dark ? 0xFF0E3329 : 0xFFD1FAE5;
     }
 
     int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
@@ -78,7 +78,7 @@ final class MobileUi {
 
     Drawable fieldBackground() {
         StateListDrawable states = new StateListDrawable();
-        GradientDrawable focused = background(dark ? 0xFF292C32 : Color.WHITE, 12);
+        GradientDrawable focused = background(dark ? 0xCC0D1D33 : Color.WHITE, 12);
         focused.setStroke(dp(1.5f), blue);
         states.addState(new int[]{android.R.attr.state_focused}, focused);
         GradientDrawable normal = background(input, 12);

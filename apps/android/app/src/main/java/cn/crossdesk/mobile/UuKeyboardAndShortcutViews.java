@@ -181,6 +181,18 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         }
     }
 
+    private int safeL = 0, safeT = 0, safeR = 0, safeB = 0;
+
+    void setSafeInsets(int left, int top, int right, int bottom) {
+        if (safeL == left && safeT == top && safeR == right && safeB == bottom) return;
+        safeL = left;
+        safeT = top;
+        safeR = right;
+        safeB = bottom;
+        if (panelVisible) renderActivePanel();
+        if (shortcutEditorModalOpen) renderShortcutEditorModal();
+    }
+
     void onOrientationChanged(boolean landscape) {
         if (this.isLandscape == landscape) return;
         this.isLandscape = landscape;
@@ -310,10 +322,12 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         dockedPanel.removeAllViews();
 
         LayoutParams dLp = (LayoutParams) dockedPanel.getLayoutParams();
-        int hMargin = UuTheme.dp(ctx, isLandscape ? 14 : 8);
-        dLp.leftMargin = hMargin;
-        dLp.rightMargin = hMargin;
-        dLp.bottomMargin = (activeTab == TAB_IME) ? systemImeHeightPx : UuTheme.dp(ctx, 4);
+        int baseH = UuTheme.dp(ctx, isLandscape ? 14 : 8);
+        dLp.leftMargin = Math.max(baseH, safeL + UuTheme.dp(ctx, 4));
+        dLp.rightMargin = Math.max(baseH, safeR + UuTheme.dp(ctx, 4));
+        dLp.bottomMargin = (activeTab == TAB_IME)
+                ? Math.max(systemImeHeightPx, safeB)
+                : Math.max(UuTheme.dp(ctx, 4), safeB);
         dockedPanel.setLayoutParams(dLp);
 
         // Top 3-Tab Header
@@ -821,14 +835,17 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = UuTheme.dp(ctx, 14);
-        root.setPadding(pad, UuTheme.dp(ctx, 10), pad, UuTheme.dp(ctx, 10));
+        root.setPadding(
+                Math.max(UuTheme.dp(ctx, 14), safeL + UuTheme.dp(ctx, 6)),
+                Math.max(UuTheme.dp(ctx, 10), safeT + UuTheme.dp(ctx, 4)),
+                Math.max(UuTheme.dp(ctx, 14), safeR + UuTheme.dp(ctx, 6)),
+                Math.max(UuTheme.dp(ctx, 10), safeB + UuTheme.dp(ctx, 4)));
 
         // Top Bar: 取消 | 按键编辑 | 保存
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(UuTheme.pillButton(ctx, "取消", false, this::closeShortcutEditorModal));
+        topBar.addView(LiquidGlass.headerBackButton(ctx, "取消", this::closeShortcutEditorModal));
 
         TextView title = UuTheme.label(ctx, "按键编辑", 16, Color.WHITE, true);
         title.setGravity(Gravity.CENTER);

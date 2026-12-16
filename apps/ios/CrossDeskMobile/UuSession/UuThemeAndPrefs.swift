@@ -5,31 +5,31 @@ import UIKit
 
 enum UuColors {
     static let brandBlue = LGColors.blue
-    static let selectedBorderBlue = Color(red: 0x7C / 255.0, green: 0xAB / 255.0, blue: 1.0)
-    static let navBarBg = Color(red: 0x0B / 255.0, green: 0x0E / 255.0, blue: 0x16 / 255.0).opacity(0.74)
-    static let drawerBg = Color(red: 0x0C / 255.0, green: 0x0F / 255.0, blue: 0x18 / 255.0).opacity(0.84)
+    static let selectedBorderBlue = Color(red: 0.404, green: 0.855, blue: 0.988) // #67DAFC
+    static let navBarBg = Color(red: 0.027, green: 0.055, blue: 0.102).opacity(0.68)
+    static let drawerBg = Color(red: 0.031, green: 0.063, blue: 0.114).opacity(0.78)
     static let cardDarkBg = LGColors.drawerInsetCard
-    static let cardDarkElevated = Color.white.opacity(0.10)
+    static let cardDarkElevated = Color(red: 0.729, green: 0.902, blue: 0.992).opacity(0.11)
     static let editorDarkBg = LGColors.canvasBase
-    static let keyboardDarkBg = Color(red: 0x0D / 255.0, green: 0x10 / 255.0, blue: 0x1A / 255.0).opacity(0.88)
-    static let keycapBg = Color.white.opacity(0.12)
-    static let keycapSpecialBg = Color.white.opacity(0.06)
-    static let floatingBallBg = Color(red: 0x10 / 255.0, green: 0x14 / 255.0, blue: 0x20 / 255.0).opacity(0.76)
-    static let vkCapsuleFill = Color(red: 0x0E / 255.0, green: 0x12 / 255.0, blue: 0x1E / 255.0).opacity(0.38)
+    static let keyboardDarkBg = Color(red: 0.031, green: 0.063, blue: 0.114).opacity(0.84)
+    static let keycapBg = Color(red: 0.82, green: 0.93, blue: 1.0).opacity(0.13)
+    static let keycapSpecialBg = Color(red: 0.72, green: 0.88, blue: 1.0).opacity(0.07)
+    static let floatingBallBg = Color(red: 0.035, green: 0.075, blue: 0.133).opacity(0.72)
+    static let vkCapsuleFill = Color(red: 0.035, green: 0.075, blue: 0.133).opacity(0.42)
 
     static let textPrimaryDark = LGColors.inkPrimary
     static let textSecondaryDark = LGColors.inkSecondary
     static let textMutedDark = LGColors.inkTertiary
     static let dividerDark = LGColors.hairlineDivider
 
-    // Unified Dark Micro-Aurora Fullscreen Page Tokens (Plan Library & File Transfer)
+    // Unified Glacier Mist Adaptive Fullscreen Page Tokens (Plan Library & File Transfer)
     static let lightPageBg = LGColors.canvasBase
     static let lightCardBg = LGColors.insetCard
     static let lightSubtleBg = LGColors.segmentTrack
     static let textPrimaryLight = LGColors.inkPrimary
     static let textSecondaryLight = LGColors.inkSecondary
     static let dangerRed = LGColors.coral
-    static let warningYellowBg = Color(red: 0x29 / 255.0, green: 0x1D / 255.0, blue: 0x08 / 255.0).opacity(0.88)
+    static let warningYellowBg = Color(red: 0.18, green: 0.13, blue: 0.04).opacity(0.86)
     static let warningYellowText = LGColors.amber
 }
 
