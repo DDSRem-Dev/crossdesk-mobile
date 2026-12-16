@@ -56,6 +56,7 @@ jobs:
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       is_clean_tag: ${{ steps.meta.outputs.is_clean_tag }}
       has_android_signing: ${{ steps.secrets_check.outputs.has_android_signing }}
+      android_signing_mode: ${{ steps.secrets_check.outputs.android_signing_mode }}
       has_macos_signing: ${{ steps.secrets_check.outputs.has_macos_signing }}
     steps:
       - name: Checkout repository
@@ -188,10 +189,14 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           FORCE_SIGN_MACOS: ${{ inputs.sign_macos || false }}
         run: |
-          has_android=true
-          for k in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!k:-}" ]]; then has_android=false; break; fi
+          has_android_keystore=true
+          for k in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            if [[ -z "${!k:-}" ]]; then has_android_keystore=false; break; fi
           done
+          android_signing_mode="ephemeral"
+          if [[ "${has_android_keystore}" == "true" ]]; then
+            android_signing_mode="keystore"
+          fi
 
           has_macos=true
           for k in MACOS_APP_CERTIFICATE_P12_BASE64 MACOS_INSTALLER_CERTIFICATE_P12_BASE64 \
@@ -204,9 +209,10 @@ jobs:
             exit 1
           fi
 
-          echo "has_android_signing=${has_android}" >> "${GITHUB_OUTPUT}"
+          echo "has_android_signing=true" >> "${GITHUB_OUTPUT}"
+          echo "android_signing_mode=${android_signing_mode}" >> "${GITHUB_OUTPUT}"
           echo "has_macos_signing=${has_macos}" >> "${GITHUB_OUTPUT}"
-          echo "Android Release signing configured: ${has_android}"
+          echo "Android Release signing mode: ${android_signing_mode} (persistent keystore configured: ${has_android_keystore})"
           echo "macOS Developer ID signing & notarization configured: ${has_macos}"
 
       - name: Install Xmake & run shared C++17 tests
@@ -596,20 +602,21 @@ jobs:
         shell: bash
         run: |
           OUT="${RUNNER_TEMP}/crossdesk-android"
-          mkdir -p "${OUT}/unsigned" "${OUT}/debug"
+          mkdir -p "${OUT}/handoff" "${OUT}/debug"
           cp apps/android/app/build/outputs/apk/release/app-release-unsigned.apk \
-            "${OUT}/unsigned/crossdesk-mobile-android-arm64-unsigned-${ANDROID_ARTIFACT_VERSION}.apk"
+            "${OUT}/handoff/app-release-unsigned.apk"
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk \
             "${OUT}/debug/crossdesk-mobile-android-arm64-debug-${ANDROID_ARTIFACT_VERSION}.apk"
 
-      - name: Upload unsigned Release APK
+      - name: Upload Release APK for isolated signing
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-mobile-android-arm64-unsigned-${{ needs.prepare.outputs.artifact_version }}
-          path: ${{ runner.temp }}/crossdesk-android/unsigned/*.apk
+          name: android-release-handoff-${{ needs.prepare.outputs.artifact_version }}
+          path: ${{ runner.temp }}/crossdesk-android/handoff/app-release-unsigned.apk
           if-no-files-found: error
+          retention-days: 1
 
-      - name: Upload Debug APK
+      - name: Upload Debug APK (CI diagnostic artifact)
         uses: actions/upload-artifact@v6
         with:
           name: crossdesk-mobile-android-arm64-debug-${{ needs.prepare.outputs.artifact_version }}
@@ -618,21 +625,21 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # 4. Isolated Android Release Signing (auto-enabled when secrets exist)
+  # 4. Isolated Android Release Signing (always enabled; free self-signed fallback)
   # ---------------------------------------------------------------------------
   sign-android:
     name: Sign Android Release APK
     needs: [prepare, build-android]
-    if: needs.prepare.outputs.has_android_signing == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       APK_VERSION: ${{ needs.prepare.outputs.artifact_version }}
+      ANDROID_SIGNING_MODE: ${{ needs.prepare.outputs.android_signing_mode }}
     steps:
-      - name: Download unsigned Release APK
+      - name: Download built Release APK
         uses: actions/download-artifact@v8
         with:
-          name: crossdesk-mobile-android-arm64-unsigned-${{ env.APK_VERSION }}
+          name: android-release-handoff-${{ env.APK_VERSION }}
           path: unsigned
 
       - name: Set up Java 17
@@ -647,33 +654,68 @@ jobs:
           packages: "build-tools;36.0.0"
 
       # Isolated signing job: never checks out or executes application source with keys present.
+      # Uses persistent ANDROID_KEYSTORE_* secrets when configured (Lumynel-compatible 3-secret or
+      # 4-secret layout), or generates a free RSA-4096 PKCS12 release keystore so Release APKs are
+      # always 16 KB aligned, signed, and directly installable without an "unsigned" release label.
       - name: Align, sign and verify Release APK
+        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           umask 077
           sign_dir="$(mktemp -d "${RUNNER_TEMP}/crossdesk-signing.XXXXXX")"
           trap 'rm -rf -- "${sign_dir}"' EXIT
-          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${sign_dir}/release.keystore"
+
+          if [[ "${ANDROID_SIGNING_MODE}" == "keystore" ]]; then
+            echo "Materializing configured Android release keystore..."
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${sign_dir}/release.keystore"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS}"
+            CROSSDESK_KS_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            CROSSDESK_KEY_PASS="${ANDROID_KEY_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD}}"
+          else
+            echo "Generating free self-signed PKCS12 Android release keystore..."
+            echo "::notice::ANDROID_KEYSTORE_* secrets are not configured; signing Release APK with a free CI-generated RSA-4096 certificate. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS secrets to keep a stable signing identity for in-place upgrades across releases."
+            KEY_ALIAS="crossdesk-release"
+            CROSSDESK_KS_PASS="$(openssl rand -hex 24)"
+            CROSSDESK_KEY_PASS="${CROSSDESK_KS_PASS}"
+            keytool -genkeypair -noprompt \
+              -storetype PKCS12 \
+              -keystore "${sign_dir}/release.keystore" \
+              -storepass "${CROSSDESK_KS_PASS}" \
+              -keypass "${CROSSDESK_KEY_PASS}" \
+              -alias "${KEY_ALIAS}" \
+              -keyalg RSA \
+              -keysize 4096 \
+              -sigalg SHA256withRSA \
+              -validity 10000 \
+              -dname "CN=CrossDesk Mobile, OU=Release, O=CrossDesk Mobile, L=Internet, S=Global, C=US"
+          fi
+
           tools="${ANDROID_HOME}/build-tools/36.0.0"
           out_dir="${RUNNER_TEMP}/crossdesk-android-signed"
           mkdir -p "${out_dir}"
+          signed_apk="${out_dir}/crossdesk-mobile-android-arm64-${APK_VERSION}.apk"
+
           "${tools}/zipalign" -P 16 -f -v 4 \
-            "unsigned/crossdesk-mobile-android-arm64-unsigned-${APK_VERSION}.apk" \
+            "unsigned/app-release-unsigned.apk" \
             "${sign_dir}/aligned.apk"
+
+          export CROSSDESK_KS_PASS CROSSDESK_KEY_PASS
           "${tools}/apksigner" sign \
             --ks "${sign_dir}/release.keystore" \
-            --ks-key-alias "${ANDROID_KEY_ALIAS}" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "${out_dir}/crossdesk-mobile-android-arm64-${APK_VERSION}.apk" \
+            --ks-key-alias "${KEY_ALIAS}" \
+            --ks-pass env:CROSSDESK_KS_PASS \
+            --key-pass env:CROSSDESK_KEY_PASS \
+            --out "${signed_apk}" \
             "${sign_dir}/aligned.apk"
-          "${tools}/apksigner" verify --verbose --print-certs \
-            "${out_dir}/crossdesk-mobile-android-arm64-${APK_VERSION}.apk"
-          "${tools}/zipalign" -c -P 16 -v 4 \
-            "${out_dir}/crossdesk-mobile-android-arm64-${APK_VERSION}.apk"
+          unset CROSSDESK_KS_PASS CROSSDESK_KEY_PASS
+
+          "${tools}/apksigner" verify --verbose --print-certs "${signed_apk}"
+          "${tools}/zipalign" -c -P 16 -v 4 "${signed_apk}"
 
       - name: Upload signed Release APK
         uses: actions/upload-artifact@v6
@@ -904,8 +946,8 @@ jobs:
       needs.prepare.outputs.should_publish == 'true' &&
       needs.build-macos.result == 'success' &&
       needs.build-android.result == 'success' &&
-      needs.build-ios.result == 'success' &&
-      (needs.sign-android.result == 'success' || needs.sign-android.result == 'skipped')
+      needs.sign-android.result == 'success' &&
+      needs.build-ios.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -913,6 +955,7 @@ jobs:
       TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
       VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
       ANDROID_SIGNED: ${{ needs.prepare.outputs.has_android_signing }}
+      ANDROID_SIGNING_MODE: ${{ needs.prepare.outputs.android_signing_mode }}
       MACOS_SIGNED: ${{ needs.prepare.outputs.has_macos_signing }}
     steps:
       - name: Checkout repository (full history for auto changelog)
@@ -935,13 +978,8 @@ jobs:
           cp "artifacts/crossdesk-macos-arm64-${VERSION_NUM}"/*.pkg release/
           cp "artifacts/crossdesk-macos-x64-${VERSION_NUM}"/*.pkg release/
 
-          # Android (.apk: signed Release if available, else unsigned Release; always include Debug APK)
-          if [[ "${ANDROID_SIGNED}" == "true" ]]; then
-            cp "artifacts/crossdesk-mobile-android-arm64-${VERSION_NUM}"/*.apk release/
-          else
-            cp "artifacts/crossdesk-mobile-android-arm64-unsigned-${VERSION_NUM}"/*.apk release/
-          fi
-          cp "artifacts/crossdesk-mobile-android-arm64-debug-${VERSION_NUM}"/*.apk release/
+          # Android (.apk: always signed Release APK; no unsigned/debug assets in Release)
+          cp "artifacts/crossdesk-mobile-android-arm64-${VERSION_NUM}"/*.apk release/
 
           # iOS (.ipa & .zip)
           cp "artifacts/crossdesk-mobile-ios-arm64-unsigned-${VERSION_NUM}"/*.ipa release/
@@ -961,6 +999,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --sha "$(git rev-parse HEAD)" \
             --android-signed "${ANDROID_SIGNED}" \
+            --android-signing-mode "${ANDROID_SIGNING_MODE}" \
             --macos-signed "${MACOS_SIGNED}"
           cat "${RUNNER_TEMP}/release-notes.md"
 

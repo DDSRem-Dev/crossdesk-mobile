@@ -754,21 +754,30 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     }
 
     void onMicrophoneChanged() {
-        navAndDrawer.refreshIfOpen();
+        navAndDrawer.onMicrophoneStateChanged();
     }
 
     void onPrivacyChanged() {
         RemotePrivacyScreen ps = session.privacyScreen;
         boolean showBanner = !pictureInPicture && (ps.active() || ps.pending);
         if (!showBanner) {
-            privacyBanner.setVisibility(GONE);
+            if (privacyBanner.getVisibility() != GONE) {
+                privacyBanner.setVisibility(GONE);
+            }
         } else {
-            privacyBannerText.setText(ps.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中");
-            boolean canDisable = ps.active() && !ps.pending && !session.isViewOnly();
-            privacyBannerActionBtn.setVisibility(canDisable ? VISIBLE : GONE);
-            privacyBanner.setVisibility(VISIBLE);
+            String nextText = ps.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中";
+            if (!nextText.contentEquals(privacyBannerText.getText())) {
+                privacyBannerText.setText(nextText);
+            }
+            int nextActionVis = (ps.active() && !ps.pending && !session.isViewOnly()) ? VISIBLE : GONE;
+            if (privacyBannerActionBtn.getVisibility() != nextActionVis) {
+                privacyBannerActionBtn.setVisibility(nextActionVis);
+            }
+            if (privacyBanner.getVisibility() != VISIBLE) {
+                privacyBanner.setVisibility(VISIBLE);
+            }
         }
-        navAndDrawer.refreshIfOpen();
+        navAndDrawer.onPrivacyStateChanged(ps);
     }
 
     void onRemoteClipboard(String text) {

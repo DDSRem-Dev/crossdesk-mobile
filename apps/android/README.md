@@ -98,19 +98,19 @@ python3 test/verify_apk.py app/build/outputs/apk/debug/app-debug.apk
 
 ## CI 工作流与 Release 签名
 
-- [`.github/workflows/release.yml`](../../.github/workflows/release.yml)：推送 `v*` 标签后统一构建 macOS、Android、iOS 三端二进制并发布 GitHub Release（自动生成 ChangeLog 与 `SHA256SUMS.txt`）。Android 作业验证 16 KB 对齐、包名、ABI、隐私政策与构建元数据；当配置下方签名 Secrets 时，在独立无源码 `sign-android` 作业中完成 `zipalign -P 16` 与 `apksigner` 签名发布，未配置时自动回退发布未签名 Release APK 与 Debug APK。
+- [`.github/workflows/release.yml`](../../.github/workflows/release.yml)：推送 `v*` 标签后统一构建 macOS、Android、iOS 三端二进制并发布 GitHub Release（自动生成 ChangeLog 与 `SHA256SUMS.txt`）。Android 作业验证 16 KB 对齐、包名、ABI、隐私政策与构建元数据，并**始终**在独立无源码 `sign-android` 作业中完成 `zipalign -P 16` 与 `apksigner` 签名发布直接可安装的 `crossdesk-mobile-android-arm64-<version>.apk`（不再发布 `-unsigned` 标签包）：配置下方 Secrets 时使用项目持久化发布密钥库，未配置时自动通过 `keytool` 生成免费 RSA-4096 PKCS12 证书完成签名。
 - [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)：在 PR 与 `main` 推送时执行三端版本一致性检查、文档校验与 C++ 核心单元测试。
 
-### Release 签名配置
+### Release 签名配置（推荐用于跨版本覆盖升级）
 
-发布前在仓库 **Settings → Secrets and variables → Actions** 配置：
+在仓库 **Settings → Secrets and variables → Actions** 配置以下免费自建密钥库 Secrets：
 
 | Secret | 说明 |
 | :--- | :--- |
-| `ANDROID_KEYSTORE_BASE64` | PKCS12/JKS 发布密钥库文件的 Base64 内容 |
+| `ANDROID_KEYSTORE_BASE64` | PKCS12/JKS 发布密钥库文件的 Base64 内容（自动忽略空白字符） |
 | `ANDROID_KEYSTORE_PASSWORD` | 密钥库密码 |
 | `ANDROID_KEY_ALIAS` | 发布私钥 alias |
-| `ANDROID_KEY_PASSWORD` | 发布私钥密码 |
+| `ANDROID_KEY_PASSWORD` | *（可选）* 发布私钥密码，未配置时默认与 `ANDROID_KEYSTORE_PASSWORD` 一致 |
 
 本地生成长期发布密钥库示例（保存在仓库外并妥善备份）：
 

@@ -26,7 +26,9 @@ import org.json.JSONObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * M4 Layer 5 + Layer 6:
@@ -84,12 +86,17 @@ final class UuNavAndControlCenter extends FrameLayout {
     private final FrameLayout drawerHost;
 
     private final Deque<SubPage> backStack = new ArrayDeque<>();
+    private final Map<SubPage, Integer> pageScrollPositions = new EnumMap<>(SubPage.class);
     private SubPage currentPage = SubPage.MAIN;
+    private SubPage renderedPage = null;
+    private ScrollView activeDrawerScroll = null;
+    private HorizontalScrollView activeQuickScroll = null;
 
     private boolean navCollapsedToBall = false;
     private boolean drawerOpen = false;
     private boolean isLandscape = true;
     private int safeL = 0, safeT = 0, safeR = 0, safeB = 0;
+    private int lastLayoutW = -1, lastLayoutH = -1;
 
     // Live session snapshots pushed from MainActivity
     private String hostName = "";
@@ -100,7 +107,18 @@ final class UuNavAndControlCenter extends FrameLayout {
     private RemoteDisplayResolutions displayResolutions = new RemoteDisplayResolutions();
     private RemoteNetworkStatistics.Snapshot latestStats = null;
     private LinearLayout liveNetworkRowsHost = null;
+    private TextView liveNetworkRttHeaderText = null;
+    private TextView[] liveNetworkValueViews = null;
     private TextView liveMoreRttText = null;
+    private TextView liveDisplaySummaryText = null;
+    private TextView liveSecuritySummaryText = null;
+
+    // Cached diff signatures to prevent periodic heartbeats from rebuilding the drawer
+    private String lastHostSignature = "";
+    private String lastVideoSignature = "";
+    private String lastResolutionSignature = "";
+    private String lastPrivacySignature = "";
+    private String lastMicrophoneSignature = "";
 
     UuNavAndControlCenter(Context context, NativeSession session, UuNativeEngine engine,
                           UuPrefs prefs, Actions actions) {
@@ -153,8 +171,10 @@ final class UuNavAndControlCenter extends FrameLayout {
     boolean handleBackPressed() {
         if (!drawerOpen) return false;
         if (!backStack.isEmpty()) {
+            pageScrollPositions.remove(currentPage);
             currentPage = backStack.pop();
-            renderDrawerContent();
+            Integer parentScroll = pageScrollPositions.get(currentPage);
+            renderDrawerContent(true, parentScroll != null ? parentScroll : 0, 0);
             return true;
         }
         closeControlCenter();
@@ -173,23 +193,24 @@ final class UuNavAndControlCenter extends FrameLayout {
         drawerOpen = true;
         navCollapsedToBall = false;
         backStack.clear();
+        pageScrollPositions.clear();
         currentPage = SubPage.MAIN;
         scrimView.setVisibility(VISIBLE);
         drawerHost.setVisibility(VISIBLE);
         syncNavAndBallVisibility();
         positionDrawerAndNav();
-        renderDrawerContent();
+        renderDrawerContent(true, 0, 0);
     }
 
     void closeControlCenter() {
         if (!drawerOpen) return;
         drawerOpen = false;
         backStack.clear();
+        pageScrollPositions.clear();
         currentPage = SubPage.MAIN;
         scrimView.setVisibility(GONE);
         drawerHost.setVisibility(GONE);
-        liveNetworkRowsHost = null;
-        liveMoreRttText = null;
+        clearLiveDrawerRefs();
 
         int policy = prefs.toolbarAutoHidePolicy();
         if (policy == UuPrefs.AUTO_HIDE_ALWAYS
@@ -202,10 +223,26 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     void collapseToFloatingBall() {
         drawerOpen = false;
+        backStack.clear();
+        pageScrollPositions.clear();
+        currentPage = SubPage.MAIN;
         scrimView.setVisibility(GONE);
         drawerHost.setVisibility(GONE);
+        clearLiveDrawerRefs();
         navCollapsedToBall = true;
         syncNavAndBallVisibility();
+    }
+
+    private void clearLiveDrawerRefs() {
+        renderedPage = null;
+        activeDrawerScroll = null;
+        activeQuickScroll = null;
+        liveNetworkRowsHost = null;
+        liveNetworkRttHeaderText = null;
+        liveNetworkValueViews = null;
+        liveMoreRttText = null;
+        liveDisplaySummaryText = null;
+        liveSecuritySummaryText = null;
     }
 
     void applyAutoHideRuleOnModeChange() {
@@ -241,16 +278,32 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     void updateHostInfo(String name, String platform, JSONArray displayList, int selectedDisp) {
-        this.hostName = name == null ? "" : name;
-        this.hostPlatform = platform == null || platform.isEmpty() ? "windows" : platform;
-        this.displays = displayList == null ? new JSONArray() : displayList;
+        String safeName = name == null ? "" : name;
+        String safePlatform = platform == null || platform.isEmpty() ? "windows" : platform;
+        JSONArray safeDisplays = displayList == null ? new JSONArray() : displayList;
+        String sig = safeName + "|" + safePlatform + "|" + selectedDisp + "|" + safeDisplays;
+        this.hostName = safeName;
+        this.hostPlatform = safePlatform;
+        this.displays = safeDisplays;
         this.selectedDisplay = selectedDisp;
+        if (sig.equals(lastHostSignature)) return;
+        lastHostSignature = sig;
         if (drawerOpen) renderDrawerContent();
     }
 
     void updateVideoSettings(RemoteVideoSettings settings) {
         if (settings != null) this.videoSettings = settings;
-        if (drawerOpen && (currentPage == SubPage.MAIN || currentPage == SubPage.DISPLAY)) {
+        RemoteVideoSettings vs = this.videoSettings;
+        String sig = vs.selection.quality + "|" + vs.selection.frameRate + "|" + vs.selection.preference
+                + "|" + vs.supported + "|" + vs.highFrameRate + "|" + vs.pending + "|" + vs.failed;
+        if (sig.equals(lastVideoSignature)) return;
+        lastVideoSignature = sig;
+        if (!drawerOpen) return;
+        if (currentPage == SubPage.MAIN) {
+            if (liveDisplaySummaryText != null) {
+                liveDisplaySummaryText.setText(formatDisplaySummary(vs));
+            }
+        } else if (currentPage == SubPage.DISPLAY) {
             renderDrawerContent();
         }
     }
@@ -258,7 +311,66 @@ final class UuNavAndControlCenter extends FrameLayout {
     void updateDisplayResolutions(RemoteDisplayResolutions resolutions, int selectedDisp) {
         if (resolutions != null) this.displayResolutions = resolutions;
         this.selectedDisplay = selectedDisp;
+        String sig = buildResolutionSignature(this.displayResolutions, selectedDisp);
+        if (sig.equals(lastResolutionSignature)) return;
+        lastResolutionSignature = sig;
         if (drawerOpen && (currentPage == SubPage.DISPLAY || currentPage == SubPage.RESOLUTIONS)) {
+            renderDrawerContent();
+        }
+    }
+
+    private static String buildResolutionSignature(RemoteDisplayResolutions resolutions, int selectedDisp) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(selectedDisp).append('|').append(resolutions != null && resolutions.pending);
+        RemoteDisplayResolutions.Display cur = resolutions != null ? resolutions.display(selectedDisp) : null;
+        if (cur != null) {
+            sb.append('|');
+            if (cur.current != null) sb.append(cur.current.width).append('x').append(cur.current.height);
+            sb.append('|');
+            for (RemoteDisplayResolutions.Mode m : cur.modes) {
+                sb.append(m.width).append('x').append(m.height).append(',');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String formatDisplaySummary(RemoteVideoSettings vs) {
+        String qualityName = switch (vs.selection.quality) {
+            case 0 -> "流畅";
+            case 2 -> "原画";
+            default -> "高清";
+        };
+        return qualityName + " · " + vs.selection.frameRate + "FPS";
+    }
+
+    void onPrivacyStateChanged(RemotePrivacyScreen ps) {
+        boolean active = ps != null && ps.active();
+        boolean pending = ps != null && ps.pending;
+        boolean supported = session.supportsPrivacyScreen();
+        boolean viewOnly = actions.isViewOnly();
+        String warn = ps != null ? ps.feedback(android.os.SystemClock.elapsedRealtime()) : "";
+        String sig = active + "|" + pending + "|" + supported + "|" + viewOnly + "|" + warn;
+        if (sig.equals(lastPrivacySignature)) return;
+        lastPrivacySignature = sig;
+        if (!drawerOpen) return;
+        if (currentPage == SubPage.MAIN) {
+            if (liveSecuritySummaryText != null) {
+                liveSecuritySummaryText.setText(active ? "隐私屏已开启" : "剪贴板同步");
+            }
+        } else if (currentPage == SubPage.SECURITY) {
+            renderDrawerContent();
+        }
+    }
+
+    void onMicrophoneStateChanged() {
+        boolean supported = session.supportsMicrophoneSharing();
+        boolean micOn = session.isMicrophoneSharing() || session.microphonePending();
+        String sig = supported + "|" + micOn;
+        if (sig.equals(lastMicrophoneSignature)) return;
+        lastMicrophoneSignature = sig;
+        if (!drawerOpen) return;
+        if ((currentPage == SubPage.MAIN && prefs.pinMicrophoneToTopBar())
+                || currentPage == SubPage.PERIPHERALS) {
             renderDrawerContent();
         }
     }
@@ -280,6 +392,10 @@ final class UuNavAndControlCenter extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0 || h <= 0) return;
+        if (w == lastLayoutW && h == lastLayoutH) return;
+        lastLayoutW = w;
+        lastLayoutH = h;
         boolean nextLand = w >= h;
         if (nextLand != isLandscape) {
             isLandscape = nextLand;
@@ -435,16 +551,26 @@ final class UuNavAndControlCenter extends FrameLayout {
     // Control Center Drawer Stack Renderer
     // =========================================================================
     private void navigateTo(SubPage next) {
+        if (activeDrawerScroll != null) {
+            pageScrollPositions.put(currentPage, activeDrawerScroll.getScrollY());
+        }
         backStack.push(currentPage);
         currentPage = next;
-        renderDrawerContent();
+        renderDrawerContent(true, 0, 0);
     }
 
     private void renderDrawerContent() {
+        boolean samePage = (renderedPage == currentPage);
+        int savedY = samePage && activeDrawerScroll != null ? activeDrawerScroll.getScrollY() : 0;
+        int savedQuickX = samePage && activeQuickScroll != null ? activeQuickScroll.getScrollX() : 0;
+        renderDrawerContent(!samePage, savedY, savedQuickX);
+    }
+
+    private void renderDrawerContent(boolean resetScroll, int restoreScrollY, int restoreQuickX) {
         Context ctx = getContext();
         drawerHost.removeAllViews();
-        liveNetworkRowsHost = null;
-        liveMoreRttText = null;
+        clearLiveDrawerRefs();
+        renderedPage = currentPage;
 
         LinearLayout outer = new LinearLayout(ctx);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -531,15 +657,50 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
 
         scroll.addView(body, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        activeDrawerScroll = scroll;
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
         outer.addView(scroll, sLp);
         drawerHost.addView(outer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        if (!resetScroll || restoreScrollY > 0) {
+            final int targetY = Math.max(0, restoreScrollY);
+            if (targetY > 0) {
+                final ScrollView targetScroll = scroll;
+                targetScroll.getViewTreeObserver().addOnPreDrawListener(
+                        new android.view.ViewTreeObserver.OnPreDrawListener() {
+                            @Override
+                            public boolean onPreDraw() {
+                                targetScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                                if (targetScroll == activeDrawerScroll) {
+                                    targetScroll.scrollTo(0, targetY);
+                                }
+                                return true;
+                            }
+                        });
+            }
+        }
+        if (restoreQuickX > 0 && activeQuickScroll != null) {
+            final int targetX = restoreQuickX;
+            final HorizontalScrollView targetQuick = activeQuickScroll;
+            targetQuick.getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            targetQuick.getViewTreeObserver().removeOnPreDrawListener(this);
+                            if (targetQuick == activeQuickScroll) {
+                                targetQuick.scrollTo(targetX, 0);
+                            }
+                            return true;
+                        }
+                    });
+        }
     }
 
     private void buildMainPage(Context ctx, LinearLayout body) {
         // 1. Horizontally scrollable Quick Action Strip
         HorizontalScrollView quickScroll = new HorizontalScrollView(ctx);
         quickScroll.setHorizontalScrollBarEnabled(false);
+        activeQuickScroll = quickScroll;
         LinearLayout strip = new LinearLayout(ctx);
         strip.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -647,17 +808,12 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // 4. Sub-Drawer Entry Card
         LinearLayout navCard = makeCard(ctx);
-        String qualityName = switch (videoSettings.selection.quality) {
-            case 0 -> "流畅";
-            case 2 -> "原画";
-            default -> "高清";
-        };
-        String dispSummary = qualityName + " · " + videoSettings.selection.frameRate + "FPS";
-        addNavRow(ctx, navCard, R.drawable.uu_ic_display, "显示", dispSummary, () -> navigateTo(SubPage.DISPLAY));
+        String dispSummary = formatDisplaySummary(videoSettings);
+        liveDisplaySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_display, "显示", dispSummary, () -> navigateTo(SubPage.DISPLAY));
         navCard.addView(UuTheme.divider(ctx, true));
 
         String secSummary = session.privacyScreenState().active() ? "隐私屏已开启" : "剪贴板同步";
-        addNavRow(ctx, navCard, R.drawable.uu_ic_security, "安全", secSummary, () -> navigateTo(SubPage.SECURITY));
+        liveSecuritySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_security, "安全", secSummary, () -> navigateTo(SubPage.SECURITY));
         navCard.addView(UuTheme.divider(ctx, true));
 
         int hidCount = listConnectedPeripherals().size();
@@ -1025,8 +1181,10 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     private void populateNetworkStatsRows(Context ctx, LinearLayout card, RemoteNetworkStatistics.Snapshot s) {
-        card.removeAllViews();
         if (s == null) {
+            card.removeAllViews();
+            liveNetworkRttHeaderText = null;
+            liveNetworkValueViews = null;
             card.addView(UuTheme.label(ctx, "正在采集实时链路数据…", 13, UuTheme.TEXT_SECONDARY_DARK, false));
             return;
         }
@@ -1034,18 +1192,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         RemoteNetworkStatistics.Traffic videoTraffic = (rep != null && rep.traffic.length > 0) ? rep.traffic[0] : null;
         RemoteNetworkStatistics.Traffic totalTraffic = (rep != null && rep.traffic.length > 3) ? rep.traffic[3] : null;
 
-        // Top highlight RTT header matching UU Network page
-        LinearLayout topRtt = new LinearLayout(ctx);
-        topRtt.setOrientation(LinearLayout.HORIZONTAL);
-        topRtt.setGravity(Gravity.CENTER_VERTICAL);
-        topRtt.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
-        topRtt.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_network, 0xFF4CDB90, 18));
-        TextView rttTv = UuTheme.label(ctx, "  网络延时：" + RemoteNetworkStatistics.latency(s.rtt), 14, Color.WHITE, true);
-        rttTv.setFontFeatureSettings("tnum");
-        topRtt.addView(rttTv);
-        card.addView(topRtt);
-        card.addView(UuTheme.divider(ctx, true));
-
+        String rttHeader = "  网络延时：" + RemoteNetworkStatistics.latency(s.rtt);
         String[][] rows = {
                 {"端到端帧延时", RemoteNetworkStatistics.latency(s.latency)},
                 {"实时帧率", s.fps + " FPS (" + s.resolution() + ")"},
@@ -1057,6 +1204,32 @@ final class UuNavAndControlCenter extends FrameLayout {
                 {"远端编码", s.remoteEncoder.isEmpty() ? "—" : s.remoteEncoder},
                 {"本地解码", s.localDecoder.isEmpty() ? "—" : s.localDecoder},
         };
+
+        // Update existing views in-place to keep scroll position and layout rock-steady on 1Hz ticks
+        if (liveNetworkRttHeaderText != null && liveNetworkValueViews != null
+                && liveNetworkValueViews.length == rows.length) {
+            liveNetworkRttHeaderText.setText(rttHeader);
+            for (int i = 0; i < rows.length; i++) {
+                liveNetworkValueViews[i].setText(rows[i][1]);
+            }
+            return;
+        }
+
+        card.removeAllViews();
+        // Top highlight RTT header matching UU Network page
+        LinearLayout topRtt = new LinearLayout(ctx);
+        topRtt.setOrientation(LinearLayout.HORIZONTAL);
+        topRtt.setGravity(Gravity.CENTER_VERTICAL);
+        topRtt.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
+        topRtt.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_network, 0xFF4CDB90, 18));
+        TextView rttTv = UuTheme.label(ctx, rttHeader, 14, Color.WHITE, true);
+        rttTv.setFontFeatureSettings("tnum");
+        liveNetworkRttHeaderText = rttTv;
+        topRtt.addView(rttTv);
+        card.addView(topRtt);
+        card.addView(UuTheme.divider(ctx, true));
+
+        liveNetworkValueViews = new TextView[rows.length];
         for (int i = 0; i < rows.length; i++) {
             LinearLayout r = new LinearLayout(ctx);
             r.setOrientation(LinearLayout.HORIZONTAL);
@@ -1066,6 +1239,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             TextView v = UuTheme.label(ctx, rows[i][1], 12.5f, Color.WHITE, false);
             v.setFontFeatureSettings("tnum");
             v.setGravity(Gravity.END);
+            liveNetworkValueViews[i] = v;
             r.addView(k, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 108), ViewGroup.LayoutParams.WRAP_CONTENT));
             r.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             card.addView(r);

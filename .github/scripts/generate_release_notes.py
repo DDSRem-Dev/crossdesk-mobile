@@ -158,7 +158,12 @@ def render_upstream_notes(release_notes_json: Path, base_version: str) -> str:
     return "\n".join(parts)
 
 
-def describe_artifact(name: str, android_signed: bool, macos_signed: bool) -> str:
+def describe_artifact(
+    name: str,
+    android_signed: bool,
+    macos_signed: bool,
+    android_signing_mode: str = "",
+) -> str:
     lower = name.lower()
     if lower == "sha256sums.txt":
         return "SHA-256 校验文件 / Checksums"
@@ -169,11 +174,17 @@ def describe_artifact(name: str, android_signed: bool, macos_signed: bool) -> st
         note = "Intel x64（Developer ID 已签名公证）" if macos_signed else "Intel x64（Ad-hoc 签名，详见安装说明）"
         return f"macOS 桌面端 — {note}"
     if "android" in lower and "debug" in lower and lower.endswith(".apk"):
-        return "Android (`arm64-v8a`) — Debug 测试包（CI 临时调试签名，可直接安装体验）"
+        return "Android (`arm64-v8a`) — Debug 测试包（调试签名）"
     if "android" in lower and "unsigned" in lower and lower.endswith(".apk"):
         return "Android (`arm64-v8a`) — Release 未签名包（需自签名后安装）"
     if "android" in lower and lower.endswith(".apk"):
-        note = "Release 正式签名包（可直接安装升级）" if android_signed else "Release APK"
+        mode = android_signing_mode.lower()
+        if mode == "keystore" or (not mode and android_signed):
+            note = "Release 签名包（项目发布密钥签名，可直接安装并覆盖升级）"
+        elif mode == "ephemeral":
+            note = "Release 签名包（免费自签名，可直接安装）"
+        else:
+            note = "Release APK"
         return f"Android (`arm64-v8a`) — {note}"
     if "ios" in lower and lower.endswith(".ipa"):
         return "iOS / iPadOS (`arm64`) — 未签名 IPA（需使用个人/团队开发证书自签名安装）"
@@ -203,6 +214,7 @@ def generate_artifacts_table(
     checksums_output: Path | None,
     android_signed: bool,
     macos_signed: bool,
+    android_signing_mode: str = "",
 ) -> str:
     if not artifacts_dir or not artifacts_dir.is_dir():
         return ""
@@ -223,7 +235,7 @@ def generate_artifacts_table(
     for path in files:
         digest = sha256_file(path)
         checksum_lines.append(f"{digest}  {path.name}")
-        desc = describe_artifact(path.name, android_signed, macos_signed)
+        desc = describe_artifact(path.name, android_signed, macos_signed, android_signing_mode)
         table_lines.append(
             f"| `{path.name}` | {desc} | {format_size(path.stat().st_size)} | `{digest[:12]}…` |"
         )
@@ -245,6 +257,7 @@ def build_release_notes(
     sha: str,
     android_signed: bool,
     macos_signed: bool,
+    android_signing_mode: str = "",
 ) -> str:
     base_version = normalize_base_version(tag or artifact_version)
     sections: list[str] = [f"# CrossDesk Mobile {tag or artifact_version}"]
@@ -279,23 +292,29 @@ def build_release_notes(
     if upstream_md:
         sections.append(upstream_md)
 
-    artifacts_md = generate_artifacts_table(artifacts_dir, checksums_output, android_signed, macos_signed)
+    artifacts_md = generate_artifacts_table(
+        artifacts_dir, checksums_output, android_signed, macos_signed, android_signing_mode
+    )
     if artifacts_md:
         sections.append(artifacts_md)
 
     # Installation & corresponding source notes
     ref = tag or sha or "main"
     repo_link = f"https://github.com/{repo}" if repo else "https://github.com/kunkundi/crossdesk"
+    mode = android_signing_mode.lower()
+    if mode == "keystore" or (not mode and android_signed):
+        android_note = "Release APK 已使用项目发布密钥完成 16 KB 对齐与签名，可直接安装并跨版本覆盖升级。"
+    elif mode == "ephemeral":
+        android_note = "Release APK 已通过免费自签名证书完成 16 KB 对齐与签名，可直接安装（配置持久化仓库签名 Secrets 后支持跨版本覆盖升级）。"
+    else:
+        android_note = "Release APK 可直接下载安装或按需重签。"
+
     source_lines = [
         "## 🔧 安装与源码说明 / Installation & Source",
         "",
         f"- **macOS**：安装 `.pkg` 后在「系统设置 → 隐私与安全性」中授予「辅助功能」与「录屏与系统录音」权限。"
         + ("" if macos_signed else "（未配置 Apple Developer ID 证书时，首次打开请在右键菜单选择「打开」或在隐私设置中放行。）"),
-        "- **Android**：" + (
-            "正式签名 APK 可直接安装并覆盖升级。"
-            if android_signed
-            else "未配置 Release 签名密钥时，可直接安装 Debug APK 体验，或使用自有密钥签名 Unsigned Release APK。"
-        ),
+        f"- **Android**：{android_note}",
         "- **iOS / iPadOS**：IPA 为未签名包，请使用个人或团队 Apple 证书重签安装，或参考源码自行通过 Xcode 构建。",
         f"- **对应源码**：[{ref}]({repo_link}/tree/{sha or ref})（克隆请附带 `--recurse-submodules`）。",
         f"- **构建指引**：[macOS]({repo_link}/blob/{sha or ref}/apps/desktop/MACOS_MAINTENANCE.md) · "
@@ -329,6 +348,10 @@ def run_self_test() -> None:
     assert "✨ 新增功能 / Features" in rendered
     assert "🐛 问题修复 / Bug Fixes" in rendered
     assert "**ui**: light mode" in rendered
+
+    assert "项目发布密钥签名" in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "keystore")
+    assert "免费自签名" in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "ephemeral")
+    assert "未签名" not in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "ephemeral")
     print("generate_release_notes.py self-test: PASS")
 
 
@@ -343,6 +366,7 @@ def main() -> None:
     parser.add_argument("--repo", default="")
     parser.add_argument("--sha", default="")
     parser.add_argument("--android-signed", default="false")
+    parser.add_argument("--android-signing-mode", default="")
     parser.add_argument("--macos-signed", default="false")
     args = parser.parse_args()
 
@@ -361,6 +385,7 @@ def main() -> None:
         sha=args.sha,
         android_signed=args.android_signed.lower() == "true",
         macos_signed=args.macos_signed.lower() == "true",
+        android_signing_mode=args.android_signing_mode,
     )
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
