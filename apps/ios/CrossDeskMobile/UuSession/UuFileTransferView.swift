@@ -73,11 +73,14 @@ struct UuFileTransferModalView: View {
         }
         .frame(width: containerSize.width, height: containerSize.height)
         .sheet(isPresented: $showingPhotoPicker) {
-            UuPhotoVideoPickerSheet { pickedURL in
-                if let url = pickedURL {
-                    session.sendFile(url)
-                    activeTab = 0
-                    controller.showToast("已加入发送队列：\(url.lastPathComponent)")
+            UuPhotoVideoPickerSheet { pickedURLs in
+                guard !pickedURLs.isEmpty else { return }
+                session.sendFiles(pickedURLs, generation: session.transfers.generation)
+                activeTab = 0
+                if pickedURLs.count == 1, let first = pickedURLs.first {
+                    controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                } else {
+                    controller.showToast("已加入发送队列（共 \(pickedURLs.count) 个文件）")
                 }
             }
         }
@@ -361,7 +364,24 @@ struct UuFileTransferModalView: View {
 
             Spacer(minLength: 6)
 
-            if !rec.sending, completed, let fileURL = rec.completedURL {
+            if rec.failed, rec.sending, !session.viewOnly,
+               session.transfers.items.contains(where: { $0.sending && $0.state == .failed && $0.name == rec.name }) {
+                Button {
+                    if session.retryFailedUuTransfer(named: rec.name) {
+                        activeTab = 0
+                        controller.showToast("已重新加入发送队列：\(rec.name)")
+                    }
+                } label: {
+                    Text(NSLocalizedString("重试", comment: ""))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(LGColors.onPrimaryGlassButton)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 34)
+                        .background(LGColors.coral, in: Capsule(style: .continuous))
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
+            } else if !rec.sending, completed, let fileURL = rec.completedURL {
                 let savedOnce = savedRecordIDs.contains(rec.id)
                 Button {
                     if savedOnce {
@@ -894,7 +914,7 @@ struct UuFileTransferModalView: View {
 // MARK: - UIKit Photo/Video Picker & Document Export Wrappers
 
 private struct UuPhotoVideoPickerSheet: UIViewControllerRepresentable {
-    let onPicked: (URL?) -> Void
+    let onPicked: ([URL]) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onPicked: onPicked)
@@ -902,7 +922,7 @@ private struct UuPhotoVideoPickerSheet: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var config = PHPickerConfiguration(photoLibrary: .shared())
-        config.selectionLimit = 1
+        config.selectionLimit = 0
         config.filter = .any(of: [.images, .videos])
         let picker = PHPickerViewController(configuration: config)
         picker.delegate = context.coordinator
@@ -912,35 +932,53 @@ private struct UuPhotoVideoPickerSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-        let onPicked: (URL?) -> Void
+        let onPicked: ([URL]) -> Void
 
-        init(onPicked: @escaping (URL?) -> Void) {
+        init(onPicked: @escaping ([URL]) -> Void) {
             self.onPicked = onPicked
         }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
             picker.dismiss(animated: true)
-            guard let provider = results.first?.itemProvider,
-                  provider.hasItemConformingToTypeIdentifier(UTType.item.identifier) else {
-                onPicked(nil)
+            let providers = results.map(\.itemProvider).filter {
+                $0.hasItemConformingToTypeIdentifier(UTType.item.identifier)
+            }
+            guard !providers.isEmpty else {
+                onPicked([])
                 return
             }
-            provider.loadFileRepresentation(forTypeIdentifier: UTType.item.identifier) { tempURL, _ in
-                guard let tempURL else {
-                    DispatchQueue.main.async { self.onPicked(nil) }
-                    return
+            let group = DispatchGroup()
+            let lock = NSLock()
+            var staged: [URL] = []
+            let stageDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("UuPickedMedia", isDirectory: true)
+            try? FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
+
+            for (index, provider) in providers.enumerated() {
+                group.enter()
+                provider.loadFileRepresentation(forTypeIdentifier: UTType.item.identifier) { tempURL, _ in
+                    defer { group.leave() }
+                    guard let tempURL else { return }
+                    let baseName = tempURL.lastPathComponent
+                    var dstURL = stageDir.appendingPathComponent(baseName)
+                    if FileManager.default.fileExists(atPath: dstURL.path) {
+                        let stem = dstURL.deletingPathExtension().lastPathComponent
+                        let ext = dstURL.pathExtension
+                        let unique = ext.isEmpty
+                            ? "\(stem)_\(index)_\(Int(Date().timeIntervalSince1970))"
+                            : "\(stem)_\(index)_\(Int(Date().timeIntervalSince1970)).\(ext)"
+                        dstURL = stageDir.appendingPathComponent(unique)
+                    }
+                    do {
+                        try FileManager.default.copyItem(at: tempURL, to: dstURL)
+                        lock.lock()
+                        staged.append(dstURL)
+                        lock.unlock()
+                    } catch {}
                 }
-                let stageDir = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("UuPickedMedia", isDirectory: true)
-                try? FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
-                let dstURL = stageDir.appendingPathComponent(tempURL.lastPathComponent)
-                try? FileManager.default.removeItem(at: dstURL)
-                do {
-                    try FileManager.default.copyItem(at: tempURL, to: dstURL)
-                    DispatchQueue.main.async { self.onPicked(dstURL) }
-                } catch {
-                    DispatchQueue.main.async { self.onPicked(nil) }
-                }
+            }
+            group.notify(queue: .main) {
+                self.onPicked(staged)
             }
         }
     }

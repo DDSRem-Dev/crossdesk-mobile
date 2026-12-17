@@ -8,6 +8,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13] - 2026-12-17
+
+### Synced — Upstream CrossDesk `v1.7.13`
+- **MiniRTC Submodule Upgrade (`ff248d37` → `c2447c88`)**: Adaptive bandwidth pacing across concurrent file transfers to protect remote video smoothness, improved weak-network first-frame arrival and DTLS recovery, transport feedback & RTP fragmentation fixes, and smoother audio/video under packet loss.
+- **Customizable Per-OS Modifier Key Mapping (iOS, Android & macOS Desktop, `#1086`)**: Added `mobile_keyboard_mapping` / `keyboard_mapper` presets (*原始按键* / *快捷键习惯* / *物理位置* / *自定义*) saved per remote OS and device, wired directly into the Control Center → Peripherals drawer (`KeyboardMappingDialog` on Android, `KeyboardMappingSheet` on iOS).
+- **External Hardware Keyboard → Remote IME Routing (iOS & Android, `#1079`, `#1104`)**: Hardware keyboards connected to phones/tablets now forward typing strokes directly to the remote Mac/Windows IME (`prefers_ime_keys`, Android pre-IME interception, iOS `UIResponder.pressesBegan` on both video canvas and sentinel IME bridge), while on-screen touch keyboards keep local IME composition.
+- **Portrait-Lock-Independent Mobile Auto-Rotate (`#1087`)**: Full-screen phone sessions now rotate automatically even when system portrait lock is enabled (`SCREEN_ORIENTATION_FULL_SENSOR` on Android, `CoreMotion` accelerometer on iOS with `NSMotionUsageDescription`), controlled by an in-session **自动旋转屏幕** toggle in Control Center → Display.
+- **Android Stylus & Windows Privacy Mode Click Compatibility (`#1096`)**: Differentiated quick stationary Android pen taps (left click with `mouse_click_compatibility`) from pressure/tilt native drawing strokes, and added `mouse_click_compatibility` on `libs/uu_session` touch tap releases so Windows privacy-screen clicks register reliably.
+- **Android 11+ System Keyboard Dismissal Fix (`#507`) & Lock-Screen Privacy Screen (`#1092`)**: Added `WindowInsetsAnimation.Callback` IME refresh feeding both upstream and UU keyboard layers, and enabled privacy-screen toggling on lock screens when supported by the host (`lock_screen_supported`).
+- **macOS Desktop Companion (`apps/desktop`)**: Lowered minimum macOS deployment target to **macOS 13.0** (`#1068`), synced macOS input modifier isolation & extended/media keys (`extended_keys.mm`, `#1072`), fixed Caps Lock IME recovery from Windows (`#1107`) and macOS clipboard image preservation (`#1048`), desktop game-mode toolbar auto-collapse (`#1112`), window work-area fitting (`#1091`), rejected-password retry guard (`#1102`), transient update-check retry (`#1106`), and **Vietnamese (`vi`)** localization across all platforms (`#1075`)—while preserving native macOS Mission Control Show Desktop (`CoreDockSendNotification`) and Apple Development signing.
+
+### Fixed — `v1.7.12` Parity & UU Session Layer Wiring (iOS & Android)
+- **Unified Privacy-First Clipboard Auto-Sync & Updated `PRIVACY.md` (`#476`)**: Removed the legacy persistent default-ON UU `clipboardAutoSync` bypass so Control Center → Security and the Manual Clipboard sheet share the single official session-scoped, default-OFF bidirectional clipboard sync toggle (auto-pausing in background/PiP and auto-disabling on View-Only/disconnect); updated bundled `PRIVACY.md` to `2026-12-15` (adding Roughtime, Windows auto-unlock, and opt-in clipboard sync disclosures).
+- **Wired All Settings Switches Into `libs/uu_session` & Active Sessions**:
+  - **Vertical Scroll Reversal (`invertWheel`, `#930`)**: Applied consistently across two-finger scroll, virtual mouse wheel strip, and physical mouse wheel on both iOS and Android.
+  - **iPad Apple Pencil Double-Tap Shortcuts & Palm Rejection (`#571`)**: Installed `UIPencilInteraction` (`RemoteShortcutStore.pencilDoubleTap`) and 0.3s post-lift palm rejection with coalesced pencil samples on `UuMultiTouchUIView`.
+  - **Control Center Disconnect-Lock Toggle & Copy Alignment (`#1059`)**: Wired Control Center → Security *"远程结束后，被控端锁屏"* into both Android and iOS disconnect confirmation flows (respecting host policy and multi-controller guards), and aligned iOS lock-failure copy with Android.
+  - **Separated Virtual Mouse Pin, Follow Pointer & Fixed Picture (`FIXED_PICTURE`)**: Separated `fixedMousePointer`, `mouseBarFollowsPointer`, and `fixedPicture` in `libs/uu_session`, `UuPrefs`, `UuPrefsStore`, and Control Center → Advanced so pinned-pointer viewport panning and edge auto-panning work independently.
+- **View-Only Remote Cursor & Host Cursor Position Sync (`#1030`, `#1033`)**: Forwarded host cursor coordinates and visual offsets into `libs/uu_session` and rendered remote cursors in View-Only mode on both Android and iOS.
+- **Android External Mouse, Touchpad & Game-Mode Pointer Capture (`#1027`, `#692`, `#955`)**: Wired buttonless touchpad two-finger scroll filtering (`CLASSIFICATION_TWO_FINGER_SWIPE`), Huawei/Honor `SynthesizedMouseWheel` + hover middle button + right-button Back remapping, and API 26+ Game Mode `requestPointerCapture` toggled via `Ctrl+Alt+Enter` or Control Center → Peripherals.
+- **File Transfer Retry & Multi-Select Photos (`#702`)**: Added one-tap **重试** buttons for failed outgoing transfers in `UuFileTransferView` on both Android and iOS, and enabled multi-selection (`selectionLimit = 0`) in the iOS photo/video picker.
+- **iOS Orientation Persistence (`#946`)**: Persisted in-session **旋转屏幕** and **自动旋转屏幕** choices to `session.preferences.orientation` across reconnects.
+
+### Build & CI
+- Updated macOS CI and Release workflows to `MACOSX_DEPLOYMENT_TARGET=13.0` (`min13` dependency caches) to match upstream macOS 13 support, and added Google Cloud Maven Central mirror fallback on Android Gradle HTTP 429 rate limits while preserving always-signed Android Release APKs.
+- Expanded `uu_session_test` with unit tests covering `invert_wheel`, `fixed_picture`, `fixed_mouse_pointer`, View-Only remote cursor sync, and `mouse_click_compatibility`.
+
 ## [1.7.12.2] - 2026-12-16
 
 ### Fixed — Android Control Center Scrolling

@@ -45,6 +45,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         void onKeyboardOcclusionChanged(int keyboardTopPx);
         void onPanelVisibilityChanged(boolean visible);
         default void onModalStateChanged(boolean open) {}
+        default boolean onPreImeKeyEvent(KeyEvent event) { return false; }
         void onToast(String message);
     }
 
@@ -153,6 +154,10 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     boolean isImeProxyFocused() {
         return panelVisible && activeTab == TAB_IME && imeProxyEdit.hasFocus();
+    }
+
+    boolean prepareRemoteKeyForImeProxy() {
+        return imeProxyEdit.prepareRemoteKey();
     }
 
     void setHostPlatform(String platform) {
@@ -500,6 +505,20 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             setText(SENTINEL);
             setSelection(SENTINEL.length());
             resetting = false;
+        }
+
+        boolean prepareRemoteKey() {
+            if (!composingPreview.isEmpty()) return false;
+            resetSentinel();
+            return true;
+        }
+
+        @Override
+        public boolean dispatchKeyEventPreIme(KeyEvent event) {
+            if (hasFocus() && callbacks.onPreImeKeyEvent(event)) {
+                return true;
+            }
+            return super.dispatchKeyEventPreIme(event);
         }
 
         @Override

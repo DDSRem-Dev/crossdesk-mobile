@@ -25,6 +25,16 @@ NS_ASSUME_NONNULL_BEGIN
                               mouseFollow:(BOOL)mouseFollows
                             antiOcclusion:(BOOL)antiOcclusion;
 
+- (void)setPointerOptionsWithInvertWheel:(BOOL)invertWheel
+                       fixedMousePointer:(BOOL)fixedMousePointer
+                            fixedPicture:(BOOL)fixedPicture;
+- (NSString *)syncRemoteCursorU:(float)u v:(float)v;
+- (NSString *)triggerButtonClick:(NSInteger)button
+                               u:(float)u
+                               v:(float)v
+                useCurrentCursor:(BOOL)useCurrentCursor
+                           nowMs:(int64_t)nowMs;
+
 - (void)setHostCapabilitiesForPlatform:(NSString *)platform
                          relativeMouse:(BOOL)relMouse
                           preciseWheel:(BOOL)preciseWheel

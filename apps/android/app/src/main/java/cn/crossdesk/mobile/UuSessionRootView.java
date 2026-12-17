@@ -44,6 +44,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     interface HostCallbacks {
         void onRequestDisconnect();
         void onToggleRotateScreen();
+        boolean isAutoRotateEnabled();
+        void setAutoRotateEnabled(boolean enabled);
         void onSetOnboardingLandscapeLock(boolean lockLandscape);
         boolean isAudioMuted();
         void onToggleAudioMute();
@@ -54,7 +56,15 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         void onChangeVideoSetting(int field, int value);
         void onRetryVideoSettings();
         void onTogglePrivacyScreen();
+        boolean isClipboardSyncEnabled();
+        void setClipboardSyncEnabled(boolean enabled);
         void onOpenManualClipboard();
+        void onSyncPointerSettingsToHostDefaults(boolean invertWheel, boolean fixedMousePointer,
+                                                 boolean followPointer, boolean fixedPicture);
+        boolean isKeyboardMappingCustom();
+        void onOpenKeyboardMapping();
+        boolean onPreImeKeyEvent(KeyEvent event);
+        void onPhysicalKeyPrefsChanged(boolean rightCtrlToWin, boolean altCapsToTab);
         void onPickPhotosAndVideos();
         void onPickAnyFile();
         void onSaveReceivedFile(File file);
@@ -94,6 +104,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     private String hostDisplayName = "";
     private String hostPlatform = "windows";
+    private int selectedDisplayIndex = 0;
     private boolean remoteServiceAvailable = false;
     private boolean pictureInPicture = false;
     private boolean onboardingOpen = false;
@@ -178,6 +189,11 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                     }
 
                     @Override
+                    public boolean onPreImeKeyEvent(KeyEvent event) {
+                        return hostCallbacks.onPreImeKeyEvent(event);
+                    }
+
+                    @Override
                     public void onToast(String message) {
                         hostCallbacks.onToast(message);
                     }
@@ -195,6 +211,16 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             @Override
             public void onToggleRotateScreen() {
                 hostCallbacks.onToggleRotateScreen();
+            }
+
+            @Override
+            public boolean isAutoRotateEnabled() {
+                return hostCallbacks.isAutoRotateEnabled();
+            }
+
+            @Override
+            public void setAutoRotateEnabled(boolean enabled) {
+                hostCallbacks.setAutoRotateEnabled(enabled);
             }
 
             @Override
@@ -300,6 +326,16 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             }
 
             @Override
+            public boolean isClipboardSyncEnabled() {
+                return hostCallbacks.isClipboardSyncEnabled();
+            }
+
+            @Override
+            public void setClipboardSyncEnabled(boolean enabled) {
+                hostCallbacks.setClipboardSyncEnabled(enabled);
+            }
+
+            @Override
             public void onOpenManualClipboard() {
                 hostCallbacks.onOpenManualClipboard();
             }
@@ -334,6 +370,26 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             @Override
             public void onPhysicalKeySettingsUpdated() {
                 syncPhysicalKeySettingsToEngine();
+            }
+
+            @Override
+            public boolean isKeyboardMappingCustom() {
+                return hostCallbacks.isKeyboardMappingCustom();
+            }
+
+            @Override
+            public void onOpenKeyboardMapping() {
+                hostCallbacks.onOpenKeyboardMapping();
+            }
+
+            @Override
+            public boolean isGameMouseCaptured() {
+                return viewportCanvas.isGameMouseCaptured();
+            }
+
+            @Override
+            public void onToggleGameMouseCapture() {
+                toggleGameMouseCapture();
             }
         });
         addView(navAndDrawer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -495,6 +551,15 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 prefs.persistentModifierLock(),
                 prefs.virtualMouseFollowsPointer(),
                 prefs.adaptiveAntiOcclusion());
+        engine.setPointerOptions(
+                prefs.invertWheel(),
+                prefs.fixedMousePointer(),
+                prefs.fixedPicture());
+        hostCallbacks.onSyncPointerSettingsToHostDefaults(
+                prefs.invertWheel(),
+                prefs.fixedMousePointer(),
+                prefs.virtualMouseFollowsPointer(),
+                prefs.fixedPicture());
     }
 
     private void syncPhysicalKeySettingsToEngine() {
@@ -502,6 +567,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 prefs.rightCtrlToWin(),
                 prefs.rightAltToEsc(),
                 prefs.leftAltCapsToTab());
+        hostCallbacks.onPhysicalKeyPrefsChanged(prefs.rightCtrlToWin(), prefs.leftAltCapsToTab());
     }
 
     private void syncHostCapabilitiesToEngine() {
@@ -536,6 +602,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean allowVkRuntime = prefs.keymappingEnabled() && !session.isViewOnly()
                 && !fullModalOpen && !kbDockedOpen;
         vkLayer.setRuntimeKeymappingActive(allowVkRuntime);
+        if (!allowVkRuntime || navAndDrawer.isControlCenterOpen()) {
+            viewportCanvas.releaseGameMouseCapture();
+        }
         updateNetworkHudVisibility();
     }
 
@@ -709,6 +778,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         if (platform != null && !platform.isEmpty()) {
             this.hostPlatform = platform;
         }
+        this.selectedDisplayIndex = Math.max(0, selectedDisplay);
         this.remoteServiceAvailable = serviceAvailable;
         syncHostCapabilitiesToEngine();
         syncControlModeAndKeymapping();
@@ -731,8 +801,47 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         pushMetricsToEngine();
     }
 
-    void onCursorChanged(int shape, RemoteCursorBitmap bitmap) {
+    void onCursorChanged(int shape, RemoteCursorBitmap bitmap, boolean positionUpdate,
+                         int cursorDisplay, float cursorX, float cursorY) {
         viewportCanvas.setCursor(shape, bitmap);
+        if (positionUpdate) {
+            boolean valid = cursorDisplay == selectedDisplayIndex && cursorX >= 0f && cursorY >= 0f;
+            viewportCanvas.setHostCursor(valid, cursorX, cursorY);
+        }
+    }
+
+    void onFilesChanged() {
+        fileTransferLayer.onFilesChanged();
+    }
+
+    void onKeyboardMappingChanged() {
+        navAndDrawer.refreshIfOpen();
+    }
+
+    boolean toggleGameMouseCapture() {
+        boolean captured = viewportCanvas.toggleGameMouseCapture(isKeymappingActive());
+        if (isKeymappingActive()) {
+            hostCallbacks.onToast(captured
+                    ? L10n.tr("已捕获鼠标，按 Ctrl+Alt+Enter 退出")
+                    : L10n.tr("已释放鼠标捕获"));
+        }
+        return captured;
+    }
+
+    void handleHardwareRightButtonBack(int deviceId, boolean down) {
+        viewportCanvas.handleHardwareRightButtonBack(deviceId, down);
+    }
+
+    boolean capturePhysicalKeyInEditorIfOpen(KeyEvent event) {
+        return !pictureInPicture && keyboardLayer.capturePhysicalKeyInEditorIfOpen(event);
+    }
+
+    boolean prepareRemoteKeyForImeProxy() {
+        return keyboardLayer.prepareRemoteKeyForImeProxy();
+    }
+
+    boolean isRightAltToEscEnabled() {
+        return prefs.rightAltToEsc();
     }
 
     void onVideoSettingsChanged(RemoteVideoSettings settings) {
@@ -780,48 +889,17 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         navAndDrawer.onPrivacyStateChanged(ps);
     }
 
-    void onRemoteClipboard(String text) {
-        if (text == null || text.isEmpty() || session.isViewOnly()) return;
-        if (!prefs.clipboardAutoSync()) return;
-        if (text.equals(lastSyncedClipboard)) return;
-        try {
-            ClipboardManager cm = getContext().getSystemService(ClipboardManager.class);
-            if (cm != null) {
-                lastSyncedClipboard = text;
-                cm.setPrimaryClip(ClipData.newPlainText("CrossDesk", text));
-                if (!prefs.suppressClipboardToast() && !pictureInPicture) {
-                    showClipboardSyncBanner("已自动同步电脑剪贴板内容到本机");
-                }
-            }
-        } catch (Exception ignored) {
-        }
+    void onClipboardSyncChanged() {
+        navAndDrawer.refreshIfOpen();
     }
 
-    void syncLocalClipboardToRemoteIfNeeded() {
-        if (!prefs.clipboardAutoSync() || session.isViewOnly() || session.isClosed() || pictureInPicture) {
-            return;
-        }
-        try {
-            ClipboardManager cm = getContext().getSystemService(ClipboardManager.class);
-            if (cm == null) return;
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return;
-            for (int i = 0; i < clip.getItemCount(); i++) {
-                CharSequence cs = clip.getItemAt(i).getText();
-                if (!TextUtils.isEmpty(cs)) {
-                    String localText = cs.toString();
-                    if (localText.indexOf('\0') >= 0 || localText.equals(lastSyncedClipboard)) {
-                        return;
-                    }
-                    byte[] utf8 = localText.getBytes(StandardCharsets.UTF_8);
-                    if (utf8.length > 0 && utf8.length <= NativeSession.MAX_CLIPBOARD_BYTES) {
-                        lastSyncedClipboard = localText;
-                        session.sendClipboard(utf8);
-                    }
-                    return;
-                }
-            }
-        } catch (SecurityException ignored) {
+    void onRemoteClipboard(String text) {
+        if (text == null || text.isEmpty() || session.isViewOnly()) return;
+        if (!hostCallbacks.isClipboardSyncEnabled()) return;
+        if (text.equals(lastSyncedClipboard)) return;
+        lastSyncedClipboard = text;
+        if (!prefs.suppressClipboardToast() && !pictureInPicture) {
+            showClipboardSyncBanner("已自动同步电脑剪贴板内容到本机");
         }
     }
 

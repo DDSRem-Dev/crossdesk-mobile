@@ -223,6 +223,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   void HandlePrivacy();
   void SyncPrivacyScreenSettings();
   void HandleScreenLock();
+  bool PrivacyDisplaysOff() const;
   bool HasOtherLockControllers() const {  // Caller holds connection_status_mutex_.
 #ifdef _WIN32
     if (frontend_lan_controller_ || (unattended_host_ && id_router_.HasGuiSessions())) return true;
@@ -312,10 +313,12 @@ class GuiRuntime : protected gui_detail::GuiState {
   void WaitForSessionCleanup();
   std::shared_ptr<RemoteSession> FindRemoteSession(
       const std::string& remote_id);
+  enum class KeyboardSource { Physical, RemoteCommand };
   // UI thread: send mapped mouse/keyboard input to the current control target,
   // or every connected session while that target leads DeskHub group control.
   void SendRemoteInput(RemoteAction action, float wheel_delta = 0,
-                       bool precise_scroll = false, const std::string& relay_target = {});
+                       bool precise_scroll = false, const std::string& relay_target = {},
+                       KeyboardSource source = KeyboardSource::Physical);
   InputOutcome ApplyRemoteInput(const std::string& remote_id, const RemoteAction& action);
   void HandleAutomation(const std::string& remote_id, const nlohmann::json& request);
   DesktopAutomation desktop_automation_;
@@ -364,6 +367,10 @@ class GuiRuntime : protected gui_detail::GuiState {
   PrivacyController privacy_;
   // Set before initializing callbacks; immutable for the process lifetime.
   bool unattended_host_ = false;
+#if CROSSDESK_HAS_DEVICE_CLI
+  bool UpdateMaintenanceActive() const;
+  bool device_cli_only_ = false;
+#endif
   bool managed_host_frontend_ = false;
   bool UsesHostMirror(const std::string& id) const;
 #ifdef _WIN32
@@ -459,7 +466,6 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool ForwardUserSessionData(const std::string& id, const std::string& stream,
                               const char* data, size_t size, bool trusted);
   void PublishLocalHostStatus();
-  bool UpdateMaintenanceActive() const;
   void SendLocalHostHello();
   bool SendLocalHostCommand(nlohmann::json message);
 #endif
@@ -473,6 +479,9 @@ class GuiRuntime : protected gui_detail::GuiState {
   AnnouncementInbox announcements_;
   PrivacySessionPolicy privacy_sessions_;
   DisconnectLockPolicy disconnect_lock_;
+#ifdef _WIN32
+  std::shared_ptr<void> privacy_restore_hold_;  // connection_status_mutex_
+#endif
   struct PendingDisconnectLock {
     std::string id;
     uint32_t request;

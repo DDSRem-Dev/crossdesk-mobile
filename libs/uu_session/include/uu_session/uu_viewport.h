@@ -56,6 +56,8 @@ class UuViewport {
   void SetCursorNormalized(float u, float v);
   void SetCursorVisible(bool visible) { cursor_visible_ = visible; }
   bool CursorVisible() const { return cursor_visible_; }
+  void SetFixedMousePointer(bool pinned) { fixed_mouse_pointer_ = pinned; }
+  void SetFixedPicture(bool fixed) { fixed_picture_ = fixed; }
 
   // Space B: VKWidget parent-percentage coordinate transform [0, 100] <-> top-left px.
   static std::pair<float, float> VkPercentToTopLeftPx(
@@ -83,6 +85,8 @@ class UuViewport {
   bool quick_zoom_active_ = false;
   bool awaiting_new_geometry_ = false;
   bool cursor_visible_ = true;
+  bool fixed_mouse_pointer_ = false;
+  bool fixed_picture_ = false;
   float cursor_u_ = 0.5f;
   float cursor_v_ = 0.5f;
   float last_focus_u_ = 0.5f;

@@ -121,8 +121,9 @@ void UuGestureArbiter::EmitWheel(float u, float v, int dx_units, int dy_units,
     }
     out.push_back(std::move(cmd));
   };
+  const int v_units = invert_wheel_ ? -dy_units : dy_units;
   push_axis(crossdesk::MouseFlag::wheel_horizontal, dx_units);
-  push_axis(crossdesk::MouseFlag::wheel_vertical, dy_units);
+  push_axis(crossdesk::MouseFlag::wheel_vertical, v_units);
 }
 
 void UuGestureArbiter::ScheduleTapClick(LedgerMouseButton button, float u, float v, bool relative,
@@ -838,6 +839,12 @@ int64_t UuGestureArbiter::Tick(int64_t now_ms, const EnhancementSwitches& switch
     if (now_ms >= it->release_at_ms) {
       if (auto rel =
               ledger.ReleaseMouseSlot(InputSourceKind::TouchGesture, 0, it->slot, it->u, it->v)) {
+        if (it->button == LedgerMouseButton::Left && !it->relative &&
+            rel->kind == OutboundCommand::Kind::SendWireAction &&
+            rel->wire_action.type == crossdesk::ControlType::mouse &&
+            rel->wire_action.m.flag == crossdesk::MouseFlag::left_up) {
+          rel->wire_action.mouse_click_compatibility = true;
+        }
         out.push_back(std::move(*rel));
       }
       it = pending_clicks_.erase(it);
@@ -953,6 +960,30 @@ void UuGestureArbiter::OnVirtualMouseWheelDelta(float dy_px, UuViewport& viewpor
     const auto snap = viewport.Snapshot();
     EmitWheel(snap.cursor_norm_u, snap.cursor_norm_v, 0, units, out);
   }
+}
+
+void UuGestureArbiter::TriggerButtonClick(LedgerMouseButton button, float u, float v,
+                                          bool use_current_cursor, int64_t now_ms,
+                                          UuViewport& viewport, ReleaseLedger& ledger,
+                                          std::vector<OutboundCommand>& out) {
+  if (mode_ == SessionControlMode::ViewOnly) return;
+  float target_u = u;
+  float target_v = v;
+  if (use_current_cursor) {
+    const auto snap = viewport.Snapshot();
+    target_u = snap.cursor_norm_u;
+    target_v = snap.cursor_norm_v;
+  } else {
+    viewport.SetCursorNormalized(u, v);
+    const auto snap = viewport.Snapshot();
+    target_u = snap.cursor_norm_u;
+    target_v = snap.cursor_norm_v;
+  }
+  ScheduleTapClick(button, target_u, target_v, false, now_ms, ledger, out);
+  OutboundCommand vp_cmd;
+  vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+  vp_cmd.viewport = viewport.Snapshot();
+  out.push_back(std::move(vp_cmd));
 }
 
 void UuGestureArbiter::OnPhysicalMouseMove(int32_t device_id, float x_or_dx, float y_or_dy,

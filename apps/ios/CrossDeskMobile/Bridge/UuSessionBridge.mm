@@ -56,6 +56,24 @@ std::string FromNS(NSString *s) {
   _ctx->SetEnhancements(longPressRight, floatingKb, persistentMod, mouseFollows, antiOcclusion);
 }
 
+- (void)setPointerOptionsWithInvertWheel:(BOOL)invertWheel
+                       fixedMousePointer:(BOOL)fixedMousePointer
+                            fixedPicture:(BOOL)fixedPicture {
+  _ctx->SetPointerOptions(invertWheel, fixedMousePointer, fixedPicture);
+}
+
+- (NSString *)syncRemoteCursorU:(float)u v:(float)v {
+  return ToNS(_ctx->SyncRemoteCursor(u, v));
+}
+
+- (NSString *)triggerButtonClick:(NSInteger)button
+                               u:(float)u
+                               v:(float)v
+                useCurrentCursor:(BOOL)useCurrentCursor
+                           nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->TriggerButtonClick(static_cast<int>(button), u, v, useCurrentCursor, nowMs));
+}
+
 - (void)setHostCapabilitiesForPlatform:(NSString *)platform
                          relativeMouse:(BOOL)relMouse
                           preciseWheel:(BOOL)preciseWheel

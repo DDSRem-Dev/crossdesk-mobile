@@ -161,8 +161,38 @@ std::string UuBridgeContext::UpdateMetrics(float density, float slop, int cw, in
 void UuBridgeContext::SetEnhancements(bool long_press_right, bool floating_kb, bool persistent_mod,
                                       bool mouse_follows, bool anti_occlusion) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->facade.SetEnhancementSwitches(
-      {long_press_right, floating_kb, persistent_mod, mouse_follows, anti_occlusion});
+  EnhancementSwitches next = impl_->facade.Switches();
+  next.single_finger_long_press_right_click = long_press_right;
+  next.floating_resizable_keyboard = floating_kb;
+  next.persistent_modifier_lock = persistent_mod;
+  next.virtual_mouse_follows_pointer = mouse_follows;
+  next.adaptive_anti_occlusion = anti_occlusion;
+  impl_->facade.SetEnhancementSwitches(next);
+}
+
+void UuBridgeContext::SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer,
+                                        bool fixed_picture) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetPointerOptions(invert_wheel, fixed_mouse_pointer, fixed_picture);
+}
+
+std::string UuBridgeContext::SyncRemoteCursor(float u, float v) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SyncRemoteCursorNormalized(u, v);
+  return impl_->Drain();
+}
+
+std::string UuBridgeContext::TriggerButtonClick(int button, float u, float v,
+                                                bool use_current_cursor, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  LedgerMouseButton btn = LedgerMouseButton::Left;
+  if (button == 2) {
+    btn = LedgerMouseButton::Right;
+  } else if (button == 3) {
+    btn = LedgerMouseButton::Middle;
+  }
+  impl_->facade.TriggerButtonClick(btn, u, v, use_current_cursor, now_ms);
+  return impl_->Drain();
 }
 
 void UuBridgeContext::SetHostCapabilities(const std::string& platform_str, bool rel_mouse,

@@ -110,6 +110,15 @@ final class UuPrefsStore: ObservableObject {
     @Published var virtualMouseFollowsPointer: Bool {
         didSet { ud.set(virtualMouseFollowsPointer, forKey: "uu.ios.mouse_follows_ptr") }
     }
+    @Published var fixedMousePointer: Bool {
+        didSet { ud.set(fixedMousePointer, forKey: "uu.ios.fixed_mouse_ptr") }
+    }
+    @Published var invertWheel: Bool {
+        didSet { ud.set(invertWheel, forKey: "uu.ios.invert_wheel") }
+    }
+    @Published var fixedPicture: Bool {
+        didSet { ud.set(fixedPicture, forKey: "uu.ios.fixed_picture") }
+    }
     @Published var adaptiveAntiOcclusion: Bool {
         didSet { ud.set(adaptiveAntiOcclusion, forKey: "uu.ios.anti_occlusion") }
     }
@@ -176,6 +185,9 @@ final class UuPrefsStore: ObservableObject {
         floatingKeyboardScale = min(1.0, max(0.75, ud.object(forKey: "uu.ios.d5_floating_kb_scale") as? Double ?? 0.90))
         persistentModifierLock = ud.bool(forKey: "uu.ios.d5_persistent_mod")
         virtualMouseFollowsPointer = ud.bool(forKey: "uu.ios.mouse_follows_ptr")
+        fixedMousePointer = ud.bool(forKey: "uu.ios.fixed_mouse_ptr")
+        invertWheel = ud.bool(forKey: "uu.ios.invert_wheel")
+        fixedPicture = ud.bool(forKey: "uu.ios.fixed_picture")
         adaptiveAntiOcclusion = ud.object(forKey: "uu.ios.anti_occlusion") as? Bool ?? true
         showNetworkHud = ud.bool(forKey: "uu.ios.show_network_hud")
         lockOnDisconnect = ud.bool(forKey: "uu.ios.lock_on_disconnect")
@@ -349,7 +361,10 @@ final class UuPrefsStore: ObservableObject {
                 : UuSessionController.modeNormalTouch
         }
         virtualMouseVisible = preferences.virtualMouseVisible
-        virtualMouseFollowsPointer = preferences.fixedMousePointer || preferences.mouseBarFollowsPointer
+        fixedMousePointer = preferences.fixedMousePointer
+        virtualMouseFollowsPointer = preferences.mouseBarFollowsPointer
+        invertWheel = preferences.invertWheel
+        fixedPicture = preferences.fixedPicture
         keymappingEnabled = preferences.gameMode
     }
 
@@ -469,6 +484,7 @@ final class UuSessionController: ObservableObject {
     static let sysCtrlAltDel = 4
 
     let bridge = UuSessionBridge()
+    let physicalKeyboard = RemotePhysicalKeyboard()
     @Published var viewport = UuViewportSnapshot()
     @Published var keyboardPanelVisible = false
     @Published var shortcutEditorOpen = false
@@ -495,10 +511,14 @@ final class UuSessionController: ObservableObject {
     func attach(session: RemoteSessionModel, prefs: UuPrefsStore) {
         self.session = session
         self.prefs = prefs
+        physicalKeyboard.send = { [weak session] code, down in
+            session?.sendKeyState(code, isDown: down)
+        }
         prefs.syncFromSessionPreferences(session.preferences)
         hapticGen.prepare()
         syncSettingsFromPrefs()
         syncHostCapabilities()
+        syncKeyboardMappingState()
         loadActivePlanFromPrefs()
         setupGameControllerObservers()
     }
@@ -506,11 +526,55 @@ final class UuSessionController: ObservableObject {
     func detach() {
         tickTimer?.invalidate()
         tickTimer = nil
+        physicalKeyboard.releaseAll()
         for obs in gcObservers {
             NotificationCenter.default.removeObserver(obs)
         }
         gcObservers.removeAll()
         dispatchBatch(bridge.onPauseOrBackground(Self.nowMs()))
+    }
+
+    func syncKeyboardMappingState() {
+        guard let session else { return }
+        let customActive = !session.keyboardProfile.isEmpty && !(prefs?.keymappingEnabled ?? false)
+        physicalKeyboard.swapCtrlAndCommand = !customActive && session.swapCtrlAndCommand
+        physicalKeyboard.mappedTypingKeys = customActive ? session.mappedTypingKeys : []
+        physicalKeyboard.mappedShortcuts = customActive ? session.mappedShortcuts : []
+    }
+
+    func syncRemoteCursor(_ position: CGPoint?) {
+        guard let pos = position else { return }
+        dispatchBatch(bridge.syncRemoteCursorU(Float(pos.x), v: Float(pos.y)))
+    }
+
+    @MainActor
+    func handleHardwarePresses(_ presses: Set<UIPress>, down: Bool,
+                               allowNewPress: (UIKeyboardHIDUsage) -> Bool = { _ in true }) -> Set<UIPress> {
+        guard let session, session.isConnected, !session.viewOnly else {
+            if !down { physicalKeyboard.releaseAll() }
+            return presses
+        }
+        syncKeyboardMappingState()
+        let customActive = !session.keyboardProfile.isEmpty && !(prefs?.keymappingEnabled ?? false)
+        var filtered = presses
+        if !customActive, let prefs {
+            for press in presses {
+                guard let usage = press.key?.keyCode else { continue }
+                if prefs.rightAltToEsc && usage == .keyboardRightAlt {
+                    session.sendKeyState(0x1B, isDown: down)
+                    filtered.remove(press)
+                } else if prefs.rightCtrlToWin && usage == .keyboardRightControl {
+                    session.sendKeyState(0x5B, isDown: down)
+                    filtered.remove(press)
+                } else if prefs.leftAltCapsToTab && usage == .keyboardCapsLock
+                            && (physicalKeyboard.shortcutHeld || press.key?.modifierFlags.contains(.alternate) == true) {
+                    session.sendKeyState(0x09, isDown: down)
+                    filtered.remove(press)
+                }
+            }
+        }
+        if filtered.isEmpty { return [] }
+        return physicalKeyboard.unhandledPresses(filtered, down: down, allowNewPress: allowNewPress)
     }
 
     func syncSettingsFromPrefs() {
@@ -521,6 +585,11 @@ final class UuSessionController: ObservableObject {
             persistentModifier: prefs.persistentModifierLock,
             mouseFollow: prefs.virtualMouseFollowsPointer,
             antiOcclusion: prefs.adaptiveAntiOcclusion
+        )
+        bridge.setPointerOptionsWithInvertWheel(
+            prefs.invertWheel,
+            fixedMousePointer: prefs.fixedMousePointer,
+            fixedPicture: prefs.fixedPicture
         )
         bridge.setPhysicalKeySettingsWithRightCtrlToWin(
             prefs.rightCtrlToWin,
@@ -622,6 +691,7 @@ final class UuSessionController: ObservableObject {
     func onPauseOrBackground() {
         tickTimer?.invalidate()
         tickTimer = nil
+        physicalKeyboard.releaseAll()
         dispatchBatch(bridge.onPauseOrBackground(Self.nowMs()))
     }
 
@@ -788,6 +858,7 @@ final class UuSessionController: ObservableObject {
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 if name == .GCMouseDidDisconnect || name == .GCKeyboardDidDisconnect {
+                    self.physicalKeyboard.releaseAll()
                     self.dispatchBatch(self.bridge.onDeviceDisconnected(1))
                 }
                 self.refreshConnectedPeripherals()
@@ -806,7 +877,6 @@ final class UuSessionController: ObservableObject {
         }
         if let kb = GCKeyboard.coalesced {
             names.append((kb.vendorName ?? "外接键盘") + " (键盘)")
-            bindGCKeyboard(kb)
         }
         connectedPeripheralNames = names
     }
@@ -842,15 +912,6 @@ final class UuSessionController: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(2, deviceId: 1, a: xValue, b: yValue, flag: false))
-            }
-        }
-    }
-
-    private func bindGCKeyboard(_ keyboard: GCKeyboard) {
-        keyboard.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.dispatchBatch(self.bridge.onPhysicalKeyIosHid(Int(keyCode.rawValue), deviceId: 1, isDown: pressed))
             }
         }
     }

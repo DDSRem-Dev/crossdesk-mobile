@@ -58,6 +58,27 @@ JNIEXPORT void JNICALL UU_JNI(nSetEnhancements)(
   }
 }
 
+JNIEXPORT void JNICALL UU_JNI(nSetPointerOptions)(
+    JNIEnv*, jclass, jlong handle, jboolean invert_wheel, jboolean fixed_mouse_pointer,
+    jboolean fixed_picture) {
+  if (auto* ctx = Ctx(handle)) {
+    ctx->SetPointerOptions(invert_wheel, fixed_mouse_pointer, fixed_picture);
+  }
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nSyncRemoteCursor)(
+    JNIEnv* env, jclass, jlong handle, jfloat u, jfloat v) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->SyncRemoteCursor(u, v) : "[]");
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nTriggerButtonClick)(
+    JNIEnv* env, jclass, jlong handle, jint button, jfloat u, jfloat v,
+    jboolean use_current_cursor, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->TriggerButtonClick(button, u, v, use_current_cursor, now_ms) : "[]");
+}
+
 JNIEXPORT void JNICALL UU_JNI(nSetHostCapabilities)(
     JNIEnv* env, jclass, jlong handle, jstring platform_str, jboolean rel_mouse,
     jboolean precise_wheel, jboolean native_touch, jboolean text_input, jboolean win_service) {

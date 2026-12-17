@@ -143,14 +143,26 @@ struct MobileSessionPreferences: Codable {
         get { storedSwapCtrlAndCommand ?? false }
         set { storedSwapCtrlAndCommand = newValue }
     }
+    // Keep the Windows/Linux shortcut preference from silently changing Mac sessions.
+    private var storedSwapMacCtrlCmd: Bool?
+    var swapMacCtrlCmd: Bool {
+        get { storedSwapMacCtrlCmd ?? false }
+        set { storedSwapMacCtrlCmd = newValue }
+    }
     private static let orientationKey = "crossdesk.mobile.session-orientation"
     private var storedAutoRotate: Bool?
     private var storedOrientation: SessionOrientation?
     var orientation: SessionOrientation {
-        if let storedOrientation { return storedOrientation }
-        // Only the original landscape switch explicitly requested landscape.
-        if let storedAutoRotate { return storedAutoRotate ? .automatic : .portrait }
-        return UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape") ? .landscapeRight : .automatic
+        get {
+            if let storedOrientation { return storedOrientation }
+            // Only the original landscape switch explicitly requested landscape.
+            if let storedAutoRotate { return storedAutoRotate ? .automatic : .portrait }
+            return UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape") ? .landscapeRight : .automatic
+        }
+        set {
+            storedOrientation = newValue
+            storedAutoRotate = (newValue == .automatic)
+        }
     }
     @MainActor var autoRotate: Bool {
         get { orientation == .automatic }
@@ -185,6 +197,7 @@ struct MobileSessionPreferences: Codable {
                     storedMouseBarFollowsPointer: defaults.bool(forKey: "crossdesk.mobile.mouse-bar-follows-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
                     storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
+                    storedSwapMacCtrlCmd: defaults.bool(forKey: "crossdesk.mobile.swap-mac-ctrl-cmd"),
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool,
                     storedOrientation: defaults.string(forKey: orientationKey).flatMap(SessionOrientation.init(rawValue:)),
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
@@ -208,6 +221,7 @@ struct MobileSessionPreferences: Codable {
         defaults.set(mouseBarFollowsPointer, forKey: "crossdesk.mobile.mouse-bar-follows-pointer")
         defaults.set(invertWheel, forKey: "crossdesk.mobile.invert-wheel")
         defaults.set(swapCtrlAndCommand, forKey: "crossdesk.mobile.swap-ctrl-command")
+        defaults.set(swapMacCtrlCmd, forKey: "crossdesk.mobile.swap-mac-ctrl-cmd")
         defaults.set(orientation == .automatic, forKey: "crossdesk.mobile.auto-rotate")
         defaults.set(orientation.rawValue, forKey: Self.orientationKey)
         defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
@@ -459,6 +473,22 @@ struct SignalServerConfiguration: Equatable {
     }
 }
 
+struct HardwareKeyMapping: Decodable {
+    let profile: String
+    let sources, targets: [String]
+    let selected, typing, shortcuts: [Int]
+    var preset: Int
+
+    static func load(_ profile: String, mac: Bool, swap: Bool = false,
+                     op: String = "", index: Int = -1, row: Int = -1) -> HardwareKeyMapping? {
+        let request: [String: Any] = ["profile": profile, "mac": mac, "swap": swap,
+                                      "op": op, "index": index, "row": row]
+        guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        let result = CrossDeskRTCBridge.keyboardMapping(String(decoding: data, as: UTF8.self))
+        return try? JSONDecoder().decode(Self.self, from: Data(result.utf8))
+    }
+}
+
 final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDelegate {
     private let privacyPreferences = PrivacyPreferences()
     @Published private(set) var hasNetworkConsent = PrivacyPreferences().hasNetworkConsent
@@ -601,19 +631,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
     @Published private(set) var supportsTextInput = false
+    @Published private(set) var prefersImeKeys = false
     @Published private(set) var supportsFileBrowser = false
     @Published private(set) var supportsPreciseWheel = true
     @Published private(set) var latestFileBrowserEvent: Data?
     @Published private(set) var fileBrowserEventRevision: UInt64 = 0
     @Published private(set) var fileTransferRecords: [UuFileTransferRecord] = []
-    @Published var clipboardAutoSync: Bool = UserDefaults.standard.object(forKey: "uu.clipboard.autosync") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(clipboardAutoSync, forKey: "uu.clipboard.autosync") }
-    }
     @Published var suppressClipboardToast: Bool = UserDefaults.standard.bool(forKey: "uu.clipboard.no_toast") {
         didSet { UserDefaults.standard.set(suppressClipboardToast, forKey: "uu.clipboard.no_toast") }
     }
     @Published var latestClipboardToast: String?
-    private var lastSyncedRemoteClipboard = ""
     @Published private(set) var controlStatus = ""
     let transfers: SessionTransfers
     let remoteFiles: RemoteFiles
@@ -626,11 +653,34 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var connectionFailureMessage: String?
     @Published private(set) var remoteUpdateMessage: String?
     @Published private(set) var remotePlatform: RemoteHostPlatform = .unknown
-    var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux }
+    @Published private(set) var keyboardProfile = ""
+    private(set) var mappedTypingKeys = Set<Int>()
+    private(set) var mappedShortcuts = Set<Int>()
+
+    func keyboardMappingKey(device: Bool) -> String {
+        let prefix = "crossdesk.keyboard.\(remotePlatform.rawValue)"
+        return device ? prefix + "/" + history.account(for: activeRemoteID) : prefix
+    }
+
+    func reloadKeyboardMapping() {
+        let defaults = UserDefaults.standard
+        let profile = defaults.string(forKey: keyboardMappingKey(device: true))
+            ?? defaults.string(forKey: keyboardMappingKey(device: false)) ?? ""
+        guard keyboardProfile != profile else { return }
+        let mapping = HardwareKeyMapping.load(profile, mac: remotePlatform == .macos)
+        mappedTypingKeys = Set(mapping?.typing ?? [])
+        mappedShortcuts = Set(mapping?.shortcuts ?? [])
+        keyboardProfile = profile
+    }
+
+    var canSwapCtrlAndCommand: Bool { remotePlatform == .windows || remotePlatform == .linux || remotePlatform == .macos }
+    var swapCtrlAndCommand: Bool {
+        remotePlatform == .macos ? preferences.swapMacCtrlCmd : canSwapCtrlAndCommand && preferences.swapCtrlAndCommand
+    }
 
     let bridge: CrossDeskRTCBridge
     private let networkPath = NWPathMonitor()
-    let pictureInPicture = RemotePictureInPicture()
+    let pictureInPicture: RemotePictureInPicture
     let announcements = AnnouncementInbox()
     let appUpdates = AppUpdateChecker()
     private var appIsActive = false
@@ -705,6 +755,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     override init() {
         let player = RemoteAudioPlayer()
         audioPlayer = player
+        pictureInPicture = RemotePictureInPicture(audioQueue: player.queue)
         let rtc = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
         bridge = rtc
         remoteFiles = RemoteFiles { [weak rtc] request in rtc?.browseFiles(request) }
@@ -1109,7 +1160,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         fileTransferRecords.removeAll()
         latestFileBrowserEvent = nil
         latestClipboardToast = nil
-        lastSyncedRemoteClipboard = ""
         transfers.reset()
         resetRemoteHostInfo()
         activeProfileKey = nil
@@ -1166,10 +1216,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteVersionCheckAttempted = false
         remoteAppVersion = ""
         remotePlatform = .unknown
+        keyboardProfile = ""
+        mappedTypingKeys.removeAll()
+        mappedShortcuts.removeAll()
         supportsNativeTouch = false
         supportsNativePen = false
         supportsRelativeMouse = false
         supportsTextInput = false
+        prefersImeKeys = false
         supportsFileBrowser = false
         supportsPreciseWheel = true
         keyboardInputStatus = ""
@@ -1899,15 +1953,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func syncLocalClipboardOnForegroundIfNeeded() {
         if clipboardSyncEnabled {
             syncLocalClipboard()
-            return
         }
-        guard clipboardAutoSync, hasNetworkConsent, isConnected, !viewOnly else { return }
-        guard let text = UIPasteboard.general.string, !text.isEmpty,
-              text != lastSyncedRemoteClipboard,
-              text.utf8.count <= 128 * 1024,
-              !text.utf8.contains(0) else { return }
-        lastSyncedRemoteClipboard = text
-        bridge.sendClipboardText(text) { _ in }
     }
 
     private var canSyncClipboard: Bool {
@@ -2125,9 +2171,23 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
+    func retryFailedUuTransfer(named name: String) -> Bool {
+        guard !viewOnly,
+              let item = transfers.items.last(where: { $0.sending && $0.state == .failed && $0.name == name }) else {
+            return false
+        }
+        if let idx = fileTransferRecords.firstIndex(where: { $0.sending && $0.failed && $0.name == name }) {
+            fileTransferRecords[idx].failed = false
+            fileTransferRecords[idx].progress = 0
+            fileTransferRecords[idx].updatedAt = Date()
+        }
+        transfers.retry(item)
+        return true
+    }
+
     func sendKeyState(_ keyCode: UInt, isDown: Bool) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
-        bridge.sendWindowsKeyCode(keyCode, isDown: isDown)
+        bridge.sendWindowsKeyCode(keyCode, isDown: isDown, profile: keyboardProfile, swap: swapCtrlAndCommand)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didChangeIdentityStorageError hasError: Bool) {
@@ -2351,7 +2411,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    displayNames remoteDisplayNames: [String],
                    displaySizes remoteDisplaySizes: [NSValue],
                    supportsVideoSettings: Bool, supportsHighFrameRate: Bool,
-                   supportsTextInput: Bool, supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
+                   supportsTextInput: Bool, prefersImeKeys: NSNumber?,
+                   supportsRelativeMouse: Bool, supportsNativeTouch: Bool,
                    supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
                    otherControllersConnected: Bool) {
         self.lockOnDisconnect = lockOnDisconnect?.boolValue
@@ -2370,20 +2431,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         } else if !previouslySupported {
             updateVideoSettings()
         }
+        let firstHostInfo = !remoteHostInfoReceived
         remoteHostInfoReceived = true
         // The initial audio request can precede host admission.
         updateAudioPlayback()
         remoteAppVersion = appVersion
         remotePlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
+        reloadKeyboardMapping()
+        self.prefersImeKeys = remotePlatform == .windows ||
+            (remotePlatform == .macos && (prefersImeKeys?.boolValue ?? true))
         checkRemoteVersionIfNeeded()
         updateActiveConnectionHostInfo(hostName)
         let names = remoteDisplayNames.enumerated().map { index, displayName in
             let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? String(format: NSLocalizedString("显示器 %1$@", comment: ""), String(describing: index + 1)) : name
         }
-        if !names.isEmpty {
+        // A Mac also sends host information on input method changes.
+        // Keep the current video stream when the displays have not changed.
+        let sizes = remoteDisplaySizes.map(\.cgSizeValue)
+        if !names.isEmpty && (firstHostInfo || names != displays || sizes != displaySizes) {
             displays = names
-            displaySizes = remoteDisplaySizes.map(\.cgSizeValue)
+            displaySizes = sizes
             selectedDisplay = min(selectedDisplay, names.count - 1)
             bridge.switch(toDisplay: selectedDisplay)
         }
@@ -2425,9 +2493,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         clipboardStatus = NSLocalizedString("已接收远端剪贴板", comment: "")
         if clipboardSyncEnabled, canSyncClipboard, !syncLocalClipboard() {
             copyReceivedClipboard()
-        } else if clipboardAutoSync, text != lastSyncedRemoteClipboard {
-            lastSyncedRemoteClipboard = text
-            UIPasteboard.general.string = text
             if !suppressClipboardToast {
                 latestClipboardToast = NSLocalizedString("已自动同步电脑剪贴板内容到本机", comment: "")
             }

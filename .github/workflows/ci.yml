@@ -99,6 +99,7 @@ jobs:
 
       - name: Build & run macos_keyboard_capturer_test
         run: |
-          xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=14.0 --USE_CUDA=false -y
-          xmake b macos_keyboard_capturer_test
+          xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=13.0 --USE_CUDA=false -y
+          xmake b macos_keyboard_capturer_test disconnect_lock_policy_test
           xmake run macos_keyboard_capturer_test
+          xmake run disconnect_lock_policy_test

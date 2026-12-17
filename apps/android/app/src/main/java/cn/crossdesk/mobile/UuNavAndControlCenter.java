@@ -44,6 +44,8 @@ final class UuNavAndControlCenter extends FrameLayout {
     interface Actions {
         void onRequestDisconnect();
         void onToggleRotateScreen();
+        default boolean isAutoRotateEnabled() { return true; }
+        default void setAutoRotateEnabled(boolean enabled) {}
         boolean isAudioMuted();
         void onToggleAudioMute();
         boolean isViewOnly();
@@ -62,12 +64,18 @@ final class UuNavAndControlCenter extends FrameLayout {
         void onChangeVideoSetting(int field, int value);
         void onRetryVideoSettings();
         void onTogglePrivacyScreen();
+        boolean isClipboardSyncEnabled();
+        void setClipboardSyncEnabled(boolean enabled);
         void onOpenManualClipboard();
         void onOpenFileTransferPage();
         void onOpenOnboardingGuide();
         void onEnhancementsUpdated();
         default void onVkSettingsUpdated() {}
         void onPhysicalKeySettingsUpdated();
+        default boolean isKeyboardMappingCustom() { return false; }
+        default void onOpenKeyboardMapping() {}
+        default boolean isGameMouseCaptured() { return false; }
+        default void onToggleGameMouseCapture() {}
     }
 
     private enum SubPage {
@@ -812,7 +820,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         liveDisplaySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_display, "显示", dispSummary, () -> navigateTo(SubPage.DISPLAY));
         navCard.addView(UuTheme.divider(ctx, true));
 
-        String secSummary = session.privacyScreenState().active() ? "隐私屏已开启" : "剪贴板同步";
+        String secSummary = session.privacyScreenState().active()
+                ? "隐私屏已开启"
+                : (actions.isClipboardSyncEnabled() ? "剪贴板同步已开启" : "隐私与安全");
         liveSecuritySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_security, "安全", secSummary, () -> navigateTo(SubPage.SECURITY));
         navCard.addView(UuTheme.divider(ctx, true));
 
@@ -897,6 +907,12 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Viewport helpers
         LinearLayout vpCard = makeCard(ctx);
+        addSwitchRow(ctx, vpCard, "自动旋转屏幕", "手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响",
+                actions.isAutoRotateEnabled(), true, checked -> {
+                    actions.setAutoRotateEnabled(checked);
+                    renderDrawerContent();
+                });
+        vpCard.addView(UuTheme.divider(ctx, true));
         addSwitchRow(ctx, vpCard, "自适应防遮挡", "键盘弹出时根据光标位置智能上移画面",
                 prefs.adaptiveAntiOcclusion(), true, checked -> {
                     prefs.setAdaptiveAntiOcclusion(checked);
@@ -945,9 +961,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         LinearLayout secCard = makeCard(ctx);
         RemotePrivacyScreen ps = session.privacyScreenState();
 
-        if (session.supportsPrivacyScreen()) {
+        if (session.supportsPrivacyScreen() || ps.active()) {
             addSwitchRow(ctx, secCard, "开启被控端隐私屏", "黑屏隐藏远端显示器画面并阻止被控端键鼠操作",
-                    ps.active(), !actions.isViewOnly(), checked -> {
+                    ps.active(), !actions.isViewOnly() && ps.desktopAvailable(), checked -> {
                         actions.onTogglePrivacyScreen();
                         renderDrawerContent();
                     });
@@ -970,8 +986,11 @@ final class UuNavAndControlCenter extends FrameLayout {
         body.addView(secCard);
 
         LinearLayout clipCard = makeCard(ctx);
-        addSwitchRow(ctx, clipCard, "同步剪贴板", "开启后可与被控端互相复制粘贴文字",
-                prefs.clipboardAutoSync(), true, prefs::setClipboardAutoSync);
+        addSwitchRow(ctx, clipCard, "双向自动同步剪贴板", "仅本次会话有效。开启后可与被控端自动互相复制粘贴文本",
+                actions.isClipboardSyncEnabled(), !actions.isViewOnly(), checked -> {
+                    actions.setClipboardSyncEnabled(checked);
+                    renderDrawerContent();
+                });
         TextView manualClip = UuTheme.pillButton(ctx, "手动编辑 / 发送剪贴板文本", false, () -> {
             closeControlCenter();
             actions.onOpenManualClipboard();
@@ -1002,6 +1021,15 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         LinearLayout remapCard = makeCard(ctx);
         remapCard.addView(sectionTitle(ctx, "实体键盘按键映射"));
+        boolean knownHost = hostPlatform != null && !hostPlatform.isEmpty() && !"unknown".equals(hostPlatform);
+        if (knownHost && !prefs.keymappingEnabled() && !actions.isViewOnly()) {
+            addNavRow(ctx, remapCard, R.drawable.uu_ic_keyboard, "修饰键映射方案",
+                    actions.isKeyboardMappingCustom() ? "已自定义" : "默认", () -> {
+                        closeControlCenter();
+                        actions.onOpenKeyboardMapping();
+                    });
+            remapCard.addView(UuTheme.divider(ctx, true));
+        }
         addSwitchRow(ctx, remapCard, "右 Ctrl 映射为 Win / Cmd", "方便无 Win 键的外接便携键盘",
                 prefs.rightCtrlToWin(), true, checked -> {
                     prefs.setRightCtrlToWin(checked);
@@ -1017,6 +1045,14 @@ final class UuNavAndControlCenter extends FrameLayout {
                     prefs.setLeftAltCapsToTab(checked);
                     actions.onPhysicalKeySettingsUpdated();
                 });
+        if (prefs.keymappingEnabled() && session.supportsRelativeMouse() && !actions.isViewOnly()) {
+            remapCard.addView(UuTheme.divider(ctx, true));
+            addSwitchRow(ctx, remapCard, "捕获外接鼠标指针（游戏模式）", "锁定外接鼠标用于视角控制，按 Ctrl+Alt+Enter 退出",
+                    actions.isGameMouseCaptured(), true, checked -> {
+                        closeControlCenter();
+                        actions.onToggleGameMouseCapture();
+                    });
+        }
         body.addView(remapCard);
 
         if (session.supportsMicrophoneSharing()) {
@@ -1270,10 +1306,31 @@ final class UuNavAndControlCenter extends FrameLayout {
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
+        addSwitchRow(ctx, card, "翻转滚轮方向",
+                "反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向",
+                prefs.invertWheel(), true, checked -> {
+                    prefs.setInvertWheel(checked);
+                    actions.onEnhancementsUpdated();
+                });
+        card.addView(UuTheme.divider(ctx, true));
+        addSwitchRow(ctx, card, "固定虚拟鼠标指针",
+                "开启后指针固定在视野中，拖动虚拟鼠标或指针会直接平移画面",
+                prefs.fixedMousePointer(), true, checked -> {
+                    prefs.setFixedMousePointer(checked);
+                    actions.onEnhancementsUpdated();
+                });
+        card.addView(UuTheme.divider(ctx, true));
         addSwitchRow(ctx, card, "虚拟鼠标面板跟随光标",
                 "开启后虚拟鼠标自动停靠在远程光标旁，关闭后可自由拖动位置",
                 prefs.virtualMouseFollowsPointer(), true, checked -> {
                     prefs.setVirtualMouseFollowsPointer(checked);
+                    actions.onEnhancementsUpdated();
+                });
+        card.addView(UuTheme.divider(ctx, true));
+        addSwitchRow(ctx, card, "光标贴边时固定画面",
+                "开启后光标移至屏幕边缘时不自动平移画布；关闭则自动平移",
+                prefs.fixedPicture(), true, checked -> {
+                    prefs.setFixedPicture(checked);
                     actions.onEnhancementsUpdated();
                 });
         body.addView(card);

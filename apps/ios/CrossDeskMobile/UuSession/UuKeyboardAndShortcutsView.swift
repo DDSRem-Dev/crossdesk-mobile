@@ -40,6 +40,8 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 if controller.keyboardTabIndex == 0 {
                     UuIosSentinelImeBridge(
                         focusToken: imeFocusToken,
+                        session: session,
+                        controller: controller,
                         onComposingChanged: { hint in
                             imeComposingHint = hint
                         },
@@ -1254,10 +1256,53 @@ private struct UuScreenKeyCapView: View {
     }
 }
 
-/// Sentinel UITextView performing Extended Grapheme Cluster (Swift Character) prefix diffing
-/// and holding wire transmission while CJK markedTextRange composition is active!
+/// Sentinel UITextView performing Extended Grapheme Cluster (Swift Character) prefix diffing,
+/// holding wire transmission while CJK markedTextRange composition is active, and routing
+/// external hardware keyboard strokes directly to the remote IME when preferred (v1.7.13).
+private final class UuSentinelImeTextView: UITextView {
+    weak var session: RemoteSessionModel?
+    weak var controller: UuSessionController?
+
+    private func forwardHardwarePresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
+        guard isFirstResponder, window?.isKeyWindow == true,
+              let session, let controller else { return presses }
+        return controller.handleHardwarePresses(presses, down: down) { usage in
+            guard markedTextRange == nil else { return false }
+            let kb = controller.physicalKeyboard
+            let shortcut = kb.shortcutHeld
+                || usage == .keyboardLeftControl || usage == .keyboardRightControl
+                || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
+            return session.prefersImeKeys || shortcut || kb.mapped(usage)
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = forwardHardwarePresses(presses, down: true)
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = forwardHardwarePresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = forwardHardwarePresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let wasFirst = isFirstResponder
+        let resigned = super.resignFirstResponder()
+        if wasFirst && resigned { controller?.physicalKeyboard.releaseAll() }
+        return resigned
+    }
+}
+
 private struct UuIosSentinelImeBridge: UIViewRepresentable {
     let focusToken: Int
+    let session: RemoteSessionModel
+    let controller: UuSessionController
     let onComposingChanged: (String) -> Void
     let onCommitDiff: (Int, String) -> Void
 
@@ -1266,7 +1311,9 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let tv = UuSentinelImeTextView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        tv.session = session
+        tv.controller = controller
         tv.autocorrectionType = .no
         tv.autocapitalizationType = .none
         tv.smartQuotesType = .no
@@ -1283,6 +1330,10 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UITextView, context: Context) {
+        if let imeView = uiView as? UuSentinelImeTextView {
+            imeView.session = session
+            imeView.controller = controller
+        }
         context.coordinator.onComposingChanged = onComposingChanged
         context.coordinator.onCommitDiff = onCommitDiff
         if context.coordinator.lastFocusToken != focusToken {

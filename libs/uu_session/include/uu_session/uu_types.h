@@ -36,6 +36,9 @@ struct EnhancementSwitches {
   bool persistent_modifier_lock = false;
   bool virtual_mouse_follows_pointer = false;
   bool adaptive_anti_occlusion = true;
+  bool invert_wheel = false;
+  bool fixed_mouse_pointer = false;
+  bool fixed_picture = false;
 };
 
 struct DeviceMetrics {

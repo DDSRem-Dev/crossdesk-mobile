@@ -32,12 +32,20 @@ struct UuRemoteSessionView: View {
 
                 ZStack(alignment: .topLeading) {
                     // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pencil, Local Cursor & Virtual Mouse
+                    let imeProxyOpen = controller.keyboardPanelVisible && controller.keyboardTabIndex == 0
+                    let canCaptureHwKb = session.isConnected && !session.viewOnly && scenePhase == .active
+                        && !imeProxyOpen && !controller.controlCenterVisible
+                        && vkModalMode == .none && !fileTransferOpen && !onboardingOpen
+                        && !controller.shortcutEditorOpen && !manualClipboardOpen && !disconnectConfirmOpen
+                        && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
+                        && !session.privacyScreen.unlockNotice
                     UuViewportAndMouseLayer(
                         session: session,
                         controller: controller,
                         prefs: prefs,
                         containerSize: containerSize,
-                        safeInsets: safeInsets
+                        safeInsets: safeInsets,
+                        captureHardwareKeyboard: canCaptureHwKb
                     )
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                     .environment(\.layoutDirection, .leftToRight)
@@ -199,15 +207,28 @@ struct UuRemoteSessionView: View {
                     controller.attach(session: session, prefs: prefs)
                     pushMetrics(size: containerSize, insets: safeInsets)
                     controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
-                    session.syncLocalClipboardOnForegroundIfNeeded()
+                    controller.syncRemoteCursor(session.remoteCursorPosition)
                     if !prefs.onboardingSeen {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                             openOnboardingGuide()
                         }
+                    } else {
+                        AppOrientation.setSessionOrientation(session.preferences.orientation)
                     }
                 }
                 .onDisappear {
                     controller.detach()
+                }
+                .onValueChange(of: session.remoteCursorPositionRevision) { _ in
+                    controller.syncRemoteCursor(session.remoteCursorPosition)
+                }
+                .onValueChange(of: session.keyboardProfile) { _ in
+                    controller.syncKeyboardMappingState()
+                }
+                .onValueChange(of: session.preferences.orientation) { orientation in
+                    if !onboardingOpen {
+                        AppOrientation.setSessionOrientation(orientation)
+                    }
                 }
                 .onValueChange(of: containerSize) { newSize in
                     pushMetrics(size: newSize, insets: safeInsets)
@@ -682,16 +703,37 @@ struct UuRemoteSessionView: View {
 
     private var disconnectSubtitle: String {
         if session.disconnectLockRequest != 0 { return "正在请求锁屏…" }
-        if session.disconnectLockFailed { return "未能确认锁屏，连接已保留。" }
+        if session.disconnectLockFailed { return "锁屏未成功，请手动锁屏后再断开连接。" }
         if session.lockOnDisconnect == true { return "所有控制端断开后自动锁屏" }
-        if session.lockOnDisconnect == false && !session.viewOnly && session.otherControllersConnected {
+        let canLock = !session.viewOnly && (session.lockOnDisconnect == false || (prefs.lockOnDisconnect && session.lockOnDisconnect == nil))
+        if canLock && session.otherControllersConnected {
             return "其他控制端正在使用此设备"
+        }
+        if prefs.lockOnDisconnect && canLock {
+            return "已开启“远程结束后锁屏”，断开前将锁定被控端"
         }
         return "断开后将返回首页"
     }
 
+    private func triggerPreferredDisconnectLock() {
+        if session.lockOnDisconnect == false {
+            session.requestDisconnectLock()
+        } else if session.lockOnDisconnect == nil && !session.viewOnly && !session.otherControllersConnected {
+            controller.triggerSystemAction(UuSessionController.sysLockWorkstation)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                disconnectConfirmOpen = false
+                session.disconnect()
+            }
+        } else {
+            disconnectConfirmOpen = false
+            session.disconnect()
+        }
+    }
+
     private func disconnectConfirmationModal(containerSize: CGSize, safeInsets: EdgeInsets) -> some View {
         let pending = (session.disconnectLockRequest != 0)
+        let manualLock = !session.viewOnly && (session.lockOnDisconnect == false || (prefs.lockOnDisconnect && session.lockOnDisconnect == nil))
+        let preferLockFirst = prefs.lockOnDisconnect && manualLock && session.lockOnDisconnect != true && !session.otherControllersConnected
         let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 18)
         let usableW = max(260, containerSize.width - cutout.leading - cutout.trailing)
         return ZStack {
@@ -715,22 +757,40 @@ struct UuRemoteSessionView: View {
 
                 LGGlassGroup(spacing: 10) {
                     VStack(spacing: 10) {
-                        Button {
-                            disconnectConfirmOpen = false
-                            session.disconnect()
-                        } label: {
-                            Text("断开连接").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
-
-                        if session.lockOnDisconnect == false && !session.viewOnly {
+                        if preferLockFirst {
                             Button {
-                                session.requestDisconnectLock()
+                                triggerPreferredDisconnectLock()
                             } label: {
                                 Text("锁屏并断开").frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.blue))
+                            .buttonStyle(LGPrimaryGlassButtonStyle())
                             .disabled(session.otherControllersConnected)
+
+                            Button {
+                                disconnectConfirmOpen = false
+                                session.disconnect()
+                            } label: {
+                                Text("仅断开连接").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
+                        } else {
+                            Button {
+                                disconnectConfirmOpen = false
+                                session.disconnect()
+                            } label: {
+                                Text("断开连接").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
+
+                            if manualLock {
+                                Button {
+                                    triggerPreferredDisconnectLock()
+                                } label: {
+                                    Text("锁屏并断开").frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.blue))
+                                .disabled(session.otherControllersConnected)
+                            }
                         }
 
                         Button {

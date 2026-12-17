@@ -67,14 +67,6 @@ final class UuPrefs {
         sp.edit().putBoolean("pin_mic_top_bar", pinned).apply();
     }
 
-    boolean clipboardAutoSync() {
-        return sp.getBoolean("clipboard_auto_sync", true);
-    }
-
-    void setClipboardAutoSync(boolean enabled) {
-        sp.edit().putBoolean("clipboard_auto_sync", enabled).apply();
-    }
-
     boolean suppressClipboardToast() {
         return sp.getBoolean("suppress_clipboard_toast", false);
     }
@@ -124,6 +116,30 @@ final class UuPrefs {
         sp.edit().putBoolean("virtual_mouse_follows_pointer", enabled).apply();
     }
 
+    boolean fixedMousePointer() {
+        return sp.getBoolean("fixed_mouse_pointer", false);
+    }
+
+    void setFixedMousePointer(boolean enabled) {
+        sp.edit().putBoolean("fixed_mouse_pointer", enabled).apply();
+    }
+
+    boolean invertWheel() {
+        return sp.getBoolean("invert_wheel", false);
+    }
+
+    void setInvertWheel(boolean enabled) {
+        sp.edit().putBoolean("invert_wheel", enabled).apply();
+    }
+
+    boolean fixedPicture() {
+        return sp.getBoolean("fixed_picture", false);
+    }
+
+    void setFixedPicture(boolean enabled) {
+        sp.edit().putBoolean("fixed_picture", enabled).apply();
+    }
+
     boolean adaptiveAntiOcclusion() {
         return sp.getBoolean("adaptive_anti_occlusion", true);
     }
@@ -161,9 +177,18 @@ final class UuPrefs {
             ed.putBoolean("virtual_mouse_visible", sessionDefaults.getBoolean(VirtualMousePreference.KEY, false));
         }
         if (sessionDefaults.contains(VirtualMousePreference.FIXED_POINTER_KEY)) {
-            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
+            ed.putBoolean("fixed_mouse_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
+        }
+        if (sessionDefaults.contains(VirtualMousePreference.FOLLOW_POINTER_KEY)) {
+            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FOLLOW_POINTER_KEY, false));
         } else if (sessionDefaults.contains("mouseBarFollowsPointer")) {
             ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean("mouseBarFollowsPointer", false));
+        }
+        if (sessionDefaults.contains(VirtualMousePreference.INVERT_WHEEL_KEY)) {
+            ed.putBoolean("invert_wheel", sessionDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false));
+        }
+        if (sessionDefaults.contains("fixedPicture")) {
+            ed.putBoolean("fixed_picture", sessionDefaults.getBoolean("fixedPicture", false));
         }
         if (sessionDefaults.contains("gameMode")) {
             ed.putBoolean("keymapping_enabled", sessionDefaults.getBoolean("gameMode", false));

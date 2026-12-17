@@ -255,50 +255,60 @@ std::pair<float, float> UuViewport::MoveCursorByScreenDelta(float dx_px, float d
   const float fh = std::max(1.0f, base_fit_height_px_ * scale_);
 
   auto [sx, sy] = NormalizedDesktopToScreen(cursor_u_, cursor_v_);
-  sx += dx_px;
-  sy += dy_px;
+  if (fixed_mouse_pointer_) {
+    const float old_tx = tx_px_;
+    const float old_ty = ty_px_;
+    ApplyPanDelta(-dx_px, -dy_px, true);
+    const float actual_pan_x = tx_px_ - old_tx;
+    const float actual_pan_y = ty_px_ - old_ty;
+    sx += dx_px + actual_pan_x;
+    sy += dy_px + actual_pan_y;
+  } else {
+    sx += dx_px;
+    sy += dy_px;
 
-  // Edge panning into the 10% outside-canvas safety zone (works at 1x, zoomed, or keyboard-open).
-  const float margin = kCursorInnerMarginDp * std::max(1.0f, metrics_.density);
-  const float safety_x = cw * kOverscrollSafetyRatio;
-  const float safety_y = ch * kOverscrollSafetyRatio;
-  const float edge_left =
-      std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_left) + margin, safety_x));
-  const float edge_right =
-      std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_right) + margin, safety_x));
-  const float edge_top =
-      std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_top) + margin, safety_y));
-  const float edge_bottom =
-      std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_bottom) + margin, safety_y));
+    if (!fixed_picture_) {
+      // Edge panning into the 10% outside-canvas safety zone (works at 1x, zoomed, or keyboard-open).
+      const float margin = kCursorInnerMarginDp * std::max(1.0f, metrics_.density);
+      const float safety_x = cw * kOverscrollSafetyRatio;
+      const float safety_y = ch * kOverscrollSafetyRatio;
+      const float edge_left =
+          std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_left) + margin, safety_x));
+      const float edge_right =
+          std::min(cw * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_right) + margin, safety_x));
+      const float edge_top =
+          std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_top) + margin, safety_y));
+      const float edge_bottom =
+          std::min(ch * 0.35f, std::max(static_cast<float>(metrics_.safe_inset_bottom) + margin, safety_y));
 
-  const float min_vis_x = edge_left;
-  const float max_vis_x = std::max(min_vis_x, cw - edge_right);
-  const float min_vis_y = edge_top;
-  const float bottom_bound =
-      (metrics_.keyboard_occluded_top_px > 0)
-          ? std::min(ch - edge_bottom, static_cast<float>(metrics_.keyboard_occluded_top_px) - margin)
-          : (ch - edge_bottom);
-  const float max_vis_y = std::max(min_vis_y, bottom_bound);
+      const float min_vis_x = edge_left;
+      const float max_vis_x = std::max(min_vis_x, cw - edge_right);
+      const float min_vis_y = edge_top;
+      const float bottom_bound =
+          (metrics_.keyboard_occluded_top_px > 0)
+              ? std::min(ch - edge_bottom, static_cast<float>(metrics_.keyboard_occluded_top_px) - margin)
+              : (ch - edge_bottom);
+      const float max_vis_y = std::max(min_vis_y, bottom_bound);
 
-  {
-    float pan_x = 0.0f;
-    float pan_y = 0.0f;
-    if (sx < min_vis_x && dx_px < 0.0f) {
-      pan_x = min_vis_x - sx;
-    } else if (sx > max_vis_x && dx_px > 0.0f) {
-      pan_x = max_vis_x - sx;
-    }
-    if (sy < min_vis_y && dy_px < 0.0f) {
-      pan_y = min_vis_y - sy;
-    } else if (sy > max_vis_y && dy_px > 0.0f) {
-      pan_y = max_vis_y - sy;
-    }
-    if (pan_x != 0.0f || pan_y != 0.0f) {
-      const float old_tx = tx_px_;
-      const float old_ty = ty_px_;
-      ApplyPanDelta(pan_x, pan_y, true);
-      sx += (tx_px_ - old_tx);
-      sy += (ty_px_ - old_ty);
+      float pan_x = 0.0f;
+      float pan_y = 0.0f;
+      if (sx < min_vis_x && dx_px < 0.0f) {
+        pan_x = min_vis_x - sx;
+      } else if (sx > max_vis_x && dx_px > 0.0f) {
+        pan_x = max_vis_x - sx;
+      }
+      if (sy < min_vis_y && dy_px < 0.0f) {
+        pan_y = min_vis_y - sy;
+      } else if (sy > max_vis_y && dy_px > 0.0f) {
+        pan_y = max_vis_y - sy;
+      }
+      if (pan_x != 0.0f || pan_y != 0.0f) {
+        const float old_tx = tx_px_;
+        const float old_ty = ty_px_;
+        ApplyPanDelta(pan_x, pan_y, true);
+        sx += (tx_px_ - old_tx);
+        sy += (ty_px_ - old_ty);
+      }
     }
   }
 

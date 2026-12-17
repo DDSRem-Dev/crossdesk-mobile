@@ -612,6 +612,21 @@ final class UuFileTransferView extends FrameLayout {
         return card;
     }
 
+    void onFilesChanged() {
+        if (isPageOpen()) render();
+    }
+
+    private SessionFiles.Transfer findRetryableTransfer(TransferRecord rec) {
+        if (session == null || session.files == null || !rec.sending || !rec.failed) return null;
+        for (int i = session.files.size() - 1; i >= 0; i--) {
+            SessionFiles.Transfer t = session.files.get(i);
+            if (t.sending() && t.state == SessionFiles.State.FAILED && rec.name.equals(t.name)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
     private View makeTransferRecordRow(Context ctx, TransferRecord rec) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -649,7 +664,18 @@ final class UuFileTransferView extends FrameLayout {
         }
         card.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (!rec.sending && rec.receivedFile != null && rec.receivedFile.exists()) {
+        if (rec.failed && rec.sending && !session.isViewOnly()) {
+            SessionFiles.Transfer retryTarget = findRetryableTransfer(rec);
+            if (retryTarget != null) {
+                TextView retryBtn = UuTheme.pillButton(ctx, L10n.tr("重试"), true, () -> {
+                    rec.failed = false;
+                    rec.progress = 0.0;
+                    session.retryFile(retryTarget);
+                    render();
+                });
+                card.addView(retryBtn);
+            }
+        } else if (!rec.sending && rec.receivedFile != null && rec.receivedFile.exists()) {
             TextView saveBtn = UuTheme.pillButton(ctx, rec.savedOnce ? "再次保存" : "保存到本机", !rec.savedOnce, () -> {
                 if (rec.savedOnce) {
                     new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)

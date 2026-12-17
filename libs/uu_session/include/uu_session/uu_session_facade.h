@@ -24,8 +24,12 @@ class UuSessionFacade {
   UuSessionFacade();
 
   void UpdateDeviceMetrics(const DeviceMetrics& metrics);
-  void SetEnhancementSwitches(const EnhancementSwitches& switches) { switches_ = switches; }
+  void SetEnhancementSwitches(const EnhancementSwitches& switches);
+  void SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer, bool fixed_picture);
   const EnhancementSwitches& Switches() const { return switches_; }
+  void SyncRemoteCursorNormalized(float u, float v);
+  void TriggerButtonClick(LedgerMouseButton button, float u, float v, bool use_current_cursor,
+                          int64_t now_ms);
 
   void SetHostCapabilities(crossdesk::HostPlatform platform, bool supports_relative_mouse,
                            bool supports_precise_wheel, bool supports_native_touch,

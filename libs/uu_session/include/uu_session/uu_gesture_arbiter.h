@@ -60,6 +60,7 @@ class UuGestureArbiter {
   }
   void SetHostSupportsRelativeMouse(bool supported) { host_relative_mouse_ = supported; }
   void SetHostSupportsPreciseWheel(bool supported) { host_precise_wheel_ = supported; }
+  void SetInvertWheel(bool invert) { invert_wheel_ = invert; }
   void SetPointerSensitivity(float speed_factor) {
     pointer_speed_ = (speed_factor > 0.1f) ? speed_factor : 1.0f;
   }
@@ -84,6 +85,9 @@ class UuGestureArbiter {
                             ReleaseLedger& ledger, std::vector<OutboundCommand>& out);
   void OnVirtualMouseWheelDelta(float dy_px, UuViewport& viewport,
                                 std::vector<OutboundCommand>& out);
+  void TriggerButtonClick(LedgerMouseButton button, float u, float v, bool use_current_cursor,
+                          int64_t now_ms, UuViewport& viewport, ReleaseLedger& ledger,
+                          std::vector<OutboundCommand>& out);
 
   // Physical mouse / trackpad actions (UU Spec §4.2: physical wheel multiplies by 120)
   void OnPhysicalMouseMove(int32_t device_id, float x_or_dx, float y_or_dy, bool is_relative,
@@ -157,6 +161,7 @@ class UuGestureArbiter {
   bool vk_view_drag_btn_held_ = false;
   bool host_relative_mouse_ = true;
   bool host_precise_wheel_ = true;
+  bool invert_wheel_ = false;
   float pointer_speed_ = 1.0f;
 
   std::map<int32_t, TrackedPointer> pointers_;

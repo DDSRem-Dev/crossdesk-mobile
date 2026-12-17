@@ -275,6 +275,17 @@ bool PlatformKeyboardCapturer::CaptureLayoutText(CGKeyCode key, CGEventRef event
   }
   if (posted.empty()) {
     if (!translate || status != noErr || (!count && !dead)) return owns_text;
+    const auto mapping = mapped_keys_->Read();
+    const auto held_vk = [this](int vk) {
+      return std::any_of(presses_.begin(), presses_.end(),
+                         [vk](const auto& p) { return p.second.key.key_code == vk; });
+    };
+    if (!owns_text && (mapping->ShortcutHeld(held_vk) ||
+        mapping->Matches(ResolveVkCodeFromMacEvent(event, key), false,
+                         flags & kCGEventFlagMaskShift, flags & kCGEventFlagMaskAlternate, false))) {
+      dead_key_state_ = 0;
+      return false;
+    }
     dead_key_state_ = dead;
   } else {
     dead_key_state_ = 0;
@@ -605,23 +616,73 @@ int PlatformKeyboardCapturer::Unhook() {
   return 0;
 }
 
-inline bool IsFunctionKey(int key_code) {
+static bool IsF1ToF12(CGKeyCode key_code) {
   switch (key_code) {
-    case 0x7A:
-    case 0x78:
-    case 0x63:
-    case 0x76:
-    case 0x60:
-    case 0x61:
-    case 0x62:
-    case 0x64:
-    case 0x65:
-    case 0x6D:
-    case 0x67:
-    case 0x6F:
+    case kVK_F1:
+    case kVK_F2:
+    case kVK_F3:
+    case kVK_F4:
+    case kVK_F5:
+    case kVK_F6:
+    case kVK_F7:
+    case kVK_F8:
+    case kVK_F9:
+    case kVK_F10:
+    case kVK_F11:
+    case kVK_F12:
       return true;
     default:
       return false;
+  }
+}
+
+inline bool IsFunctionKey(CGKeyCode key_code) { return IsF1ToF12(key_code); }
+
+// Quartz can copy the previous key's Fn, NumericPad and Help bits from the
+// HID source. Derive them from the current key on both down and up instead.
+static CGEventFlags KeyClassFlags(CGKeyCode key_code) {
+  if (IsF1ToF12(key_code)) return kCGEventFlagMaskSecondaryFn;
+  switch (key_code) {
+    case kVK_LeftArrow:
+    case kVK_RightArrow:
+    case kVK_DownArrow:
+    case kVK_UpArrow:
+      return kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
+    case kVK_Help:
+      return kCGEventFlagMaskHelp | kCGEventFlagMaskSecondaryFn;
+    case kVK_F13:
+    case kVK_F14:
+    case kVK_F15:
+    case kVK_F16:
+    case kVK_F17:
+    case kVK_F18:
+    case kVK_F19:
+    case kVK_Home:
+    case kVK_End:
+    case kVK_PageUp:
+    case kVK_PageDown:
+    case kVK_ForwardDelete:
+    case kVK_ANSI_KeypadClear:
+      return kCGEventFlagMaskSecondaryFn;
+    case kVK_ANSI_Keypad0:
+    case kVK_ANSI_Keypad1:
+    case kVK_ANSI_Keypad2:
+    case kVK_ANSI_Keypad3:
+    case kVK_ANSI_Keypad4:
+    case kVK_ANSI_Keypad5:
+    case kVK_ANSI_Keypad6:
+    case kVK_ANSI_Keypad7:
+    case kVK_ANSI_Keypad8:
+    case kVK_ANSI_Keypad9:
+    case kVK_ANSI_KeypadDecimal:
+    case kVK_ANSI_KeypadMultiply:
+    case kVK_ANSI_KeypadPlus:
+    case kVK_ANSI_KeypadDivide:
+    case kVK_ANSI_KeypadMinus:
+    case kVK_ANSI_KeypadEnter:
+      return kCGEventFlagMaskNumericPad;
+    default:
+      return 0;
   }
 }
 
@@ -673,8 +734,8 @@ static bool ToggleMacCapsLockState(bool& caps_locked) {
 }
 
 inline bool IsMacShowDesktopKeyCommand(int key_code, bool extended,
-                                       uint32_t injected_modifiers) {
-  return key_code == 0x7A && extended && injected_modifiers == 0;
+                                       CGEventFlags modifiers) {
+  return key_code == 0x7A && extended && modifiers == 0;
 }
 
 static bool TriggerMacShowDesktop() {
@@ -688,20 +749,46 @@ static bool TriggerMacShowDesktop() {
   return true;
 }
 
+static void PostKeyboardEvent(CGEventRef event) {
+  CGEventSetIntegerValueField(event, kCGEventSourceUserData, kCrossDeskInjectedEvent);
+  CGEventPost(kCGHIDEventTap, event);
+  CFRelease(event);
+}
+
 int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
                                                  uint32_t scan_code,
                                                  bool extended) {
-  auto key_it = vkCodeToCGKeyCode.find(key_code);
+  // Direct callers have one input stream. Remote sessions supply their own
+  // modifiers through SendKeyWithModifiers, including on cleanup and retry.
+  auto next = standalone_modifiers_;
+  const auto flags = ToCGEventFlags(next.Update(key_code, is_down));
+  const int result = SendKeyWithModifiers({key_code, scan_code, extended}, is_down, flags);
+  if (result == 0) standalone_modifiers_ = next;
+  return result;
+}
+
+bool PlatformKeyboardCapturer::InjectedCapsLockActive() const {
+  // CGEventPost is asynchronous. An immediate release or a key in the same
+  // batch must not post the old lock state back to the session.
+  if (std::chrono::steady_clock::now() < caps_lock_settle_until_)
+    return injected_caps_lock_;
+  return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
+          kCGEventFlagMaskAlphaShift) != 0;
+}
+
+int PlatformKeyboardCapturer::SendKeyWithModifiers(const KeyboardKey& key, bool is_down,
+                                                   CGEventFlags modifiers) {
+  bool caps_locked = InjectedCapsLockActive();
+  const auto key_it = vkCodeToCGKeyCode.find(key.key_code);
   if (key_it != vkCodeToCGKeyCode.end()) {
-    if (IsMacShowDesktopKeyCommand(key_code, extended,
-                                   injected_modifier_state_.flags())) {
+    if (IsMacShowDesktopKeyCommand(key.key_code, key.extended, modifiers)) {
       if (!is_down || TriggerMacShowDesktop()) {
         return 0;
       }
     }
 
     const bool keypad_enter =
-        key_code == 0x0D && extended && (scan_code & 0xFFu) == 0x1C;
+        key.key_code == 0x0D && key.extended && (key.scan_code & 0xFFu) == 0x1C;
     const CGKeyCode cg_key_code = keypad_enter
         ? static_cast<CGKeyCode>(kVK_ANSI_KeypadEnter)
         : static_cast<CGKeyCode>(key_it->second);
@@ -719,59 +806,45 @@ int PlatformKeyboardCapturer::SendKeyboardCommand(int key_code, bool is_down,
       return -1;
     }
 
-    bool caps_locked =
-        (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
-         kCGEventFlagMaskAlphaShift) != 0;
-    if (cg_key_code == kVK_CapsLock && is_down &&
-        !ToggleMacCapsLockState(caps_locked)) {
-      CFRelease(event);
-      LOG_ERROR("ToggleMacCapsLockState failed");
-      return -1;
+    if (cg_key_code == kVK_CapsLock && is_down) {
+      if (!ToggleMacCapsLockState(caps_locked)) {
+        CFRelease(event);
+        LOG_ERROR("ToggleMacCapsLockState failed");
+        return -1;
+      }
+      injected_caps_lock_ = caps_locked;
+      caps_lock_settle_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
     }
 
-    // Quartz classifies function, navigation and keypad keys on both edges.
-    // Keep those bits while taking shortcut modifiers from the remote session.
-    constexpr CGEventFlags key_class = kCGEventFlagMaskSecondaryFn |
-                                       kCGEventFlagMaskNumericPad |
-                                       kCGEventFlagMaskHelp;
-    CGEventFlags flags = CGEventGetFlags(event) & key_class;
-    flags |= ToCGEventFlags(injected_modifier_state_.Update(key_code, is_down));
     if (caps_locked) {
-      flags |= kCGEventFlagMaskAlphaShift;
+      modifiers |= kCGEventFlagMaskAlphaShift;
     }
-    if (keypad_enter) flags |= kCGEventFlagMaskNumericPad;
-    // Physical arrow and function keys carry SecondaryFn so macOS matches
-    // native Mission Control, Show Desktop, and Spaces shortcuts.
-    if (cg_key_code == kVK_LeftArrow || cg_key_code == kVK_RightArrow ||
-        cg_key_code == kVK_DownArrow || cg_key_code == kVK_UpArrow) {
-      flags |= kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn;
-    } else if (IsFunctionKey(cg_key_code)) {
-      flags |= kCGEventFlagMaskSecondaryFn;
-    }
-    CGEventSetFlags(event, flags);
-    CGEventSetIntegerValueField(event, kCGEventSourceUserData,
-                               kCrossDeskInjectedEvent);
-    CGEventPost(kCGHIDEventTap, event);
-    CFRelease(event);
+    CGEventSetFlags(event, modifiers | KeyClassFlags(cg_key_code));
+    PostKeyboardEvent(event);
 
     // F1-F12 keys often require the FN key to be pressed on Mac keyboards, so
     // we simulate the FN key release when an F1-F12 key is released.
-    if (IsFunctionKey(cg_key_code) && !is_down) {
+    if (IsF1ToF12(cg_key_code) && !is_down) {
       CGEventRef fn_release_event =
-          CGEventCreateKeyboardEvent(NULL, fn_key_code_, false);
+          CGEventCreateKeyboardEvent(nullptr, kVK_Function, false);
       if (!fn_release_event) {
         LOG_ERROR("CGEventCreateKeyboardEvent failed for fn release");
         return -1;
       }
-      CGEventSetIntegerValueField(fn_release_event, kCGEventSourceUserData,
-                                 kCrossDeskInjectedEvent);
-      CGEventPost(kCGHIDEventTap, fn_release_event);
-      CFRelease(fn_release_event);
+      CGEventSetFlags(fn_release_event, modifiers);
+      PostKeyboardEvent(fn_release_event);
     }
+  } else if ((key.key_code >= 0x83 && key.key_code <= 0x87) ||  // F20-F24
+             (key.key_code >= 0xAD && key.key_code <= 0xB3)) {  // Volume and media
+    if (caps_locked) modifiers |= kCGEventFlagMaskAlphaShift;
+    auto event = CreateExtendedKeyEvent(key.key_code, is_down, modifiers);
+    if (!event) return -1;
+    PostKeyboardEvent(event);
   }
 
   return 0;
 }
+
 int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   if (text.empty() || text.size() > kMaxTextInputBytes) return -1;
   CFStringRef string = CFStringCreateWithBytes(
@@ -782,36 +855,34 @@ int PlatformKeyboardCapturer::SendTextCommand(const std::string& text) {
   std::vector<UniChar> characters(length);
   CFStringGetCharacters(string, CFRangeMake(0, length), characters.data());
   CFRelease(string);
+  // Zero flags would unlock the session on a Mac without a HID keyboard.
+  // Text commits must still exclude shortcut modifiers and key-class flags.
+  const CGEventFlags flags = InjectedCapsLockActive() ? kCGEventFlagMaskAlphaShift : 0;
   for (CFIndex index = 0; index < length;) {
     const UniChar character = characters[index];
-    if (character == '\n' || character == '\r' || character == '\t') {
-      const int key = character == '\t' ? 0x09 : 0x0D;
-      SendKeyboardCommand(key, true, 0, false);
-      SendKeyboardCommand(key, false, 0, false);
-      ++index;
-      if (character == '\r' && index < length && characters[index] == '\n') ++index;
-      continue;
-    }
+    // Tab and Return need native key codes, but belong to the text commit
+    // and must never invoke a shortcut with a held modifier.
+    CGKeyCode key = 0;
+    if (character == '\t') key = kVK_Tab;
+    if (character == '\n' || character == '\r') key = kVK_Return;
     // Keep surrogate pairs together. Separate events let apps handle long
     // dictation results without CGEvent's small inline Unicode buffer limit.
     const CFIndex count = CFStringIsSurrogateHighCharacter(character) &&
                                   index + 1 < length ? 2 : 1;
-    CGEventRef down = CGEventCreateKeyboardEvent(nullptr, 0, true);
-    CGEventRef up = CGEventCreateKeyboardEvent(nullptr, 0, false);
+    CGEventRef down = CGEventCreateKeyboardEvent(nullptr, key, true);
+    CGEventRef up = CGEventCreateKeyboardEvent(nullptr, key, false);
     if (!down || !up) {
       if (down) CFRelease(down);
       if (up) CFRelease(up);
       return -1;
     }
     for (CGEventRef event : {down, up}) {
-      CGEventSetFlags(event, 0);
-      CGEventKeyboardSetUnicodeString(event, count, characters.data() + index);
-      CGEventSetIntegerValueField(event, kCGEventSourceUserData,
-                                 kCrossDeskInjectedEvent);
-      CGEventPost(kCGHIDEventTap, event);
-      CFRelease(event);
+      CGEventSetFlags(event, flags);
+      if (!key) CGEventKeyboardSetUnicodeString(event, count, characters.data() + index);
+      PostKeyboardEvent(event);
     }
     index += count;
+    if (character == '\r' && index < length && characters[index] == '\n') ++index;
   }
   return 0;
 }

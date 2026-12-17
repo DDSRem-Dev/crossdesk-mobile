@@ -242,7 +242,7 @@ jobs:
     timeout-minutes: 120
     env:
       VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
       MACOS_SIGNING_ENABLED: ${{ needs.prepare.outputs.has_macos_signing }}
     strategy:
       fail-fast: false
@@ -251,12 +251,12 @@ jobs:
           - arch: arm64
             binary_arch: arm64
             runner: macos-26
-            cache_key: arm-macos26-min14
+            cache_key: arm-macos26-min13
             package_script: ./apps/desktop/scripts/macos/pkg_arm64.sh
           - arch: x64
             binary_arch: x86_64
             runner: macos-26-intel
-            cache_key: intel-macos26-min14
+            cache_key: intel-macos26-min13
             package_script: ./apps/desktop/scripts/macos/pkg_x64.sh
     steps:
       - name: Select Xcode & detect macOS SDK
@@ -563,6 +563,7 @@ jobs:
         shell: bash
         run: |
           log="${RUNNER_TEMP}/gradle-assemble.log"
+          rate_limit='Received status code 429 from server'
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --stacktrace \
                 -PcrossdeskVersionName="${ANDROID_VERSION_NAME}" \
@@ -572,8 +573,14 @@ jobs:
             else
               status=$?
             fi
-            if (( attempt == 3 )) || ! grep -Fq 'Received status code 429 from server' "$log"; then
+            if (( attempt == 3 )) || ! grep -Fq "$rate_limit" "$log"; then
               exit "$status"
+            fi
+            if grep -Fq 'CROSSDESK_USE_MAVEN_CENTRAL_MIRROR' settings.gradle &&
+               grep -F -B1 "$rate_limit" "$log" | grep -F 'https://repo.maven.apache.org/maven2/' >/dev/null; then
+              echo "::warning::Maven Central returned HTTP 429. Retrying with the Google Cloud mirror."
+              export CROSSDESK_USE_MAVEN_CENTRAL_MIRROR=1
+              continue
             fi
             delay=$((30 * attempt))
             echo "::warning::Gradle received HTTP 429. Retrying in ${delay}s."

@@ -6,8 +6,10 @@ struct UuViewportAndMouseLayer: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject var controller: UuSessionController
     @ObservedObject var prefs: UuPrefsStore
+    @StateObject private var shortcutStore = RemoteShortcutStore()
     let containerSize: CGSize
     let safeInsets: EdgeInsets
+    let captureHardwareKeyboard: Bool
 
     var body: some View {
         let vp = controller.viewport
@@ -32,7 +34,13 @@ struct UuViewportAndMouseLayer: View {
             // Layer 2a: Multi-pointer UITouch + Apple Pencil + Trackpad Scroll UIView
             UuMultiTouchCaptureRepresentable(
                 session: session,
-                controller: controller
+                controller: controller,
+                captureHardwareKeyboard: captureHardwareKeyboard,
+                onPencilDoubleTap: {
+                    if let shortcut = shortcutStore.pencilDoubleTap {
+                        session.sendShortcut(shortcut)
+                    }
+                }
             )
             .frame(width: containerSize.width, height: containerSize.height)
 
@@ -44,6 +52,7 @@ struct UuViewportAndMouseLayer: View {
                         UuLocalCursorView(
                             cursorX: vp.cursorX,
                             cursorY: vp.cursorY,
+                            visualOffset: session.remoteCursorVisualOffset,
                             shape: session.remoteCursorShape,
                             bitmap: session.remoteCursorBitmap
                         )
@@ -66,10 +75,12 @@ struct UuViewportAndMouseLayer: View {
 
     private var shouldShowLocalCursor: Bool {
         guard session.hasVideoFrame,
-              !session.viewOnly,
               session.remoteCursorShape != 1,
               controller.viewport.cursorVisible else {
             return false
+        }
+        if session.viewOnly {
+            return session.remoteCursorPosition != nil
         }
         let mode = controller.bridge.controlMode()
         return mode == UuSessionController.modeNormalPointer
@@ -82,6 +93,7 @@ struct UuViewportAndMouseLayer: View {
 private struct UuLocalCursorView: View {
     let cursorX: CGFloat
     let cursorY: CGFloat
+    let visualOffset: CGPoint
     let shape: Int
     let bitmap: RemoteCursorBitmap?
 
@@ -98,34 +110,110 @@ private struct UuLocalCursorView: View {
                 RemoteCursorGlyph(shape: shape)
             }
         }
-        .position(x: cursorX + offset.x, y: cursorY + offset.y)
+        .position(x: cursorX + offset.x + visualOffset.x, y: cursorY + offset.y + visualOffset.y)
     }
 }
 
 private struct UuMultiTouchCaptureRepresentable: UIViewRepresentable {
     let session: RemoteSessionModel
     let controller: UuSessionController
+    let captureHardwareKeyboard: Bool
+    let onPencilDoubleTap: () -> Void
 
     func makeUIView(context: Context) -> UuMultiTouchUIView {
         let v = UuMultiTouchUIView()
         v.session = session
         v.controller = controller
+        v.onPencilDoubleTap = onPencilDoubleTap
+        v.setCaptureHardwareKeyboard(captureHardwareKeyboard)
         return v
     }
 
     func updateUIView(_ uiView: UuMultiTouchUIView, context: Context) {
         uiView.session = session
         uiView.controller = controller
+        uiView.onPencilDoubleTap = onPencilDoubleTap
+        uiView.setCaptureHardwareKeyboard(captureHardwareKeyboard)
     }
 }
 
-final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
+final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilInteractionDelegate {
     weak var session: RemoteSessionModel?
     weak var controller: UuSessionController?
+    var onPencilDoubleTap: (() -> Void)?
+    private var captureHardwareKeyboard = false
+
+    override var canBecomeFirstResponder: Bool { captureHardwareKeyboard }
+
+    func setCaptureHardwareKeyboard(_ enabled: Bool) {
+        guard captureHardwareKeyboard != enabled else { return }
+        captureHardwareKeyboard = enabled
+        if !enabled {
+            controller?.physicalKeyboard.releaseAll()
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            if self.captureHardwareKeyboard && window.isKeyWindow {
+                if !self.isFirstResponder { self.becomeFirstResponder() }
+            } else if self.isFirstResponder {
+                _ = self.resignFirstResponder()
+            }
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil && captureHardwareKeyboard {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.captureHardwareKeyboard, self.window?.isKeyWindow == true,
+                      !self.isFirstResponder else { return }
+                self.becomeFirstResponder()
+            }
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard captureHardwareKeyboard, isFirstResponder, window?.isKeyWindow == true,
+              let controller else {
+            super.pressesBegan(presses, with: event)
+            return
+        }
+        let remaining = controller.handleHardwarePresses(presses, down: true)
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let controller else {
+            super.pressesEnded(presses, with: event)
+            return
+        }
+        let remaining = controller.handleHardwarePresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesEnded(remaining, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let controller else {
+            super.pressesCancelled(presses, with: event)
+            return
+        }
+        let remaining = controller.handleHardwarePresses(presses, down: false)
+        if !remaining.isEmpty { super.pressesCancelled(remaining, with: event) }
+    }
 
     private var touchIdTable: [ObjectIdentifier: Int] = [:]
     private var activeTouches: Set<UITouch> = []
     private var nextTouchId: Int = 1
+    private var rejectFingersUntil: TimeInterval = 0
+    private var pencilTouch: UITouch? {
+        didSet {
+            if oldValue != nil && pencilTouch == nil {
+                rejectFingersUntil = ProcessInfo.processInfo.systemUptime + 0.3
+            }
+        }
+    }
+    private var rejectingPalm: Bool {
+        pencilTouch != nil || ProcessInfo.processInfo.systemUptime < rejectFingersUntil
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -134,6 +222,12 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
         let pointer = UIPointerInteraction(delegate: self)
         addInteraction(pointer)
 
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let pencil = UIPencilInteraction()
+            pencil.delegate = self
+            addInteraction(pencil)
+        }
+
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(onHover(_:)))
         addGestureRecognizer(hover)
 
@@ -141,6 +235,22 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
         panScroll.allowedScrollTypesMask = .all
         panScroll.maximumNumberOfTouches = 0
         addGestureRecognizer(panScroll)
+    }
+
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+        triggerPencilDoubleTap()
+    }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        triggerPencilDoubleTap()
+    }
+
+    private func triggerPencilDoubleTap() {
+        guard let session, session.supportsNativePen, !session.viewOnly,
+              window?.isKeyWindow == true,
+              UIPencilInteraction.preferredTapAction != .ignore else { return }
+        onPencilDoubleTap?()
     }
 
     required init?(coder: NSCoder) {
@@ -187,21 +297,30 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
         return assigned
     }
 
-    private func handlePencil(_ touch: UITouch, phase: Int) -> Bool {
-        guard touch.type == .pencil, let session, let controller else { return false }
+    private func cancelActiveFingersForPalmRejection() {
+        guard !activeTouches.isEmpty else { return }
+        if let first = activeTouches.first {
+            let cid = stableId(for: first)
+            emitTouchBatch(action: 3, changedId: cid)
+        }
+        activeTouches.removeAll()
+        touchIdTable.removeAll()
+    }
+
+    private func emitPencilSample(_ sample: UITouch, phase: Int) {
+        guard let session, let controller else { return }
         let vp = controller.viewport
-        let loc = touch.location(in: self)
+        let loc = sample.preciseLocation(in: self)
         let u = Float(min(max((loc.x - vp.frameLeft) / max(1, vp.frameWidth), 0), 1))
         let v = Float(min(max((loc.y - vp.frameTop) / max(1, vp.frameHeight), 0), 1))
         if session.supportsNativePen {
-            let maxF = max(0.001, touch.maximumPossibleForce)
-            let pressure = phase == 2 ? Float(0) : Float(min(max(touch.force / maxF, 0), 1))
-            let alt = touch.altitudeAngle
-            let azi = touch.azimuthAngle(in: self)
-            let r = cos(alt)
-            let h = sin(alt)
-            let tiltX = Int((atan2(r * cos(azi), h) * 180.0 / .pi).rounded())
-            let tiltY = Int((atan2(r * sin(azi), h) * 180.0 / .pi).rounded())
+            let pressure: Float = phase == 2 ? 0 : (sample.maximumPossibleForce > 0
+                ? Float(min(max(sample.force / sample.maximumPossibleForce, 0), 1)) : 0.5)
+            let axis = sample.azimuthUnitVector(in: self)
+            let r = cos(sample.altitudeAngle)
+            let h = sin(sample.altitudeAngle)
+            let tiltX = Int((atan2(axis.dx * r, h) * 180.0 / .pi).rounded())
+            let tiltY = Int((atan2(axis.dy * r, h) * 180.0 / .pi).rounded())
             session.bridge.sendTouch(contacts: [[
                 0, NSNumber(value: phase), NSNumber(value: u), NSNumber(value: v),
                 NSNumber(value: pressure), NSNumber(value: tiltX), NSNumber(value: tiltY), 0
@@ -211,12 +330,29 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
             if phase == 0 { session.bridge.sendPointer(x: u, y: v, action: .leftDown) }
             else if phase == 2 { session.bridge.sendPointer(x: u, y: v, action: .leftUp) }
         }
+    }
+
+    private func handlePencil(_ touch: UITouch, event: UIEvent?, phase: Int) -> Bool {
+        guard touch.type == .pencil, let session, !session.viewOnly else { return touch.type == .pencil }
+        if phase == 0 {
+            guard pencilTouch == nil else { return true }
+            cancelActiveFingersForPalmRejection()
+            pencilTouch = touch
+        }
+        guard pencilTouch === touch else { return true }
+        if phase == 1, let coalesced = event?.coalescedTouches(for: touch), !coalesced.isEmpty {
+            for sample in coalesced { emitPencilSample(sample, phase: 1) }
+        } else {
+            emitPencilSample(touch, phase: phase)
+        }
+        if phase == 2 { pencilTouch = nil }
         return true
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
-            if handlePencil(t, phase: 0) { continue }
+            if handlePencil(t, event: event, phase: 0) { continue }
+            if rejectingPalm { continue }
             activeTouches.insert(t)
             let cid = stableId(for: t)
             emitTouchBatch(action: 0, changedId: cid)
@@ -227,7 +363,8 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
         var hasFinger = false
         var lastChanged = 0
         for t in touches {
-            if handlePencil(t, phase: 1) { continue }
+            if handlePencil(t, event: event, phase: 1) { continue }
+            if rejectingPalm { continue }
             if activeTouches.contains(t) {
                 hasFinger = true
                 lastChanged = stableId(for: t)
@@ -240,7 +377,8 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
-            if handlePencil(t, phase: 2) { continue }
+            if handlePencil(t, event: event, phase: 2) { continue }
+            guard activeTouches.contains(t) else { continue }
             let cid = stableId(for: t)
             emitTouchBatch(action: 2, changedId: cid)
             activeTouches.remove(t)
@@ -251,9 +389,13 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             if t.type == .pencil {
-                session?.bridge.sendTouch(contacts: [], display: session?.selectedDisplay ?? 0)
+                if pencilTouch === t {
+                    pencilTouch = nil
+                    session?.bridge.sendTouch(contacts: [], display: session?.selectedDisplay ?? 0)
+                }
                 continue
             }
+            guard activeTouches.contains(t) else { continue }
             let cid = stableId(for: t)
             emitTouchBatch(action: 3, changedId: cid)
             activeTouches.remove(t)
@@ -288,6 +430,7 @@ struct UuVirtualMousePanelView: View {
     @State private var collapsed = false
     @State private var manualPosition: CGPoint?
     @State private var dragStartPos: CGPoint?
+    @State private var headerPrevTranslation: CGSize = .zero
     @State private var padPrevTranslation: CGSize = .zero
     @State private var padMoved = false
     @State private var scrollPrevY: CGFloat = 0
@@ -332,8 +475,13 @@ struct UuVirtualMousePanelView: View {
                 .gesture(
                     DragGesture(minimumDistance: 2)
                         .onChanged { val in
-                            if prefs.virtualMouseFollowsPointer {
-                                controller.onVirtualMouseMove(dxPt: val.translation.width * 0.25, dyPt: val.translation.height * 0.25)
+                            if prefs.virtualMouseFollowsPointer || prefs.fixedMousePointer {
+                                let dx = val.translation.width - headerPrevTranslation.width
+                                let dy = val.translation.height - headerPrevTranslation.height
+                                headerPrevTranslation = val.translation
+                                if dx != 0 || dy != 0 {
+                                    controller.onVirtualMouseMove(dxPt: dx, dyPt: dy)
+                                }
                             } else {
                                 let base = dragStartPos ?? resolvedPos
                                 if dragStartPos == nil { dragStartPos = resolvedPos }
@@ -348,6 +496,7 @@ struct UuVirtualMousePanelView: View {
                         }
                         .onEnded { _ in
                             dragStartPos = nil
+                            headerPrevTranslation = .zero
                         }
                 )
 

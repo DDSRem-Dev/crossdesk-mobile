@@ -27,6 +27,7 @@ struct UuNavAndControlCenterOverlay: View {
     @State private var navCollapsedToBall = false
     @State private var pageStack: [DrawerPage] = []
     @State private var currentPage: DrawerPage = .main
+    @State private var showingKeyboardMapping = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -70,6 +71,9 @@ struct UuNavAndControlCenterOverlay: View {
         }
         .onValueChange(of: prefs.toolbarAutoHidePolicy) { _ in
             applyAutoHideRule()
+        }
+        .sheet(isPresented: $showingKeyboardMapping) {
+            KeyboardMappingSheet(session: session)
         }
     }
 
@@ -381,7 +385,9 @@ struct UuNavAndControlCenterOverlay: View {
                         onRequestDisconnect()
                     }
                     quickTile(title: "旋转屏幕", icon: "uu_ic_rotate", tint: .white, active: false) {
-                        AppOrientation.forceSessionOrientation(isLandscape ? .portrait : .landscapeRight)
+                        let next: SessionOrientation = isLandscape ? .portrait : .landscapeRight
+                        session.editSessionPreferences { $0.orientation = next }
+                        AppOrientation.setSessionOrientation(next)
                     }
                     quickTile(
                         title: session.audioEnabled ? "声音" : "已静音",
@@ -517,7 +523,10 @@ struct UuNavAndControlCenterOverlay: View {
                     pushPage(.display)
                 }
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_security", title: "安全", detail: session.privacyScreen.active ? "隐私屏已开启" : "剪贴板同步") {
+                let secDetail = session.privacyScreen.active
+                    ? "隐私屏已开启"
+                    : (session.clipboardSyncEnabled ? "剪贴板同步已开启" : "隐私与安全")
+                navRow(icon: "uu_ic_security", title: "安全", detail: secDetail) {
                     pushPage(.security)
                 }
                 Divider().overlay(UuColors.dividerDark)
@@ -634,6 +643,22 @@ struct UuNavAndControlCenterOverlay: View {
             }
 
             VStack(spacing: 8) {
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    toggleRow(
+                        title: "自动旋转屏幕",
+                        subtitle: "开启后画面随手机旋转，不受系统方向锁定影响",
+                        isOn: Binding(
+                            get: { session.preferences.orientation == .automatic },
+                            set: { enabled in
+                                let target: SessionOrientation = enabled ? .automatic : SessionOrientation.current
+                                session.editSessionPreferences { $0.orientation = target }
+                                AppOrientation.setSessionOrientation(target)
+                            }
+                        ),
+                        disabled: false
+                    )
+                    Divider().overlay(UuColors.dividerDark)
+                }
                 toggleRow(
                     title: "自适应防遮挡",
                     subtitle: "键盘弹出时根据光标位置智能上移画面",
@@ -712,7 +737,7 @@ struct UuNavAndControlCenterOverlay: View {
                             get: { session.privacyScreen.active },
                             set: { _ in session.togglePrivacyScreen() }
                         ),
-                        disabled: session.viewOnly
+                        disabled: session.viewOnly || !session.privacyScreen.desktopAvailable
                     )
                     if !session.visiblePrivacyWarning.isEmpty {
                         Text(session.visiblePrivacyWarning)
@@ -740,10 +765,13 @@ struct UuNavAndControlCenterOverlay: View {
 
             VStack(spacing: 8) {
                 toggleRow(
-                    title: "同步剪贴板",
-                    subtitle: "开启后可与被控端互相复制粘贴文字",
-                    isOn: $session.clipboardAutoSync,
-                    disabled: false
+                    title: "双向自动同步剪贴板",
+                    subtitle: "仅本次会话有效。开启后可与被控端自动互相复制粘贴文本",
+                    isOn: Binding(
+                        get: { session.clipboardSyncEnabled },
+                        set: { session.setClipboardSync($0) }
+                    ),
+                    disabled: session.viewOnly
                 )
                 Button {
                     closeControlCenter()
@@ -788,6 +816,39 @@ struct UuNavAndControlCenterOverlay: View {
                 Text("实体键盘按键映射")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
+                if session.remotePlatform != .unknown && !prefs.keymappingEnabled && !session.viewOnly {
+                    navRow(icon: "uu_ic_keyboard", title: "修饰键映射方案",
+                           detail: session.keyboardProfile.isEmpty ? "默认" : "已自定义") {
+                        controller.physicalKeyboard.releaseAll()
+                        showingKeyboardMapping = true
+                    }
+                    Divider().overlay(UuColors.dividerDark)
+                }
+                if session.canSwapCtrlAndCommand && session.keyboardProfile.isEmpty && !prefs.keymappingEnabled {
+                    toggleRow(
+                        title: "互换 Ctrl 与 Cmd",
+                        subtitle: "让外接键盘的快捷键更贴合当前被控系统习惯",
+                        isOn: Binding(
+                            get: {
+                                session.remotePlatform == .macos
+                                    ? session.preferences.swapMacCtrlCmd
+                                    : session.preferences.swapCtrlAndCommand
+                            },
+                            set: { val in
+                                session.editSessionPreferences {
+                                    if session.remotePlatform == .macos {
+                                        $0.swapMacCtrlCmd = val
+                                    } else {
+                                        $0.swapCtrlAndCommand = val
+                                    }
+                                }
+                                controller.syncKeyboardMappingState()
+                            }
+                        ),
+                        disabled: session.viewOnly
+                    )
+                    Divider().overlay(UuColors.dividerDark)
+                }
                 toggleRow(
                     title: "右 Ctrl 映射为 Win / Cmd",
                     subtitle: "方便无 Win 键的外接便携键盘",
@@ -1060,11 +1121,57 @@ struct UuNavAndControlCenterOverlay: View {
             )
             Divider().overlay(UuColors.dividerDark)
             toggleRow(
+                title: "翻转滚轮方向",
+                subtitle: "反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向",
+                isOn: Binding(
+                    get: { prefs.invertWheel },
+                    set: { val in
+                        prefs.invertWheel = val
+                        session.editSessionPreferences { $0.invertWheel = val }
+                        controller.syncSettingsFromPrefs()
+                    }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
+                title: "固定虚拟鼠标指针",
+                subtitle: "开启后指针固定在视野中，拖动虚拟鼠标或指针会直接平移画面",
+                isOn: Binding(
+                    get: { prefs.fixedMousePointer },
+                    set: { val in
+                        prefs.fixedMousePointer = val
+                        session.editSessionPreferences { $0.fixedMousePointer = val }
+                        controller.syncSettingsFromPrefs()
+                    }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
                 title: "虚拟鼠标面板跟随光标",
                 subtitle: "开启后虚拟鼠标自动停靠在远程光标旁，关闭后可自由拖动位置",
                 isOn: Binding(
                     get: { prefs.virtualMouseFollowsPointer },
-                    set: { prefs.virtualMouseFollowsPointer = $0; controller.syncSettingsFromPrefs() }
+                    set: { val in
+                        prefs.virtualMouseFollowsPointer = val
+                        session.editSessionPreferences { $0.mouseBarFollowsPointer = val }
+                        controller.syncSettingsFromPrefs()
+                    }
+                ),
+                disabled: false
+            )
+            Divider().overlay(UuColors.dividerDark)
+            toggleRow(
+                title: "光标贴边时固定画面",
+                subtitle: "开启后光标移至屏幕边缘时不自动平移画布；关闭则自动平移",
+                isOn: Binding(
+                    get: { prefs.fixedPicture },
+                    set: { val in
+                        prefs.fixedPicture = val
+                        session.editSessionPreferences { $0.fixedPicture = val }
+                        controller.syncSettingsFromPrefs()
+                    }
                 ),
                 disabled: false
             )

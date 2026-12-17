@@ -617,7 +617,9 @@ void PeerEventHandler::OnReceiveDataBuffer(
           layout_mode = KeyboardLayoutMode::PhysicalWithText;
           if (platform == HostPlatform::Linux) layout_mode = KeyboardLayoutMode::Text;
 #if defined(__linux__) && !defined(__OHOS__)
-          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::ImeFallback;
+          // Sending '?' as text bypasses the Windows IME. Forward Shift+/
+          // so the host can choose between full-width and ASCII punctuation.
+          if (platform == HostPlatform::Windows) layout_mode = KeyboardLayoutMode::Ime;
 #endif
         }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__OHOS__))
@@ -636,7 +638,10 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->supports_text_input_ = remote_action.i.supports_text_input;
         props->keyboard_layout_mode_ = layout_mode;
         props->microphone_supported_ = remote_action.i.supports_microphone;
-        props->remote_platform_ = remote_action.i.platform;
+        if (props->remote_platform_ != platform) {
+          props->remote_platform_ = platform;
+          props->LoadKeyboardMapping(*runtime->config_center_);
+        }
         props->recent_platform_ = remote_action.i.platform;
         props->remote_app_version_ = IsValidAppVersion(remote_action.i.app_version)
                                         ? remote_action.i.app_version : "";
@@ -879,7 +884,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
       return BuildAbsoluteMousePosition(devices_.display_info_list(), display,
                                         mouse.x, mouse.y, target);
     };
-    // A first click may activate a background VM. Avoid hit testing and
+    // A first click may activate a higher-integrity window. Avoid hit testing and
     // copying the display list on the ordinary mouse-move path.
     const bool has_target = mouse.flag != MouseFlag::move &&
                             (mouse.relative ? GetPhysicalCursorPos(&target) != FALSE
@@ -890,6 +895,7 @@ InputOutcome GuiRuntime::InjectRemoteMouse(const std::string& remote_id,
         [&] {
           return ShouldTryUserDesktopInput(windows_consent_ui_.load(),
                                            local_service_available_.load(),
+                                           WindowsInputKind::mouse,
                                            has_target ? &target : nullptr);
         },
         [&] {

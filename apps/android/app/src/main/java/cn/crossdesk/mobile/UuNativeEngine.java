@@ -72,6 +72,23 @@ final class UuNativeEngine implements AutoCloseable {
         }
     }
 
+    void setPointerOptions(boolean invertWheel, boolean fixedMousePointer, boolean fixedPicture) {
+        if (handle != 0) {
+            nSetPointerOptions(handle, invertWheel, fixedMousePointer, fixedPicture);
+        }
+    }
+
+    void syncRemoteCursor(float u, float v) {
+        if (handle == 0) return;
+        dispatchBatch(nSyncRemoteCursor(handle, u, v));
+    }
+
+    void triggerButtonClick(int button, float u, float v, boolean useCurrentCursor) {
+        if (handle == 0) return;
+        dispatchBatch(nTriggerButtonClick(handle, button, u, v, useCurrentCursor, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
     void setHostCapabilities(String platform, boolean relMouse, boolean preciseWheel,
                              boolean nativeTouch, boolean textInput, boolean winService) {
         if (handle != 0) {
@@ -384,6 +401,11 @@ final class UuNativeEngine implements AutoCloseable {
     private static native void nSetEnhancements(long handle, boolean longPressRight,
                                                 boolean floatingKb, boolean persistentMod,
                                                 boolean mouseFollows, boolean antiOcclusion);
+    private static native void nSetPointerOptions(long handle, boolean invertWheel,
+                                                  boolean fixedMousePointer, boolean fixedPicture);
+    private static native String nSyncRemoteCursor(long handle, float u, float v);
+    private static native String nTriggerButtonClick(long handle, int button, float u, float v,
+                                                     boolean useCurrentCursor, long nowMs);
     private static native void nSetHostCapabilities(long handle, String platform, boolean relMouse,
                                                     boolean preciseWheel, boolean nativeTouch,
                                                     boolean textInput, boolean winService);

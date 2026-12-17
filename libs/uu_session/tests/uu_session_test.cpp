@@ -677,6 +677,110 @@ void TestRemoteFileBrowserParentNormalization() {
   assert(events.back()["parent"] == "/Users/rem");
 }
 
+void TestV1712AndV1713ParityOptions() {
+  // 1. Vertical scroll reversal (invert_wheel) affects virtual mouse and physical mouse scroll
+  {
+    UuSessionFacade f;
+    f.SetHostCapabilities(crossdesk::HostPlatform::Windows, true, true, false, true, false);
+    f.SetPointerOptions(false, false, false);
+    f.OnPhysicalMouseScroll(0.0f, 1.0f);
+    auto normal_cmds = f.DrainOutboundCommands();
+    int normal_delta = 0;
+    for (const auto& c : normal_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.m.flag == crossdesk::MouseFlag::wheel_vertical) {
+        normal_delta = c.wire_action.m.wheel_delta;
+      }
+    }
+    assert(normal_delta == 120);
+
+    f.SetPointerOptions(true, false, false);
+    f.OnPhysicalMouseScroll(0.0f, 1.0f);
+    auto inv_cmds = f.DrainOutboundCommands();
+    int inv_delta = 0;
+    for (const auto& c : inv_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.m.flag == crossdesk::MouseFlag::wheel_vertical) {
+        inv_delta = c.wire_action.m.wheel_delta;
+      }
+    }
+    assert(inv_delta == -120);
+
+    f.OnVirtualMouseScroll(20.0f);
+    auto vm_cmds = f.DrainOutboundCommands();
+    int vm_inv_delta = 0;
+    for (const auto& c : vm_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.m.flag == crossdesk::MouseFlag::wheel_vertical) {
+        vm_inv_delta = c.wire_action.m.wheel_delta;
+      }
+    }
+    assert(vm_inv_delta < 0);
+  }
+
+  // 2. Fixed picture suppresses edge panning; fixed mouse pointer pans zoomed canvas under cursor
+  {
+    UuSessionFacade f;
+    DeviceMetrics dm;
+    dm.density = 2.0f;
+    dm.container_width_px = 1000;
+    dm.container_height_px = 500;
+    dm.remote_frame_width = 1920;
+    dm.remote_frame_height = 1080;
+    f.UpdateDeviceMetrics(dm);
+    f.Viewport().ToggleQuickZoom(2.0f);
+    f.DrainOutboundCommands();
+
+    // fixed_picture = true -> pushing cursor toward edge must not pan tx
+    f.SetPointerOptions(false, false, true);
+    const float tx_before = f.Viewport().Snapshot().translation_x_px;
+    f.OnVirtualMouseMove(600.0f, 0.0f);
+    AssertNear(f.Viewport().Snapshot().translation_x_px, tx_before, 0.01f);
+
+    // fixed_mouse_pointer = true -> dragging moves viewport opposite to drag
+    f.SetPointerOptions(false, true, false);
+    f.Viewport().SetCursorNormalized(0.5f, 0.5f);
+    const float tx_pinned_before = f.Viewport().Snapshot().translation_x_px;
+    f.OnVirtualMouseMove(50.0f, 0.0f);
+    assert(f.Viewport().Snapshot().translation_x_px < tx_pinned_before - 10.0f);
+  }
+
+  // 3. Remote cursor sync works in ViewOnly & TriggerButtonClick emits mouse_click_compatibility
+  {
+    UuSessionFacade f;
+    f.SetViewOnly(true, 100);
+    f.DrainOutboundCommands();
+    f.SyncRemoteCursorNormalized(0.25f, 0.75f);
+    auto snap = f.Viewport().Snapshot();
+    AssertNear(snap.cursor_norm_u, 0.25f, 0.001f);
+    AssertNear(snap.cursor_norm_v, 0.75f, 0.001f);
+
+    f.SetViewOnly(false, 200);
+    f.DrainOutboundCommands();
+    f.TriggerButtonClick(LedgerMouseButton::Left, 0.4f, 0.6f, false, 300);
+    auto down_cmds = f.DrainOutboundCommands();
+    bool saw_down = false;
+    for (const auto& c : down_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.m.flag == crossdesk::MouseFlag::left_down) {
+        saw_down = true;
+      }
+    }
+    assert(saw_down);
+    f.Tick(500);
+    auto up_cmds = f.DrainOutboundCommands();
+    bool saw_compat_up = false;
+    for (const auto& c : up_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction &&
+          c.wire_action.m.flag == crossdesk::MouseFlag::left_up &&
+          c.wire_action.mouse_click_compatibility) {
+        saw_compat_up = true;
+      }
+    }
+    assert(saw_compat_up);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -689,6 +793,7 @@ int main() {
   TestTouchCursorSafetyZoneRotationAndKeyboard();
   TestBuiltinVkPresetLibraryAnd3DView();
   TestRemoteFileBrowserParentNormalization();
+  TestV1712AndV1713ParityOptions();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

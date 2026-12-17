@@ -24,6 +24,34 @@ void UuSessionFacade::UpdateDeviceMetrics(const DeviceMetrics& metrics) {
   PushViewportUpdate();
 }
 
+void UuSessionFacade::SetEnhancementSwitches(const EnhancementSwitches& switches) {
+  switches_ = switches;
+  gesture_.SetInvertWheel(switches_.invert_wheel);
+  viewport_.SetFixedMousePointer(switches_.fixed_mouse_pointer);
+  viewport_.SetFixedPicture(switches_.fixed_picture);
+}
+
+void UuSessionFacade::SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer,
+                                        bool fixed_picture) {
+  switches_.invert_wheel = invert_wheel;
+  switches_.fixed_mouse_pointer = fixed_mouse_pointer;
+  switches_.fixed_picture = fixed_picture;
+  gesture_.SetInvertWheel(invert_wheel);
+  viewport_.SetFixedMousePointer(fixed_mouse_pointer);
+  viewport_.SetFixedPicture(fixed_picture);
+}
+
+void UuSessionFacade::SyncRemoteCursorNormalized(float u, float v) {
+  viewport_.SetCursorNormalized(u, v);
+  PushViewportUpdate();
+}
+
+void UuSessionFacade::TriggerButtonClick(LedgerMouseButton button, float u, float v,
+                                         bool use_current_cursor, int64_t now_ms) {
+  gesture_.TriggerButtonClick(button, u, v, use_current_cursor, now_ms, viewport_, ledger_,
+                              pending_out_);
+}
+
 void UuSessionFacade::SetHostCapabilities(crossdesk::HostPlatform platform,
                                           bool supports_relative_mouse,
                                           bool supports_precise_wheel, bool supports_native_touch,

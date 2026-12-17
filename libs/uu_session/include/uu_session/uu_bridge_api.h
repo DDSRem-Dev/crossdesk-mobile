@@ -18,6 +18,10 @@ class UuBridgeContext {
                             int in_t, int in_r, int in_b, int kb_top);
   void SetEnhancements(bool long_press_right, bool floating_kb, bool persistent_mod,
                        bool mouse_follows, bool anti_occlusion);
+  void SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer, bool fixed_picture);
+  std::string SyncRemoteCursor(float u, float v);
+  std::string TriggerButtonClick(int button, float u, float v, bool use_current_cursor,
+                                 int64_t now_ms);
   void SetHostCapabilities(const std::string& platform_str, bool rel_mouse, bool precise_wheel,
                            bool native_touch, bool text_input, bool win_service);
   void NotifyPendingDisplayChange();

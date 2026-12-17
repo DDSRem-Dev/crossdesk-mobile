@@ -66,12 +66,14 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
 
     private int cursorShape = 0;
     private RemoteCursorBitmap cursorBitmap = null;
+    private boolean hasHostCursorPosition = false;
 
     private boolean pictureInPicture = false;
     private boolean sessionGestureExclusion = true;
     private int hardwarePointerDevice = NO_MOUSE;
     private int heldHardwareButtonsMask = 0;
     private int activePenPointerId = -1;
+    private boolean gameMouseCaptureRequested = false;
 
     private final float[] packedTouches = new float[40];
 
@@ -160,6 +162,56 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         touchCursorLayer.onCursorAppearanceChanged();
     }
 
+    void setHostCursor(boolean validOnCurrentDisplay, float u, float v) {
+        this.hasHostCursorPosition = validOnCurrentDisplay;
+        if (validOnCurrentDisplay) {
+            engine.syncRemoteCursor(u, v);
+        }
+        touchCursorLayer.invalidate();
+    }
+
+    boolean isGameMouseCaptured() {
+        return Build.VERSION.SDK_INT >= 26 && gameMouseCaptureRequested && touchCursorLayer.hasPointerCapture();
+    }
+
+    boolean toggleGameMouseCapture(boolean gameModeActive) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        if (gameMouseCaptureRequested || touchCursorLayer.hasPointerCapture()) {
+            releaseGameMouseCapture();
+            return false;
+        }
+        if (!gameModeActive || pictureInPicture || session.isViewOnly() || !session.supportsRelativeMouse()) {
+            return false;
+        }
+        gameMouseCaptureRequested = true;
+        touchCursorLayer.setFocusable(true);
+        touchCursorLayer.setFocusableInTouchMode(true);
+        touchCursorLayer.requestFocus();
+        touchCursorLayer.requestPointerCapture();
+        return true;
+    }
+
+    void releaseGameMouseCapture() {
+        gameMouseCaptureRequested = false;
+        if (Build.VERSION.SDK_INT >= 26 && touchCursorLayer.hasPointerCapture()) {
+            touchCursorLayer.releasePointerCapture();
+        }
+        touchCursorLayer.setFocusable(false);
+        touchCursorLayer.setFocusableInTouchMode(false);
+    }
+
+    void handleHardwareRightButtonBack(int deviceId, boolean down) {
+        if (pictureInPicture || session.isViewOnly()) {
+            if (!down) engine.onPhysicalMouseButton(deviceId, 2, false);
+            return;
+        }
+        if (hardwarePointerDevice != deviceId) {
+            hardwarePointerDevice = deviceId;
+            touchCursorLayer.updateHardwareIcon();
+        }
+        engine.onPhysicalMouseButton(deviceId, 2, down);
+    }
+
     void setVirtualMouseVisible(boolean visible) {
         boolean effective = visible && !pictureInPicture && !session.isViewOnly();
         if (!effective && virtualMouseCard.getVisibility() == VISIBLE) {
@@ -232,8 +284,10 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
 
     void onInputDeviceRemoved(int deviceId) {
         if (hardwarePointerDevice == deviceId) {
+            if (gameMouseCaptureRequested) releaseGameMouseCapture();
             hardwarePointerDevice = NO_MOUSE;
             heldHardwareButtonsMask = 0;
+            touchCursorLayer.clearTrackpadState();
             touchCursorLayer.updateHardwareIcon();
             touchCursorLayer.invalidate();
         }
@@ -241,10 +295,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
     }
 
     void releaseAllInputs() {
-        if (activePenPointerId >= 0) {
-            activePenPointerId = -1;
-            session.touch(new float[0], true);
-        }
+        releaseGameMouseCapture();
+        touchCursorLayer.cancelPendingPenAndClicks();
+        touchCursorLayer.clearTrackpadState();
         heldHardwareButtonsMask = 0;
         virtualMouseCard.releaseAllButtons();
     }
@@ -325,10 +378,39 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
     // Layer 2a/2b + L8: Touch, Pen, Physical Mouse & Local Cursor Renderer
     // =========================================================================
     private final class TouchAndCursorLayer extends View {
+        private static final long PEN_TAP_MS = 180L;
+        private static final long MIN_CLICK_MS = 32L;
+        private static final int HUAWEI_MIDDLE_BUTTON = 0x100;
+
         private final Drawable glyph;
         private final int glyphSize;
         private final float density;
+        private final float penTapRadius;
+        private final float scrollStepPx;
+        private final boolean huaweiHonorInput;
+        private final Handler layerHandler = new Handler(Looper.getMainLooper());
         private final android.util.SparseArray<PointerIcon> pointerIcons = new android.util.SparseArray<>();
+
+        // Huawei/Honor synthesized wheel & hover middle button compat (#692)
+        private final SynthesizedMouseWheel synthesizedWheel;
+        private boolean synthesizedWheelInside = false;
+        private boolean huaweiHoverMiddleDown = false;
+        private int huaweiHoverMiddleDevice = NO_MOUSE;
+
+        // Trackpad buttonless swipe / 2-finger scroll filter (#1027)
+        private boolean trackpadSwipeActive = false;
+        private int trackpadSwipeDevice = NO_MOUSE;
+        private float trackpadPrevFocusX = 0f, trackpadPrevFocusY = 0f;
+        private boolean trackpadTwoFingerStarted = false;
+
+        // v1.7.13 Pen tap vs native drawing stroke buffer (#1096)
+        private boolean nativePenStroke = false;
+        private final List<float[]> pendingPen = new ArrayList<>();
+        private final Runnable holdPenRunnable = this::startNativePenStroke;
+        private long penTapDeadline = 0L;
+        private float penDownX = 0f, penDownY = 0f;
+        private long nonNativePenDownTime = 0L;
+        private Runnable pendingPenCompatRelease = null;
 
         TouchAndCursorLayer(Context context) {
             super(context);
@@ -340,7 +422,114 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             glyph = raw != null ? raw.mutate() : null;
             density = context.getResources().getDisplayMetrics().density;
             glyphSize = Math.round(15f * density * 48f / 21.5f);
+            penTapRadius = 2f * density;
+            scrollStepPx = 16f * density;
+            huaweiHonorInput = HuaweiHonorInputCompat.isSupportedDevice();
+            synthesizedWheel = new SynthesizedMouseWheel(
+                    this,
+                    huaweiHonorInput,
+                    Math.round(SynthesizedMouseWheel.DEFAULT_STEP_DP * density),
+                    this::dispatchReplayedTouch,
+                    new SynthesizedMouseWheel.Listener() {
+                        @Override
+                        public boolean atHardwarePointer(float downX, float downY) {
+                            return hardwarePointerDevice != NO_MOUSE
+                                    && !session.isViewOnly() && !pictureInPicture
+                                    && containsInVideoFrame(downX, downY)
+                                    && Math.abs(downX - cursorX) <= 2f * density
+                                    && Math.abs(downY - cursorY) <= 2f * density;
+                        }
+
+                        @Override
+                        public void onConfirmed(float downX, float downY) {
+                            synthesizedWheelInside = !session.isViewOnly() && !pictureInPicture
+                                    && containsInVideoFrame(downX, downY);
+                            if (synthesizedWheelInside && hardwarePointerDevice == NO_MOUSE) {
+                                engine.onPhysicalMouseMove(0, downX, downY, false);
+                            }
+                        }
+
+                        @Override
+                        public void onSteps(int steps) {
+                            if (!synthesizedWheelInside || session.isViewOnly() || pictureInPicture) return;
+                            engine.onPhysicalMouseScroll(Math.max(0, hardwarePointerDevice), 0f, steps);
+                        }
+                    });
             setOnGenericMotionListener((v, event) -> handleGenericMotion(event));
+        }
+
+        void clearTrackpadState() {
+            synthesizedWheel.reset();
+            trackpadSwipeActive = false;
+            trackpadSwipeDevice = NO_MOUSE;
+            trackpadTwoFingerStarted = false;
+            if (huaweiHoverMiddleDown) {
+                huaweiHoverMiddleDown = false;
+                engine.onPhysicalMouseButton(huaweiHoverMiddleDevice, 3, false);
+                huaweiHoverMiddleDevice = NO_MOUSE;
+            }
+        }
+
+        void cancelPendingPenAndClicks() {
+            if (pendingPenCompatRelease != null) {
+                layerHandler.removeCallbacks(pendingPenCompatRelease);
+                Runnable r = pendingPenCompatRelease;
+                pendingPenCompatRelease = null;
+                r.run();
+            }
+            layerHandler.removeCallbacks(holdPenRunnable);
+            pendingPen.clear();
+            if (activePenPointerId >= 0) {
+                activePenPointerId = -1;
+                if (nativePenStroke) {
+                    session.touch(new float[0], true);
+                }
+            }
+        }
+
+        @Override
+        public boolean onCapturedPointerEvent(MotionEvent event) {
+            if (pictureInPicture || session.isViewOnly()) return false;
+            int devId = event.getDeviceId();
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
+                float dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+                if (dx == 0f && dy == 0f) {
+                    dx = event.getX();
+                    dy = event.getY();
+                }
+                if (dx != 0f || dy != 0f) {
+                    engine.onPhysicalMouseMove(devId, dx, dy, true);
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS) {
+                syncHardwareButtons(devId, event.getButtonState(),
+                        action == MotionEvent.ACTION_BUTTON_PRESS ? event.getActionButton() : 0, true);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_BUTTON_RELEASE || action == MotionEvent.ACTION_CANCEL) {
+                int state = (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) ? 0 : event.getButtonState();
+                int actBtn = action == MotionEvent.ACTION_BUTTON_RELEASE ? event.getActionButton() : 0;
+                syncHardwareButtons(devId, state, actBtn, false);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_SCROLL) {
+                engine.onPhysicalMouseScroll(devId,
+                        event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                        event.getAxisValue(MotionEvent.AXIS_VSCROLL));
+                return true;
+            }
+            return true;
+        }
+
+        @Override
+        public void onPointerCaptureChange(boolean hasCapture) {
+            super.onPointerCaptureChange(hasCapture);
+            if (!hasCapture) {
+                gameMouseCaptureRequested = false;
+            }
         }
 
         void onCursorAppearanceChanged() {
@@ -434,6 +623,105 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             return false;
         }
 
+        private boolean handleTouchpadScrollFilter(MotionEvent event) {
+            int action = event.getActionMasked();
+            int devId = event.getDeviceId();
+            boolean classified = Build.VERSION.SDK_INT >= 34
+                    && event.getClassification() == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE;
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (event.getButtonState() != 0) {
+                    trackpadSwipeActive = false;
+                    trackpadSwipeDevice = NO_MOUSE;
+                    trackpadTwoFingerStarted = false;
+                    return false;
+                }
+                if (classified || event.getPointerCount() >= 2) {
+                    trackpadSwipeActive = true;
+                    trackpadSwipeDevice = devId;
+                    trackpadTwoFingerStarted = false;
+                    return true;
+                }
+                // Buttonless ACTION_DOWN from a trackpad/mouse must NOT trigger a left-button press.
+                trackpadSwipeActive = true;
+                trackpadSwipeDevice = devId;
+                trackpadTwoFingerStarted = false;
+                engine.onPhysicalMouseMove(devId, event.getX(), event.getY(), false);
+                return true;
+            }
+            if (!trackpadSwipeActive || trackpadSwipeDevice != devId) {
+                return false;
+            }
+            if (event.getButtonState() != 0) {
+                // Physical click pressed while finger is on touchpad -> hand back to normal mouse flow.
+                trackpadSwipeActive = false;
+                trackpadSwipeDevice = NO_MOUSE;
+                trackpadTwoFingerStarted = false;
+                return false;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                trackpadSwipeActive = false;
+                trackpadSwipeDevice = NO_MOUSE;
+                trackpadTwoFingerStarted = false;
+                return true;
+            }
+            if (classified && action == MotionEvent.ACTION_MOVE && Build.VERSION.SDK_INT >= 34) {
+                float dx = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE);
+                float dy = event.getAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE);
+                for (int i = 0; i < event.getHistorySize(); i++) {
+                    dx += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_X_DISTANCE, i);
+                    dy += event.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_SCROLL_Y_DISTANCE, i);
+                }
+                if (dx != 0f || dy != 0f) {
+                    engine.onPhysicalMouseScroll(devId, dx / scrollStepPx, -dy / scrollStepPx);
+                }
+                return true;
+            }
+            if (event.getPointerCount() >= 2 && action != MotionEvent.ACTION_POINTER_UP) {
+                float fx = (event.getX(0) + event.getX(1)) * 0.5f;
+                float fy = (event.getY(0) + event.getY(1)) * 0.5f;
+                if (!trackpadTwoFingerStarted) {
+                    trackpadTwoFingerStarted = true;
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    float hNotches = (trackpadPrevFocusX - fx) / scrollStepPx;
+                    float vNotches = (fy - trackpadPrevFocusY) / scrollStepPx;
+                    if (hNotches != 0f || vNotches != 0f) {
+                        engine.onPhysicalMouseScroll(devId, hNotches, vNotches);
+                    }
+                }
+                trackpadPrevFocusX = fx;
+                trackpadPrevFocusY = fy;
+                return true;
+            }
+            return true;
+        }
+
+        private void updateHuaweiHoverMiddle(MotionEvent event) {
+            if (!huaweiHonorInput) return;
+            int devId = event.getDeviceId();
+            if (HuaweiHonorInputCompat.endsHoverPress(event)) {
+                if (huaweiHoverMiddleDown && huaweiHoverMiddleDevice == devId) {
+                    huaweiHoverMiddleDown = false;
+                    huaweiHoverMiddleDevice = NO_MOUSE;
+                    engine.onPhysicalMouseButton(devId, 3, false);
+                }
+                return;
+            }
+            if (event.isFromSource(InputDevice.SOURCE_MOUSE)
+                    && event.getPointerCount() > 0
+                    && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+                boolean pressed = (event.getButtonState() & HUAWEI_MIDDLE_BUTTON) != 0;
+                if (pressed && !huaweiHoverMiddleDown && containsInVideoFrame(event.getX(), event.getY())) {
+                    huaweiHoverMiddleDown = true;
+                    huaweiHoverMiddleDevice = devId;
+                    engine.onPhysicalMouseButton(devId, 3, true);
+                } else if (!pressed && huaweiHoverMiddleDown && huaweiHoverMiddleDevice == devId) {
+                    huaweiHoverMiddleDown = false;
+                    huaweiHoverMiddleDevice = NO_MOUSE;
+                    engine.onPhysicalMouseButton(devId, 3, false);
+                }
+            }
+        }
+
         private boolean handleMouseMotion(MotionEvent event) {
             int devId = event.getDeviceId();
             int action = event.getActionMasked();
@@ -441,6 +729,16 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 hardwarePointerDevice = devId;
                 updateHardwareIcon();
                 invalidate();
+            }
+            updateHuaweiHoverMiddle(event);
+            if (action == MotionEvent.ACTION_SCROLL) {
+                engine.onPhysicalMouseScroll(devId,
+                        event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                        event.getAxisValue(MotionEvent.AXIS_VSCROLL));
+                return true;
+            }
+            if (handleTouchpadScrollFilter(event)) {
+                return true;
             }
             if (action == MotionEvent.ACTION_HOVER_MOVE || action == MotionEvent.ACTION_MOVE) {
                 engine.onPhysicalMouseMove(devId, event.getX(), event.getY(), false);
@@ -457,12 +755,6 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 int state = action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP ? 0 : event.getButtonState();
                 int actBtn = action == MotionEvent.ACTION_BUTTON_RELEASE ? event.getActionButton() : 0;
                 syncHardwareButtons(devId, state, actBtn, false);
-                return true;
-            }
-            if (action == MotionEvent.ACTION_SCROLL) {
-                engine.onPhysicalMouseScroll(devId,
-                        event.getAxisValue(MotionEvent.AXIS_HSCROLL),
-                        event.getAxisValue(MotionEvent.AXIS_VSCROLL));
                 return true;
             }
             return false;
@@ -486,62 +778,149 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             }
         }
 
+        private void clearPendingPen() {
+            layerHandler.removeCallbacks(holdPenRunnable);
+            pendingPen.clear();
+        }
+
+        private void startNativePenStroke() {
+            if (pendingPen.isEmpty()) return;
+            if (session.isViewOnly() || !session.supportsNativePen()) {
+                clearPendingPen();
+                activePenPointerId = -1;
+                return;
+            }
+            if (onRemoteFocusInteraction != null) onRemoteFocusInteraction.run();
+            for (float[] sample : pendingPen) {
+                session.touch(sample, true);
+            }
+            clearPendingPen();
+        }
+
+        private void finishNonNativePenCompatRelease() {
+            if (pendingPenCompatRelease == null) return;
+            layerHandler.removeCallbacks(pendingPenCompatRelease);
+            Runnable r = pendingPenCompatRelease;
+            pendingPenCompatRelease = null;
+            r.run();
+        }
+
         private boolean handleStylusTouch(MotionEvent event) {
             int action = event.getActionMasked();
             int actionIdx = event.getActionIndex();
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                 if (!isStylus(event, actionIdx)) return false;
-                if (!containsInVideoFrame(event.getX(actionIdx), event.getY(actionIdx))) return true;
+                if (session.isViewOnly() || !containsInVideoFrame(event.getX(actionIdx), event.getY(actionIdx))) return true;
+                finishNonNativePenCompatRelease();
+                clearPendingPen();
                 activePenPointerId = event.getPointerId(actionIdx);
-                if (onRemoteFocusInteraction != null) onRemoteFocusInteraction.run();
-                emitPenSample(event, actionIdx, 0);
+                nativePenStroke = session.supportsNativePen();
+                if (!nativePenStroke && onRemoteFocusInteraction != null) onRemoteFocusInteraction.run();
+                emitPenSample(event, actionIdx, -1, 0);
                 return true;
             }
             if (activePenPointerId < 0) return false;
             int idx = event.findPointerIndex(activePenPointerId);
-            if (idx < 0) {
-                activePenPointerId = -1;
-                session.touch(new float[0], true);
+            if (idx < 0 || session.isViewOnly() || (nativePenStroke && !session.supportsNativePen())) {
+                cancelPendingPenAndClicks();
                 return false;
             }
             if (action == MotionEvent.ACTION_MOVE) {
-                emitPenSample(event, idx, 1);
+                for (int h = 0; h < event.getHistorySize(); h++) emitPenSample(event, idx, h, 1);
+                emitPenSample(event, idx, -1, 1);
                 return true;
             }
             if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
                     && event.getPointerId(actionIdx) == activePenPointerId) {
-                emitPenSample(event, idx, 2);
-                activePenPointerId = -1;
+                if (Build.VERSION.SDK_INT >= 33 && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+                    cancelPendingPenAndClicks();
+                } else {
+                    for (int h = 0; h < event.getHistorySize(); h++) emitPenSample(event, idx, h, 1);
+                    emitPenSample(event, idx, -1, 2);
+                    activePenPointerId = -1;
+                }
                 return true;
             }
             if (action == MotionEvent.ACTION_CANCEL) {
-                activePenPointerId = -1;
-                session.touch(new float[0], true);
+                cancelPendingPenAndClicks();
                 return true;
             }
             return true;
         }
 
-        private void emitPenSample(MotionEvent event, int idx, int phase) {
-            float u = normalizedVideoU(event.getX(idx));
-            float v = normalizedVideoV(event.getY(idx));
-            if (!session.supportsNativePen()) {
+        private void emitPenSample(MotionEvent event, int idx, int history, int phase) {
+            boolean current = history < 0;
+            float rawX = current ? event.getX(idx) : event.getHistoricalX(idx, history);
+            float rawY = current ? event.getY(idx) : event.getHistoricalY(idx, history);
+            float u = normalizedVideoU(rawX);
+            float v = normalizedVideoV(rawY);
+            if (!nativePenStroke) {
                 session.pointer(u, v, 0, 0);
-                if (phase == 0) session.pointer(u, v, 1, 0);
-                else if (phase == 2) session.pointer(u, v, 2, 0);
+                if (phase == 0) {
+                    nonNativePenDownTime = android.os.SystemClock.uptimeMillis();
+                    session.pointer(u, v, 1, 0);
+                } else if (phase == 2) {
+                    final float upU = u, upV = v;
+                    pendingPenCompatRelease = () -> {
+                        pendingPenCompatRelease = null;
+                        session.pointer(upU, upV, 2, 0, true);
+                    };
+                    long deadline = nonNativePenDownTime + MIN_CLICK_MS;
+                    if (android.os.SystemClock.uptimeMillis() >= deadline) {
+                        finishNonNativePenCompatRelease();
+                    } else {
+                        layerHandler.postAtTime(pendingPenCompatRelease, deadline);
+                    }
+                }
                 return;
             }
-            float pressure = phase == 2 ? 0f : Math.max(0f, Math.min(1f, event.getPressure(idx)));
-            double tilt = event.getAxisValue(MotionEvent.AXIS_TILT, idx);
-            double orient = event.getOrientation(idx);
+            float rawPressure = current ? event.getPressure(idx) : event.getHistoricalPressure(idx, history);
+            float pressure = phase == 2 ? 0f : Math.max(0f, Math.min(1f, rawPressure));
+            double tilt = current ? event.getAxisValue(MotionEvent.AXIS_TILT, idx)
+                    : event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, idx, history);
+            double orient = current ? event.getOrientation(idx) : event.getHistoricalOrientation(idx, history);
             double h = Math.cos(tilt), r = Math.sin(tilt);
             int tiltX = (int) Math.round(Math.toDegrees(Math.atan2(r * Math.sin(orient), h)));
             int tiltY = (int) Math.round(Math.toDegrees(Math.atan2(-r * Math.cos(orient), h)));
             int flags = (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 ? 1 : 0;
             if (event.getToolType(idx) == MotionEvent.TOOL_TYPE_ERASER) flags |= 2;
-            session.touch(new float[]{0, phase, u, v, pressure,
+            float[] sample = new float[]{0, phase, u, v, pressure,
                     Math.max(-90, Math.min(90, tiltX)),
-                    Math.max(-90, Math.min(90, tiltY)), flags}, true);
+                    Math.max(-90, Math.min(90, tiltY)), flags};
+            if (phase != 0 && pendingPen.isEmpty()) {
+                session.touch(sample, true);
+                return;
+            }
+            long time = current ? event.getEventTime() : event.getHistoricalEventTime(history);
+            if (phase == 0) {
+                penDownX = rawX;
+                penDownY = rawY;
+                penTapDeadline = time + PEN_TAP_MS;
+            }
+            boolean moved = Math.hypot(rawX - penDownX, rawY - penDownY) > penTapRadius;
+            if (phase == 2 && moved && !pendingPen.isEmpty()) {
+                float[] end = pendingPen.get(pendingPen.size() - 1).clone();
+                end[1] = 1;
+                end[2] = u;
+                end[3] = v;
+                pendingPen.add(end);
+            }
+            pendingPen.add(sample);
+            if (moved || time >= penTapDeadline || flags != 0
+                    || (event.getButtonState() & MotionEvent.BUTTON_STYLUS_SECONDARY) != 0) {
+                startNativePenStroke();
+            } else if (phase == 0) {
+                layerHandler.postAtTime(holdPenRunnable, penTapDeadline);
+            } else if (phase == 2) {
+                float[] down = pendingPen.get(0);
+                clearPendingPen();
+                if (onRemoteFocusInteraction != null) onRemoteFocusInteraction.run();
+                engine.triggerButtonClick(1, down[2], down[3], false);
+            }
+        }
+
+        private void dispatchReplayedTouch(MotionEvent event) {
+            handleTouchToEngine(event);
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -554,6 +933,13 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             if (handleStylusTouch(event)) {
                 return true;
             }
+            if (synthesizedWheel.onTouchEvent(event)) {
+                return true;
+            }
+            return handleTouchToEngine(event);
+        }
+
+        private boolean handleTouchToEngine(MotionEvent event) {
             int masked = event.getActionMasked();
             if (masked == MotionEvent.ACTION_DOWN) {
                 if (hardwarePointerDevice != NO_MOUSE) {
@@ -591,12 +977,17 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (pictureInPicture || session.isViewOnly() || hardwarePointerDevice != NO_MOUSE) return;
+            if (pictureInPicture || hardwarePointerDevice != NO_MOUSE) return;
             if (!cursorVisible || cursorShape == 1) return;
-            int mode = engine.getControlMode();
-            boolean showInMode = (mode == UuNativeEngine.MODE_NORMAL_POINTER
-                    || mode == UuNativeEngine.MODE_NORMAL_TOUCH
-                    || virtualMouseCard.getVisibility() == VISIBLE);
+            boolean showInMode;
+            if (session.isViewOnly()) {
+                showInMode = hasHostCursorPosition;
+            } else {
+                int mode = engine.getControlMode();
+                showInMode = (mode == UuNativeEngine.MODE_NORMAL_POINTER
+                        || mode == UuNativeEngine.MODE_NORMAL_TOUCH
+                        || virtualMouseCard.getVisibility() == VISIBLE);
+            }
             if (!showInMode) return;
 
             if (cursorBitmap != null) {
@@ -683,7 +1074,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                             float dy = ev.getRawY() - lastRawY;
                             lastRawX = ev.getRawX();
                             lastRawY = ev.getRawY();
-                            if (prefs.virtualMouseFollowsPointer()) {
+                            if (prefs.virtualMouseFollowsPointer() || prefs.fixedMousePointer()) {
                                 engine.onVirtualMouseMove(dx, dy);
                             } else {
                                 setTranslationX(getTranslationX() + dx);
