@@ -111,7 +111,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     private String hostPlatform = "windows";
     private JSONArray displays = new JSONArray();
     private int selectedDisplay = 0;
-    private RemoteVideoSettings videoSettings = new RemoteVideoSettings(1);
+    private RemoteVideoSettings videoSettings = new RemoteVideoSettings();
     private RemoteDisplayResolutions displayResolutions = new RemoteDisplayResolutions();
     private RemoteNetworkStatistics.Snapshot latestStats = null;
     private LinearLayout liveNetworkRowsHost = null;
@@ -302,7 +302,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     void updateVideoSettings(RemoteVideoSettings settings) {
         if (settings != null) this.videoSettings = settings;
         RemoteVideoSettings vs = this.videoSettings;
-        String sig = vs.selection.quality + "|" + vs.selection.frameRate + "|" + vs.selection.preference
+        String sig = vs.selection.quality + "|" + vs.selection.frameRate
                 + "|" + vs.supported + "|" + vs.highFrameRate + "|" + vs.pending + "|" + vs.failed;
         if (sig.equals(lastVideoSignature)) return;
         lastVideoSignature = sig;
@@ -880,10 +880,14 @@ final class UuNavAndControlCenter extends FrameLayout {
         videoCard.addView(makeSegmentedRow(ctx, fpsLabels, curFpsIdx, canEditVideo,
                 idx -> actions.onChangeVideoSetting(1, fpsValues[idx])));
 
-        videoCard.addView(sectionTitle(ctx, "编码自适应策略"));
-        videoCard.addView(makeSegmentedRow(ctx, new String[]{"帧率优先", "画质优先", "均衡"},
-                Math.max(0, Math.min(2, videoSettings.selection.preference)), canEditVideo,
-                idx -> actions.onChangeVideoSetting(2, idx)));
+        TextView autoAdaptHint = new TextView(ctx);
+        autoAdaptHint.setText("已启用自动画面调节：根据网络与编码负载动态平衡清晰度与帧率");
+        autoAdaptHint.setTextColor(UuTheme.TEXT_SECONDARY_DARK);
+        autoAdaptHint.setTextSize(11);
+        LinearLayout.LayoutParams ahLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ahLp.topMargin = UuTheme.dp(ctx, 8);
+        videoCard.addView(autoAdaptHint, ahLp);
 
         if (videoSettings.failed) {
             TextView retryBtn = UuTheme.pillButton(ctx, "画质调整失败，点击重试", false, actions::onRetryVideoSettings);

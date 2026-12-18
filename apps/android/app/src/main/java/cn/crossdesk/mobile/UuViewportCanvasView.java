@@ -397,11 +397,16 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         private boolean huaweiHoverMiddleDown = false;
         private int huaweiHoverMiddleDevice = NO_MOUSE;
 
-        // Trackpad buttonless swipe / 2-finger scroll filter (#1027)
+        // Trackpad buttonless swipe / 2-finger scroll filter (#1027, incl. Huawei/Honor MatePad finger scroll)
+        private final float trackpadDragSlop;
         private boolean trackpadSwipeActive = false;
         private int trackpadSwipeDevice = NO_MOUSE;
         private float trackpadPrevFocusX = 0f, trackpadPrevFocusY = 0f;
         private boolean trackpadTwoFingerStarted = false;
+        private boolean trackpadFingerPending = false;
+        private boolean trackpadFingerScrolling = false;
+        private float trackpadDownX = 0f, trackpadDownY = 0f;
+        private long trackpadScrollEndTime = -1L;
 
         // v1.7.13 Pen tap vs native drawing stroke buffer (#1096)
         private boolean nativePenStroke = false;
@@ -424,6 +429,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             glyphSize = Math.round(15f * density * 48f / 21.5f);
             penTapRadius = 2f * density;
             scrollStepPx = 16f * density;
+            trackpadDragSlop = android.view.ViewConfiguration.get(context).getScaledTouchSlop();
             huaweiHonorInput = HuaweiHonorInputCompat.isSupportedDevice();
             synthesizedWheel = new SynthesizedMouseWheel(
                     this,
@@ -463,6 +469,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             trackpadSwipeActive = false;
             trackpadSwipeDevice = NO_MOUSE;
             trackpadTwoFingerStarted = false;
+            trackpadFingerPending = false;
+            trackpadFingerScrolling = false;
+            trackpadScrollEndTime = -1L;
             if (huaweiHoverMiddleDown) {
                 huaweiHoverMiddleDown = false;
                 engine.onPhysicalMouseButton(huaweiHoverMiddleDevice, 3, false);
@@ -633,19 +642,29 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                     trackpadSwipeActive = false;
                     trackpadSwipeDevice = NO_MOUSE;
                     trackpadTwoFingerStarted = false;
+                    trackpadFingerPending = false;
+                    trackpadFingerScrolling = false;
                     return false;
                 }
                 if (classified || event.getPointerCount() >= 2) {
                     trackpadSwipeActive = true;
                     trackpadSwipeDevice = devId;
                     trackpadTwoFingerStarted = false;
+                    trackpadFingerPending = false;
+                    trackpadFingerScrolling = false;
                     return true;
                 }
                 // Buttonless ACTION_DOWN from a trackpad/mouse must NOT trigger a left-button press.
                 trackpadSwipeActive = true;
                 trackpadSwipeDevice = devId;
                 trackpadTwoFingerStarted = false;
-                engine.onPhysicalMouseMove(devId, event.getX(), event.getY(), false);
+                trackpadDownX = event.getX();
+                trackpadDownY = event.getY();
+                trackpadPrevFocusX = trackpadDownX;
+                trackpadPrevFocusY = trackpadDownY;
+                trackpadFingerPending = huaweiHonorInput && HuaweiHonorInputCompat.isTouchpadFinger(event);
+                trackpadFingerScrolling = false;
+                engine.onPhysicalMouseMove(devId, trackpadDownX, trackpadDownY, false);
                 return true;
             }
             if (!trackpadSwipeActive || trackpadSwipeDevice != devId) {
@@ -656,12 +675,44 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 trackpadSwipeActive = false;
                 trackpadSwipeDevice = NO_MOUSE;
                 trackpadTwoFingerStarted = false;
+                trackpadFingerPending = false;
+                trackpadFingerScrolling = false;
                 return false;
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                boolean scrolled = action == MotionEvent.ACTION_UP && trackpadFingerScrolling;
                 trackpadSwipeActive = false;
                 trackpadSwipeDevice = NO_MOUSE;
                 trackpadTwoFingerStarted = false;
+                trackpadFingerPending = false;
+                trackpadFingerScrolling = false;
+                if (scrolled) trackpadScrollEndTime = event.getEventTime();
+                return true;
+            }
+            if (!classified && event.getPointerCount() == 1 && action == MotionEvent.ACTION_MOVE
+                    && (trackpadFingerPending || trackpadFingerScrolling)) {
+                if (trackpadFingerPending) {
+                    if (!HuaweiHonorInputCompat.isTouchpadFinger(event)) {
+                        trackpadFingerPending = false;
+                        return true;
+                    }
+                    if (Math.hypot(event.getX() - trackpadDownX, event.getY() - trackpadDownY) <= trackpadDragSlop) {
+                        return true;
+                    }
+                    trackpadFingerPending = false;
+                    trackpadFingerScrolling = true;
+                    trackpadPrevFocusX = trackpadDownX;
+                    trackpadPrevFocusY = trackpadDownY;
+                }
+                float fx = event.getX();
+                float fy = event.getY();
+                float hNotches = (trackpadPrevFocusX - fx) / scrollStepPx;
+                float vNotches = (fy - trackpadPrevFocusY) / scrollStepPx;
+                if (hNotches != 0f || vNotches != 0f) {
+                    engine.onPhysicalMouseScroll(devId, hNotches, vNotches);
+                }
+                trackpadPrevFocusX = fx;
+                trackpadPrevFocusY = fy;
                 return true;
             }
             if (classified && action == MotionEvent.ACTION_MOVE && Build.VERSION.SDK_INT >= 34) {
@@ -731,6 +782,15 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 invalidate();
             }
             updateHuaweiHoverMiddle(event);
+            if (trackpadScrollEndTime >= 0L) {
+                boolean restored = action == MotionEvent.ACTION_HOVER_MOVE && devId == hardwarePointerDevice
+                        && event.getEventTime() == trackpadScrollEndTime
+                        && HuaweiHonorInputCompat.isTouchpadFinger(event)
+                        && Math.abs(event.getX() - trackpadDownX) <= 1f
+                        && Math.abs(event.getY() - trackpadDownY) <= 1f;
+                trackpadScrollEndTime = -1L;
+                if (restored) return true;
+            }
             if (action == MotionEvent.ACTION_SCROLL) {
                 engine.onPhysicalMouseScroll(devId,
                         event.getAxisValue(MotionEvent.AXIS_HSCROLL),

@@ -601,16 +601,10 @@ struct UuNavAndControlCenterOverlay: View {
                     session.updateVideoSettings(frameRate: rates[idx])
                 }
 
-                Text("编码自适应策略")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(UuColors.textSecondaryDark)
-                segmentedRow(
-                    options: ["帧率优先", "画质优先", "均衡"],
-                    selectedIndex: min(2, max(0, session.videoSettings.selection.preference)),
-                    disabled: !canEdit
-                ) { idx in
-                    session.updateVideoSettings(preference: idx)
-                }
+                Text("已启用自动画面调节：根据网络与编码负载动态平衡清晰度与帧率")
+                    .font(.system(size: 11))
+                    .foregroundStyle(UuColors.textSecondaryDark.opacity(0.85))
+                    .padding(.top, 2)
 
                 if session.videoSettings.failed {
                     Button {

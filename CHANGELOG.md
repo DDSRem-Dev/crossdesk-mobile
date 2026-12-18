@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.1] - 2026-12-18
+
+### Synced — Upstream CrossDesk `v1.7.13-1`
+- **Unified Automatic Video Quality Adaptation**: Removed the legacy three-mode video preference selector (*帧率优先* / *画质优先* / *平衡*) across desktop, Android, iOS, and UU Session Control Center → Display; hosts now automatically adapt video resolution and frame rate to network feedback and encoder load while preserving Low/Medium/High quality and target frame-rate selection, prioritizing clarity first and frame rate next on bandwidth recovery.
+- **MiniRTC Submodule Upgrade (`c2447c88` → `ba4208ab`)**: Updated desktop default starting bitrate to 300 kbps for both direct and relay paths (preserving existing user settings), improved WAN pacing/probing, RTX & FEC recovery, concurrent file-transfer QoS, receiver shutdown & audio reordering, and smoother H.264/HEVC desktop streaming with better text sharpness.
+- **Keyboard Lock State Sync & macOS Keyboard Fixes (`#1124`, `#1132`)**: Synced `Caps Lock` (macOS) and lock-key states when starting control of Windows hosts, fixed `UCKeyTranslate` Carbon modifier conversion on macOS so `Caps Lock` no longer interferes with physical key forwarding, preserved macOS `Option` window shortcuts (`mac_window_keyboard.mm`), and added JIS Yen/Underscore scan-code mapping—while keeping native macOS Mission Control Show Desktop (`CoreDockSendNotification`) intact.
+- **Reconnect Resolution Restore & Rendering Stability (`#1133`, `#186`)**: Restored remembered remote display resolutions reliably after reconnect (including retrying after unlocking a Windows lock screen), avoided CUDA upload stalls on display switches, and paused remote rendering while minimized.
+- **Huawei / Honor MatePad Two-Finger Touchpad Scrolling (`#1027`)**: Added `HuaweiHonorInputCompat.isTouchpadFinger` handling to both upstream `RemoteVideoView` and custom `UuViewportCanvasView` so buttonless single-finger mouse strokes reported by MatePad keyboards scroll smoothly without jumping the remote cursor.
+- **Android In-App Updates**: Added `AppUpdateInstaller`, `AppUpdatePackage`, `REQUEST_INSTALL_PACKAGES` permission, and download/progress/cancel/verify UI integrated cleanly into Glacier Mist `AboutPages` and `MainActivity`.
+- **Custom Features Preserved**: Full Glacier Mist Liquid Glass design system, adaptive Light/Dark/System theme switching, 490 built-in keymap presets, UU Session HUD & Control Center, native macOS Show Desktop, and always-signed Android Release APK CI pipeline remain intact.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.1` (`android_build=15`, `ios_build=16`, keeping base semantic version `1.7.13` to match `scripts/version.py` and release artifact versioning `v1.7.13-1-<date>`).
+- Synced `.github/actions/ensure-xmake/action.yml` `version` output for CI/Release toolchain reporting.
+
 ## [1.7.13] - 2026-12-17
 
 ### Synced — Upstream CrossDesk `v1.7.13`
