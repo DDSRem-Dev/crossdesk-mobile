@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.2] - 2026-12-18
+
+### Added — Landscape Left Toolbar & Right Peripheral Rail (iOS & Android)
+- **Ergonomic Landscape Left Toolbar & Left-Anchored Control Center**: Moved the landscape 5-item Glacier Mist navigation bar (`操作 / 鼠标 / 键盘 / 桌面 / 窗口`) to the **left edge** with asymmetric Dynamic Island / DisplayCutout avoidance, and anchored the landscape Control Center drawer to slide out directly beside the left toolbar—while keeping the portrait bottom 5-item bar and bottom drawer completely unchanged.
+- **Right-Edge Peripheral Quick Rail (`关闭` / `仅滚轮` / `外设条`)**: Added a dedicated landscape right-edge peripheral rail configurable in **Control Center → 显示 → 横屏右侧外设** (default: `外设条`):
+  - **Full Peripheral Rail (`外设条`)**: Combines a top press-and-hold **`右键`** button (click or right-drag with custom mouse glyph), a middle tactile **`滚轮`** scroll track (`▲ / ▼` single-notch nudges, knurled recessed groove, glowing Ice Sky active thumb pill, continuous vertical scroll with haptic detents and `反转滚轮` support), and a bottom **`拖拽`** left-button drag-lock toggle for effortless selection and window dragging.
+  - **Scroll-Only Mode (`仅滚轮`)**: Slimmer scroll-only Glacier Mist capsule with an independent circular collapse button.
+  - **Right-Edge Micro-Handle & Anti-Stuck Safety**: Collapses via bottom chevron or right-swipe into an auto-dimming translucent right-edge micro-handle (`‹`, tap or swipe left to expand), and automatically releases any held right-button or left drag-lock across orientation switches, collapse, Control Center open, View-Only, keymapping, keyboard overlays, PiP, and background transitions.
+
+### Added — Self-Hosted GitHub Built-In Updates (iOS, Android & macOS)
+- **Unified GitHub Releases Update Feed**: Switched built-in update checking and package downloads on iOS, Android, and macOS to `https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest/download/version.json`.
+- **Ed25519-Signed Desktop Envelopes & Multi-Platform Manifest**: Added `.github/scripts/generate_version_manifest.py` to generate and publish `version.json` with Ed25519-signed macOS update payloads, embedded public key verification in macOS (`apps/desktop`), safe GitHub Releases HTTPS redirect support on macOS and Android, and semantic + build-number comparison (`version_code` on Android, `build` on iOS).
+
+### Improved — Persistent Signing & Seamless Upgrades (Android & macOS)
+- **Persistent Android Release Signing**: Configured permanent repository release keystore signing (`zipalign -P 16` + `apksigner` v2/v3) so released Android APKs support seamless in-place upgrades across versions.
+- **Persistent macOS Self-Signed Code Signing**: Added persistent self-signed code signing in CI (`setup_macos_self_signed.sh`, `sign_app.sh`, `verify_app.sh`) and updated `HasStableCodeSignature()` in `mac_permission_migration.mm` so macOS Accessibility and Screen Recording permissions persist across app upgrades instead of requiring re-authorization every release.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.2` (`android_build=16`, `ios_build=17`, base semantic version `1.7.13`, artifact version `v1.7.13-2-<date>`).
+
 ## [1.7.13.1] - 2026-12-18
 
 ### Synced — Upstream CrossDesk `v1.7.13-1`
