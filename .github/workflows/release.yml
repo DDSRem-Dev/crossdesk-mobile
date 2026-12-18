@@ -58,6 +58,7 @@ jobs:
       has_android_signing: ${{ steps.secrets_check.outputs.has_android_signing }}
       android_signing_mode: ${{ steps.secrets_check.outputs.android_signing_mode }}
       has_macos_signing: ${{ steps.secrets_check.outputs.has_macos_signing }}
+      macos_signing_mode: ${{ steps.secrets_check.outputs.macos_signing_mode }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -187,6 +188,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_SELF_SIGNED_CERT_P12_BASE64: ${{ secrets.MACOS_SELF_SIGNED_CERT_P12_BASE64 }}
+          MACOS_SELF_SIGNED_CERT_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_CERT_PASSWORD }}
+          MACOS_SELF_SIGNED_IDENTITY: ${{ secrets.MACOS_SELF_SIGNED_IDENTITY }}
           FORCE_SIGN_MACOS: ${{ inputs.sign_macos || false }}
         run: |
           has_android_keystore=true
@@ -198,22 +202,35 @@ jobs:
             android_signing_mode="keystore"
           fi
 
-          has_macos=true
+          has_macos_devid=true
           for k in MACOS_APP_CERTIFICATE_P12_BASE64 MACOS_INSTALLER_CERTIFICATE_P12_BASE64 \
             MACOS_P12_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [[ -z "${!k:-}" ]]; then has_macos=false; break; fi
+            if [[ -z "${!k:-}" ]]; then has_macos_devid=false; break; fi
           done
 
-          if [[ "${FORCE_SIGN_MACOS}" == "true" && "${has_macos}" != "true" ]]; then
-            echo "::error::sign_macos=true requested, but required macOS signing/notarization secrets are missing."
+          has_macos_self_signed=true
+          for k in MACOS_SELF_SIGNED_CERT_P12_BASE64 MACOS_SELF_SIGNED_CERT_PASSWORD MACOS_SELF_SIGNED_IDENTITY; do
+            if [[ -z "${!k:-}" ]]; then has_macos_self_signed=false; break; fi
+          done
+
+          macos_signing_mode="adhoc"
+          if [[ "${has_macos_devid}" == "true" ]]; then
+            macos_signing_mode="developer_id"
+          elif [[ "${has_macos_self_signed}" == "true" ]]; then
+            macos_signing_mode="self_signed"
+          fi
+
+          if [[ "${FORCE_SIGN_MACOS}" == "true" && "${has_macos_devid}" != "true" ]]; then
+            echo "::error::sign_macos=true requested, but required macOS Developer ID signing/notarization secrets are missing."
             exit 1
           fi
 
           echo "has_android_signing=true" >> "${GITHUB_OUTPUT}"
           echo "android_signing_mode=${android_signing_mode}" >> "${GITHUB_OUTPUT}"
-          echo "has_macos_signing=${has_macos}" >> "${GITHUB_OUTPUT}"
+          echo "has_macos_signing=${has_macos_devid}" >> "${GITHUB_OUTPUT}"
+          echo "macos_signing_mode=${macos_signing_mode}" >> "${GITHUB_OUTPUT}"
           echo "Android Release signing mode: ${android_signing_mode} (persistent keystore configured: ${has_android_keystore})"
-          echo "macOS Developer ID signing & notarization configured: ${has_macos}"
+          echo "macOS signing mode: ${macos_signing_mode} (Developer ID: ${has_macos_devid}, persistent self-signed: ${has_macos_self_signed})"
 
       - name: Install Xmake & run shared C++17 tests
         uses: xmake-io/github-action-setup-xmake@v1
@@ -244,6 +261,7 @@ jobs:
       VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       MACOS_SIGNING_ENABLED: ${{ needs.prepare.outputs.has_macos_signing }}
+      MACOS_SIGNING_MODE: ${{ needs.prepare.outputs.macos_signing_mode }}
     strategy:
       fail-fast: false
       matrix:
@@ -349,7 +367,7 @@ jobs:
 
       - name: Import Developer ID certificates & notarization profile
         id: macos_signing
-        if: env.MACOS_SIGNING_ENABLED == 'true'
+        if: env.MACOS_SIGNING_MODE == 'developer_id'
         shell: bash
         env:
           MACOS_APP_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_APP_CERTIFICATE_P12_BASE64 }}
@@ -359,6 +377,15 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash .github/scripts/setup_macos_signing.sh
+
+      - name: Import persistent self-signed macOS code signing certificate
+        if: env.MACOS_SIGNING_MODE == 'self_signed'
+        shell: bash
+        env:
+          MACOS_SELF_SIGNED_CERT_P12_BASE64: ${{ secrets.MACOS_SELF_SIGNED_CERT_P12_BASE64 }}
+          MACOS_SELF_SIGNED_CERT_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_CERT_PASSWORD }}
+          MACOS_SELF_SIGNED_IDENTITY: ${{ secrets.MACOS_SELF_SIGNED_IDENTITY }}
+        run: bash .github/scripts/setup_macos_self_signed.sh
 
       - name: Package CrossDesk macOS installer (.pkg)
         id: macos_package
@@ -411,7 +438,7 @@ jobs:
           if-no-files-found: error
 
       - name: Cleanup macOS signing credentials
-        if: always() && env.MACOS_SIGNING_ENABLED == 'true'
+        if: always() && env.MACOS_SIGNING_MODE != 'adhoc'
         shell: bash
         run: |
           security delete-keychain "${RUNNER_TEMP}/crossdesk-macos-signing/signing.keychain-db" 2>/dev/null || true
@@ -964,6 +991,7 @@ jobs:
       ANDROID_SIGNED: ${{ needs.prepare.outputs.has_android_signing }}
       ANDROID_SIGNING_MODE: ${{ needs.prepare.outputs.android_signing_mode }}
       MACOS_SIGNED: ${{ needs.prepare.outputs.has_macos_signing }}
+      MACOS_SIGNING_MODE: ${{ needs.prepare.outputs.macos_signing_mode }}
     steps:
       - name: Checkout repository (full history for auto changelog)
         uses: actions/checkout@v5
@@ -1007,7 +1035,8 @@ jobs:
             --sha "$(git rev-parse HEAD)" \
             --android-signed "${ANDROID_SIGNED}" \
             --android-signing-mode "${ANDROID_SIGNING_MODE}" \
-            --macos-signed "${MACOS_SIGNED}"
+            --macos-signed "${MACOS_SIGNED}" \
+            --macos-signing-mode "${MACOS_SIGNING_MODE}"
           cat "${RUNNER_TEMP}/release-notes.md"
 
       - name: Publish GitHub Release

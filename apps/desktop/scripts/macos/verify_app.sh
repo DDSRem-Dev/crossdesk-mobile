@@ -172,6 +172,16 @@ if [[ "${CROSSDESK_MACOS_SIGN_IDENTITY:--}" == "Developer ID Application: "* ||
     while IFS= read -r -d '' library; do
         verify_distribution_signature "$library"
     done < <(find "$FRAMEWORKS_DIR" -type f -name '*.dylib' -print0)
+elif [[ "${CROSSDESK_MACOS_SIGN_IDENTITY:--}" != "-" ]]; then
+    if printf '%s\n' "$APP_SIGNATURE" | grep -Fxq "Signature=adhoc"; then
+        echo "Expected non-adhoc signature for $CROSSDESK_MACOS_SIGN_IDENTITY, got ad-hoc: $APP_BUNDLE" >&2
+        exit 1
+    fi
+    APP_DR="$(codesign --display -r - "$APP_BUNDLE" 2>&1 || true)"
+    if printf '%s\n' "$APP_DR" | grep -q 'designated => cdhash '; then
+        echo "Designated Requirement unexpectedly bound to cdhash (TCC permissions will not persist): $APP_DR" >&2
+        exit 1
+    fi
 fi
 
 echo "Verified $APP_BUNDLE ($EXPECTED_ARCH, macOS $BINARY_MIN_VERSION+)"

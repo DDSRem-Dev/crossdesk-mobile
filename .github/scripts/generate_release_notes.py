@@ -163,16 +163,22 @@ def describe_artifact(
     android_signed: bool,
     macos_signed: bool,
     android_signing_mode: str = "",
+    macos_signing_mode: str = "",
 ) -> str:
     lower = name.lower()
     if lower == "sha256sums.txt":
         return "SHA-256 校验文件 / Checksums"
+    mac_mode = macos_signing_mode.lower()
+    if mac_mode == "developer_id" or (not mac_mode and macos_signed):
+        mac_sign_label = "Developer ID 已签名公证"
+    elif mac_mode == "self_signed":
+        mac_sign_label = "持久化自签名证书，升级保留系统权限"
+    else:
+        mac_sign_label = "Ad-hoc 签名，详见安装说明"
     if "macos-arm64" in lower and lower.endswith(".pkg"):
-        note = "Apple Silicon（Developer ID 已签名公证）" if macos_signed else "Apple Silicon（Ad-hoc 签名，详见安装说明）"
-        return f"macOS 桌面端 — {note}"
+        return f"macOS 桌面端 — Apple Silicon（{mac_sign_label}）"
     if "macos-x64" in lower and lower.endswith(".pkg"):
-        note = "Intel x64（Developer ID 已签名公证）" if macos_signed else "Intel x64（Ad-hoc 签名，详见安装说明）"
-        return f"macOS 桌面端 — {note}"
+        return f"macOS 桌面端 — Intel x64（{mac_sign_label}）"
     if "android" in lower and "debug" in lower and lower.endswith(".apk"):
         return "Android (`arm64-v8a`) — Debug 测试包（调试签名）"
     if "android" in lower and "unsigned" in lower and lower.endswith(".apk"):
@@ -215,6 +221,7 @@ def generate_artifacts_table(
     android_signed: bool,
     macos_signed: bool,
     android_signing_mode: str = "",
+    macos_signing_mode: str = "",
 ) -> str:
     if not artifacts_dir or not artifacts_dir.is_dir():
         return ""
@@ -235,7 +242,9 @@ def generate_artifacts_table(
     for path in files:
         digest = sha256_file(path)
         checksum_lines.append(f"{digest}  {path.name}")
-        desc = describe_artifact(path.name, android_signed, macos_signed, android_signing_mode)
+        desc = describe_artifact(
+            path.name, android_signed, macos_signed, android_signing_mode, macos_signing_mode
+        )
         table_lines.append(
             f"| `{path.name}` | {desc} | {format_size(path.stat().st_size)} | `{digest[:12]}…` |"
         )
@@ -258,6 +267,7 @@ def build_release_notes(
     android_signed: bool,
     macos_signed: bool,
     android_signing_mode: str = "",
+    macos_signing_mode: str = "",
 ) -> str:
     base_version = normalize_base_version(tag or artifact_version)
     sections: list[str] = [f"# CrossDesk Mobile {tag or artifact_version}"]
@@ -293,7 +303,12 @@ def build_release_notes(
         sections.append(upstream_md)
 
     artifacts_md = generate_artifacts_table(
-        artifacts_dir, checksums_output, android_signed, macos_signed, android_signing_mode
+        artifacts_dir,
+        checksums_output,
+        android_signed,
+        macos_signed,
+        android_signing_mode,
+        macos_signing_mode,
     )
     if artifacts_md:
         sections.append(artifacts_md)
@@ -309,11 +324,24 @@ def build_release_notes(
     else:
         android_note = "Release APK 可直接下载安装或按需重签。"
 
+    mac_mode = macos_signing_mode.lower()
+    if mac_mode == "developer_id" or (not mac_mode and macos_signed):
+        mac_note = "安装 `.pkg` 后在「系统设置 → 隐私与安全性」中授予「辅助功能」与「录屏与系统录音」权限，后续升级自动保留授权。"
+    elif mac_mode == "self_signed":
+        mac_note = (
+            "安装 `.pkg` 后在「系统设置 → 隐私与安全性」中授予「辅助功能」与「录屏与系统录音」权限。"
+            "（已使用项目持久化自签名证书签名，首次安装需在隐私设置中放行并重新授权一次，之后覆盖升级会自动保留权限。）"
+        )
+    else:
+        mac_note = (
+            "安装 `.pkg` 后在「系统设置 → 隐私与安全性」中授予「辅助功能」与「录屏与系统录音」权限。"
+            "（未配置 Apple Developer ID 证书时，首次打开请在右键菜单选择「打开」或在隐私设置中放行。）"
+        )
+
     source_lines = [
         "## 🔧 安装与源码说明 / Installation & Source",
         "",
-        f"- **macOS**：安装 `.pkg` 后在「系统设置 → 隐私与安全性」中授予「辅助功能」与「录屏与系统录音」权限。"
-        + ("" if macos_signed else "（未配置 Apple Developer ID 证书时，首次打开请在右键菜单选择「打开」或在隐私设置中放行。）"),
+        f"- **macOS**：{mac_note}",
         f"- **Android**：{android_note}",
         "- **iOS / iPadOS**：IPA 为未签名包，请使用个人或团队 Apple 证书重签安装，或参考源码自行通过 Xcode 构建。",
         f"- **对应源码**：[{ref}]({repo_link}/tree/{sha or ref})（克隆请附带 `--recurse-submodules`）。",
@@ -352,6 +380,8 @@ def run_self_test() -> None:
     assert "项目发布密钥签名" in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "keystore")
     assert "免费自签名" in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "ephemeral")
     assert "未签名" not in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "ephemeral")
+    assert "持久化自签名证书" in describe_artifact("crossdesk-macos-arm64-v1.7.13-1-20261218.pkg", True, False, "keystore", "self_signed")
+    assert "Developer ID" in describe_artifact("crossdesk-macos-arm64-v1.7.13-1-20261218.pkg", True, True, "keystore", "developer_id")
     print("generate_release_notes.py self-test: PASS")
 
 
@@ -368,6 +398,7 @@ def main() -> None:
     parser.add_argument("--android-signed", default="false")
     parser.add_argument("--android-signing-mode", default="")
     parser.add_argument("--macos-signed", default="false")
+    parser.add_argument("--macos-signing-mode", default="")
     args = parser.parse_args()
 
     if args.self_test:
@@ -386,6 +417,7 @@ def main() -> None:
         android_signed=args.android_signed.lower() == "true",
         macos_signed=args.macos_signed.lower() == "true",
         android_signing_mode=args.android_signing_mode,
+        macos_signing_mode=args.macos_signing_mode,
     )
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

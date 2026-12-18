@@ -25,19 +25,34 @@ using nlohmann::json;
 constexpr const char* kMigrationFile =
     "/Library/Application Support/CrossDesk/permission-migration.json";
 
-bool IsDeveloperIdProcess() {
+bool HasStableCodeSignature() {
   SecCodeRef code = nullptr;
-  SecRequirementRef requirement = nullptr;
-  const auto compiled = SecRequirementCreateWithString(
-      CFSTR("anchor apple generic and identifier \"cn.crossdesk.app\" and "
-            "certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
-            "certificate leaf[field.1.2.840.113635.100.6.1.13] exists"),
-      kSecCSDefaultFlags, &requirement);
-  const bool valid = compiled == errSecSuccess &&
-      SecCodeCopySelf(kSecCSDefaultFlags, &code) == errSecSuccess &&
-      SecCodeCheckValidity(code, kSecCSDefaultFlags, requirement) == errSecSuccess;
+  SecStaticCodeRef static_code = nullptr;
+  SecRequirementRef id_requirement = nullptr;
+  CFDictionaryRef info = nullptr;
+  bool valid = false;
+
+  if (SecCodeCopySelf(kSecCSDefaultFlags, &code) == errSecSuccess &&
+      SecRequirementCreateWithString(CFSTR("identifier \"cn.crossdesk.app\""),
+                                     kSecCSDefaultFlags, &id_requirement) == errSecSuccess &&
+      SecCodeCheckValidity(code, kSecCSDefaultFlags, id_requirement) == errSecSuccess &&
+      SecCodeCopyStaticCode(code, kSecCSDefaultFlags, &static_code) == errSecSuccess &&
+      SecCodeCopySigningInformation(static_code, kSecCSSigningInformation, &info) == errSecSuccess &&
+      info != nullptr) {
+    uint32_t flags = 0;
+    const auto* flags_num =
+        static_cast<CFNumberRef>(CFDictionaryGetValue(info, kSecCodeInfoFlags));
+    if (flags_num) CFNumberGetValue(flags_num, kCFNumberSInt32Type, &flags);
+    const auto* certs =
+        static_cast<CFArrayRef>(CFDictionaryGetValue(info, kSecCodeInfoCertificates));
+    const bool has_cert = certs != nullptr && CFArrayGetCount(certs) > 0;
+    valid = (flags & kSecCodeSignatureAdhoc) == 0 && has_cert;
+  }
+
+  if (info) CFRelease(info);
+  if (static_code) CFRelease(static_code);
+  if (id_requirement) CFRelease(id_requirement);
   if (code) CFRelease(code);
-  if (requirement) CFRelease(requirement);
   return valid;
 }
 
@@ -75,7 +90,7 @@ bool ResetPermission(const std::string& service, const std::string& bundle_id) {
 }
 
 MacPermissionMigrationResult Migrate(bool retry) {
-  if (!IsDeveloperIdProcess()) return {};
+  if (!HasStableCodeSignature()) return {};
   struct stat info {};
   if (lstat(kMigrationFile, &info) != 0) {
     if (errno == ENOENT) return {};
