@@ -4,15 +4,64 @@ import android.os.Handler;
 import android.os.Looper;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URL;
+import java.util.Locale;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 
 /** One check per desktop session. State and completion callbacks run on main. */
 final class RemoteVersionCheck {
     static final String NOTICE = "被控端版本过低，请升级到最新版本。";
-    static final String RELEASE_URL = "https://version.crossdesk.cn/version.json";
+    static final String RELEASE_URL =
+            "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest/download/version.json";
+    static final String RELEASES_PAGE_URL =
+            "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest";
+    private static final int MAX_REDIRECTS = 5;
+
+    static boolean isAllowedHttpsHost(String host) {
+        if (host == null) return false;
+        String lower = host.toLowerCase(Locale.ROOT);
+        return lower.equals("github.com")
+                || lower.equals("objects.githubusercontent.com")
+                || lower.equals("release-assets.githubusercontent.com")
+                || lower.equals("raw.githubusercontent.com")
+                || lower.endsWith(".githubusercontent.com");
+    }
+
+    static HttpsURLConnection openHttpsFollowingRedirects(
+            String initialUrl, int connectTimeoutMs, int readTimeoutMs,
+            Consumer<HttpsURLConnection> activeConnection) throws IOException {
+        String current = initialUrl;
+        for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
+            URL url = new URL(current);
+            if (!"https".equalsIgnoreCase(url.getProtocol()) || !isAllowedHttpsHost(url.getHost())) {
+                throw new IOException("Disallowed update redirect target");
+            }
+            HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
+            if (activeConnection != null) activeConnection.accept(conn);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", "CrossDesk-Mobile-Android");
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) {
+                    throw new IOException("Missing redirect location");
+                }
+                URI resolved = URI.create(current).resolve(location);
+                current = resolved.toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("Too many redirects");
+    }
     interface Cancellation { void cancel(); }
     interface Fetcher { Cancellation fetch(Consumer<byte[]> completion); }
 
@@ -84,16 +133,16 @@ final class RemoteVersionCheck {
             HttpsURLConnection opened = null;
             try {
                 // Fetch public metadata only: no peer identity, version or credentials.
-                opened = (HttpsURLConnection)new URL(RELEASE_URL).openConnection();
-                synchronized (this) {
-                    if (cancelled) return;
-                    connection = opened;
-                }
-                opened.setConnectTimeout(5000);
-                opened.setReadTimeout(10000);
-                opened.setUseCaches(false);
-                opened.setInstanceFollowRedirects(false);
-                if (opened.getResponseCode() == 200 && opened.getContentLengthLong() <= MAX_BYTES) {
+                opened = openHttpsFollowingRedirects(RELEASE_URL, 5000, 10000, conn -> {
+                    synchronized (this) {
+                        if (cancelled) {
+                            conn.disconnect();
+                        } else {
+                            connection = conn;
+                        }
+                    }
+                });
+                if (!cancelled && opened.getResponseCode() == 200 && opened.getContentLengthLong() <= MAX_BYTES) {
                     try (InputStream input = opened.getInputStream();
                          ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                         byte[] buffer = new byte[4096];

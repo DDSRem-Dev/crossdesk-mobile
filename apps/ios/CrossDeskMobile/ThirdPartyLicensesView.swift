@@ -82,16 +82,21 @@ struct ThirdPartyLicensesView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent(NSLocalizedString("版本", comment: ""), value: appUpdates.currentVersion)
+                LabeledContent(
+                    NSLocalizedString("版本", comment: ""),
+                    value: appUpdates.currentBuild > 0
+                        ? "\(appUpdates.currentVersion) (Build \(appUpdates.currentBuild))"
+                        : appUpdates.currentVersion
+                )
                 Button(NSLocalizedString("复制诊断 ID", comment: "")) { session.copyDiagnostics(lastFailure: false) }
                 Button(NSLocalizedString("复制最近故障信息", comment: "")) { session.copyDiagnostics(lastFailure: true) }
-                if appUpdates.updateAvailable, let appStoreURL = appUpdates.appStoreURL {
-                    Link(destination: appStoreURL) {
+                if appUpdates.updateAvailable, let releaseURL = appUpdates.releaseURL {
+                    Link(destination: releaseURL) {
                         HStack {
                             UpdateDot()
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(String(format: NSLocalizedString("新版本可用：v%1$@", comment: ""), appUpdates.availableVersion))
-                                Text(NSLocalizedString("前往 App Store 更新", comment: ""))
+                                Text("前往 GitHub Release 下载更新")
                                     .font(.caption).foregroundStyle(MobileTheme.secondary)
                             }
                             Spacer()
@@ -104,9 +109,9 @@ struct ThirdPartyLicensesView: View {
                 } else if appUpdates.status == .checking {
                     Text(NSLocalizedString("正在检查更新…", comment: "")).foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .upToDate {
-                    Text(NSLocalizedString("App Store 暂无可用更新", comment: "")).foregroundStyle(MobileTheme.secondary)
+                    Text("当前已是最新版本").foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .unavailable {
-                    Text(NSLocalizedString("暂时无法在当前地区的 App Store 查询到此应用", comment: "")).foregroundStyle(MobileTheme.secondary)
+                    Text("暂未在发布仓库中找到 iOS 版本信息").foregroundStyle(MobileTheme.secondary)
                 } else if appUpdates.status == .requiresNewerOS {
                     Text(String(format: NSLocalizedString("新版本需要 iOS %1$@ 或更高版本", comment: ""), appUpdates.requiredOSVersion))
                         .foregroundStyle(MobileTheme.secondary)

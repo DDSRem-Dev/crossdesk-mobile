@@ -179,7 +179,7 @@ final class AppUpdateInstaller {
                 boolean digestMatches = fetch();
                 if (cancelled) return;
                 failure = Status.INVALID_PACKAGE;
-                if (!digestMatches || !isSignedUpgrade(packages, activity.getPackageName(), apk, release.version())) return;
+                if (!digestMatches || !isSignedUpgrade(packages, activity.getPackageName(), apk, release)) return;
                 if (cancelled) return;
                 failure = Status.INSTALL_FAILED;
                 session = stage();
@@ -194,12 +194,9 @@ final class AppUpdateInstaller {
         }
 
         private boolean fetch() throws Exception {
-            HttpsURLConnection connection = (HttpsURLConnection) new URL(release.url()).openConnection();
+            HttpsURLConnection connection = RemoteVersionCheck.openHttpsFollowingRedirects(
+                    release.url(), 5000, 15000, null);
             try {
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(10000);
-                connection.setUseCaches(false);
-                connection.setInstanceFollowRedirects(false);
                 if (connection.getResponseCode() != 200) throw new IOException("Unexpected update HTTP status");
                 long length = connection.getContentLengthLong();
                 if (length != -1 && length != release.size()) return false;
@@ -260,17 +257,19 @@ final class AppUpdateInstaller {
     }
 
     @SuppressWarnings("deprecation")
-    static boolean isSignedUpgrade(PackageManager packages, String packageName, File apk, String version)
+    static boolean isSignedUpgrade(PackageManager packages, String packageName, File apk, AppUpdatePackage release)
             throws PackageManager.NameNotFoundException {
         int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
         PackageInfo installed = packages.getPackageInfo(packageName, flags);
         PackageInfo candidate = packages.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
-        if (candidate == null || !packageName.equals(candidate.packageName) || !version.equals(candidate.versionName)) {
+        if (candidate == null || !packageName.equals(candidate.packageName)
+                || !release.versionName().equals(candidate.versionName)) {
             return false;
         }
         long installedCode = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
         long candidateCode = Build.VERSION.SDK_INT >= 28 ? candidate.getLongVersionCode() : candidate.versionCode;
         if (candidateCode <= installedCode) return false;
+        if (release.versionCode() > 0 && candidateCode != release.versionCode()) return false;
         Signature[] current = signers(installed);
         Signature[] update = signers(candidate);
         return current != null && current.length != 0 && update != null

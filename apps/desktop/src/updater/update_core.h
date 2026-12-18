@@ -20,7 +20,10 @@ namespace crossdesk::updater {
 namespace fs = std::filesystem;
 
 inline constexpr std::uint64_t kMaxPackageSize = 2ULL * 1024 * 1024 * 1024;
-inline constexpr char kDownloadOrigin[] = "https://downloads.crossdesk.cn";
+inline constexpr char kDownloadOrigin[] =
+    "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/download";
+inline constexpr char kReleasePageUrl[] =
+    "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest";
 
 struct Artifact {
   std::string platform;
@@ -47,6 +50,7 @@ Artifact VerifyEnvelope(const std::string& envelope, const std::string& public_k
 std::string PublicKey();
 std::string BuildVersion();
 std::string PlatformKey(const fs::path& executable, bool portable = false);
+bool IsValidDownloadUrl(const std::string& url, const std::string& filename);
 std::string DownloadUrl(const std::string& manifest, const std::string& platform,
                         const std::string& version);
 std::string SignedDownload(const std::string& manifest, const std::string& platform);

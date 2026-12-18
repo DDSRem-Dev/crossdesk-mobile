@@ -196,7 +196,7 @@ class Download {
  private:
   void Start(Part part, bool ranges) {
     auto request =
-        MakeHttpsRequest(proxy_, artifact_.url, false, static_cast<long>(kTimeout.count()));
+        MakeHttpsRequest(proxy_, artifact_.url, true, static_cast<long>(kTimeout.count()));
     auto* c = request.get();
     if (!c) throw std::runtime_error("Cannot initialize update request");
     auto& t =
@@ -299,7 +299,7 @@ void DownloadPackage(const Artifact& artifact, const fs::path& destination,
                      const HttpProxyRoute& proxy) {
   if (!proxy.valid) throw std::runtime_error("Update proxy configuration unavailable");
   if (!artifact.size || artifact.size > kMaxPackageSize ||
-      artifact.url != std::string(kDownloadOrigin) + "/" + artifact.filename)
+      !IsValidDownloadUrl(artifact.url, artifact.filename))
     throw std::runtime_error("Invalid update request");
   if (!InitializeCurl()) throw std::runtime_error("Cannot initialize update download");
   const auto deadline = Clock::now() + kTimeout;

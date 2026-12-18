@@ -97,7 +97,7 @@ final class AboutPages {
         updateRow = ui.row();
         updateRow.setPadding(ui.dp(16), 0, ui.dp(16), 0);
         updateRow.addView(activity.updateDot(), ui.size(10, 10));
-        updateLink = ui.action("", ui.blue, () -> open("https://crossdesk.cn"));
+        updateLink = ui.action("", ui.blue, () -> open(updates.releaseUrl));
         updateLink.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         updateLink.setPadding(ui.dp(8), ui.dp(10), 0, ui.dp(10));
         updateRow.addView(updateLink, new LinearLayout.LayoutParams(0, -2, 1));

@@ -673,8 +673,10 @@ function setup_targets()
         add_packages("openssl3", "nlohmann_json")
         add_deps("crossdesk_wire")
         add_includedirs("apps/desktop/src", {public = true})
-        local update_key = get_config("CROSSDESK_UPDATE_PUBLIC_KEY") or
-            os.getenv("CROSSDESK_UPDATE_PUBLIC_KEY") or ""
+        local configured_key = get_config("CROSSDESK_UPDATE_PUBLIC_KEY")
+        local update_key = (type(configured_key) == "string" and #configured_key > 0 and configured_key) or
+            (os.getenv("CROSSDESK_UPDATE_PUBLIC_KEY") and #os.getenv("CROSSDESK_UPDATE_PUBLIC_KEY") > 0 and os.getenv("CROSSDESK_UPDATE_PUBLIC_KEY")) or
+            "46ba915bbd2ce7eaf1421cbe05402814bc149220255330b1c0114ab73e59bbcf"
         on_load(function ()
             assert(update_key == "" or (#update_key == 64 and update_key:match("^[0-9a-f]+$")),
                 "CROSSDESK_UPDATE_PUBLIC_KEY must be a 32-byte lowercase hex Ed25519 public key")

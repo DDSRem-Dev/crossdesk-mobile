@@ -248,6 +248,7 @@ jobs:
           xmake run uu_session_test
           xmake run crossdesk_wire_test
           python3 .github/scripts/generate_release_notes.py --self-test
+          python3 .github/scripts/generate_version_manifest.py --self-test
 
   # ---------------------------------------------------------------------------
   # 2. Build macOS Desktop Companion (arm64 + x64)
@@ -350,6 +351,7 @@ jobs:
           run_with_retry xmake f -m release --CROSSDESK_BUILD_DESKTOP=true \
             --target_minver=${MACOSX_DEPLOYMENT_TARGET} \
             --CROSSDESK_VERSION=${VERSION_NUM} \
+            ${CROSSDESK_UPDATE_PUBLIC_KEY:+--CROSSDESK_UPDATE_PUBLIC_KEY=${CROSSDESK_UPDATE_PUBLIC_KEY}} \
             --USE_CUDA=false -vy
 
       - name: Save xmake dependencies cache
@@ -1021,6 +1023,20 @@ jobs:
           cp "artifacts/crossdesk-mobile-ios-arm64-unsigned-${VERSION_NUM}"/*.zip release/
 
           ls -lh release/
+
+      - name: Generate signed version.json update manifest
+        shell: bash
+        env:
+          CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
+          CROSSDESK_UPDATE_PUBLIC_KEY: ${{ vars.CROSSDESK_UPDATE_PUBLIC_KEY }}
+        run: |
+          python3 .github/scripts/generate_version_manifest.py \
+            --artifacts-dir release \
+            --tag "${TAG_NAME}" \
+            --artifact-version "${VERSION_NUM}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --output release/version.json
+          head -n 40 release/version.json
 
       - name: Generate ChangeLog, Release Notes & SHA256SUMS.txt
         shell: bash

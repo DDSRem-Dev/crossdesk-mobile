@@ -242,7 +242,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         recentPresence.changed=this::renderRecentConnections;
         sessionDefaults = preferences;
         remoteVersionCheck=new RemoteVersionCheck(this::showRemoteUpdate);
-        appUpdates=new AppUpdateChecker(applicationVersion(),this::renderAppUpdates);
+        appUpdates=new AppUpdateChecker(applicationVersion(),applicationVersionCode(),this::renderAppUpdates);
         appUpdateInstaller=new AppUpdateInstaller(this,this::renderAppUpdates);
         previews=RemotePreviewStore.get(this);previews.addListener(previewChanged);previews.enforceConsent();
         if (getLastNonConfigurationInstance() instanceof AnnouncementInbox inbox
@@ -1710,6 +1710,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     String applicationVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException error){return "";}
+    }
+    @SuppressWarnings("deprecation")
+    long applicationVersionCode(){
+        try{
+            android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+            return Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+        }catch(android.content.pm.PackageManager.NameNotFoundException error){return 0L;}
     }
     View updateDot(){return LiquidGlass.semanticDot(this,ui.red);}
     boolean hasNetworkConsent(){return preferences.getBoolean("networkConsent",false);}

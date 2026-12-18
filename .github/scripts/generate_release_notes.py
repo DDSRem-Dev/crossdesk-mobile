@@ -168,6 +168,8 @@ def describe_artifact(
     lower = name.lower()
     if lower == "sha256sums.txt":
         return "SHA-256 校验文件 / Checksums"
+    if lower == "version.json":
+        return "三端内置更新清单（含 Ed25519 签名）/ Update Manifest"
     mac_mode = macos_signing_mode.lower()
     if mac_mode == "developer_id" or (not mac_mode and macos_signed):
         mac_sign_label = "Developer ID 已签名公证"
@@ -227,7 +229,7 @@ def generate_artifacts_table(
         return ""
     files = sorted(
         p for p in artifacts_dir.iterdir()
-        if p.is_file() and p.name != "SHA256SUMS.txt"
+        if p.is_file() and p.name not in ("SHA256SUMS.txt", "version.json")
     )
     if not files:
         return ""

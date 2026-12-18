@@ -1,21 +1,24 @@
 import Foundation
 import Combine
-import StoreKit
 
-/// Main-thread checks of the version actually published on the App Store.
+/// Main-thread checks of the latest CrossDesk Mobile release published on this GitHub repository.
 final class AppUpdateChecker: ObservableObject {
+    static let manifestURL = URL(string: "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest/download/version.json")!
+    static let releasesPageURL = URL(string: "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/latest")!
+    private static let allowedReleasePrefix = "https://github.com/DDSRem-Dev/crossdesk-mobile/releases/"
+
     enum Status { case idle, checking, upToDate, available, unavailable, requiresNewerOS, failed }
     // Fetchers complete asynchronously on the main thread.
     typealias Fetch = (@escaping (Data?) -> Void) -> (() -> Void)
     @Published private(set) var status: Status = .idle
     @Published private(set) var availableVersion = ""
-    @Published private(set) var appStoreURL: URL?
+    @Published private(set) var releaseURL: URL?
     @Published private(set) var requiredOSVersion = ""
-    var updateAvailable: Bool { !availableVersion.isEmpty && appStoreURL != nil }
+    var appStoreURL: URL? { releaseURL }
+    var updateAvailable: Bool { !availableVersion.isEmpty && releaseURL != nil }
     let currentVersion: String
+    let currentBuild: Int
 
-    private let bundleIdentifier: String
-    private let appStoreID: String
     private let systemVersion: String
     private let fetch: Fetch
     private let now: () -> Date
@@ -26,16 +29,14 @@ final class AppUpdateChecker: ObservableObject {
     private var cancelRequest: (() -> Void)?
 
     init(currentVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-         bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "",
-         appStoreID: String = Bundle.main.object(forInfoDictionaryKey: "CrossDeskAppStoreID") as? String ?? "",
+         currentBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0,
          systemVersion: String = AppUpdateChecker.currentSystemVersion,
          fetch: Fetch? = nil,
          now: @escaping () -> Date = Date.init) {
         self.currentVersion = currentVersion
-        self.bundleIdentifier = bundleIdentifier
-        self.appStoreID = appStoreID
+        self.currentBuild = currentBuild
         self.systemVersion = systemVersion
-        self.fetch = fetch ?? { AppUpdateChecker.fetchRelease(appStoreID: appStoreID, completion: $0) }
+        self.fetch = fetch ?? { AppUpdateChecker.fetchRelease(completion: $0) }
         self.now = now
     }
 
@@ -73,8 +74,7 @@ final class AppUpdateChecker: ObservableObject {
             self.cancelRequest = nil
             // A cancelled request does not consume the automatic-check interval.
             self.nextAutomaticCheck = self.now().addingTimeInterval(15 * 60)
-            guard let data, let result = Self.parseRelease(data, bundleIdentifier: self.bundleIdentifier,
-                                                          appStoreID: self.appStoreID) else {
+            guard let data, let result = Self.parseRelease(data) else {
                 self.status = .failed
                 return
             }
@@ -83,18 +83,23 @@ final class AppUpdateChecker: ObservableObject {
                 self.clearUpdate()
                 self.status = .unavailable
             case .release(let release):
-                guard let newer = Self.isNewerVersion(release.version, than: self.currentVersion),
+                guard let versionNewer = Self.isNewerVersion(release.versionName, than: self.currentVersion),
                       let requiresNewerOS = Self.isNewerVersion(release.minimumOsVersion, than: self.systemVersion) else {
                     self.status = .failed
                     return
                 }
+                let sameSemantic = Self.versionComponents(release.versionName) == Self.versionComponents(self.currentVersion)
+                let buildNewer = sameSemantic && self.currentBuild > 0 && release.build > self.currentBuild
+                let displayNewer = !versionNewer && self.currentBuild == 0 &&
+                    (Self.isNewerVersion(release.displayVersion, than: self.currentVersion) ?? false)
+                let newer = versionNewer || buildNewer || displayNewer
                 self.clearUpdate()
                 if newer && requiresNewerOS {
                     self.requiredOSVersion = release.minimumOsVersion
                     self.status = .requiresNewerOS
                 } else if newer {
-                    self.availableVersion = release.version
-                    self.appStoreURL = URL(string: "https://apps.apple.com/app/id\(release.trackId)")
+                    self.availableVersion = release.displayVersion
+                    self.releaseURL = release.releaseURL
                     self.status = .available
                 } else {
                     self.status = .upToDate
@@ -106,64 +111,94 @@ final class AppUpdateChecker: ObservableObject {
 
     private func clearUpdate() {
         availableVersion = ""
-        appStoreURL = nil
+        releaseURL = nil
         requiredOSVersion = ""
     }
 
-    struct StoreRelease: Decodable {
-        let wrapperType: String
-        let bundleId: String
-        let trackId: Int64
-        let version: String
+    struct RepoRelease: Equatable {
+        let displayVersion: String
+        let versionName: String
+        let build: Int
         let minimumOsVersion: String
+        let releaseURL: URL
     }
 
-    private struct LookupResponse: Decodable {
-        let resultCount: Int
-        let results: [StoreRelease]
+    private struct ManifestPayload: Decodable {
+        let tag: String?
+        let releaseUrl: String?
+        let downloads: [String: PlatformDownload]?
     }
 
-    enum LookupResult {
+    private struct PlatformDownload: Decodable {
+        let version: String?
+        let display_version: String?
+        let tag: String?
+        let version_name: String?
+        let build: Int?
+        let minimum_os_version: String?
+        let release_url: String?
+    }
+
+    enum LookupResult: Equatable {
         case unavailable
-        case release(StoreRelease)
+        case release(RepoRelease)
     }
 
-    static func parseRelease(_ data: Data, bundleIdentifier: String, appStoreID: String) -> LookupResult? {
-        guard !bundleIdentifier.isEmpty, let identifier = numericAppID(appStoreID),
-              data.count <= 256 * 1024,
-              let response = try? JSONDecoder().decode(LookupResponse.self, from: data),
-              response.resultCount == response.results.count else { return nil }
-        if response.resultCount == 0 { return .unavailable }
-        guard response.resultCount == 1, let release = response.results.first,
-              release.wrapperType == "software", release.bundleId == bundleIdentifier,
-              release.trackId == identifier,
-              versionComponents(release.version) != nil,
-              versionComponents(release.minimumOsVersion) != nil else { return nil }
-        return .release(release)
+    static func parseRelease(_ data: Data) -> LookupResult? {
+        guard data.count <= 256 * 1024,
+              let manifest = try? JSONDecoder().decode(ManifestPayload.self, from: data) else { return nil }
+        guard let downloads = manifest.downloads else { return nil }
+        guard let ios = downloads["ios-arm64"] else { return .unavailable }
+
+        let rawVersion = (ios.version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let tag = (ios.tag ?? manifest.tag ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTag = tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
+
+        let versionName: String = {
+            if let vn = ios.version_name, !vn.isEmpty { return vn }
+            if let dash = rawVersion.firstIndex(of: "-") { return String(rawVersion[..<dash]) }
+            return rawVersion
+        }()
+        let displayVersion: String = {
+            if let dv = ios.display_version, !dv.isEmpty { return dv }
+            if !cleanTag.isEmpty { return cleanTag }
+            return versionName
+        }()
+        let minimumOsVersion = (ios.minimum_os_version?.isEmpty == false) ? ios.minimum_os_version! : "16.0"
+
+        guard versionComponents(versionName) != nil,
+              versionComponents(minimumOsVersion) != nil,
+              !displayVersion.isEmpty else { return nil }
+
+        let candidateURLString = ios.release_url ?? manifest.releaseUrl ?? (tag.isEmpty ? Self.releasesPageURL.absoluteString : "\(Self.allowedReleasePrefix)tag/\(tag)")
+        guard candidateURLString.hasPrefix(Self.allowedReleasePrefix),
+              let url = URL(string: candidateURLString) else { return nil }
+
+        return .release(RepoRelease(
+            displayVersion: displayVersion,
+            versionName: versionName,
+            build: ios.build ?? 0,
+            minimumOsVersion: minimumOsVersion,
+            releaseURL: url
+        ))
     }
 
-    /// App Store marketing versions are numeric; build numbers and desktop patches are unrelated.
     static func isNewerVersion(_ version: String, than current: String) -> Bool? {
         guard let latest = versionComponents(version), let installed = versionComponents(current) else { return nil }
         return installed.lexicographicallyPrecedes(latest)
     }
 
-    private static func versionComponents(_ version: String) -> [UInt64]? {
-        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...3).contains(parts.count) else { return nil }
+    static func versionComponents(_ version: String) -> [UInt64]? {
+        let trimmed = version.hasPrefix("v") || version.hasPrefix("V") ? String(version.dropFirst()) : version
+        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
         var components: [UInt64] = []
         for part in parts {
             guard !part.isEmpty, part.utf8.allSatisfy({ (48...57).contains($0) }),
                   let value = UInt64(part) else { return nil }
             components.append(value)
         }
-        return components + Array(repeating: 0, count: 3 - components.count)
-    }
-
-    private static func numericAppID(_ value: String) -> Int64? {
-        guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }),
-              let identifier = Int64(value), identifier > 0 else { return nil }
-        return identifier
+        return components + Array(repeating: 0, count: 4 - components.count)
     }
 
     static var currentSystemVersion: String {
@@ -171,47 +206,22 @@ final class AppUpdateChecker: ObservableObject {
         return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
     }
 
-    static func lookupCountry(storefrontCountry: String?, fallbackRegion: String?) -> String? {
-        // StoreKit uses ISO alpha-3; Lookup expects alpha-2. Foundation canonicalizes aliases.
-        guard let source = storefrontCountry ?? fallbackRegion else { return nil }
-        let country = Locale(identifier: "und_" + source).region?.identifier.lowercased() ?? ""
-        guard country.utf8.count == 2, country.utf8.allSatisfy({ (97...122).contains($0) }) else { return nil }
-        return country
-    }
-
-    static func lookupURL(appStoreID: String, country: String) -> URL? {
-        guard let identifier = numericAppID(appStoreID),
-              country.utf8.count == 2, country.utf8.allSatisfy({ (97...122).contains($0) }) else { return nil }
-        var url = URLComponents(string: "https://itunes.apple.com/lookup")!
-        // Apple's CDN can cache a fixed lookup URL for a day, even with an empty local cache.
-        url.queryItems = [URLQueryItem(name: "id", value: String(identifier)),
-                          URLQueryItem(name: "country", value: country),
-                          URLQueryItem(name: "entity", value: "software"),
-                          URLQueryItem(name: "_", value: String(Int(Date().timeIntervalSince1970)))]
-        return url.url
-    }
-
-    // The request does not include the installed version or credentials.
-    private static func fetchRelease(appStoreID: String, completion: @escaping (Data?) -> Void) -> (() -> Void) {
+    // Fetches public GitHub Release metadata only; no installed version, device ID, or credentials.
+    private static func fetchRelease(completion: @escaping (Data?) -> Void) -> (() -> Void) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 15
         let session = URLSession(configuration: configuration)
         let task = Task { @MainActor in
             defer { session.finishTasksAndInvalidate() }
-            let storefront = await Storefront.current
-            guard !Task.isCancelled else { return }
-            guard let country = lookupCountry(storefrontCountry: storefront?.countryCode,
-                                              fallbackRegion: Locale.current.region?.identifier),
-                  let url = lookupURL(appStoreID: appStoreID, country: country) else {
-                completion(nil)
-                return
-            }
             do {
-                let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+                var request = URLRequest(url: manifestURL, cachePolicy: .reloadIgnoringLocalCacheData)
+                request.setValue("CrossDesk-Mobile-iOS", forHTTPHeaderField: "User-Agent")
                 let (data, response) = try await session.data(for: request)
                 guard !Task.isCancelled else { return }
-                let valid = (response as? HTTPURLResponse)?.statusCode == 200 && data.count <= 256 * 1024
+                let http = response as? HTTPURLResponse
+                let httpsOnly = http?.url?.scheme?.lowercased() == "https"
+                let valid = http?.statusCode == 200 && httpsOnly && data.count <= 256 * 1024
                 completion(valid ? data : nil)
             } catch {
                 if !Task.isCancelled { completion(nil) }
