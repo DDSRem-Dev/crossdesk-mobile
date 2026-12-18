@@ -277,6 +277,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             public void onVirtualMouseToggled(boolean visible) {
                 if (visible && keyboardLayer.isPanelVisible()) {
                     keyboardLayer.hidePanel();
+                } else if (!visible) {
+                    navAndDrawer.resetPeripheralRailButtonIndicators();
                 }
                 syncLayerVisibility();
                 navAndDrawer.refreshIfOpen();
@@ -593,8 +595,13 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean kbDockedOpen = keyboardLayer.isPanelVisible() && !keyboardLayer.isFloatingPcKeyboardShowing();
         boolean hideNavAndBall = fullModalOpen || kbDockedOpen;
         navAndDrawer.setVisibility(hideNavAndBall ? GONE : VISIBLE);
-        if (hideNavAndBall && navAndDrawer.isControlCenterOpen()) {
-            navAndDrawer.closeControlCenter();
+        if (hideNavAndBall) {
+            navAndDrawer.releasePeripheralRailButtons();
+            if (navAndDrawer.isControlCenterOpen()) {
+                navAndDrawer.closeControlCenter();
+            }
+        } else {
+            navAndDrawer.syncRightPeripheralRail();
         }
         boolean allowVm = prefs.virtualMouseVisible() && !session.isViewOnly()
                 && !fullModalOpen && !keyboardLayer.isPanelVisible();
@@ -909,6 +916,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     private void onVirtualMouseClosedByUser() {
         prefs.setVirtualMouseVisible(false);
+        navAndDrawer.resetPeripheralRailButtonIndicators();
         navAndDrawer.refreshIfOpen();
     }
 
@@ -951,6 +959,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         if (pip) {
             onPauseOrFocusLost();
             keyboardLayer.hidePanel();
+            navAndDrawer.releasePeripheralRailButtons();
             navAndDrawer.closeControlCenter();
             mainHandler.removeCallbacks(hideClipboardBannerRunnable);
             clipboardBanner.setVisibility(GONE);
@@ -1078,6 +1087,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     }
 
     void onPauseOrFocusLost() {
+        navAndDrawer.releasePeripheralRailButtons();
         viewportCanvas.releaseAllInputs();
         engine.onPauseOrBackground();
     }
@@ -1118,7 +1128,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         String[] descriptions = {
                 "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n"
                         + "• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
-                "• 横屏右侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，一键开关虚拟鼠标。\n"
+                "• 横屏左侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，横屏右侧提供滚轮与鼠标快捷外设条。\n"
                         + "• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
                 "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n"
                         + "• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"

@@ -76,6 +76,11 @@ final class UuPrefsStore: ObservableObject {
     static let autoHideAlways = 1
     static let autoHideNever = 2
 
+    // Landscape right-edge peripheral rail mode
+    static let rightRailOff = 0
+    static let rightRailScrollOnly = 1
+    static let rightRailFull = 2
+
     private let ud = UserDefaults.standard
 
     @Published var baseControlMode: Int {
@@ -89,6 +94,12 @@ final class UuPrefsStore: ObservableObject {
     }
     @Published var toolbarAutoHidePolicy: Int {
         didSet { ud.set(toolbarAutoHidePolicy, forKey: "uu.ios.toolbar_auto_hide") }
+    }
+    @Published var landscapeRightRailMode: Int {
+        didSet { ud.set(landscapeRightRailMode, forKey: "uu.ios.landscape_right_rail_mode") }
+    }
+    @Published var landscapeRightRailCollapsed: Bool {
+        didSet { ud.set(landscapeRightRailCollapsed, forKey: "uu.ios.landscape_right_rail_collapsed") }
     }
     @Published var pinMicrophoneToTopBar: Bool {
         didSet { ud.set(pinMicrophoneToTopBar, forKey: "uu.ios.pin_mic_top_bar") }
@@ -178,6 +189,8 @@ final class UuPrefsStore: ObservableObject {
         keymappingEnabled = ud.bool(forKey: "uu.ios.keymapping_enabled")
         virtualMouseVisible = ud.bool(forKey: "uu.ios.virtual_mouse_visible")
         toolbarAutoHidePolicy = min(2, max(0, ud.object(forKey: "uu.ios.toolbar_auto_hide") as? Int ?? 0))
+        landscapeRightRailMode = min(2, max(0, ud.object(forKey: "uu.ios.landscape_right_rail_mode") as? Int ?? Self.rightRailFull))
+        landscapeRightRailCollapsed = ud.bool(forKey: "uu.ios.landscape_right_rail_collapsed")
         pinMicrophoneToTopBar = ud.object(forKey: "uu.ios.pin_mic_top_bar") as? Bool ?? true
 
         longPressRightClick = ud.bool(forKey: "uu.ios.d5_long_press_right")

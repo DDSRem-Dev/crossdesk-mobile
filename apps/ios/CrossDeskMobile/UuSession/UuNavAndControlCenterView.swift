@@ -4,6 +4,9 @@ import UIKit
 /// M4 Layer 5 + Layer 6 on iOS:
 /// - 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball
 /// - Orientation-Adaptive Compact 5-Item Primary Nav Bar (操作/鼠标/键盘/桌面/窗口)
+///   - Portrait: Bottom horizontal 5-item dock
+///   - Landscape: Left vertical 5-item dock + Left-anchored Control Center Drawer
+/// - Landscape Right-Edge Peripheral Rail (外设条 / 仅滚轮 / 边缘微把手)
 /// - Control Center Drawer Stack (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项)
 struct UuNavAndControlCenterOverlay: View {
     @ObservedObject var session: RemoteSessionModel
@@ -29,8 +32,29 @@ struct UuNavAndControlCenterOverlay: View {
     @State private var currentPage: DrawerPage = .main
     @State private var showingKeyboardMapping = false
 
+    private var shouldShowRightPeripheralRail: Bool {
+        isLandscape
+            && prefs.landscapeRightRailMode != UuPrefsStore.rightRailOff
+            && !session.viewOnly
+            && !prefs.keymappingEnabled
+            && !controller.keyboardPanelVisible
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // Landscape Right-Edge Peripheral Rail (Layer 5b)
+            // Placed below Control Center scrim so opening Control Center naturally dims it.
+            if shouldShowRightPeripheralRail {
+                UuLandscapePeripheralRailView(
+                    session: session,
+                    controller: controller,
+                    prefs: prefs,
+                    isLandscape: isLandscape,
+                    containerSize: containerSize,
+                    safeInsets: safeInsets
+                )
+            }
+
             // Outside-tap scrim when Control Center is open
             if controller.controlCenterVisible {
                 Color.black.opacity(0.35)
@@ -133,24 +157,11 @@ struct UuNavAndControlCenterOverlay: View {
 
     // =========================================================================
     // Compact 5-Item Primary Navigation Bar (all 2-char Chinese labels)
-    // Landscape (right vertical, top->bottom): 操作, 鼠标, 键盘, 桌面, 窗口
+    // Landscape (left vertical, top->bottom): 操作, 鼠标, 键盘, 桌面, 窗口
     // Portrait (bottom horizontal, left->right): 窗口, 桌面, 键盘, 鼠标, 操作
     // =========================================================================
-    private var landscapeDynamicIslandOnRight: Bool {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        else { return true }
-        return scene.interfaceOrientation == .landscapeLeft
-    }
-
-    private var landscapeRightEdgeInset: CGFloat {
-        // When the Dynamic Island / notch is on the left (.landscapeRight), keep the compact
-        // vertically-centered right strip tucked into the right letterbox margin (12pt) instead
-        // of pushing it 59pt inward over the desktop canvas. When flipped (.landscapeLeft),
-        // honor the full trailing safe area so the strip clears the Dynamic Island cleanly.
-        landscapeDynamicIslandOnRight ? max(10, safeInsets.trailing) : 12
+    private var landscapeCutoutInsets: LGCutoutInsets {
+        LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 12)
     }
 
     private var primaryNavigationBar: some View {
@@ -203,9 +214,10 @@ struct UuNavAndControlCenterOverlay: View {
         return Group {
             if isLandscape {
                 let navW: CGFloat = 48
-                let rightEdge = landscapeRightEdgeInset
-                let topEdge = max(8, safeInsets.top)
-                let bottomEdge = max(8, safeInsets.bottom)
+                let cutout = landscapeCutoutInsets
+                let leftEdge = cutout.leading
+                let topEdge = cutout.top
+                let bottomEdge = cutout.bottom
                 let availH = max(200, containerSize.height - topEdge - bottomEdge)
                 let barH = min(availH, 260)
                 VStack(spacing: 2) {
@@ -217,7 +229,7 @@ struct UuNavAndControlCenterOverlay: View {
                 .padding(.horizontal, 3)
                 .frame(width: navW, height: barH)
                 .background(LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .dock))
-                .position(x: containerSize.width - rightEdge - navW / 2, y: topEdge + availH / 2)
+                .position(x: leftEdge + navW / 2, y: topEdge + availH / 2)
             } else {
                 let bottomEdge = max(8, safeInsets.bottom)
                 let hEdge = max(12, max(safeInsets.leading, safeInsets.trailing))
@@ -266,26 +278,25 @@ struct UuNavAndControlCenterOverlay: View {
     // =========================================================================
     private var drawerContainer: some View {
         let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 12)
-        let rightEdge = isLandscape ? landscapeRightEdgeInset : cutout.trailing
+        let rightEdge = cutout.trailing
         let leftEdge = cutout.leading
         let topEdge = cutout.top
         let bottomEdge = cutout.bottom
-        let navOffset: CGFloat = navCollapsedToBall
-            ? (isLandscape ? rightEdge + 4 : bottomEdge + 4)
-            : (isLandscape ? (rightEdge + 56) : (bottomEdge + 58))
+        let leftNavOffset: CGFloat = navCollapsedToBall ? (leftEdge + 4) : (leftEdge + 56)
+        let bottomNavOffset: CGFloat = navCollapsedToBall ? (bottomEdge + 4) : (bottomEdge + 58)
         let drawerW: CGFloat = isLandscape
-            ? min(348, max(260, containerSize.width - navOffset - leftEdge - 8))
+            ? min(348, max(260, containerSize.width - leftNavOffset - rightEdge - 8))
             : max(260, containerSize.width - leftEdge - rightEdge)
         let drawerH: CGFloat = isLandscape
             ? max(220, containerSize.height - topEdge - bottomEdge)
-            : min(containerSize.height * 0.48, min(430, max(260, containerSize.height - navOffset - topEdge - 12)))
+            : min(containerSize.height * 0.48, min(430, max(260, containerSize.height - bottomNavOffset - topEdge - 12)))
 
         let posX: CGFloat = isLandscape
-            ? (containerSize.width - navOffset - drawerW / 2)
+            ? (leftNavOffset + drawerW / 2)
             : (containerSize.width / 2)
         let posY: CGFloat = isLandscape
             ? (topEdge + drawerH / 2)
-            : (containerSize.height - navOffset - drawerH / 2)
+            : (containerSize.height - bottomNavOffset - drawerH / 2)
 
         return VStack(spacing: 0) {
             // Drawer Header
@@ -635,6 +646,31 @@ struct UuNavAndControlCenterOverlay: View {
                 .padding(.vertical, 4)
                 .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("横屏右侧外设")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                segmentedRow(
+                    options: ["关闭", "仅滚轮", "外设条"],
+                    selectedIndex: prefs.landscapeRightRailMode,
+                    disabled: false
+                ) { idx in
+                    prefs.landscapeRightRailMode = idx
+                    if idx != UuPrefsStore.rightRailOff {
+                        prefs.landscapeRightRailCollapsed = false
+                    }
+                }
+                Text(
+                    prefs.landscapeRightRailMode != UuPrefsStore.rightRailOff && prefs.landscapeRightRailCollapsed
+                        ? "当前已收起为右侧边缘微把手，轻触或左滑右侧把手即可展开"
+                        : "横屏时在右侧显示滚轮与鼠标快捷外设，支持右滑或点击收起为微把手"
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(UuColors.textSecondaryDark.opacity(0.85))
+            }
+            .padding(11)
+            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
 
             VStack(spacing: 8) {
                 if UIDevice.current.userInterfaceIdiom == .phone {
@@ -1412,5 +1448,602 @@ struct UuFloatingBallView: View {
         }
         idleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
+    }
+}
+
+// =============================================================================
+// Landscape Right-Edge Peripheral Quick Rail (Layer 5b)
+// Modes: 1 = 仅滚轮 (Scroll-only), 2 = 外设条 (右键 + 滚轮 + 拖拽)
+// Collapses smoothly into a slim translucent right-edge micro-handle.
+// =============================================================================
+private struct UuLandscapePeripheralRailView: View {
+    @ObservedObject var session: RemoteSessionModel
+    @ObservedObject var controller: UuSessionController
+    @ObservedObject var prefs: UuPrefsStore
+    @Environment(\.scenePhase) private var scenePhase
+
+    let isLandscape: Bool
+    let containerSize: CGSize
+    let safeInsets: EdgeInsets
+
+    @State private var rightButtonHeld = false
+    @State private var dragLocked = false
+    @State private var isScrolling = false
+    @State private var scrollPrevY: CGFloat = 0
+    @State private var scrollHapticCarry: CGFloat = 0
+    @State private var thumbOffset: CGFloat = 0
+    @State private var scrollDragLockedMode: Int = 0 // 0 = undecided, 1 = vertical scroll, 2 = swipe collapse
+    @State private var nudgeUpActive = false
+    @State private var nudgeDownActive = false
+    @State private var handleIdleDimmed = false
+    @State private var handleIdleWork: DispatchWorkItem?
+
+    private let impactLight = UIImpactFeedbackGenerator(style: .light)
+    private let selectionFeedback = UISelectionFeedbackGenerator()
+
+    private var cutout: LGCutoutInsets {
+        LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 12)
+    }
+
+    var body: some View {
+        let topEdge = cutout.top
+        let bottomEdge = cutout.bottom
+        let availH = max(200, containerSize.height - topEdge - bottomEdge)
+        let centerY = topEdge + availH / 2
+
+        Group {
+            if prefs.landscapeRightRailCollapsed {
+                collapsedMicroHandle(centerY: centerY)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
+            } else if prefs.landscapeRightRailMode == UuPrefsStore.rightRailScrollOnly {
+                scrollOnlyRail(availH: availH, centerY: centerY)
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+            } else {
+                fullPeripheralRail(availH: availH, centerY: centerY)
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: prefs.landscapeRightRailCollapsed)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: prefs.landscapeRightRailMode)
+        .onDisappear {
+            handleIdleWork?.cancel()
+            releaseActiveButtons()
+        }
+        .onValueChange(of: isLandscape) { landscape in
+            if !landscape { releaseActiveButtons() }
+        }
+        .onValueChange(of: prefs.landscapeRightRailMode) { mode in
+            if mode != UuPrefsStore.rightRailFull {
+                releaseActiveButtons()
+            }
+        }
+        .onValueChange(of: prefs.landscapeRightRailCollapsed) { collapsed in
+            if collapsed {
+                releaseActiveButtons()
+                scheduleHandleIdle()
+            } else {
+                handleIdleWork?.cancel()
+                handleIdleDimmed = false
+            }
+        }
+        .onValueChange(of: controller.controlCenterVisible) { visible in
+            if visible { releaseActiveButtons() }
+        }
+        .onValueChange(of: session.viewOnly) { vo in
+            if vo { releaseActiveButtons() }
+        }
+        .onValueChange(of: prefs.keymappingEnabled) { vk in
+            if vk { releaseActiveButtons() }
+        }
+        .onValueChange(of: controller.keyboardPanelVisible) { kb in
+            if kb { releaseActiveButtons() }
+        }
+        .onValueChange(of: prefs.virtualMouseVisible) { vmVisible in
+            // Closing the virtual mouse panel flushes InputSourceKind::VirtualMousePanel in C++.
+            if !vmVisible {
+                rightButtonHeld = false
+                dragLocked = false
+            }
+        }
+        .onValueChange(of: scenePhase) { phase in
+            if phase != .active {
+                releaseActiveButtons()
+            }
+        }
+    }
+
+    // MARK: - Scheme A: Full Peripheral Rail (右键 + 滚轮 + 拖拽 + 收起)
+
+    private func fullPeripheralRail(availH: CGFloat, centerY: CGFloat) -> some View {
+        let railW: CGFloat = 44
+        let railH: CGFloat = min(availH, 276)
+        let rightEdge = cutout.trailing
+
+        return VStack(spacing: 3) {
+            // Top: Right-Click / Right-Hold Button
+            rightClickButton
+                .frame(height: 40)
+
+            railHairline
+
+            // Middle Hero: Tactile Scroll Wheel Track
+            tactileScrollSection(showMicroLabel: true)
+                .frame(maxHeight: .infinity)
+
+            railHairline
+
+            // Bottom: Left-Button Drag-Lock Toggle
+            dragLockButton
+                .frame(height: 40)
+
+            railHairline
+
+            // Compact Collapse Chevron
+            Button {
+                collapseRail()
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.68))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("收起右侧外设条")
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 3)
+        .frame(width: railW, height: railH)
+        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .dock))
+        .position(x: containerSize.width - rightEdge - railW / 2, y: centerY)
+    }
+
+    // MARK: - Scheme B: Slim Scroll-Only Rail (仅滚轮 + 底部收起圆钮)
+
+    private func scrollOnlyRail(availH: CGFloat, centerY: CGFloat) -> some View {
+        let railW: CGFloat = 36
+        let trackH: CGFloat = min(max(132, availH - 54), 192)
+        let rightEdge = cutout.trailing
+
+        return VStack(spacing: 8) {
+            tactileScrollSection(showMicroLabel: true)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 3)
+                .frame(width: railW, height: trackH)
+                .background(LGRoundedGlassBackground(cornerRadius: LGRadius.lg, feather: .dock))
+
+            Button {
+                collapseRail()
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .frame(width: 30, height: 30)
+                    .background(LGCapsuleGlassBackground(feather: .dock))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(LGTactileScaleButtonStyle(scale: 0.92))
+            .accessibilityLabel("收起右侧滚轮条")
+        }
+        .position(x: containerSize.width - rightEdge - railW / 2, y: centerY)
+    }
+
+    // MARK: - Collapsed State: Slim Right-Edge Micro-Handle
+
+    private func collapsedMicroHandle(centerY: CGFloat) -> some View {
+        let handleW: CGFloat = 16
+        let handleH: CGFloat = 54
+        let edgeInset: CGFloat = cutout.cutoutOnRight ? max(10, cutout.trailing - 2) : 6
+        let hitW: CGFloat = 32
+        let hitH: CGFloat = 76
+
+        return ZStack(alignment: .trailing) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(red: 0.08, green: 0.13, blue: 0.21).opacity(0.74))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.7)
+                )
+                .overlay(
+                    VStack(spacing: 4) {
+                        Capsule()
+                            .fill(LGColors.blue.opacity(0.85))
+                            .frame(width: 2.5, height: 10)
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
+                )
+                .frame(width: handleW, height: handleH)
+                .shadow(color: .black.opacity(0.32), radius: 5, y: 2)
+        }
+        .frame(width: hitW, height: hitH, alignment: .trailing)
+        .contentShape(Rectangle())
+        .opacity(handleIdleDimmed ? 0.50 : 0.96)
+        .position(x: containerSize.width - edgeInset - hitW / 2, y: centerY)
+        .onAppear {
+            scheduleHandleIdle()
+        }
+        .onTapGesture {
+            expandRail()
+        }
+        .gesture(
+            DragGesture(minimumDistance: 10)
+                .onChanged { _ in
+                    wakeHandle()
+                }
+                .onEnded { val in
+                    if val.translation.width < -14 {
+                        expandRail()
+                    } else {
+                        scheduleHandleIdle()
+                    }
+                }
+        )
+    }
+
+    // MARK: - Controls
+
+    private var rightClickButton: some View {
+        VStack(spacing: 2) {
+            RightClickMouseGlyph(active: rightButtonHeld)
+                .frame(width: 16, height: 16)
+            Text("右键")
+                .font(.system(size: 9.5, weight: rightButtonHeld ? .bold : .medium))
+                .foregroundStyle(rightButtonHeld ? LGColors.blue : LGColors.inkPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .lgGlassTextShadow()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                .fill(rightButtonHeld ? LGColors.blue.opacity(0.24) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                .strokeBorder(rightButtonHeld ? LGColors.blue.opacity(0.55) : Color.clear, lineWidth: 0.75)
+        )
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !rightButtonHeld {
+                        rightButtonHeld = true
+                        impactLight.impactOccurred()
+                        controller.onVirtualMouseButton(2, isDown: true)
+                    }
+                }
+                .onEnded { _ in
+                    if rightButtonHeld {
+                        rightButtonHeld = false
+                        controller.onVirtualMouseButton(2, isDown: false)
+                    }
+                }
+        )
+    }
+
+    private var dragLockButton: some View {
+        Button {
+            dragLocked.toggle()
+            impactLight.impactOccurred()
+            controller.onVirtualMouseButton(1, isDown: dragLocked)
+        } label: {
+            VStack(spacing: 2) {
+                DragLockGlyph(active: dragLocked)
+                    .frame(width: 16, height: 16)
+                Text("拖拽")
+                    .font(.system(size: 9.5, weight: dragLocked ? .bold : .medium))
+                    .foregroundStyle(dragLocked ? LGColors.blue : LGColors.inkPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .lgGlassTextShadow()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                    .fill(dragLocked ? LGColors.blue.opacity(0.24) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                    .strokeBorder(dragLocked ? LGColors.blue.opacity(0.60) : Color.clear, lineWidth: 0.8)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tactileScrollSection(showMicroLabel: Bool) -> some View {
+        VStack(spacing: 2) {
+            // Single-step Scroll Up nudge
+            Button {
+                triggerNudge(up: true)
+            } label: {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(nudgeUpActive ? LGColors.blue : Color.white.opacity(0.76))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            // Recessed Knurled Scroll Groove + Glowing Thumb Pill
+            GeometryReader { geo in
+                let grooveH = max(44, geo.size.height)
+                let thumbH: CGFloat = min(26, max(18, grooveH * 0.24))
+                let maxTravel = max(4, (grooveH - thumbH) / 2 - 4)
+                let tickCount = grooveH >= 80 ? 9 : 7
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(LGColors.drawerInsetCard)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(
+                                    isScrolling ? LGColors.blue.opacity(0.65) : LGColors.cardSubtleStroke,
+                                    lineWidth: isScrolling ? 0.9 : 0.6
+                                )
+                        )
+
+                    // Subtle knurled horizontal scroll ticks
+                    VStack(spacing: 0) {
+                        ForEach(0..<tickCount, id: \.self) { idx in
+                            if idx > 0 { Spacer(minLength: 2) }
+                            let isCenter = idx == tickCount / 2
+                            Capsule()
+                                .fill(Color.white.opacity(isCenter ? 0.34 : 0.18))
+                                .frame(width: isCenter ? 12 : 8, height: 1.2)
+                        }
+                    }
+                    .padding(.vertical, 8)
+
+                    // Tactile Glowing Thumb Pill
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: isScrolling
+                                    ? [LGColors.blue, LGColors.blueDeep]
+                                    : [LGColors.blue.opacity(0.78), LGColors.blueDeep.opacity(0.58)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color.white.opacity(isScrolling ? 0.55 : 0.28), lineWidth: 0.6)
+                        )
+                        .frame(width: 14, height: thumbH)
+                        .shadow(color: LGColors.blue.opacity(isScrolling ? 0.65 : 0.28), radius: isScrolling ? 7 : 3)
+                        .offset(y: max(-maxTravel, min(maxTravel, thumbOffset)))
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { val in
+                            let tx = val.translation.width
+                            let ty = val.translation.height
+                            if scrollDragLockedMode == 0 && hypot(tx, ty) > 6 {
+                                if tx > 0 && abs(tx) > abs(ty) * 1.7 {
+                                    scrollDragLockedMode = 2
+                                } else {
+                                    scrollDragLockedMode = 1
+                                    selectionFeedback.prepare()
+                                }
+                            }
+                            guard scrollDragLockedMode != 2 else { return }
+                            if !isScrolling { isScrolling = true }
+                            let dy = ty - scrollPrevY
+                            scrollPrevY = ty
+                            thumbOffset = max(-maxTravel, min(maxTravel, ty * 0.45))
+                            if dy != 0 {
+                                controller.onVirtualMouseScroll(dyPt: dy)
+                                scrollHapticCarry += abs(dy)
+                                if scrollHapticCarry >= 18 {
+                                    scrollHapticCarry = 0
+                                    selectionFeedback.selectionChanged()
+                                }
+                            }
+                        }
+                        .onEnded { val in
+                            let wasSwipeCollapse = scrollDragLockedMode == 2 && val.translation.width > 24
+                            scrollPrevY = 0
+                            scrollHapticCarry = 0
+                            scrollDragLockedMode = 0
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+                                isScrolling = false
+                                thumbOffset = 0
+                            }
+                            if wasSwipeCollapse {
+                                collapseRail()
+                            }
+                        }
+                )
+            }
+            .padding(.horizontal, 3)
+
+            // Single-step Scroll Down nudge
+            Button {
+                triggerNudge(up: false)
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(nudgeDownActive ? LGColors.blue : Color.white.opacity(0.76))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showMicroLabel {
+                Text("滚轮")
+                    .font(.system(size: 8.5, weight: isScrolling ? .bold : .medium))
+                    .foregroundStyle(isScrolling ? LGColors.blue : Color.white.opacity(0.72))
+                    .lineLimit(1)
+                    .lgGlassTextShadow()
+                    .padding(.bottom, 1)
+            }
+        }
+    }
+
+    private var railHairline: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.14))
+            .frame(height: 0.5)
+            .padding(.horizontal, 6)
+    }
+
+    // MARK: - Actions & Safety Cleanup
+
+    private func triggerNudge(up: Bool) {
+        selectionFeedback.selectionChanged()
+        // 40px physical delta yields a crisp, DPI-independent single scroll notch across 2x/3x screens.
+        let stepPt = 40.0 / max(1.0, UIScreen.main.scale)
+        controller.onVirtualMouseScroll(dyPt: up ? stepPt : -stepPt)
+        if up {
+            nudgeUpActive = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { nudgeUpActive = false }
+        } else {
+            nudgeDownActive = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { nudgeDownActive = false }
+        }
+    }
+
+    private func collapseRail() {
+        releaseActiveButtons()
+        impactLight.impactOccurred()
+        prefs.landscapeRightRailCollapsed = true
+    }
+
+    private func expandRail() {
+        handleIdleWork?.cancel()
+        handleIdleDimmed = false
+        impactLight.impactOccurred()
+        prefs.landscapeRightRailCollapsed = false
+    }
+
+    private func wakeHandle() {
+        handleIdleWork?.cancel()
+        if handleIdleDimmed {
+            withAnimation(.easeOut(duration: 0.16)) {
+                handleIdleDimmed = false
+            }
+        }
+    }
+
+    private func scheduleHandleIdle() {
+        handleIdleWork?.cancel()
+        handleIdleDimmed = false
+        let work = DispatchWorkItem {
+            withAnimation(.easeInOut(duration: 0.24)) {
+                handleIdleDimmed = true
+            }
+        }
+        handleIdleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
+    }
+
+    private func releaseActiveButtons() {
+        if rightButtonHeld {
+            rightButtonHeld = false
+            controller.onVirtualMouseButton(2, isDown: false)
+        }
+        if dragLocked {
+            dragLocked = false
+            controller.onVirtualMouseButton(1, isDown: false)
+        }
+    }
+}
+
+/// Crisp vector mouse silhouette with top-right button filled for instant 右键 recognition.
+private struct RightClickMouseGlyph: View {
+    let active: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let rect = CGRect(x: w * 0.19, y: h * 0.08, width: w * 0.62, height: h * 0.84)
+            let corner = rect.width * 0.48
+            let tint = active ? LGColors.blue : LGColors.inkPrimary
+
+            // Highlight top-right button quadrant
+            var rightQuad = Path()
+            let midX = rect.midX
+            let splitY = rect.minY + rect.height * 0.46
+            rightQuad.move(to: CGPoint(x: midX, y: rect.minY))
+            rightQuad.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
+            rightQuad.addQuadCurve(
+                to: CGPoint(x: rect.maxX, y: rect.minY + corner),
+                control: CGPoint(x: rect.maxX, y: rect.minY)
+            )
+            rightQuad.addLine(to: CGPoint(x: rect.maxX, y: splitY))
+            rightQuad.addLine(to: CGPoint(x: midX, y: splitY))
+            rightQuad.closeSubpath()
+            ctx.fill(rightQuad, with: .color(tint.opacity(active ? 0.95 : 0.85)))
+
+            // Outer mouse body outline
+            let bodyPath = Path(roundedRect: rect, cornerRadius: corner)
+            ctx.stroke(bodyPath, with: .color(tint), lineWidth: 1.35)
+
+            // Button separator lines
+            var sep = Path()
+            sep.move(to: CGPoint(x: rect.minX, y: splitY))
+            sep.addLine(to: CGPoint(x: rect.maxX, y: splitY))
+            sep.move(to: CGPoint(x: midX, y: rect.minY))
+            sep.addLine(to: CGPoint(x: midX, y: splitY))
+            ctx.stroke(sep, with: .color(tint.opacity(0.85)), lineWidth: 1.1)
+        }
+    }
+}
+
+/// Crisp 4-way drag-lock glyph with luminous center dot when locked.
+private struct DragLockGlyph: View {
+    let active: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let cx = w * 0.5
+            let cy = h * 0.5
+            let arm = min(w, h) * 0.36
+            let head = min(w, h) * 0.14
+            let tint = active ? LGColors.blue : LGColors.inkPrimary
+
+            var lines = Path()
+            // Vertical axis + arrows
+            lines.move(to: CGPoint(x: cx, y: cy - arm))
+            lines.addLine(to: CGPoint(x: cx, y: cy + arm))
+            lines.move(to: CGPoint(x: cx - head, y: cy - arm + head))
+            lines.addLine(to: CGPoint(x: cx, y: cy - arm))
+            lines.addLine(to: CGPoint(x: cx + head, y: cy - arm + head))
+            lines.move(to: CGPoint(x: cx - head, y: cy + arm - head))
+            lines.addLine(to: CGPoint(x: cx, y: cy + arm))
+            lines.addLine(to: CGPoint(x: cx + head, y: cy + arm - head))
+
+            // Horizontal axis + arrows
+            lines.move(to: CGPoint(x: cx - arm, y: cy))
+            lines.addLine(to: CGPoint(x: cx + arm, y: cy))
+            lines.move(to: CGPoint(x: cx - arm + head, y: cy - head))
+            lines.addLine(to: CGPoint(x: cx - arm, y: cy))
+            lines.addLine(to: CGPoint(x: cx - arm + head, y: cy + head))
+            lines.move(to: CGPoint(x: cx + arm - head, y: cy - head))
+            lines.addLine(to: CGPoint(x: cx + arm, y: cy))
+            lines.addLine(to: CGPoint(x: cx + arm - head, y: cy + head))
+
+            ctx.stroke(
+                lines,
+                with: .color(tint),
+                style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round)
+            )
+
+            if active {
+                let r: CGFloat = 2.6
+                let dot = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+                ctx.fill(dot, with: .color(LGColors.blue))
+            }
+        }
     }
 }

@@ -4,11 +4,18 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
@@ -34,8 +41,9 @@ import java.util.Map;
  * M4 Layer 5 + Layer 6:
  * - UuFloatingBallView: 40dp draggable ball (>50px drag threshold, 400ms 4-edge snap, 2000ms idle peek).
  * - Compact Orientation-Adaptive 5-Item Primary Nav Bar:
- *   Landscape right vertical strip (操作, 鼠标, 键盘, 桌面, 窗口) vs
+ *   Landscape left vertical strip (操作, 鼠标, 键盘, 桌面, 窗口) + Left-anchored Control Center Drawer vs
  *   Portrait bottom horizontal bar (窗口, 桌面, 键盘, 鼠标, 操作).
+ * - Landscape Right-Edge Peripheral Rail (外设条 / 仅滚轮 / 边缘微把手).
  * - UuControlCenterView: Back-stack sub-drawers (Main, 显示, 安全, 外设, 更多, 网络状态, 高级选项).
  */
 @SuppressLint("ViewConstructor")
@@ -88,6 +96,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    private final LandscapeRightPeripheralRail rightPeripheralRail;
     private final FloatingBallView floatingBall;
     private final View scrimView;
     private final LinearLayout primaryNavContainer;
@@ -138,6 +147,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         this.isLandscape = context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
 
         setClipChildren(false);
+
+        // Landscape Right-Edge Peripheral Rail (Layer 5b, below scrim so Control Center dims it cleanly)
+        rightPeripheralRail = new LandscapeRightPeripheralRail(context);
+        rightPeripheralRail.setVisibility(GONE);
+        addView(rightPeripheralRail, new LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
 
         // Outside-tap scrim for Control Center Drawer (Layer 6 backdrop)
         scrimView = new View(context);
@@ -198,6 +213,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     void openControlCenter() {
+        rightPeripheralRail.releaseActiveButtons();
         drawerOpen = true;
         navCollapsedToBall = false;
         backStack.clear();
@@ -394,7 +410,26 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     void refreshIfOpen() {
         rebuildPrimaryNavItems();
+        syncRightPeripheralRail();
         if (drawerOpen) renderDrawerContent();
+    }
+
+    void syncRightPeripheralRail() {
+        rightPeripheralRail.syncVisibilityAndLayout();
+    }
+
+    void releasePeripheralRailButtons() {
+        rightPeripheralRail.releaseActiveButtons();
+    }
+
+    void resetPeripheralRailButtonIndicators() {
+        rightPeripheralRail.resetIndicatorsWithoutEmit();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        rightPeripheralRail.cleanup();
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -444,20 +479,22 @@ final class UuNavAndControlCenter extends FrameLayout {
                     ? Math.max(UuTheme.dp(ctx, 200), getHeight() - edgeT - edgeB)
                     : UuTheme.dp(ctx, 260);
             int navH = Math.min(availH, UuTheme.dp(ctx, 260));
-            LayoutParams navLp = new LayoutParams(navW, navH, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            navLp.rightMargin = edgeR;
+            LayoutParams navLp = new LayoutParams(navW, navH, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            navLp.leftMargin = edgeL;
             primaryNavContainer.setOrientation(LinearLayout.VERTICAL);
             int pH = UuTheme.dp(ctx, 3);
             int pV = UuTheme.dp(ctx, 4);
             primaryNavContainer.setPadding(pH, pV, pH, pV);
             primaryNavContainer.setLayoutParams(navLp);
 
-            int rightOffset = navCollapsedToBall ? edgeR : (edgeR + navW + UuTheme.dp(ctx, 8));
-            int maxDrawerW = getWidth() > 0 ? Math.max(UuTheme.dp(ctx, 220), getWidth() - rightOffset - edgeL - UuTheme.dp(ctx, 6)) : UuTheme.dp(ctx, 320);
+            int leftOffset = navCollapsedToBall ? edgeL : (edgeL + navW + UuTheme.dp(ctx, 8));
+            int maxDrawerW = getWidth() > 0
+                    ? Math.max(UuTheme.dp(ctx, 220), getWidth() - leftOffset - edgeR - UuTheme.dp(ctx, 6))
+                    : UuTheme.dp(ctx, 320);
             int drawerW = Math.min(UuTheme.dp(ctx, 344), maxDrawerW);
-            LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP);
-            dLp.rightMargin = rightOffset;
-            dLp.leftMargin = edgeL;
+            LayoutParams dLp = new LayoutParams(drawerW, LayoutParams.MATCH_PARENT, Gravity.LEFT | Gravity.TOP);
+            dLp.leftMargin = leftOffset;
+            dLp.rightMargin = edgeR;
             dLp.topMargin = edgeT;
             dLp.bottomMargin = edgeB;
             drawerHost.setLayoutParams(dLp);
@@ -480,6 +517,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             dLp.rightMargin = Math.max(UuTheme.dp(ctx, 12), safeR);
             drawerHost.setLayoutParams(dLp);
         }
+        rightPeripheralRail.syncVisibilityAndLayout();
     }
 
     // =========================================================================
@@ -908,6 +946,26 @@ final class UuNavAndControlCenter extends FrameLayout {
             addNavRow(ctx, resCard, R.drawable.uu_ic_display, "分辨率", curResText, () -> navigateTo(SubPage.RESOLUTIONS));
             body.addView(resCard);
         }
+
+        // Landscape Right-Edge Peripheral Rail mode selector
+        LinearLayout railCard = makeCard(ctx);
+        railCard.addView(sectionTitle(ctx, "横屏右侧外设"));
+        int railMode = prefs.landscapeRightRailMode();
+        railCard.addView(makeSegmentedRow(ctx, new String[]{"关闭", "仅滚轮", "外设条"}, railMode, true, idx -> {
+            prefs.setLandscapeRightRailMode(idx);
+            if (idx != UuPrefs.RIGHT_RAIL_OFF) {
+                prefs.setLandscapeRightRailCollapsed(false);
+            }
+            syncRightPeripheralRail();
+            renderDrawerContent();
+        }));
+        String railHint = (railMode != UuPrefs.RIGHT_RAIL_OFF && prefs.landscapeRightRailCollapsed())
+                ? "当前已收起为右侧边缘微把手，轻触或左滑右侧把手即可展开"
+                : "横屏时在右侧显示滚轮与鼠标快捷外设，支持右滑或点击收起为微把手";
+        TextView railHintTv = UuTheme.label(ctx, railHint, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
+        railHintTv.setPadding(0, UuTheme.dp(ctx, 6), 0, 0);
+        railCard.addView(railHintTv);
+        body.addView(railCard);
 
         // Viewport helpers
         LinearLayout vpCard = makeCard(ctx);
@@ -1705,6 +1763,877 @@ final class UuNavAndControlCenter extends FrameLayout {
                 }
             }
             return false;
+        }
+    }
+
+    // =========================================================================
+    // Landscape Right-Edge Peripheral Quick Rail (Layer 5b)
+    // Modes: 1 = 仅滚轮 (Scroll-only), 2 = 外设条 (右键 + 滚轮 + 拖拽)
+    // Collapses smoothly into a slim translucent right-edge micro-handle.
+    // =========================================================================
+    @SuppressLint("ViewConstructor")
+    private final class LandscapeRightPeripheralRail extends FrameLayout {
+        private static final int SKY_ACCENT = 0xFF38BDF8;
+        private static final int SKY_DEEP = 0xFF0EA5E9;
+        private static final int SKY_FILL_ACTIVE = 0x3D38BDF8;
+        private static final int SKY_STROKE_ACTIVE = 0x9938BDF8;
+        private static final long HANDLE_IDLE_DELAY_MS = 2000L;
+
+        private boolean rightButtonHeld = false;
+        private boolean dragLocked = false;
+        private int renderedMode = -1;
+        private boolean renderedCollapsed = false;
+        private int renderedAvailH = -1;
+
+        private LinearLayout rightBtnCell = null;
+        private RightClickMouseIconView rightBtnIcon = null;
+        private TextView rightBtnLabel = null;
+        private LinearLayout dragBtnCell = null;
+        private DragLockIconView dragBtnIcon = null;
+        private TextView dragBtnLabel = null;
+        private View microHandleVisual = null;
+
+        private final Runnable handleIdleRunnable = () -> {
+            if (microHandleVisual != null && prefs.landscapeRightRailCollapsed()) {
+                microHandleVisual.animate().alpha(0.50f).setDuration(240).start();
+            }
+        };
+
+        LandscapeRightPeripheralRail(Context context) {
+            super(context);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        private boolean shouldBeVisible() {
+            return isLandscape
+                    && prefs.landscapeRightRailMode() != UuPrefs.RIGHT_RAIL_OFF
+                    && !actions.isViewOnly()
+                    && !prefs.keymappingEnabled()
+                    && !actions.isKeyboardPanelVisible();
+        }
+
+        void syncVisibilityAndLayout() {
+            if (!shouldBeVisible()) {
+                handler.removeCallbacks(handleIdleRunnable);
+                releaseActiveButtons();
+                if (getVisibility() != GONE) {
+                    setVisibility(GONE);
+                }
+                return;
+            }
+
+            Context ctx = getContext();
+            int mode = prefs.landscapeRightRailMode();
+            boolean collapsed = prefs.landscapeRightRailCollapsed();
+            if (collapsed || mode != UuPrefs.RIGHT_RAIL_FULL) {
+                releaseActiveButtons();
+            }
+
+            int edgeR = Math.max(UuTheme.dp(ctx, 10), safeR + UuTheme.dp(ctx, 4));
+            int edgeT = Math.max(UuTheme.dp(ctx, 8), safeT + UuTheme.dp(ctx, 4));
+            int edgeB = Math.max(UuTheme.dp(ctx, 8), safeB + UuTheme.dp(ctx, 4));
+            int parentH = UuNavAndControlCenter.this.getHeight();
+            int availH = parentH > 0
+                    ? Math.max(UuTheme.dp(ctx, 200), parentH - edgeT - edgeB)
+                    : UuTheme.dp(ctx, 276);
+
+            boolean needRebuild = (renderedMode != mode)
+                    || (renderedCollapsed != collapsed)
+                    || (Math.abs(renderedAvailH - availH) > UuTheme.dp(ctx, 8))
+                    || getChildCount() == 0;
+
+            if (needRebuild) {
+                renderedMode = mode;
+                renderedCollapsed = collapsed;
+                renderedAvailH = availH;
+                rebuildContent(ctx, mode, collapsed, availH);
+            }
+
+            int rightMargin = collapsed
+                    ? (safeR > 0 ? Math.max(UuTheme.dp(ctx, 10), safeR + UuTheme.dp(ctx, 2)) : UuTheme.dp(ctx, 6))
+                    : edgeR;
+            LayoutParams lp = (LayoutParams) getLayoutParams();
+            if (lp == null) {
+                lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                        Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            }
+            if (lp.rightMargin != rightMargin || lp.gravity != (Gravity.RIGHT | Gravity.CENTER_VERTICAL)) {
+                lp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+                lp.rightMargin = rightMargin;
+                setLayoutParams(lp);
+            }
+
+            if (getVisibility() != VISIBLE) {
+                setVisibility(VISIBLE);
+            }
+            if (collapsed) {
+                scheduleHandleIdle();
+            } else {
+                handler.removeCallbacks(handleIdleRunnable);
+            }
+        }
+
+        private void rebuildContent(Context ctx, int mode, boolean collapsed, int availH) {
+            removeAllViews();
+            rightBtnCell = null;
+            rightBtnIcon = null;
+            rightBtnLabel = null;
+            dragBtnCell = null;
+            dragBtnIcon = null;
+            dragBtnLabel = null;
+            microHandleVisual = null;
+
+            if (collapsed) {
+                addView(buildCollapsedMicroHandle(ctx));
+            } else if (mode == UuPrefs.RIGHT_RAIL_SCROLL_ONLY) {
+                addView(buildScrollOnlyRail(ctx, availH));
+            } else {
+                addView(buildFullPeripheralRail(ctx, availH));
+            }
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        private View buildFullPeripheralRail(Context ctx, int availH) {
+            int railW = UuTheme.dp(ctx, 44);
+            int railH = Math.min(availH, UuTheme.dp(ctx, 276));
+
+            LinearLayout shell = new LinearLayout(ctx);
+            shell.setOrientation(LinearLayout.VERTICAL);
+            shell.setGravity(Gravity.CENTER_HORIZONTAL);
+            int pH = UuTheme.dp(ctx, 3);
+            int pV = UuTheme.dp(ctx, 5);
+            shell.setPadding(pH, pV, pH, pV);
+            shell.setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_LG));
+            shell.setClipToOutline(true);
+            shell.setElevation(UuTheme.dpF(ctx, 8));
+            shell.setClickable(true);
+
+            // 1. Top: Right-Click / Press-Hold button
+            rightBtnCell = new LinearLayout(ctx);
+            rightBtnCell.setOrientation(LinearLayout.VERTICAL);
+            rightBtnCell.setGravity(Gravity.CENTER);
+            rightBtnIcon = new RightClickMouseIconView(ctx);
+            rightBtnCell.addView(rightBtnIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 16)));
+            rightBtnLabel = UuTheme.label(ctx, "右键", 9.5f, Color.WHITE, false);
+            rightBtnLabel.setGravity(Gravity.CENTER);
+            rightBtnLabel.setMaxLines(1);
+            LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlLp.topMargin = UuTheme.dp(ctx, 2);
+            rightBtnCell.addView(rightBtnLabel, rlLp);
+            updateRightButtonVisual();
+            rightBtnCell.setOnTouchListener((v, ev) -> {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN -> {
+                        if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                        if (!rightButtonHeld) {
+                            rightButtonHeld = true;
+                            updateRightButtonVisual();
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            engine.onVirtualMouseButton(2, true);
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (rightButtonHeld) {
+                            rightButtonHeld = false;
+                            updateRightButtonVisual();
+                            engine.onVirtualMouseButton(2, false);
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            });
+            shell.addView(rightBtnCell, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 40)));
+
+            shell.addView(makeHairline(ctx));
+
+            // 2. Middle Hero: Tactile Scroll Wheel Track
+            View scrollSection = buildScrollSection(ctx);
+            LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            shell.addView(scrollSection, scLp);
+
+            shell.addView(makeHairline(ctx));
+
+            // 3. Bottom: Drag-Lock Toggle Button (Left-button hold lock)
+            dragBtnCell = new LinearLayout(ctx);
+            dragBtnCell.setOrientation(LinearLayout.VERTICAL);
+            dragBtnCell.setGravity(Gravity.CENTER);
+            dragBtnIcon = new DragLockIconView(ctx);
+            dragBtnCell.addView(dragBtnIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 16)));
+            dragBtnLabel = UuTheme.label(ctx, "拖拽", 9.5f, Color.WHITE, false);
+            dragBtnLabel.setGravity(Gravity.CENTER);
+            dragBtnLabel.setMaxLines(1);
+            LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dlLp.topMargin = UuTheme.dp(ctx, 2);
+            dragBtnCell.addView(dragBtnLabel, dlLp);
+            updateDragButtonVisual();
+            dragBtnCell.setOnClickListener(v -> {
+                dragLocked = !dragLocked;
+                updateDragButtonVisual();
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                engine.onVirtualMouseButton(1, dragLocked);
+            });
+            shell.addView(dragBtnCell, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 40)));
+
+            shell.addView(makeHairline(ctx));
+
+            // 4. Compact Collapse Chevron
+            FrameLayout collapseBtn = new FrameLayout(ctx);
+            collapseBtn.setContentDescription("收起右侧外设条");
+            ChevronIconView chev = new ChevronIconView(ctx, ChevronIconView.DIR_RIGHT, 0xB0FFFFFF);
+            collapseBtn.addView(chev, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
+            collapseBtn.setOnClickListener(v -> collapseRail());
+            shell.addView(collapseBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 20)));
+
+            shell.setLayoutParams(new LayoutParams(railW, railH));
+            return shell;
+        }
+
+        private View buildScrollOnlyRail(Context ctx, int availH) {
+            int railW = UuTheme.dp(ctx, 36);
+            int trackH = Math.min(Math.max(UuTheme.dp(ctx, 132), availH - UuTheme.dp(ctx, 54)), UuTheme.dp(ctx, 192));
+
+            LinearLayout col = new LinearLayout(ctx);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setClipChildren(false);
+
+            LinearLayout capsule = new LinearLayout(ctx);
+            capsule.setOrientation(LinearLayout.VERTICAL);
+            capsule.setGravity(Gravity.CENTER_HORIZONTAL);
+            capsule.setPadding(UuTheme.dp(ctx, 3), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 3), UuTheme.dp(ctx, 6));
+            capsule.setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_LG));
+            capsule.setClipToOutline(true);
+            capsule.setElevation(UuTheme.dpF(ctx, 8));
+            capsule.setClickable(true);
+            capsule.addView(buildScrollSection(ctx), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            col.addView(capsule, new LinearLayout.LayoutParams(railW, trackH));
+
+            int btnSize = UuTheme.dp(ctx, 30);
+            FrameLayout collapseCircle = new FrameLayout(ctx);
+            collapseCircle.setContentDescription("收起右侧滚轮条");
+            collapseCircle.setBackground(LiquidGlass.dockGlass(ctx, 15));
+            collapseCircle.setClipToOutline(true);
+            collapseCircle.setElevation(UuTheme.dpF(ctx, 6));
+            ChevronIconView chev = new ChevronIconView(ctx, ChevronIconView.DIR_RIGHT, 0xD4FFFFFF);
+            collapseCircle.addView(chev, new LayoutParams(UuTheme.dp(ctx, 11), UuTheme.dp(ctx, 11), Gravity.CENTER));
+            LiquidGlass.attachPressFeedback(collapseCircle, true);
+            collapseCircle.setOnClickListener(v -> collapseRail());
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(btnSize, btnSize);
+            cLp.topMargin = UuTheme.dp(ctx, 8);
+            col.addView(collapseCircle, cLp);
+
+            return col;
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        private View buildCollapsedMicroHandle(Context ctx) {
+            int hitW = UuTheme.dp(ctx, 32);
+            int hitH = UuTheme.dp(ctx, 76);
+            int pillW = UuTheme.dp(ctx, 16);
+            int pillH = UuTheme.dp(ctx, 54);
+
+            FrameLayout hitBox = new FrameLayout(ctx);
+            hitBox.setContentDescription("展开右侧外设条");
+            hitBox.setClickable(true);
+
+            LinearLayout pill = new LinearLayout(ctx);
+            pill.setOrientation(LinearLayout.VERTICAL);
+            pill.setGravity(Gravity.CENTER);
+            pill.setBackground(UuTheme.roundRect(
+                    0xBD142136,
+                    UuTheme.dpF(ctx, 8),
+                    Math.max(1, UuTheme.dp(ctx, 0.7f)),
+                    0x3DFFFFFF));
+            pill.setElevation(UuTheme.dpF(ctx, 5));
+
+            View accentBar = new View(ctx);
+            accentBar.setBackground(UuTheme.roundRect(0xD938BDF8, UuTheme.dpF(ctx, 2), 0, 0));
+            pill.addView(accentBar, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 2.5f), UuTheme.dp(ctx, 10)));
+
+            ChevronIconView chev = new ChevronIconView(ctx, ChevronIconView.DIR_LEFT, 0xE6FFFFFF);
+            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 9));
+            chevLp.topMargin = UuTheme.dp(ctx, 4);
+            pill.addView(chev, chevLp);
+
+            hitBox.addView(pill, new LayoutParams(pillW, pillH, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            microHandleVisual = pill;
+
+            final float[] downX = new float[1];
+            final float[] downY = new float[1];
+            final boolean[] swiped = new boolean[1];
+            final float expandSwipePx = UuTheme.dpF(ctx, 14);
+            final float tapSlopPx = UuTheme.dpF(ctx, 10);
+
+            hitBox.setOnTouchListener((v, ev) -> {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN -> {
+                        if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                        wakeHandle();
+                        downX[0] = ev.getRawX();
+                        downY[0] = ev.getRawY();
+                        swiped[0] = false;
+                        return true;
+                    }
+                    case MotionEvent.ACTION_MOVE -> {
+                        float dx = ev.getRawX() - downX[0];
+                        if (!swiped[0] && dx < -expandSwipePx) {
+                            swiped[0] = true;
+                            expandRail();
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP -> {
+                        if (!swiped[0]) {
+                            float dx = ev.getRawX() - downX[0];
+                            float dy = ev.getRawY() - downY[0];
+                            if (Math.hypot(dx, dy) <= tapSlopPx || dx < -expandSwipePx) {
+                                expandRail();
+                            } else {
+                                scheduleHandleIdle();
+                            }
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_CANCEL -> {
+                        scheduleHandleIdle();
+                        return true;
+                    }
+                }
+                return true;
+            });
+
+            hitBox.setLayoutParams(new LayoutParams(hitW, hitH));
+            return hitBox;
+        }
+
+        private View buildScrollSection(Context ctx) {
+            LinearLayout sec = new LinearLayout(ctx);
+            sec.setOrientation(LinearLayout.VERTICAL);
+            sec.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            TextView caption = UuTheme.label(ctx, "滚轮", 8.5f, 0xB8FFFFFF, false);
+            caption.setGravity(Gravity.CENTER);
+            caption.setMaxLines(1);
+
+            // Top single-notch scroll-up nudge button
+            FrameLayout upBtn = new FrameLayout(ctx);
+            ChevronIconView upIcon = new ChevronIconView(ctx, ChevronIconView.DIR_UP, 0xC4FFFFFF);
+            upBtn.addView(upIcon, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
+            upBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                engine.onVirtualMouseScroll(40f);
+                upIcon.setTint(SKY_ACCENT);
+                handler.postDelayed(() -> upIcon.setTint(0xC4FFFFFF), 140L);
+            });
+            sec.addView(upBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 18)));
+
+            // Recessed Knurled Scroll Groove + Glowing Thumb Pill
+            ScrollGrooveView groove = new ScrollGrooveView(ctx, active -> {
+                caption.setTextColor(active ? SKY_ACCENT : 0xB8FFFFFF);
+                caption.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }, this::collapseRail);
+            LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            int gm = UuTheme.dp(ctx, 3);
+            gLp.setMargins(gm, UuTheme.dp(ctx, 1), gm, UuTheme.dp(ctx, 1));
+            sec.addView(groove, gLp);
+
+            // Bottom single-notch scroll-down nudge button
+            FrameLayout downBtn = new FrameLayout(ctx);
+            ChevronIconView downIcon = new ChevronIconView(ctx, ChevronIconView.DIR_DOWN, 0xC4FFFFFF);
+            downBtn.addView(downIcon, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
+            downBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                engine.onVirtualMouseScroll(-40f);
+                downIcon.setTint(SKY_ACCENT);
+                handler.postDelayed(() -> downIcon.setTint(0xC4FFFFFF), 140L);
+            });
+            sec.addView(downBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 18)));
+
+            LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            capLp.bottomMargin = UuTheme.dp(ctx, 1);
+            sec.addView(caption, capLp);
+            return sec;
+        }
+
+        private View makeHairline(Context ctx) {
+            View line = new View(ctx);
+            line.setBackgroundColor(0x24FFFFFF);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, UuTheme.dp(ctx, 0.5f)));
+            int hm = UuTheme.dp(ctx, 6);
+            lp.setMargins(hm, UuTheme.dp(ctx, 2), hm, UuTheme.dp(ctx, 2));
+            line.setLayoutParams(lp);
+            return line;
+        }
+
+        private void updateRightButtonVisual() {
+            if (rightBtnCell == null) return;
+            Context ctx = getContext();
+            rightBtnCell.setBackground(rightButtonHeld
+                    ? UuTheme.roundRect(SKY_FILL_ACTIVE, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                        Math.max(1, UuTheme.dp(ctx, 0.75f)), SKY_STROKE_ACTIVE)
+                    : null);
+            if (rightBtnIcon != null) rightBtnIcon.setActive(rightButtonHeld);
+            if (rightBtnLabel != null) {
+                rightBtnLabel.setTextColor(rightButtonHeld ? SKY_ACCENT : Color.WHITE);
+                rightBtnLabel.setTypeface(null, rightButtonHeld ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }
+        }
+
+        private void updateDragButtonVisual() {
+            if (dragBtnCell == null) return;
+            Context ctx = getContext();
+            dragBtnCell.setBackground(dragLocked
+                    ? UuTheme.roundRect(SKY_FILL_ACTIVE, UuTheme.dpF(ctx, LiquidGlass.R_SM),
+                        Math.max(1, UuTheme.dp(ctx, 0.8f)), SKY_STROKE_ACTIVE)
+                    : null);
+            if (dragBtnIcon != null) dragBtnIcon.setActive(dragLocked);
+            if (dragBtnLabel != null) {
+                dragBtnLabel.setTextColor(dragLocked ? SKY_ACCENT : Color.WHITE);
+                dragBtnLabel.setTypeface(null, dragLocked ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }
+        }
+
+        private void collapseRail() {
+            releaseActiveButtons();
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            prefs.setLandscapeRightRailCollapsed(true);
+            syncVisibilityAndLayout();
+        }
+
+        private void expandRail() {
+            handler.removeCallbacks(handleIdleRunnable);
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            prefs.setLandscapeRightRailCollapsed(false);
+            syncVisibilityAndLayout();
+        }
+
+        private void wakeHandle() {
+            handler.removeCallbacks(handleIdleRunnable);
+            if (microHandleVisual != null) {
+                microHandleVisual.animate().alpha(0.96f).setDuration(150).start();
+            }
+        }
+
+        private void scheduleHandleIdle() {
+            handler.removeCallbacks(handleIdleRunnable);
+            if (microHandleVisual != null) {
+                microHandleVisual.setAlpha(0.96f);
+            }
+            handler.postDelayed(handleIdleRunnable, HANDLE_IDLE_DELAY_MS);
+        }
+
+        void releaseActiveButtons() {
+            if (rightButtonHeld) {
+                rightButtonHeld = false;
+                updateRightButtonVisual();
+                engine.onVirtualMouseButton(2, false);
+            }
+            if (dragLocked) {
+                dragLocked = false;
+                updateDragButtonVisual();
+                engine.onVirtualMouseButton(1, false);
+            }
+        }
+
+        void resetIndicatorsWithoutEmit() {
+            if (rightButtonHeld) {
+                rightButtonHeld = false;
+                updateRightButtonVisual();
+            }
+            if (dragLocked) {
+                dragLocked = false;
+                updateDragButtonVisual();
+            }
+        }
+
+        void cleanup() {
+            handler.removeCallbacks(handleIdleRunnable);
+            releaseActiveButtons();
+        }
+
+        /** Tactile recessed scroll groove with knurled ticks, glowing thumb pill, and swipe-right collapse. */
+        private final class ScrollGrooveView extends View {
+            private final java.util.function.Consumer<Boolean> onScrollStateChanged;
+            private final Runnable onSwipeCollapse;
+
+            private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint thumbStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF boxRect = new RectF();
+            private final RectF thumbRect = new RectF();
+
+            private boolean scrolling = false;
+            private float downX = 0f, downY = 0f, lastY = 0f;
+            private float hapticCarry = 0f;
+            private float thumbOffsetPx = 0f;
+            private int dragLockMode = 0; // 0 = undecided, 1 = vertical scroll, 2 = horizontal collapse
+            private ValueAnimator springBackAnim = null;
+
+            ScrollGrooveView(Context ctx, java.util.function.Consumer<Boolean> onScrollStateChanged,
+                             Runnable onSwipeCollapse) {
+                super(ctx);
+                this.onScrollStateChanged = onScrollStateChanged;
+                this.onSwipeCollapse = onSwipeCollapse;
+                bgPaint.setStyle(Paint.Style.FILL);
+                bgPaint.setColor(0x61090E17);
+                strokePaint.setStyle(Paint.Style.STROKE);
+                tickPaint.setStyle(Paint.Style.FILL);
+                glowPaint.setStyle(Paint.Style.FILL);
+                thumbPaint.setStyle(Paint.Style.FILL);
+                thumbStrokePaint.setStyle(Paint.Style.STROKE);
+                thumbStrokePaint.setStrokeWidth(Math.max(1f, UuTheme.dpF(ctx, 0.6f)));
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                Context ctx = getContext();
+                float w = getWidth();
+                float h = getHeight();
+                if (w <= 2f || h <= 2f) return;
+
+                float strokeW = UuTheme.dpF(ctx, scrolling ? 0.9f : 0.6f);
+                float r = UuTheme.dpF(ctx, 9f);
+                boxRect.set(strokeW * 0.5f, strokeW * 0.5f, w - strokeW * 0.5f, h - strokeW * 0.5f);
+                canvas.drawRoundRect(boxRect, r, r, bgPaint);
+
+                strokePaint.setStrokeWidth(strokeW);
+                strokePaint.setColor(scrolling ? 0xA638BDF8 : 0x26FFFFFF);
+                canvas.drawRoundRect(boxRect, r, r, strokePaint);
+
+                // Knurled horizontal scroll ticks
+                int tickCount = h >= UuTheme.dp(ctx, 80) ? 9 : 7;
+                float padV = UuTheme.dpF(ctx, 8f);
+                float usableH = Math.max(8f, h - padV * 2f);
+                float tickH = UuTheme.dpF(ctx, 1.2f);
+                float cx = w * 0.5f;
+                for (int i = 0; i < tickCount; i++) {
+                    float frac = tickCount > 1 ? (i / (float) (tickCount - 1)) : 0.5f;
+                    float y = padV + frac * usableH;
+                    boolean isCenter = (i == tickCount / 2);
+                    float tw = UuTheme.dpF(ctx, isCenter ? 12f : 8f);
+                    tickPaint.setColor(isCenter ? 0x57FFFFFF : 0x2EFFFFFF);
+                    canvas.drawRoundRect(cx - tw * 0.5f, y - tickH * 0.5f, cx + tw * 0.5f, y + tickH * 0.5f,
+                            tickH, tickH, tickPaint);
+                }
+
+                // Glowing Ice-Sky active thumb pill
+                float thumbW = Math.min(w - UuTheme.dpF(ctx, 8f), UuTheme.dpF(ctx, 14f));
+                float thumbH = Math.min(UuTheme.dpF(ctx, 26f), Math.max(UuTheme.dpF(ctx, 18f), h * 0.24f));
+                float maxTravel = Math.max(4f, (h - thumbH) * 0.5f - UuTheme.dpF(ctx, 4f));
+                float clampedOffset = Math.max(-maxTravel, Math.min(maxTravel, thumbOffsetPx));
+                float cy = h * 0.5f + clampedOffset;
+
+                if (scrolling) {
+                    glowPaint.setColor(0x4538BDF8);
+                    float halo = UuTheme.dpF(ctx, 3.5f);
+                    thumbRect.set(cx - thumbW * 0.5f - halo, cy - thumbH * 0.5f - halo,
+                            cx + thumbW * 0.5f + halo, cy + thumbH * 0.5f + halo);
+                    canvas.drawRoundRect(thumbRect, thumbW, thumbW, glowPaint);
+                }
+
+                thumbRect.set(cx - thumbW * 0.5f, cy - thumbH * 0.5f, cx + thumbW * 0.5f, cy + thumbH * 0.5f);
+                int topColor = scrolling ? SKY_ACCENT : 0xC738BDF8;
+                int botColor = scrolling ? SKY_DEEP : 0x940EA5E9;
+                thumbPaint.setShader(new LinearGradient(
+                        0f, thumbRect.top, 0f, thumbRect.bottom,
+                        topColor, botColor, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(thumbRect, thumbW * 0.5f, thumbW * 0.5f, thumbPaint);
+
+                thumbStrokePaint.setColor(scrolling ? 0x8CFFFFFF : 0x47FFFFFF);
+                canvas.drawRoundRect(thumbRect, thumbW * 0.5f, thumbW * 0.5f, thumbStrokePaint);
+            }
+
+            @SuppressLint("ClickableViewAccessibility")
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                Context ctx = getContext();
+                float decidePx = UuTheme.dpF(ctx, 6f);
+                float hapticStepPx = UuTheme.dpF(ctx, 18f);
+                float collapseSwipePx = UuTheme.dpF(ctx, 24f);
+
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN -> {
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        if (springBackAnim != null) {
+                            springBackAnim.cancel();
+                            springBackAnim = null;
+                        }
+                        downX = ev.getRawX();
+                        downY = ev.getRawY();
+                        lastY = downY;
+                        hapticCarry = 0f;
+                        dragLockMode = 0;
+                        return true;
+                    }
+                    case MotionEvent.ACTION_MOVE -> {
+                        float tx = ev.getRawX() - downX;
+                        float ty = ev.getRawY() - downY;
+                        if (dragLockMode == 0 && Math.hypot(tx, ty) > decidePx) {
+                            if (tx > 0f && Math.abs(tx) > Math.abs(ty) * 1.7f) {
+                                dragLockMode = 2;
+                            } else {
+                                dragLockMode = 1;
+                            }
+                        }
+                        if (dragLockMode == 2) {
+                            return true;
+                        }
+                        float curY = ev.getRawY();
+                        float dy = curY - lastY;
+                        lastY = curY;
+                        if (!scrolling) {
+                            scrolling = true;
+                            onScrollStateChanged.accept(true);
+                        }
+                        thumbOffsetPx = ty * 0.45f;
+                        invalidate();
+                        if (dy != 0f) {
+                            engine.onVirtualMouseScroll(dy);
+                            hapticCarry += Math.abs(dy);
+                            if (hapticCarry >= hapticStepPx) {
+                                hapticCarry = 0f;
+                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            }
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        boolean triggerCollapse = (ev.getActionMasked() == MotionEvent.ACTION_UP)
+                                && dragLockMode == 2
+                                && (ev.getRawX() - downX) > collapseSwipePx;
+                        dragLockMode = 0;
+                        hapticCarry = 0f;
+                        if (scrolling) {
+                            scrolling = false;
+                            onScrollStateChanged.accept(false);
+                        }
+                        animateThumbBack();
+                        if (triggerCollapse) {
+                            onSwipeCollapse.run();
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            }
+
+            private void animateThumbBack() {
+                if (Math.abs(thumbOffsetPx) < 0.5f) {
+                    thumbOffsetPx = 0f;
+                    invalidate();
+                    return;
+                }
+                if (springBackAnim != null) springBackAnim.cancel();
+                springBackAnim = ValueAnimator.ofFloat(thumbOffsetPx, 0f);
+                springBackAnim.setDuration(220L);
+                springBackAnim.setInterpolator(new DecelerateInterpolator(2.2f));
+                springBackAnim.addUpdateListener(a -> {
+                    thumbOffsetPx = (float) a.getAnimatedValue();
+                    invalidate();
+                });
+                springBackAnim.start();
+            }
+        }
+
+        /** Crisp vector mouse silhouette with top-right quadrant filled for 右键. */
+        private static final class RightClickMouseIconView extends View {
+            private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint sepPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF bodyRect = new RectF();
+            private final Path rightQuadPath = new Path();
+            private boolean active = false;
+
+            RightClickMouseIconView(Context ctx) {
+                super(ctx);
+                strokePaint.setStyle(Paint.Style.STROKE);
+                strokePaint.setStrokeWidth(UuTheme.dpF(ctx, 1.35f));
+                fillPaint.setStyle(Paint.Style.FILL);
+                sepPaint.setStyle(Paint.Style.STROKE);
+                sepPaint.setStrokeWidth(UuTheme.dpF(ctx, 1.1f));
+            }
+
+            void setActive(boolean active) {
+                if (this.active != active) {
+                    this.active = active;
+                    invalidate();
+                }
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                if (w <= 0f || h <= 0f) return;
+
+                bodyRect.set(w * 0.19f, h * 0.08f, w * 0.81f, h * 0.92f);
+                float corner = bodyRect.width() * 0.48f;
+                float midX = bodyRect.centerX();
+                float splitY = bodyRect.top + bodyRect.height() * 0.46f;
+                int tint = active ? SKY_ACCENT : Color.WHITE;
+
+                rightQuadPath.reset();
+                rightQuadPath.moveTo(midX, bodyRect.top);
+                rightQuadPath.lineTo(bodyRect.right - corner, bodyRect.top);
+                rightQuadPath.quadTo(bodyRect.right, bodyRect.top, bodyRect.right, bodyRect.top + corner);
+                rightQuadPath.lineTo(bodyRect.right, splitY);
+                rightQuadPath.lineTo(midX, splitY);
+                rightQuadPath.close();
+
+                fillPaint.setColor(LiquidGlass.withAlpha(tint, active ? 0.95f : 0.85f));
+                canvas.drawPath(rightQuadPath, fillPaint);
+
+                strokePaint.setColor(tint);
+                canvas.drawRoundRect(bodyRect, corner, corner, strokePaint);
+
+                sepPaint.setColor(LiquidGlass.withAlpha(tint, 0.85f));
+                canvas.drawLine(bodyRect.left, splitY, bodyRect.right, splitY, sepPaint);
+                canvas.drawLine(midX, bodyRect.top, midX, splitY, sepPaint);
+            }
+        }
+
+        /** Crisp 4-way drag-lock glyph with luminous center dot when locked. */
+        private static final class DragLockIconView extends View {
+            private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path path = new Path();
+            private boolean active = false;
+
+            DragLockIconView(Context ctx) {
+                super(ctx);
+                linePaint.setStyle(Paint.Style.STROKE);
+                linePaint.setStrokeCap(Paint.Cap.ROUND);
+                linePaint.setStrokeJoin(Paint.Join.ROUND);
+                linePaint.setStrokeWidth(UuTheme.dpF(ctx, 1.35f));
+                dotPaint.setStyle(Paint.Style.FILL);
+                dotPaint.setColor(SKY_ACCENT);
+            }
+
+            void setActive(boolean active) {
+                if (this.active != active) {
+                    this.active = active;
+                    invalidate();
+                }
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                if (w <= 0f || h <= 0f) return;
+
+                float cx = w * 0.5f;
+                float cy = h * 0.5f;
+                float arm = Math.min(w, h) * 0.36f;
+                float head = Math.min(w, h) * 0.14f;
+
+                path.reset();
+                path.moveTo(cx, cy - arm);
+                path.lineTo(cx, cy + arm);
+                path.moveTo(cx - head, cy - arm + head);
+                path.lineTo(cx, cy - arm);
+                path.lineTo(cx + head, cy - arm + head);
+                path.moveTo(cx - head, cy + arm - head);
+                path.lineTo(cx, cy + arm);
+                path.lineTo(cx + head, cy + arm - head);
+
+                path.moveTo(cx - arm, cy);
+                path.lineTo(cx + arm, cy);
+                path.moveTo(cx - arm + head, cy - head);
+                path.lineTo(cx - arm, cy);
+                path.lineTo(cx - arm + head, cy + head);
+                path.moveTo(cx + arm - head, cy - head);
+                path.lineTo(cx + arm, cy);
+                path.lineTo(cx + arm - head, cy + head);
+
+                linePaint.setColor(active ? SKY_ACCENT : Color.WHITE);
+                canvas.drawPath(path, linePaint);
+
+                if (active) {
+                    canvas.drawCircle(cx, cy, UuTheme.dpF(getContext(), 2.6f), dotPaint);
+                }
+            }
+        }
+
+        /** Lightweight crisp vector chevron (UP / DOWN / LEFT / RIGHT). */
+        private static final class ChevronIconView extends View {
+            static final int DIR_UP = 0;
+            static final int DIR_DOWN = 1;
+            static final int DIR_LEFT = 2;
+            static final int DIR_RIGHT = 3;
+
+            private final int dir;
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path path = new Path();
+
+            ChevronIconView(Context ctx, int dir, int tint) {
+                super(ctx);
+                this.dir = dir;
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeWidth(UuTheme.dpF(ctx, 1.7f));
+                paint.setColor(tint);
+            }
+
+            void setTint(int tint) {
+                paint.setColor(tint);
+                invalidate();
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                if (w <= 0f || h <= 0f) return;
+
+                path.reset();
+                switch (dir) {
+                    case DIR_UP -> {
+                        path.moveTo(w * 0.18f, h * 0.66f);
+                        path.lineTo(w * 0.50f, h * 0.34f);
+                        path.lineTo(w * 0.82f, h * 0.66f);
+                    }
+                    case DIR_DOWN -> {
+                        path.moveTo(w * 0.18f, h * 0.34f);
+                        path.lineTo(w * 0.50f, h * 0.66f);
+                        path.lineTo(w * 0.82f, h * 0.34f);
+                    }
+                    case DIR_LEFT -> {
+                        path.moveTo(w * 0.66f, h * 0.18f);
+                        path.lineTo(w * 0.34f, h * 0.50f);
+                        path.lineTo(w * 0.66f, h * 0.82f);
+                    }
+                    default -> {
+                        path.moveTo(w * 0.34f, h * 0.18f);
+                        path.lineTo(w * 0.66f, h * 0.50f);
+                        path.lineTo(w * 0.34f, h * 0.82f);
+                    }
+                }
+                canvas.drawPath(path, paint);
+            }
         }
     }
 }

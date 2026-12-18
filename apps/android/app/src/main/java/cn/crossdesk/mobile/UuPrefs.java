@@ -20,6 +20,11 @@ final class UuPrefs {
     static final int AUTO_HIDE_ALWAYS = 1;
     static final int AUTO_HIDE_NEVER = 2;
 
+    // Landscape right-edge peripheral rail mode
+    static final int RIGHT_RAIL_OFF = 0;
+    static final int RIGHT_RAIL_SCROLL_ONLY = 1;
+    static final int RIGHT_RAIL_FULL = 2;
+
     private final SharedPreferences sp;
 
     UuPrefs(Context context) {
@@ -57,6 +62,22 @@ final class UuPrefs {
 
     void setToolbarAutoHidePolicy(int policy) {
         sp.edit().putInt("toolbar_auto_hide", Math.max(0, Math.min(2, policy))).apply();
+    }
+
+    int landscapeRightRailMode() {
+        return Math.max(0, Math.min(2, sp.getInt("landscape_right_rail_mode", RIGHT_RAIL_FULL)));
+    }
+
+    void setLandscapeRightRailMode(int mode) {
+        sp.edit().putInt("landscape_right_rail_mode", Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    boolean landscapeRightRailCollapsed() {
+        return sp.getBoolean("landscape_right_rail_collapsed", false);
+    }
+
+    void setLandscapeRightRailCollapsed(boolean collapsed) {
+        sp.edit().putBoolean("landscape_right_rail_collapsed", collapsed).apply();
     }
 
     boolean pinMicrophoneToTopBar() {
