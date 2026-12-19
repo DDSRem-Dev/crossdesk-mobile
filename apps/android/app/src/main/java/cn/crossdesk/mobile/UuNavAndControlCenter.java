@@ -90,6 +90,15 @@ final class UuNavAndControlCenter extends FrameLayout {
         MAIN, DISPLAY, RESOLUTIONS, SECURITY, PERIPHERALS, MORE, NETWORK_STATS, ADVANCED, SYSTEM_OPS, VK_SETTINGS
     }
 
+    // Upstream #1140 parity: Android dispatches hardware mouse button press/release as generic
+    // motion events separately from touch DOWN/UP; consume them on floating controls so clicks
+    // never bleed through to the remote desktop underneath.
+    private static final OnGenericMotionListener CONSUME_MOUSE_BUTTONS = (v, event) -> {
+        int action = event.getActionMasked();
+        return (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE)
+                && RemoteVideoView.isMouse(event);
+    };
+
     private final NativeSession session;
     private final UuNativeEngine engine;
     private final UuPrefs prefs;
@@ -151,6 +160,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         // Landscape Right-Edge Peripheral Rail (Layer 5b, below scrim so Control Center dims it cleanly)
         rightPeripheralRail = new LandscapeRightPeripheralRail(context);
         rightPeripheralRail.setVisibility(GONE);
+        rightPeripheralRail.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         addView(rightPeripheralRail, new LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
 
@@ -158,6 +168,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         scrimView = new View(context);
         scrimView.setBackgroundColor(0x55000000);
         scrimView.setVisibility(GONE);
+        scrimView.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         scrimView.setOnClickListener(v -> closeControlCenter());
         addView(scrimView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -168,6 +179,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         drawerHost.setElevation(UuTheme.dpF(context, 10));
         drawerHost.setVisibility(GONE);
         drawerHost.setClickable(true);
+        drawerHost.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         addView(drawerHost, new LayoutParams(UuTheme.dp(context, 336), LayoutParams.MATCH_PARENT));
 
         // Primary 5-item Compact Navigation Bar (Layer 5)
@@ -176,10 +188,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         primaryNavContainer.setClipToOutline(true);
         primaryNavContainer.setElevation(UuTheme.dpF(context, 8));
         primaryNavContainer.setClickable(true);
+        primaryNavContainer.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         addView(primaryNavContainer);
 
         // 42dp Liquid Glass Floating Ball (Layer 5 collapsed state)
         floatingBall = new FloatingBallView(context);
+        floatingBall.setOnGenericMotionListener(CONSUME_MOUSE_BUTTONS);
         int ballPx = UuTheme.dp(context, 42);
         addView(floatingBall, new LayoutParams(ballPx, ballPx, Gravity.TOP | Gravity.LEFT));
 

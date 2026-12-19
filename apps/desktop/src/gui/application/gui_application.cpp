@@ -1072,6 +1072,26 @@ bool PositionWindowAtCenter(const Component& component, const slint::Window& anc
   return window_work_area::CanPosition(component->window());
 }
 
+// A paused title-bar drag can span several work-area checks. Leave the frame
+// and the saved normal size alone until the native move/resize loop exits.
+template <typename Component>
+bool UpdateStreamWindowFit(const Component& component, window_work_area::WindowFit& fit,
+                           std::optional<window_work_area::Size> preferred = std::nullopt) {
+  bool move_finished = false;
+#if defined(_WIN32)
+  const auto move = PollWindowsStreamMove(component);
+  if (move == WindowsStreamMove::Active) return false;
+  move_finished = move != WindowsStreamMove::Idle;
+  // A border resize that crosses monitors takes precedence over the saved size.
+  if (move == WindowsStreamMove::Resized) preferred.reset();
+#endif
+  const auto& window = component->window();
+  if (const auto area = fit.Changed(window, move_finished)) {
+    fit.Fit(component, *area, preferred ? *preferred : window_work_area::CurrentSize(window));
+  }
+  return true;
+}
+
 template <typename WindowHandle>
 void DragWindow(WindowHandle& component, int phase, float mouse_x,
                 float mouse_y, WindowDragState& state) {
@@ -1416,9 +1436,8 @@ struct GuiApplication::StreamView {
     window->set_window_maximized(maximized);
 #endif
     if (position_attempts > 0 || !Visible() || fullscreen || maximized) return;
-    if (const auto area = fit.Changed(native)) {
-      fit.Fit(window, *area, {float(normal_size.width), float(normal_size.height)});
-    }
+    const window_work_area::Size preferred{float(normal_size.width), float(normal_size.height)};
+    if (!UpdateStreamWindowFit(window, fit, preferred)) return;
     if (fit.preferred.KeepPreferred(window_work_area::CurrentSize(native))) return;
     const auto size = native.size();
     const float scale = native.scale_factor();
@@ -3767,8 +3786,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       action.resolution_change = state.requested;
     }
     const auto message = action.to_json();
-    if (MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
-                                    props->control_data_label_.c_str()) != 0) {
+    const int result = MiniRtcSendReliableDataFrame(props->peer_, message.data(), message.size(),
+                                                    props->control_data_label_.c_str());
+    if (result != 0) {
+      LOG_WARN("Display resolution: request={} slot={} send failed, ret={}",
+               action.resolution_change.request_id, action.resolution_change.display_id, result);
       std::lock_guard lock(props->display_resolution_mutex_);
       if (props->display_resolution_.requested.request_id == action.resolution_change.request_id) {
         props->display_resolution_.pending = false;
@@ -6520,8 +6542,7 @@ void GuiApplication::SyncDisplayWindows(StreamView& view) {
     auto& frame = *display.frame;
     const bool visible = !native.is_minimized();
     if (visible && !display.window->get_fullscreen_enabled() && !native.is_maximized()) {
-      if (const auto area = display.fit.Changed(native))
-        display.fit.Fit(display.window, *area, window_work_area::CurrentSize(native));
+      UpdateStreamWindowFit(display.window, display.fit);
     }
     const bool was_visible = frame.visible.exchange(visible);
     if (visible != was_visible) display.presenter.OnVisibilityChanged(visible);
@@ -6977,7 +6998,12 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   {
     std::lock_guard lock(props->display_resolution_mutex_);
     auto& state = props->display_resolution_;
-    state.Expire(SDL_GetTicks());
+    if (state.Expire(SDL_GetTicks())) {
+      const auto& request = state.requested;
+      LOG_WARN("Display resolution: request={} slot={} requested={}x{} timed out waiting for {}",
+               request.request_id, request.display_id, request.resolution.width,
+               request.resolution.height, request.accepted ? "matching mode" : "host reply");
+    }
     view.resolution_choices = {};
     int selected = -1;
     std::vector<slint::SharedString> resolutions;
@@ -7060,10 +7086,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
 
-  stream->set_stats_fps(UiText(std::to_string(props->fps_)));
   if (props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
-    stream->set_stats_decode_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
+    stream->set_stats_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();
@@ -7120,6 +7145,11 @@ void GuiApplication::SyncSessionVideoStats() {
                         props->preview_requested_.fps == 0;
     const auto* view = FindStreamView(id);
     const bool active = connected && view && view->Visible() && !props->closing_ && !paused;
+    if (log && active) {
+      const auto decoded = props->received_video_stats_.Get(now);
+      LOG_DEBUG("Video receive cadence: session={} decoded_fps={} presented_fps={}",
+                id, decoded.fps.value_or(-1), props->fps_);
+    }
     LogVideoFrameDiagnostics(id,
         props->video_latency_->SetFrameGapTrackingEnabled(
             active, props->selected_display_, now));
@@ -7503,7 +7533,7 @@ void GuiApplication::SyncClipboardNotification() {
   const bool completed = progress.status == Status::Completed;
   const bool failed = progress.status == Status::Failed;
   using OfferError = Clipboard::FileOfferError;
-  const bool unavailable = snapshot->offer_error != OfferError::NoError;
+  const bool unavailable = snapshot->paste_failed || snapshot->offer_error != OfferError::NoError;
   const auto now = std::chrono::steady_clock::now();
   if (!active && now - snapshot->updated > (failed ? 6s : 3s)) {
     clipboard_.DismissNotification(snapshot->id); hide(); return;
@@ -7540,7 +7570,11 @@ void GuiApplication::SyncClipboardNotification() {
     return UiText(localization::Literal(key, localization_language_index_));
   };
   component->set_unavailable(unavailable);
-  if (unavailable) {
+  if (snapshot->paste_failed) {
+    component->set_heading(text("剪贴板文件粘贴失败"));
+    component->set_detail(UiText(progress.name));
+    component->set_summary(text("可使用文件传输窗口发送文件。"));
+  } else if (unavailable) {
     const bool fuse_error = snapshot->offer_error == OfferError::UnavailableRuntime ||
                             snapshot->offer_error == OfferError::MountFailed;
     component->set_heading(text("文件粘贴暂不可用"));
@@ -10809,7 +10843,6 @@ void GuiApplication::SyncGallery() {
       if (mode != MiniRtcTraversalUnknown && has_report) {
         device.inbound = UiText(FormatBitrate(stats.total_inbound_stats.bitrate));
         device.outbound = UiText(FormatBitrate(stats.total_outbound_stats.bitrate));
-        // MiniRTC's total loss is a sum of media fractions, not an aggregate.
         // Report video loss explicitly, and only after receiving video packets.
         if (stats.video_inbound_stats.rtp_packet_count > 0 &&
             std::isfinite(stats.video_inbound_stats.loss_rate)) {

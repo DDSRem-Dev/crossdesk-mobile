@@ -8,6 +8,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.3] - 2026-12-19
+
+### Synced — Upstream CrossDesk `v1.7.13-2`
+- **MiniRTC Submodule Upgrade (`ba4208ab` → `08d63398`)**:
+  - **Multi-Exit ICE & Apple Network Compatibility (`#1168`)**: Alternates direct ICE paths across multi-exit IPv4 networks and fixes `libnice` socket address length initialization on macOS and iOS.
+  - **Desktop Video Quality, Codec Recovery & Hardware Acceleration (`#1141`)**: Improves HEVC sharpness during continuous scrolling and brief pauses, adds detail recovery on low-cadence/static desktops, fixes NVIDIA NVDEC resolution-change freezes, improves Intel Quick Sync QP / bitrate adaptation and burst-loss recovery, and enables hardware & SVT-AV1 temporal-layer / codec selection.
+- **macOS Desktop Companion (`apps/desktop`)**:
+  - **Transient `Caps Lock` Input-Source Filtering (`#1155`)**: Defers brief hardware `Caps Lock` taps used to switch macOS input sources so remote Windows/Linux `Caps Lock` no longer toggles accidentally, while preserving immediate explicit `Caps Lock` toggling and native macOS Mission Control Show Desktop (`CoreDockSendNotification`).
+  - **Sharper Enlarged Video, Decoded FPS & Multi-Viewer Capture (`#1172`)**: Improves text contrast when enlarging remote video in `metal_video_renderer.mm`, moves desktop frame copies outside the presentation lock, adapts shared screen capture cadence to active viewer demand, and reports decoded FPS (with target FPS tooltip) in the desktop Network Status panel.
+  - **Clipboard File Size Verification & Display Resolution Verification (`#1145`, `#1160`)**: Verifies transferred clipboard file sizes on completion before marking transfers finished, validates display resolution changes before acknowledging them (with rollback), and improves multi-monitor DPI window fitting (`#1144`) and localization (`localization/catalog.json`).
+- **iOS & iPadOS (`apps/ios`)**:
+  - **Full-Screen Document Picker on iPadOS (`#1136`)**: Presents `UIDocumentPickerViewController` via `.fullScreenCover` in both upstream `RemoteSessionView` and custom UU Session `UuFileTransferView` to restore reliable "Open" taps on iPadOS.
+  - **Keyboard Lift, Pointer Panning & iPad Keyboard Fit (`#1164`, `#1135`)**: Synced upstream `RemoteTouchInputView`, `RemoteMouseInput`, and `RemoteSessionView` keyboard lifting, pointer edge-panning at 1× fit, and spacious iPad single-page computer keyboard layout.
+- **Android (`apps/android`)**:
+  - **Hardware Mouse Click-Through Protection (`#1140`)**: Added `ACTION_BUTTON_PRESS` / `ACTION_BUTTON_RELEASE` generic-motion consumption on both upstream `SessionControls` and custom UU Session `UuNavAndControlCenter` (floating ball, primary toolbar, Control Center drawer, scrim, and landscape right peripheral rail) so external mouse clicks on floating controls never bleed through to the remote desktop.
+- **Custom Features Preserved**: Full Glacier Mist Liquid Glass design system, Light/Dark/System theme switching, 490 built-in keymap presets, landscape left toolbar + right peripheral rail (`关闭` / `仅滚轮` / `外设条` / 微把手), native macOS Show Desktop, persistent Android & macOS signing, and self-hosted GitHub built-in updates (`DDSRem-Dev/crossdesk-mobile`).
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.3` (`android_build=17`, `ios_build=18`, base semantic version `1.7.13`, artifact version `v1.7.13-3-<date>`).
+- Updated `.github/actions/ensure-xmake/action.yml` to `xmake-io/github-action-setup-xmake@v1.2.5` and expanded `macos_keyboard_capturer_test.cpp` with transient `Caps Lock` verification.
+
 ## [1.7.13.2] - 2026-12-18
 
 ### Added — Landscape Left Toolbar & Right Peripheral Rail (iOS & Android)

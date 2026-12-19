@@ -21,7 +21,8 @@ bool ExpectFlagsChanged(const char* name,
                         crossdesk::PlatformKeyboardCapturer& capturer,
                         KeyEvents& forwarded, CGKeyCode key, CGEventFlags flags,
                         const KeyEvents& expected,
-                        bool expect_local = false) {
+                        bool expect_local = false,
+                        int64_t source_pid = 0) {
   forwarded.clear();
   CGEventRef event = CGEventCreateKeyboardEvent(nullptr, key, true);
   if (!event) {
@@ -30,6 +31,7 @@ bool ExpectFlagsChanged(const char* name,
   }
   CGEventSetType(event, kCGEventFlagsChanged);
   CGEventSetFlags(event, flags);
+  CGEventSetIntegerValueField(event, kCGEventSourceUnixProcessID, source_pid);
   const auto result =
       crossdesk::eventCallback(nullptr, CGEventGetType(event), event, &capturer);
   const bool disposition_matches = result == (expect_local ? event : nullptr);
@@ -64,10 +66,19 @@ int main() {
                            kCGEventFlagMaskSecondaryFn, {}, true);
   ok &= ExpectFlagsChanged("Fn up", capturer, forwarded, kVK_Function, 0, {},
                            true);
-  ok &= ExpectFlagsChanged("Caps Lock on", capturer, forwarded, kVK_CapsLock,
-                           kCGEventFlagMaskAlphaShift, caps_lock_press);
+
+  // Upstream #1155: transient hardware Caps Lock tap (e.g. macOS input-source switch)
+  // sets AlphaShift briefly and clears it before the 550ms settle deadline -> no remote toggle.
+  ok &= ExpectFlagsChanged("Transient hardware Caps Lock on deferred", capturer,
+                           forwarded, kVK_CapsLock, kCGEventFlagMaskAlphaShift, {});
+  ok &= ExpectFlagsChanged("Transient hardware Caps Lock off cancels pending",
+                           capturer, forwarded, kVK_CapsLock, 0, {});
+
+  // Explicit posted Caps Lock events (source_pid != 0) toggle immediately.
+  ok &= ExpectFlagsChanged("Posted Caps Lock on", capturer, forwarded, kVK_CapsLock,
+                           kCGEventFlagMaskAlphaShift, caps_lock_press, false, 1);
   ok &= ExpectFlagsChanged("Repeated Caps Lock state", capturer, forwarded,
-                           kVK_CapsLock, kCGEventFlagMaskAlphaShift, {});
+                           kVK_CapsLock, kCGEventFlagMaskAlphaShift, {}, false, 1);
   ok &= ExpectFlagsChanged("Shift down", capturer, forwarded, kVK_Shift,
                            kCGEventFlagMaskAlphaShift | kCGEventFlagMaskShift,
                            {{0xA0, true}});

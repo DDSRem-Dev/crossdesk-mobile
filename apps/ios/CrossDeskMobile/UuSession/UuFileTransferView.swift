@@ -84,28 +84,18 @@ struct UuFileTransferModalView: View {
                 }
             }
         }
-        .fileImporter(
-            isPresented: $showingFileImporter,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if !urls.isEmpty {
-                    session.sendFiles(urls, generation: session.transfers.generation)
-                    activeTab = 0
-                    if urls.count == 1, let first = urls.first {
-                        controller.showToast("已加入发送队列：\(first.lastPathComponent)")
-                    } else {
-                        controller.showToast("已加入发送队列（共 \(urls.count) 个文件）")
-                    }
-                }
-            case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled {
-                    session.transfers.importFailed = true
-                    controller.showToast("无法读取所选文件，请重试")
+        .fullScreenCover(isPresented: $showingFileImporter) {
+            UuDocumentOpenPicker { urls in
+                guard !urls.isEmpty else { return }
+                session.sendFiles(urls, generation: session.transfers.generation)
+                activeTab = 0
+                if urls.count == 1, let first = urls.first {
+                    controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                } else {
+                    controller.showToast("已加入发送队列（共 \(urls.count) 个文件）")
                 }
             }
+            .ignoresSafeArea()
         }
         .sheet(isPresented: Binding(
             get: { exportingFileURL != nil },
@@ -982,6 +972,36 @@ private struct UuPhotoVideoPickerSheet: UIViewControllerRepresentable {
             }
         }
     }
+}
+
+private struct UuDocumentOpenPicker: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let onPicked: ([URL]) -> Void
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let picker: UuDocumentOpenPicker
+        init(_ picker: UuDocumentOpenPicker) { self.picker = picker }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if !urls.isEmpty { picker.onPicked(urls) }
+            picker.dismiss()
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            picker.dismiss()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
+        controller.allowsMultipleSelection = true
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 }
 
 private struct UuDocumentExportSheet: UIViewControllerRepresentable {
