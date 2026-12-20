@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.4] - 2026-12-20
+
+### Synced — Upstream CrossDesk `v1.7.13-3`
+- **MiniRTC Submodule Upgrade (`08d63398` → `0de9096e`)**:
+  - **Resolution Upgrade Stability & Desktop Video Floors (`#1184`)**: Prevents sudden frame-rate drops when raising resolution while scrolling pages or dragging windows; verifies bandwidth can sustain both higher resolution and smooth frame rate before stepping up, and applies a 540-pixel minimum short edge with medium quality floor for interactive desktop sessions (`PreviewSubscriptions::ApplyVideoMinimums`).
+  - **High-Latency & Burst-Loss Video Recovery**: Adapts NACK retransmission, FEC redundancy, playout timing, and paced sending to network latency and packet loss so continuous loss no longer freezes video for extended periods, and re-probes direct-session bandwidth cleanly on recovery.
+  - **Non-Blocking Logging**: Prevents paused Windows console output from blocking MiniRTC and desktop UI/connection callbacks (`rd_log.cpp`).
+- **Resumable Desktop In-App Updates & Retry Progress (macOS Companion)**:
+  - **Chunk-Level Resume Across Interruptions**: Persists completed 1 MiB download parts in `package_download.cpp` (`.parts` progress map via `private_file`) so temporary disconnections resume cleanly instead of restarting from 0%, with single-connection fallback on repeated range failures and explicit 3xx redirect body handling for GitHub Releases CDN redirects.
+  - **Verification & Countdown UI**: Adds `Verifying` (`正在校验更新…`), `WaitingToRetry` (`等待自动重试` + live countdown), manual `重试更新` action, and updated multi-language localization across `gui_application.cpp`, `main_window.slint`, `update_controller.cpp`, and `localization/catalog.json`—while keeping all `DDSRem-Dev/crossdesk-mobile` GitHub Releases URLs, HTTPS redirect support, and embedded Ed25519 public key verification intact.
+- **Custom Features Preserved**: Full Glacier Mist Liquid Glass design system, adaptive Light/Dark/System theme switching, 490 built-in keymap presets, landscape left toolbar + right peripheral rail (`关闭` / `仅滚轮` / `外设条` / 微把手), native macOS Show Desktop (`CoreDockSendNotification`), persistent Android & macOS signing, and self-hosted GitHub built-in updates (`DDSRem-Dev/crossdesk-mobile`).
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.4` (`android_build=18`, `ios_build=19`, base semantic version `1.7.13`, artifact version `v1.7.13-4-<date>`).
+- Updated `apps/desktop/resources/release-notes.json` with upstream `1.7.13-3` release notes.
+
 ## [1.7.13.3] - 2026-12-19
 
 ### Synced — Upstream CrossDesk `v1.7.13-2`
