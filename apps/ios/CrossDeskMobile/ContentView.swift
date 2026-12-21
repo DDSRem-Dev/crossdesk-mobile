@@ -1055,6 +1055,7 @@ private struct DevicesTabView: View {
                     ForEach(connections) { connection in
                         CompactDeviceRow(
                             connection: connection,
+                            thumbnail: session.thumbnailImage(for: connection),
                             online: session.isRecentConnectionOnline(connection),
                             connect: { connect(connection, session.connectViewOnly) },
                             watch: { connect(connection, true) },
@@ -1140,6 +1141,7 @@ private struct DevicesTabView: View {
 
 private struct CompactDeviceRow: View {
     let connection: RecentConnection
+    let thumbnail: UIImage?
     let online: Bool
     let connect: () -> Void
     let watch: () -> Void
@@ -1158,26 +1160,77 @@ private struct CompactDeviceRow: View {
         return base + " · " + connection.groups.joined(separator: " / ")
     }
 
+    private var platformGradient: [Color] {
+        switch connection.platform {
+        case .windows:
+            return [Color(red: 0.04, green: 0.39, blue: 0.62), Color(red: 0.03, green: 0.21, blue: 0.38)]
+        case .linux:
+            return [Color(red: 0.11, green: 0.43, blue: 0.46), Color(red: 0.06, green: 0.22, blue: 0.27)]
+        case .macos:
+            return [Color(red: 0.23, green: 0.31, blue: 0.62), Color(red: 0.11, green: 0.16, blue: 0.36)]
+        case .ios:
+            return [Color(red: 0.05, green: 0.45, blue: 0.44), Color(red: 0.03, green: 0.23, blue: 0.26)]
+        case .unknown, .android, .harmonyos:
+            return [Color(red: 0.12, green: 0.26, blue: 0.38), Color(red: 0.06, green: 0.13, blue: 0.22)]
+        }
+    }
+
     var body: some View {
         let isDark = (colorScheme == .dark)
         let accent = platformAccentColor(for: connection.platform)
         let isLAN = connection.remoteID.contains(":")
+        let isAvailable = isLAN || online
 
         HStack(spacing: 12) {
             Button(action: connect) {
                 HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(accent.opacity(isDark ? 0.16 : 0.11))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .strokeBorder(accent.opacity(isDark ? 0.30 : 0.22), lineWidth: 0.6)
-                            }
-                        Image(systemName: platformSymbol(for: connection.platform))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(accent)
+                    // 16:9 Mini Remote Screen Preview Thumbnail (falls back cleanly to OS badge)
+                    ZStack(alignment: .bottomTrailing) {
+                        if let thumbnail {
+                            Image(uiImage: thumbnail)
+                                .resizable()
+                                .scaledToFill()
+                                .saturation(isAvailable ? 1.0 : 0.22)
+                                .brightness(isAvailable ? 0.0 : -0.08)
+                                .opacity(isAvailable ? 1.0 : 0.62)
+                                .overlay {
+                                    if !isAvailable {
+                                        Color(red: 0.04, green: 0.07, blue: 0.12).opacity(0.32)
+                                    }
+                                }
+                            // Tiny corner OS emblem so platform stays instantly readable over live preview
+                            Image(systemName: platformSymbol(for: connection.platform))
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.95))
+                                .frame(width: 17, height: 15)
+                                .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                .padding(3)
+                        } else {
+                            LinearGradient(
+                                colors: isAvailable ? platformGradient : [
+                                    Color(red: 0.12, green: 0.17, blue: 0.24),
+                                    Color(red: 0.08, green: 0.11, blue: 0.16)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            Image(systemName: platformSymbol(for: connection.platform))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white.opacity(isAvailable ? 0.92 : 0.48))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
-                    .frame(width: 40, height: 40)
+                    .frame(width: 76, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(
+                                isAvailable
+                                    ? (thumbnail != nil ? Color.white.opacity(isDark ? 0.18 : 0.42) : accent.opacity(0.30))
+                                    : LGColors.cardSubtleStroke,
+                                lineWidth: 0.65
+                            )
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
@@ -1211,7 +1264,7 @@ private struct CompactDeviceRow: View {
 
                     LGMicroBadge(
                         text: isLAN ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")),
-                        active: isLAN || online,
+                        active: isAvailable,
                         accent: isLAN ? LGColors.blue : LGColors.emerald
                     )
                 }
@@ -1863,6 +1916,11 @@ private struct RecentConnectionCard: View {
     }
 
     var body: some View {
+        let isLAN = connection.remoteID.contains(":")
+        let isAvailable = isLAN || online
+        let statusAccent = isLAN ? LGColors.blue : (online ? LGColors.emerald : LGColors.inkTertiary)
+        let statusLabel = isLAN ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: ""))
+
         Button(action: connect) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack {
@@ -1870,22 +1928,59 @@ private struct RecentConnectionCard: View {
                         Image(uiImage: thumbnail)
                             .resizable()
                             .scaledToFill()
+                            .saturation(isAvailable ? 1.0 : 0.22)
+                            .brightness(isAvailable ? 0.0 : -0.08)
+                            .opacity(isAvailable ? 1.0 : 0.62)
+                            .overlay {
+                                if !isAvailable {
+                                    Color(red: 0.04, green: 0.07, blue: 0.12).opacity(0.32)
+                                }
+                            }
                     } else {
-                        LinearGradient(colors: platformColors,
-                                       startPoint: .topLeading,
-                                       endPoint: .bottomTrailing)
-                        Text(connection.platform.displayName)
-                            .font(.title3.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(.white)
-                            .padding(8)
-                            .accessibilityLabel(String(format: NSLocalizedString("被控端平台：%1$@", comment: ""), String(describing: connection.platform.displayName)))
+                        LinearGradient(
+                            colors: isAvailable ? platformColors : [
+                                Color(red: 0.12, green: 0.17, blue: 0.24),
+                                Color(red: 0.08, green: 0.11, blue: 0.16)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        VStack(spacing: 4) {
+                            Image(systemName: platformSymbol(for: connection.platform))
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white.opacity(isAvailable ? 0.92 : 0.48))
+                            Text(connection.platform.displayName)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .foregroundStyle(.white.opacity(isAvailable ? 0.85 : 0.45))
+                        }
+                        .padding(8)
+                        .accessibilityLabel(String(format: NSLocalizedString("被控端平台：%1$@", comment: ""), String(describing: connection.platform.displayName)))
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .clipped()
+                .overlay(alignment: .topLeading) {
+                    // Floating translucent glass presence pill over top-left of preview
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(isAvailable ? statusAccent : Color.white.opacity(0.45))
+                            .frame(width: 5.5, height: 5.5)
+                        Text(statusLabel)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(isAvailable ? 0.96 : 0.72))
+                    }
+                    .padding(.horizontal, 7)
+                    .frame(height: 20)
+                    .background(Color.black.opacity(0.48), in: Capsule(style: .continuous))
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                    }
+                    .padding(8)
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 4) {
@@ -1898,19 +1993,6 @@ private struct RecentConnectionCard: View {
                                 .font(.system(size: 9))
                                 .foregroundStyle(LGColors.amber)
                         }
-                    }
-                    if !connection.groups.isEmpty {
-                        Text(connection.groups.joined(separator: " · "))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    HStack(spacing: 3) {
-                        Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.80)
                         Spacer(minLength: 2)
                         if connection.remembersPassword {
                             Image(systemName: "key.fill")
@@ -1918,11 +2000,19 @@ private struct RecentConnectionCard: View {
                                 .foregroundStyle(LGColors.blue)
                                 .accessibilityLabel(NSLocalizedString("已保存密码", comment: ""))
                         }
-                        LGMicroBadge(
-                            text: connection.remoteID.contains(":") ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")),
-                            active: connection.remoteID.contains(":") || online,
-                            accent: connection.remoteID.contains(":") ? LGColors.blue : LGColors.emerald
-                        )
+                    }
+                    HStack(spacing: 4) {
+                        Text(connection.remoteID.contains(":") ? connection.remoteID : formatGroupedID(connection.remoteID))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
+                        if !connection.groups.isEmpty {
+                            Text("· " + connection.groups.joined(separator: " / "))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .padding(10)

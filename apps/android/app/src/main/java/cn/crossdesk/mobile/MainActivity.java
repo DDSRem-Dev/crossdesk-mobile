@@ -1581,31 +1581,96 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean fav = RecentConnections.isFavorite(item);
         boolean isLan = id.contains(":");
         boolean online = recentPresence.isOnline(id, now);
+        boolean available = isLan || online;
         String server = serverKey();
 
-        int platColor = "windows".equals(platform) ? LiquidGlass.ACCENT_BLUE
-                : "macos".equals(platform) ? LiquidGlass.ACCENT_VIOLET
-                : "linux".equals(platform) ? LiquidGlass.ACCENT_AMBER
-                : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? LiquidGlass.ACCENT_EMERALD
-                : LiquidGlass.ACCENT_CYAN;
         String platIcon = "macos".equals(platform) ? "laptop"
                 : "linux".equals(platform) ? "terminal"
                 : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? "phone"
                 : "display";
+        int[] platGrad = !available ? new int[]{0xFF1E2B3D, 0xFF141C29}
+                : "windows".equals(platform) ? new int[]{0xFF0A639E, 0xFF083561}
+                : "macos".equals(platform) ? new int[]{0xFF3B4F9E, 0xFF1C295C}
+                : "linux".equals(platform) ? new int[]{0xFF1C6E75, 0xFF0F3845}
+                : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? new int[]{0xFF0D7370, 0xFF083B42}
+                : new int[]{0xFF1F4261, 0xFF0F2138};
 
         LinearLayout rowBox = row();
-        rowBox.setPadding(dp(12), dp(10), dp(6), dp(10));
+        rowBox.setPadding(dp(10), dp(10), dp(6), dp(10));
         ui.card(rowBox, LiquidGlass.R_LG);
         LiquidGlass.attachPressFeedback(rowBox, false);
 
-        FrameLayout osBadge = new FrameLayout(this);
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(11));
-        badgeBg.setColor(LiquidGlass.withAlpha(platColor, LiquidGlass.isLightTheme() ? 0.11f : 0.17f));
-        badgeBg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.withAlpha(platColor, LiquidGlass.isLightTheme() ? 0.22f : 0.30f));
-        osBadge.setBackground(badgeBg);
-        osBadge.addView(ui.icon(platIcon, platColor), new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
-        rowBox.addView(osBadge, ui.size(40, 40));
+        // 16:9 Mini Remote Screen Preview Thumbnail (falls back cleanly to platform gradient + OS icon)
+        FrameLayout thumbBox = new FrameLayout(this);
+        GradientDrawable thumbBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, platGrad);
+        thumbBg.setCornerRadius(dp(9));
+        thumbBox.setBackground(thumbBg);
+        thumbBox.setClipToOutline(true);
+
+        MobileUi.Icon fallbackIcon = ui.icon(platIcon, available ? 0xEBFFFFFF : 0x7AFFFFFF);
+        thumbBox.addView(fallbackIcon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+
+        ImageView thumbImage = new ImageView(this);
+        thumbImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumbImage.setVisibility(View.GONE);
+        thumbImage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (!available) {
+            android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(0.22f);
+            thumbImage.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+            thumbImage.setAlpha(0.62f);
+        }
+        thumbBox.addView(thumbImage, new FrameLayout.LayoutParams(-1, -1));
+
+        View offlineScrim = new View(this);
+        offlineScrim.setBackgroundColor(0x4D0A121F);
+        offlineScrim.setVisibility(View.GONE);
+        thumbBox.addView(offlineScrim, new FrameLayout.LayoutParams(-1, -1));
+
+        // Tiny bottom-right OS emblem visible when a real desktop preview image is loaded
+        FrameLayout cornerOsBadge = new FrameLayout(this);
+        GradientDrawable cornerBg = new GradientDrawable();
+        cornerBg.setCornerRadius(dp(4.5f));
+        cornerBg.setColor(0x8C000000);
+        cornerOsBadge.setBackground(cornerBg);
+        cornerOsBadge.addView(ui.icon(platIcon, 0xF2FFFFFF), new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.CENTER));
+        cornerOsBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams cornerLp = new FrameLayout.LayoutParams(dp(17), dp(15), Gravity.BOTTOM | Gravity.END);
+        cornerLp.rightMargin = dp(3);
+        cornerLp.bottomMargin = dp(3);
+        thumbBox.addView(cornerOsBadge, cornerLp);
+
+        Runnable loadThumb = () -> {
+            if (!thumbImage.isAttachedToWindow()) return;
+            Object binding = new Object();
+            thumbImage.setTag(binding);
+            thumbImage.setImageDrawable(null);
+            thumbImage.setVisibility(View.GONE);
+            offlineScrim.setVisibility(View.GONE);
+            cornerOsBadge.setVisibility(View.GONE);
+            fallbackIcon.setVisibility(View.VISIBLE);
+            previews.load(server, id, bitmap -> {
+                if (thumbImage.getTag() != binding || !thumbImage.isAttachedToWindow()) {
+                    if (bitmap != null) bitmap.recycle();
+                    return;
+                }
+                if (bitmap != null) {
+                    thumbImage.setImageBitmap(bitmap);
+                    thumbImage.setVisibility(View.VISIBLE);
+                    offlineScrim.setVisibility(available ? View.GONE : View.VISIBLE);
+                    cornerOsBadge.setVisibility(View.VISIBLE);
+                    fallbackIcon.setVisibility(View.GONE);
+                }
+            });
+        };
+        previewCards.add(loadThumb);
+        thumbImage.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View view) { loadThumb.run(); }
+            public void onViewDetachedFromWindow(View view) { thumbImage.setTag(null); }
+        });
+        if (thumbImage.isAttachedToWindow()) loadThumb.run();
+
+        rowBox.addView(thumbBox, ui.size(76, 44));
 
         LinearLayout info = column();
         info.setPadding(dp(12), 0, dp(8), 0);
@@ -1643,12 +1708,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         rowBox.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
 
         String availability = isLan ? "IP" : online ? L10n.tr("在线") : L10n.tr("离线");
-        boolean active = isLan || online;
         int accent = isLan ? LiquidGlass.ACCENT_BLUE : LiquidGlass.ACCENT_EMERALD;
         TextView presence = LiquidGlass.microBadge(this, availability,
-                active ? LiquidGlass.withAlpha(accent, LiquidGlass.isLightTheme() ? 0.14f : 0.28f) : LiquidGlass.CHIP_SURFACE,
-                active ? LiquidGlass.withAlpha(accent, 0.50f) : LiquidGlass.CARD_STROKE,
-                active ? (LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY) : ui.secondary);
+                available ? LiquidGlass.withAlpha(accent, LiquidGlass.isLightTheme() ? 0.14f : 0.28f) : LiquidGlass.CHIP_SURFACE,
+                available ? LiquidGlass.withAlpha(accent, 0.50f) : LiquidGlass.CARD_STROKE,
+                available ? (LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY) : ui.secondary);
         rowBox.addView(presence, ui.size(-2, -2));
 
         ImageButton more = new ImageButton(this);
@@ -1685,17 +1749,76 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View recentCard(JSONObject item){
         if(item==null)return new View(this);String id=item.optString("id"),platform=item.optString("platform");
         boolean fav = RecentConnections.isFavorite(item);
+        boolean isLan = id.contains(":");
+        boolean online = recentPresence.isOnline(id, android.os.SystemClock.elapsedRealtime());
+        boolean available = isLan || online;
+        String availability = isLan ? "IP" : online ? L10n.tr("在线") : L10n.tr("离线");
+        String platIcon = "macos".equals(platform) ? "laptop"
+                : "linux".equals(platform) ? "terminal"
+                : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? "phone"
+                : "display";
+
         LinearLayout card=column();ui.card(card,LiquidGlass.R_LG);LiquidGlass.attachPressFeedback(card,false);
         FrameLayout preview=new FrameLayout(this){@Override protected void onMeasure(int w,int h){super.onMeasure(w,MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w)*9/16,MeasureSpec.EXACTLY));}};
-        int[] platGrad = platform.equals("windows") ? new int[]{0xFF1D4187, 0xFF122349}
-                : platform.equals("macos") ? new int[]{0xFF4C2E85, 0xFF211442}
-                : platform.equals("linux") ? new int[]{0xFF7B431A, 0xFF331B0B}
-                : new int[]{0xFF2A3446, 0xFF151B26};
+        int[] platGrad = !available ? new int[]{0xFF1E2B3D, 0xFF141C29}
+                : platform.equals("windows") ? new int[]{0xFF0A639E, 0xFF083561}
+                : platform.equals("macos") ? new int[]{0xFF3B4F9E, 0xFF1C295C}
+                : platform.equals("linux") ? new int[]{0xFF1C6E75, 0xFF0F3845}
+                : (platform.equals("ios") || platform.equals("android") || platform.equals("harmonyos")) ? new int[]{0xFF0D7370, 0xFF083B42}
+                : new int[]{0xFF1F4261, 0xFF0F2138};
         preview.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, platGrad));
-        TextView label=text(platform.equals("windows")?"Windows":platform.equals("macos")?"macOS":platform.equals("linux")?"Linux":L10n.tr("远程电脑"),17,true);label.setGravity(Gravity.CENTER);label.setTextColor(0xEBFFFFFF);LiquidGlass.applyGlassTextShadow(this,label);preview.addView(label,new FrameLayout.LayoutParams(-1,-1));card.addView(preview,ui.size(-1,80));
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setVisibility(View.GONE);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);preview.addView(image,new FrameLayout.LayoutParams(-1,-1));
-        String server=serverKey();Runnable load=()->{if(!image.isAttachedToWindow())return;Object binding=new Object();image.setTag(binding);image.setImageDrawable(null);image.setVisibility(View.GONE);label.setVisibility(View.VISIBLE);
-            previews.load(server,id,bitmap->{if(image.getTag()!=binding||!image.isAttachedToWindow()){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null){image.setImageBitmap(bitmap);image.setVisibility(View.VISIBLE);label.setVisibility(View.GONE);}});};previewCards.add(load);image.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View view){load.run();}public void onViewDetachedFromWindow(View view){image.setTag(null);}});if(image.isAttachedToWindow())load.run();
+
+        LinearLayout placeholderCol = column();
+        placeholderCol.setGravity(Gravity.CENTER);
+        placeholderCol.addView(ui.icon(platIcon, available ? 0xEBFFFFFF : 0x7AFFFFFF), ui.size(22, 22));
+        ui.gap(placeholderCol, 4);
+        TextView label=text(platform.equals("windows")?"Windows":platform.equals("macos")?"macOS":platform.equals("linux")?"Linux":L10n.tr("远程电脑"),12,true);
+        label.setGravity(Gravity.CENTER);label.setTextColor(available ? 0xD9FFFFFF : 0x73FFFFFF);
+        placeholderCol.addView(label);
+        preview.addView(placeholderCol, new FrameLayout.LayoutParams(-1, -1));
+        card.addView(preview, ui.size(-1, 80));
+
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setVisibility(View.GONE);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (!available) {
+            android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(0.22f);
+            image.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+            image.setAlpha(0.62f);
+        }
+        preview.addView(image,new FrameLayout.LayoutParams(-1,-1));
+
+        View offlineScrim = new View(this);
+        offlineScrim.setBackgroundColor(0x4D0A121F);
+        offlineScrim.setVisibility(View.GONE);
+        preview.addView(offlineScrim, new FrameLayout.LayoutParams(-1, -1));
+
+        String server=serverKey();Runnable load=()->{if(!image.isAttachedToWindow())return;Object binding=new Object();image.setTag(binding);image.setImageDrawable(null);image.setVisibility(View.GONE);offlineScrim.setVisibility(View.GONE);placeholderCol.setVisibility(View.VISIBLE);
+            previews.load(server,id,bitmap->{if(image.getTag()!=binding||!image.isAttachedToWindow()){if(bitmap!=null)bitmap.recycle();return;}if(bitmap!=null){image.setImageBitmap(bitmap);image.setVisibility(View.VISIBLE);offlineScrim.setVisibility(available ? View.GONE : View.VISIBLE);placeholderCol.setVisibility(View.GONE);}});};previewCards.add(load);image.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View view){load.run();}public void onViewDetachedFromWindow(View view){image.setTag(null);}});if(image.isAttachedToWindow())load.run();
+
+        // Top-left floating translucent glass status badge over preview
+        LinearLayout statusPill = row();
+        statusPill.setPadding(dp(7), 0, dp(7), 0);
+        GradientDrawable statusBg = new GradientDrawable();
+        statusBg.setCornerRadius(dp(999));
+        statusBg.setColor(0x7A000000);
+        statusBg.setStroke(Math.max(1, dp(0.5f)), 0x2EFFFFFF);
+        statusPill.setBackground(statusBg);
+        View dot = new View(this);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(isLan ? LiquidGlass.ACCENT_BLUE : online ? LiquidGlass.ACCENT_EMERALD : 0x73FFFFFF);
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = ui.size(6, 6);
+        dotLp.setMarginEnd(dp(4));
+        statusPill.addView(dot, dotLp);
+        TextView statusTxt = text(availability, 10, true);
+        statusTxt.setTextColor(available ? 0xF5FFFFFF : 0xB8FFFFFF);
+        statusPill.addView(statusTxt);
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP | Gravity.START);
+        pillLp.leftMargin = dp(8);
+        pillLp.topMargin = dp(8);
+        preview.addView(statusPill, pillLp);
+
         Runnable actions=()->showRecentActions(server,item);
         GradientDrawable capsule = LiquidGlass.secondaryGlassButtonDrawable(this, 999);
         capsule.setColor(0x660A0D16);
@@ -1708,31 +1831,32 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         more.setContentDescription(L10n.tr("更多操作"));
         more.setOnClickListener(v -> actions.run());
         preview.addView(more, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END));
+
         String title=RecentConnections.displayName(item);
-        LinearLayout caption=column();caption.setPadding(dp(10),dp(10),dp(10),dp(10));
+        LinearLayout caption=column();caption.setPadding(dp(10),dp(9),dp(10),dp(10));
         LinearLayout nameLine = row();
         TextView name=text(title,13,true);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);
-        nameLine.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        nameLine.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         if (fav) {
             MobileUi.Icon star = ui.icon("star_filled", LiquidGlass.ACCENT_AMBER);
             LinearLayout.LayoutParams slp = ui.size(10, 10);
             slp.setMarginStart(dp(4));
             nameLine.addView(star, slp);
         }
-        caption.addView(nameLine);ui.gap(caption,4);
-        Set<String> groups=RecentConnections.groups(item);
-        if(!groups.isEmpty()){
-            TextView groupNames=text(TextUtils.join(" · ",groups),10,false);groupNames.setTextColor(ui.secondary);
-            groupNames.setSingleLine();groupNames.setEllipsize(TextUtils.TruncateAt.END);caption.addView(groupNames);
+        if (item.optBoolean("remember")) {
+            View key = ui.icon("key", LiquidGlass.ACCENT_BLUE);
+            key.setContentDescription(L10n.tr("已保存密码"));
+            LinearLayout.LayoutParams keySize = ui.size(10, 10);
+            keySize.setMarginStart(dp(4));
+            nameLine.addView(key, keySize);
         }
-        LinearLayout details=row();TextView detail=text(id.contains(":") ? id : "ID "+id,11,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));LiquidGlass.setTabular(detail);detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);details.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
-        if(item.optBoolean("remember")){View key=ui.icon("key",LiquidGlass.ACCENT_BLUE);key.setContentDescription(L10n.tr("已保存密码"));LinearLayout.LayoutParams keySize=ui.size(11,11);keySize.leftMargin=dp(4);details.addView(key,keySize);}
-        boolean online=recentPresence.isOnline(id,android.os.SystemClock.elapsedRealtime());String availability=id.contains(":")?"IP":online?L10n.tr("在线"):L10n.tr("离线");
-        TextView presence=LiquidGlass.microBadge(this, availability,
-                online ? LiquidGlass.ACCENT_EMERALD_GLASS : LiquidGlass.CHIP_SURFACE,
-                online ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.55f) : LiquidGlass.CARD_STROKE,
-                online ? (LiquidGlass.isLightTheme() ? LiquidGlass.ACCENT_EMERALD : LiquidGlass.INK_PRIMARY) : ui.secondary);
-        LinearLayout.LayoutParams presenceSize=ui.size(-2,-2);presenceSize.leftMargin=dp(6);details.addView(presence,presenceSize);caption.addView(details);card.addView(caption);
+        caption.addView(nameLine);ui.gap(caption,3);
+        Set<String> groups=RecentConnections.groups(item);
+        String detailText = isLan ? id : formatId(id);
+        if (!groups.isEmpty()) detailText += " · " + TextUtils.join(" / ", groups);
+        TextView detail=text(detailText,11,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));LiquidGlass.setTabular(detail);detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);
+        caption.addView(detail);
+        card.addView(caption);
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
     }
