@@ -1677,10 +1677,6 @@ struct GuiApplication::SlintUi {
   std::unordered_map<std::string, slint::Image> recent_preview_images;
   std::optional<std::string> recent_group_filter;
   std::vector<std::string> recent_filter_groups;
-  std::unordered_set<std::string> favorite_devices;
-  std::filesystem::path favorites_path;
-  std::string recent_search_query;
-  int recent_status_filter = 0; // 0 = all, 1 = online, 2 = favorites
   slint::Timer timer;
   std::shared_ptr<void> file_dialog_lifetime = std::make_shared<int>(0);
   bool file_dialog_open = false;
@@ -2687,34 +2683,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     SyncMainWindow();
   });
   main->on_recent_direction_selected([this] { SyncMainWindow(); });
-  main->on_device_search_changed([this](slint::SharedString query) {
-    ui_->recent_search_query = std::string(query);
-    SyncMainWindow();
-  });
-  main->on_device_status_filter_selected([this](int mode) {
-    ui_->recent_status_filter = std::clamp(mode, 0, 2);
-    SyncMainWindow();
-  });
-  main->on_toggle_recent_favorite([this](slint::SharedString id) {
-    const std::string key(id);
-    if (key.empty()) return;
-    if (!ui_->favorite_devices.erase(key)) {
-      ui_->favorite_devices.insert(key);
-    }
-    try {
-      if (!ui_->favorites_path.empty()) {
-        std::error_code ec;
-        std::filesystem::create_directories(ui_->favorites_path.parent_path(), ec);
-        nlohmann::json arr = nlohmann::json::array();
-        for (const auto& fav : ui_->favorite_devices) arr.push_back(fav);
-        std::ofstream out(ui_->favorites_path, std::ios::binary | std::ios::trunc);
-        if (out) out << arr.dump();
-      }
-    } catch (...) {
-      LOG_WARN("Failed to persist desktop favorite devices");
-    }
-    SyncMainWindow();
-  });
   main->on_rename_group(
       [this, main](slint::SharedString old_name, slint::SharedString new_name) {
         return RenameGroup(std::string(old_name), std::string(new_name),
@@ -5535,76 +5503,16 @@ void GuiApplication::SyncMainWindow() {
     ui_->recent_preview_size = preview_size;
     ui_->recent_preview_images.clear();
   }
-  const auto to_lower = [](std::string_view input) {
-    std::string out;
-    out.reserve(input.size());
-    for (unsigned char c : input) out.push_back(static_cast<char>(std::tolower(c)));
-    return out;
-  };
-  std::string search_lower = to_lower(ui_->recent_search_query);
-  while (!search_lower.empty() && std::isspace(static_cast<unsigned char>(search_lower.front())))
-    search_lower.erase(search_lower.begin());
-  while (!search_lower.empty() && std::isspace(static_cast<unsigned char>(search_lower.back())))
-    search_lower.pop_back();
-  std::string search_compact;
-  search_compact.reserve(search_lower.size());
-  for (char c : search_lower) {
-    if (c != ' ') search_compact.push_back(c);
-  }
-  const int status_filter = incoming ? 0 : ui_->recent_status_filter;
-  const auto matches_base = [&](const Thumbnail::RecentConnection& connection) {
+  const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
     const bool is_lan = connection.incoming_lan || !connection.lan.address.empty();
     return lan_mode == is_lan && incoming == !connection.controller_id.empty() &&
            (incoming ||
             ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
   };
-  int total_count = 0, online_count = 0, favorite_count = 0;
-  for (const auto& [_, connection] : recent_connections_) {
-    if (!matches_base(connection)) continue;
-    ++total_count;
-    if (!incoming) {
-      const bool avail = lan_mode || device_presence_cache_.IsOnline(connection.remote_id) ||
-                         is_connected(connection.remote_id);
-      if (avail) ++online_count;
-      if (ui_->favorite_devices.count(connection.remote_id) > 0) ++favorite_count;
-    }
-  }
-  ui_->main->set_recent_total_count(total_count);
-  ui_->main->set_recent_online_count(online_count);
-  ui_->main->set_recent_favorite_count(favorite_count);
-
-  const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
-    if (!matches_base(connection)) return false;
-    if (!incoming) {
-      const bool avail = lan_mode || device_presence_cache_.IsOnline(connection.remote_id) ||
-                         is_connected(connection.remote_id);
-      const bool fav = ui_->favorite_devices.count(connection.remote_id) > 0;
-      if (status_filter == 1 && !avail) return false;
-      if (status_filter == 2 && !fav) return false;
-    }
-    if (!search_lower.empty()) {
-      const std::string display = to_lower(settings_.RecentConnectionDisplayName(connection));
-      const std::string host = to_lower(connection.remote_host_name);
-      const std::string id_str = to_lower(connection.remote_id);
-      const std::string grp = to_lower(group_labels[connection.remote_id]);
-      const std::string ctrl = to_lower(connection.controller_id);
-      const std::string ep = to_lower(lan::FormatEndpoint(connection.lan.address, connection.lan.port));
-      if (display.find(search_lower) == std::string::npos &&
-          host.find(search_lower) == std::string::npos &&
-          id_str.find(search_compact) == std::string::npos &&
-          grp.find(search_lower) == std::string::npos &&
-          ctrl.find(search_compact) == std::string::npos &&
-          ep.find(search_compact) == std::string::npos) {
-        return false;
-      }
-    }
-    return true;
-  };
   std::ostringstream signature_builder;
   signature_builder << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
                     << lan_mode << ':' << incoming << '\n'
-                    << status_filter << '\0' << search_lower << '\n'
                     << bool(ui_->recent_group_filter) << '\0'
                     << ui_->recent_group_filter.value_or("") << '\n';
   for (const auto& [key, connection] : recent_connections_) {
@@ -5619,7 +5527,6 @@ void GuiApplication::SyncMainWindow() {
       continue;
     }
     signature_builder << group_labels[connection.remote_id] << '\0'
-                      << (ui_->favorite_devices.count(connection.remote_id) > 0) << '\0'
                       << device_presence_cache_.IsOnline(connection.remote_id)
                       << '\0' << is_connected(connection.remote_id)
                       << '\n';
@@ -5652,7 +5559,6 @@ void GuiApplication::SyncMainWindow() {
     item.platform = UiText(HostPlatformName(connection.platform));
     item.lan = lan_mode;
     item.incoming = incoming;
-    item.favorite = !incoming && ui_->favorite_devices.count(connection.remote_id) > 0;
     if (incoming) {
       item.source = UiText(connection.controller_id);
       item.last_connected = LocalDateTime(connection.connected_at);
@@ -5690,15 +5596,10 @@ void GuiApplication::SyncMainWindow() {
     model.push_back(std::move(item));
   }
   // LoadThumbnail already orders connections by last update time. Keep that
-  // order within each tier: Favorite+Online > Favorite+Offline > Online > Offline.
-  if (!incoming) {
-    std::stable_sort(model.begin(), model.end(),
-                     [](const ui::RecentConnection& a, const ui::RecentConnection& b) {
-                       const int rank_a = (a.favorite ? 2 : 0) + ((a.online || a.lan || a.connected) ? 1 : 0);
-                       const int rank_b = (b.favorite ? 2 : 0) + ((b.online || b.lan || b.connected) ? 1 : 0);
-                       return rank_a > rank_b;
-                     });
-  }
+  // order within each presence group while placing online devices first.
+  std::stable_partition(
+      model.begin(), model.end(),
+      [](const ui::RecentConnection& connection) { return connection.online; });
   ui_->recent_model->set_vector(std::move(model));
 }
 
@@ -8663,21 +8564,6 @@ void GuiApplication::LoadHistoryWorkspace() {
   gallery::Workspace shared;
   if (shared.Load(std::filesystem::path(cache_path_) / "deskhub.json"))
     ui_->gallery.stream_settings = shared.stream_settings;
-  ui_->favorite_devices.clear();
-  ui_->favorites_path = settings_.HistoryDirectory() / "favorites.json";
-  try {
-    std::ifstream in(ui_->favorites_path);
-    if (in) {
-      const auto parsed = nlohmann::json::parse(in);
-      if (parsed.is_array()) {
-        for (const auto& entry : parsed) {
-          if (entry.is_string()) ui_->favorite_devices.insert(entry.get<std::string>());
-        }
-      }
-    }
-  } catch (...) {
-    LOG_WARN("Could not load desktop favorite devices");
-  }
 }
 
 void GuiApplication::ApplySettingsFromConfig(bool reconnect) {

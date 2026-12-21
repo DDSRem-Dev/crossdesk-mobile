@@ -4,19 +4,17 @@ import { ControlStyle, ButtonStyle } from "common.slint";
 import { UiTheme } from "ui_theme.slint";
 
 export global WorkbenchStyle {
-    out property <color> canvas: UiTheme.pick(#f5faff, #070d17);
-    out property <color> sidebar: UiTheme.pick(#edf4fc, #0d1524);
+    out property <color> canvas: UiTheme.pick(#edf2f8, #18191b);
     out property <color> surface: UiTheme.surface;
-    out property <color> field-surface: UiTheme.pick(#f1f6fc, #0c1423);
+    out property <color> field-surface: UiTheme.pick(#f5f7fb, #1e1f22);
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
     out property <color> separator: UiSurface.separator;
-    out property <color> text: UiTheme.primary-text(#0c1929);
-    out property <color> muted: UiTheme.pick(#647d99, #758fa8);
-    out property <color> muted-text: UiTheme.secondary-text(#48607a);
+    out property <color> text: UiTheme.primary-text(#1c2940);
+    out property <color> muted: UiTheme.pick(#69788e, #9da1aa);
+    out property <color> muted-text: UiTheme.secondary-text(#5f6b7a);
     out property <color> accent: UiSurface.focus;
-    out property <color> success: UiTheme.pick(#059669, #34d399);
-    out property <color> warning: UiTheme.pick(#d97706, #fbbf24);
+    out property <color> success: UiTheme.pick(#18835a, #68d69e);
 }
 
 // Instantiate while the anchor is hovered or keyboard-focused.

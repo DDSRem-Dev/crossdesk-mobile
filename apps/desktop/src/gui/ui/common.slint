@@ -57,36 +57,36 @@ export global FloatingBarStyle {
 
 // Fields and selection controls share a muted fill.
 export global ControlStyle {
-    out property <color> surface: UiTheme.pick(#e5f0fb, #162338);
-    out property <color> hover: UiTheme.pick(#d6e8f8, #1e314e);
-    out property <color> pressed: UiTheme.pick(#c4def5, #253d60);
-    out property <color> selected: UiTheme.pick(#d4eefc, #113252);
-    out property <color> selected-hover: UiTheme.pick(#bfe5fa, #174066);
-    out property <color> selected-pressed: UiTheme.pick(#a6daf7, #1d4e7a);
-    out property <color> selected-text: UiTheme.pick(#0369a1, #7dd3fc);
-    out property <color> disabled: UiTheme.pick(#f1f5f9, #131d2e);
-    out property <color> icon: UiTheme.pick(#4c647e, #9fb6ce);
-    out property <color> input-surface: UiTheme.pick(#f1f6fc, #0c1423);
-    out property <color> input-focused: UiTheme.pick(#ffffff, #0f1b2e);
-    out property <color> input-placeholder: UiTheme.pick(#6b829b, #738aa3);
+    out property <color> surface: UiTheme.pick(#dce6f3, #303236);
+    out property <color> hover: UiTheme.pick(#cedef1, #393b40);
+    out property <color> pressed: UiTheme.pick(#bfd2ec, #43464b);
+    out property <color> selected: UiTheme.pick(#bcd4f7, #263c63);
+    out property <color> selected-hover: UiTheme.pick(#adcaf1, #314b78);
+    out property <color> selected-pressed: UiTheme.pick(#99bce8, #3c598b);
+    out property <color> selected-text: UiTheme.pick(#1d4e9e, #d6e5ff);
+    out property <color> disabled: UiTheme.pick(#f0f2f5, #2a2b2f);
+    out property <color> icon: UiTheme.pick(#52657f, #bcbfc6);
+    out property <color> input-surface: UiTheme.pick(#dee7f2, #2d2f33);
+    out property <color> input-focused: UiTheme.pick(#e5ecf5, #292c32);
+    out property <color> input-placeholder: UiTheme.pick(#566a84, #a5a9b2);
     // Tint the standard Fluent editor to match the custom fields.
-    out property <color> input-tint: UiTheme.pick(#0284c71a, #38bdf810);
-    out property <color> input-focus-tint: UiTheme.pick(#0284c714, #38bdf818);
+    out property <color> input-tint: UiTheme.pick(#235eaa26, #8c96b00b);
+    out property <color> input-focus-tint: UiTheme.pick(#235eaa1e, #779cff13);
 }
 
 // Keep the button surface distinct from the field fill.
 export global ButtonStyle {
     out property <color> surface: UiTheme.surface;
-    out property <color> hover: UiTheme.pick(#f0f7fe, #182740);
-    out property <color> pressed: UiTheme.pick(#e1effc, #203454);
-    out property <color> border: UiTheme.pick(#cbdbe9, #243856);
-    out property <color> hover-border: UiTheme.pick(#7ab6de, #3c6996);
-    out property <color> pressed-border: UiTheme.pick(#3895cc, #5086ba);
-    out property <color> disabled-border: UiTheme.pick(#e2ebf4, #1b2a42);
-    out property <color> selected: UiTheme.pick(#0284c7, #0ea5e9);
-    out property <color> selected-hover: UiTheme.pick(#0369a1, #38bdf8);
-    out property <color> selected-pressed: UiTheme.pick(#075985, #0284c7);
-    out property <color> danger-hover: #be123c;
+    out property <color> hover: UiTheme.pick(#f0f5ff, #323439);
+    out property <color> pressed: UiTheme.pick(#dfe9fa, #3c3f44);
+    out property <color> border: UiTheme.pick(#b8c7db, #4b4d53);
+    out property <color> hover-border: UiTheme.pick(#7e9fd1, #6d717a);
+    out property <color> pressed-border: UiTheme.pick(#6488bf, #606671);
+    out property <color> disabled-border: UiTheme.pick(#dce2eb, #37393e);
+    out property <color> selected: UiTheme.pick(#3564e3, #3567db);
+    out property <color> selected-hover: UiTheme.pick(#4574f0, #3d6fe4);
+    out property <color> selected-pressed: UiTheme.pick(#254cc0, #2d58bb);
+    out property <color> danger-hover: #b42318;
 }
 
 // ImGui loads a 32px font atlas and applies per-window font scales. These
@@ -112,36 +112,26 @@ export global FontAwesomeIcons {
     out property <string> arrow-up: "\u{f062}";
     out property <string> arrow-up-right-from-square: "\u{f35d}";
     out property <string> bars: "\u{f0c9}";
-    out property <string> bell: "\u{f0f3}";
     out property <string> check: "\u{f00c}";
-    out property <string> circle-info: "\u{f05a}";
     out property <string> clipboard: "\u{f328}";
     out property <string> circle-arrow-up: "\u{f0aa}";
-    out property <string> clock-rotate-left: "\u{f1da}";
     out property <string> code: "\u{f121}";
     out property <string> compress: "\u{f066}";
     out property <string> computer-mouse: "\u{f8cc}";
     out property <string> copy: "\u{f0c5}";
     out property <string> display: "\u{e163}";
-    out property <string> ellipsis: "\u{f141}";
     out property <string> expand: "\u{f065}";
     out property <string> eye: "\u{f06e}";
     out property <string> eye-slash: "\u{f070}";
     out property <string> file-lines: "\u{f15c}";
     out property <string> folder-open: "\u{f07c}";
-    out property <string> gear: "\u{f013}";
     out property <string> hourglass-half: "\u{f252}";
-    out property <string> house: "\u{f015}";
     out property <string> key: "\u{f084}";
-    out property <string> laptop: "\u{f109}";
-    out property <string> list: "\u{f03a}";
     out property <string> lock: "\u{f023}";
     out property <string> keyboard: "\u{f11c}";
     out property <string> layer-group: "\u{f5fd}";
-    out property <string> magnifying-glass: "\u{f002}";
     out property <string> microphone: "\u{f130}";
     out property <string> minus: "\u{f068}";
-    out property <string> mobile-screen: "\u{f3cf}";
     out property <string> pen: "\u{f304}";
     out property <string> play: "\u{f04b}";
     out property <string> rotate: "\u{f2f1}";
@@ -149,10 +139,7 @@ export global FontAwesomeIcons {
     out property <string> signal: "\u{f012}";
     out property <string> shield-halved: "\u{f3ed}";
     out property <string> square-full: "\u{f45c}";
-    out property <string> star: "\u{f005}";
-    out property <string> table-cells-large: "\u{f009}";
     out property <string> tags: "\u{f02c}";
-    out property <string> terminal: "\u{f120}";
     out property <string> trash-can: "\u{f2ed}";
     out property <string> user-secret: "\u{f21b}";
     out property <string> volume-high: "\u{f028}";
