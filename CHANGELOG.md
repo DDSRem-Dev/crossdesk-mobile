@@ -8,6 +8,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.5] - 2026-12-22
+
+### Added & Redesigned — Mobile Main UI & Remote Screen Previews (iOS & Android)
+- **Zero-Duplication Glacier Mist 3-Tab Shell**: Refactored iOS and Android home and settings flows into a clean 3-tab floating Liquid Glass pill dock (`设备`｜`连接`｜`我的`) that automatically adapts to a frosted left sidebar on tablets / wide screens (`>= 820pt/dp`), eliminating redundant buttons and menus while keeping all remote-session UI untouched.
+- **16:9 Remote Screen Previews in Both List & Card Views**:
+  - Default **Compact Device List** embeds a crisp `76×44` (16:9) live-saved remote desktop thumbnail with a corner OS emblem (falling back smoothly to Glacier Mist platform gradient + OS icon when no thumbnail is saved), plus instant search, `全部 / 在线 / ★ 收藏 / 自定义分组` filter pills, persisted favorites sorting (`Favorite+Online > Favorite+Offline > Online > Offline`), and native swipe/overflow actions.
+  - One-tap toggle (`⊞ / ☰`) switches to refined **2-Column 16:9 Preview Cards** with floating translucent top-left presence capsules; offline devices gently desaturate and dim their previews so online status is legible at a glance.
+- **Pure Quick Connect & 4-Category Settings Hub**: Dedicated `连接` tab with `远程控制 | 仅观看` mode switch, 3-3-3 auto-formatted ID/IP/domain input + inline `粘贴`, optional inline password, and `保存密码到本机`; streamlined `我的` tab with compact local ID copy card, single inline `自动 | 浅色 | 深色` appearance selector, and 4 non-overlapping sub-pages (`操控与画面`、`网络与服务器`、`隐私与安全`、`关于与更新`).
+
+### Synced — Upstream CrossDesk `v1.7.13-4`
+- **MiniRTC Submodule Upgrade (`0de9096e` → `c2119825`)**:
+  - Adaptive audio playout, shared file transfer pacing, improved video frame recovery & fallback RTX, idle desktop sharpening across codecs (HEVC/AV1/H264), multi-exit ICE checks, Apple socket address lengths, weak-network DTLS recovery, signaling server identity verification, and async log draining on shutdown.
+- **Manual Video Adaptation Preference (`画面偏好`: `帧率优先` / `画质优先` / `平衡`)**: Restored across macOS Desktop, Android, and iOS—including per-device settings and live switching inside both the standard controls and our custom UU Control Center Display drawer.
+- **Per-Device Remembered Microphone Sharing (`#1218`)**: Automatically remembers and restores microphone sharing per remote device across Desktop, Android, and iOS sessions when permission is already granted.
+- **Input, Session & Platform Fixes**:
+  - Preserves precise trackpad scrolling on iOS/iPadOS (`#1219`) and held Backspace/Delete key repeat on iPad hardware keyboards (`#1209`).
+  - Preserves physical keys and dead keys in macOS desktop window input (`#1214`), hides stale frames and times out unresponsive desktop sessions (`#1127`), recovers desktop sessions after direct ICE consent expires (`#1190`), limits concurrent incoming file transfers with rejection reporting, and clamps remote mouse wheel steps per action.
+- **macOS Desktop Baseline & Custom Features Preserved**: macOS desktop UI remains aligned cleanly with upstream `v1.7.13-4` (plus our self-hosted `DDSRem-Dev/crossdesk-mobile` updater, Ed25519 verification, and native macOS Show Desktop `CoreDockSendNotification`), alongside all mobile custom enhancements (Glacier Mist theme, 490 keymap presets, landscape left toolbar + right peripheral rail, persistent Android & macOS signing).
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.5` (`android_build=19`, `ios_build=20`, base semantic version `1.7.13`, artifact version `v1.7.13-5-<date>`).
+- Updated `apps/desktop/resources/release-notes.json` with upstream `1.7.13-4` release notes.
+
 ## [1.7.13.4] - 2026-12-20
 
 ### Synced — Upstream CrossDesk `v1.7.13-3`

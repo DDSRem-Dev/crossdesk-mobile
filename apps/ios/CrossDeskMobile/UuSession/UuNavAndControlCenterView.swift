@@ -612,10 +612,18 @@ struct UuNavAndControlCenterOverlay: View {
                     session.updateVideoSettings(frameRate: rates[idx])
                 }
 
-                Text("已启用自动画面调节：根据网络与编码负载动态平衡清晰度与帧率")
-                    .font(.system(size: 11))
-                    .foregroundStyle(UuColors.textSecondaryDark.opacity(0.85))
-                    .padding(.top, 2)
+                Text("画面偏好")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                let policies = VideoAdaptationPolicy.allCases
+                let prefIdx = policies.firstIndex(where: { $0.bridgeValue.rawValue == session.videoSettings.selection.preference }) ?? 1
+                segmentedRow(
+                    options: policies.map(\.title),
+                    selectedIndex: prefIdx,
+                    disabled: !canEdit
+                ) { idx in
+                    session.updateVideoSettings(preference: policies[idx].bridgeValue.rawValue)
+                }
 
                 if session.videoSettings.failed {
                     Button {

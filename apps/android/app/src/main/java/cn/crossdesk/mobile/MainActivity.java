@@ -157,7 +157,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     // 每次选择使用独立请求号，防止旧会话的迟到结果覆盖当前正在选择的文件。
     private int documentRequest,nextDocumentRequest=1000;
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
-    private RemoteVideoSettings videoSettings=new RemoteVideoSettings();
+    private RemoteVideoSettings videoSettings=new RemoteVideoSettings(1);
     private SharedPreferences sessionDefaults;
     private final android.os.Handler mainHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable videoSettingsTimeout;
@@ -2168,12 +2168,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 updateDisplayResolution(mode);
             }
             @Override public void onChangeVideoSetting(int field, int value) {
-                if (field != 0 && field != 1) return;
+                if (field < 0 || field > 2) return;
                 RemoteVideoSettings.Values old = MainActivity.this.videoSettings.selection;
                 RemoteVideoSettings.Values requested = new RemoteVideoSettings.Values(
                         field == 0 ? value : old.quality,
-                        field == 1 ? value : old.frameRate);
-                int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY : RemoteVideoSettings.SAVE_FRAME_RATE;
+                        field == 1 ? value : old.frameRate,
+                        field == 2 ? value : old.preference);
+                int saveFields = field == 0 ? RemoteVideoSettings.SAVE_QUALITY
+                        : field == 1 ? RemoteVideoSettings.SAVE_FRAME_RATE : RemoteVideoSettings.SAVE_PREFERENCE;
                 updateVideoSettings(requested, saveFields);
             }
             @Override public void onRetryVideoSettings() {
@@ -2400,7 +2402,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                             SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
                         if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                     }
-                    for (String key : new String[]{RemoteVideoSettings.DEFAULT_QUALITY,
+                    for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
                             RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
                         if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
                     }
@@ -2594,11 +2596,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 index -> defaults.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();
         panning.addView(edgeMode);
-        LinearLayout picture = section(content, L10n.tr("画面设置"), MobileUi.SETTINGS_CARD_RADIUS);
+        LinearLayout picture = section(content, L10n.tr("画面偏好"), MobileUi.SETTINGS_CARD_RADIUS);
         picture.setPadding(dp(14), dp(14), dp(14), dp(14));
+        RemoteVideoSettings videoDefaults = loadVideoDefaults(defaults);
+        picture.addView(text(L10n.tr("偏好模式"), 13, false));
+        ui.gap(picture, 7);
+        picture.addView(segments(RemoteVideoSettings.preferences(), videoDefaults.selection.preference, true,
+                index -> defaults.edit().putInt("videoPreference", index).apply()));
+        ui.gap(picture, 14);
         picture.addView(text(L10n.tr("画面质量"), 13, false));
         ui.gap(picture, 7);
-        RemoteVideoSettings videoDefaults = loadVideoDefaults(defaults);
         String[] qualities = {L10n.tr("低"), L10n.tr("中"), L10n.tr("高")};
         int recommended = videoDefaults.recommendedQuality;
         qualities[recommended] = L10n.format("{0}（推荐）", qualities[recommended]);
@@ -3124,6 +3131,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
         windowsUnlockChanged();
         if(session.isViewOnly()){if(uuSession!=null)uuSession.showViewOnlyNotice();else if(controls!=null)controls.showViewOnlyNotice();}
+        restoreMicrophoneIfReady();
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
@@ -3271,6 +3279,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
+            restoreMicrophoneIfReady();
         }
     }
     private void dismissWindowsUnlock() {
@@ -3340,9 +3349,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final int MICROPHONE_PERMISSION = 44;
     private NativeSession microphonePermissionSession;
     private long microphonePermissionRequest;
+    private void restoreMicrophoneIfReady() {
+        if (session != null && ready && foreground && !pictureInPictureUi && !isInPictureInPictureMode() &&
+                !isFinishing() && hasNetworkConsent()) session.restoreMicrophoneIfReady();
+    }
     private void toggleMicrophone() {
         if (session == null || !ready || !foreground || pictureInPictureUi) return;
-        if (session.microphonePending()) { session.stopMicrophone(); return; }
+        if (session.microphonePending()) { session.disableMicrophone(); return; }
         long request = session.beginMicrophone();
         if (request == 0) return;
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {

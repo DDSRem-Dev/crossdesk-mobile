@@ -1266,13 +1266,16 @@ private final class UuSentinelImeTextView: UITextView {
     private func forwardHardwarePresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
         guard isFirstResponder, window?.isKeyWindow == true,
               let session, let controller else { return presses }
-        return controller.handleHardwarePresses(presses, down: down) { usage in
+        return controller.handleHardwarePresses(presses, down: down) { key in
             guard markedTextRange == nil else { return false }
+            let usage = key.keyCode
             let kb = controller.physicalKeyboard
+            let plainDelete = usage.isDeleteKey &&
+                key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty
             let shortcut = kb.shortcutHeld
                 || usage == .keyboardLeftControl || usage == .keyboardRightControl
                 || usage == .keyboardLeftGUI || usage == .keyboardRightGUI
-            return session.prefersImeKeys || shortcut || kb.mapped(usage)
+            return session.prefersImeKeys || plainDelete || shortcut || kb.mapped(usage)
         }
     }
 

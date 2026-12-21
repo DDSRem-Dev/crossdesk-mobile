@@ -231,10 +231,12 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(onHover(_:)))
         addGestureRecognizer(hover)
 
-        let panScroll = UIPanGestureRecognizer(target: self, action: #selector(onIndirectScroll(_:)))
-        panScroll.allowedScrollTypesMask = .all
-        panScroll.maximumNumberOfTouches = 0
-        addGestureRecognizer(panScroll)
+        for mask: UIScrollTypeMask in [.continuous, .discrete] {
+            let panScroll = UIPanGestureRecognizer(target: self, action: #selector(onIndirectScroll(_:)))
+            panScroll.allowedScrollTypesMask = mask
+            panScroll.maximumNumberOfTouches = 0
+            addGestureRecognizer(panScroll)
+        }
     }
 
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
@@ -274,6 +276,27 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
     private var prevScrollTranslation: CGPoint = .zero
     @objc private func onIndirectScroll(_ gr: UIPanGestureRecognizer) {
         guard let controller else { return }
+        if let session, session.supportsPreciseWheel, !session.viewOnly,
+           gr.allowedScrollTypesMask == .continuous {
+            guard gr.state == .began || gr.state == .changed || gr.state == .ended else { return }
+            let translation = gr.translation(in: self)
+            let pointsPerUnit: CGFloat = 60.0 / 120.0
+            let dx = Int(-translation.x / pointsPerUnit)
+            let dy = Int(translation.y / pointsPerUnit)
+            let vp = controller.viewport
+            let u = Float(vp.cursorU)
+            let v = Float(vp.cursorV)
+            if dx != 0 {
+                session.sendScroll(x: u, y: v, delta: RemoteScrollDelta(vertical: false, amount: dx, precise: true))
+            }
+            if dy != 0 {
+                session.sendScroll(x: u, y: v, delta: RemoteScrollDelta(vertical: true, amount: dy, precise: true))
+            }
+            let remainder = CGPoint(x: translation.x + CGFloat(dx) * pointsPerUnit,
+                                    y: translation.y - CGFloat(dy) * pointsPerUnit)
+            gr.setTranslation(remainder, in: self)
+            return
+        }
         if gr.state == .began {
             prevScrollTranslation = .zero
         }

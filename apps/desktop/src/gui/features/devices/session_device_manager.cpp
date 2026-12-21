@@ -26,6 +26,7 @@
 #include "platform/linux/input/keyboard/keyboard_capturer.h"
 #include "platform/linux/input/mouse/mouse_controller.h"
 #include "platform/linux/screen_capturer/screen_capturer_linux.h"
+#include "platform/linux/x11_greeter.h"
 #endif
 #ifdef _WIN32
 #include <nlohmann/json.hpp>
@@ -266,6 +267,7 @@ int SessionDeviceManager::InitializeScreenCapturer() {
   }
   screen_capturer_->SetPrivacyController(&owner_.privacy_);
 #if defined(__linux__) && !defined(__OHOS__)
+  if (owner_.greeter_) static_cast<ScreenCapturerLinux*>(screen_capturer_)->RequireX11();
   static_cast<ScreenCapturerLinux*>(screen_capturer_)->SetWaylandShareEndedCallback([this] {
     // Order the failure with admissions, before PipeWire and portal cleanup.
     // Sampling on the next UI tick could include a controller that reconnected.
@@ -299,6 +301,9 @@ int SessionDeviceManager::InitializeScreenCapturer() {
           capture_restart_pending_ = true;
           return;
         }
+#if defined(__linux__) && !defined(__OHOS__)
+        if (owner_.greeter_ && !owner_.greeter_->Active()) return;
+#endif
         // Normal and secure desktop callbacks can overlap during handoff.
         std::lock_guard delivery_lock(capture_delivery_mutex_);
         const int fps = capture_frame_rate_.load(std::memory_order_relaxed);
@@ -1039,33 +1044,13 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     }
   }
 #endif
-  // Read the peer limits outside the subscription lock. New and unsupported
-  // viewers retain their requested cadence until they supply a positive limit.
-  const auto poll_time = std::chrono::steady_clock::now();
-  if (controllers.empty()) {
-    source_frame_limits_.clear();
-    next_source_limit_poll_ = {};
-  } else if (poll_time >= next_source_limit_poll_) {
-    next_source_limit_poll_ = poll_time + std::chrono::milliseconds(200);
-    source_frame_limits_.clear();
-    for (const auto& id : controllers) {
-      const int limit = owner_.WithController(
-          id, [](MiniRtcPeerPtr* peer, const std::string& wire) {
-            return MiniRtcGetVideoSourceFrameRateLimit(peer, wire.data(), wire.size());
-          });
-      if (limit > 0) source_frame_limits_.emplace(id, limit);
-    }
-  }
-  const int capture_rate =
-      owner_.preview_subscriptions_.CaptureFrameRate(controllers, source_frame_limits_);
+  const int capture_rate = owner_.preview_subscriptions_.CaptureFrameRate(controllers);
   // Decide on the device thread from the current controllers. Never hold
   // the connection lock across Stop(): the last frame callback also takes it.
 #ifdef __APPLE__
   if (screen_capturer_) {
-    // A transient bandwidth limit must not reconfigure the display mode.
     headless_display_.Update(owner_.config_center_->IsAutoVirtualDisplay(),
-                             capture_needed || owner_.screen_capturer_is_started_,
-                             owner_.preview_subscriptions_.CaptureFrameRate(controllers));
+                             capture_needed || owner_.screen_capturer_is_started_, capture_rate);
   }
 #endif
   bool allow_capture_start = true;

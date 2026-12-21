@@ -254,6 +254,7 @@ struct RemoteSessionView: View {
                             && fileSelection == nil && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && !session.windowsUnlockPrompt && session.windowsUnlockNotice == nil
                             && session.remoteUpdateMessage == nil,
+                        supportsPreciseWheel: session.supportsPreciseWheel,
                         captureKeyboard: !keyboardInputVisible || keyboardMode != .system,
                         swapCtrlAndCommand: session.keyboardProfile.isEmpty && session.swapCtrlAndCommand,
                         mappedTypingKeys: session.mappedTypingKeys,
@@ -294,10 +295,10 @@ struct RemoteSessionView: View {
                             mouseInput.position(x: x, y: y)
                             mouseInput.clickRight()
                         },
-                        scroll: { x, y, dx, dy in
+                        scroll: { x, y, delta in
                             mouseInput.position(x: x, y: y)
                             cursorPosition = CGPoint(x: CGFloat(x), y: CGFloat(y))
-                            session.sendScroll(x: x, y: y, deltaX: dx, deltaY: dy)
+                            session.sendScroll(x: x, y: y, delta: delta)
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -456,7 +457,8 @@ struct RemoteSessionView: View {
                 case 4: session.bridge.sendPointer(x: x, y: y, action: .rightUp)
                 case 5: session.bridge.sendPointer(x: x, y: y, action: .middleDown)
                 case 6: session.bridge.sendPointer(x: x, y: y, action: .middleUp)
-                case 7: session.sendScroll(x: x, y: y, deltaX: 0, deltaY: wheel)
+                case 7:
+                    session.sendScroll(x: x, y: y, delta: RemoteScrollDelta(vertical: true, amount: wheel, precise: false))
                 default: break
                 }
             }
@@ -1374,7 +1376,7 @@ private struct RemoteComputerKeyboard: View {
     let fullKeyboard: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var deleteRepeat: (code: UInt, task: Task<Void, Never>)?
+    @State private var deleteRepeat: RemoteDeleteRepeat?
     @StateObject private var feedback = RemoteKeyboardFeedback()
     let switchKeyboard: () -> Void
     let showShortcuts: () -> Void
@@ -1533,18 +1535,13 @@ private struct RemoteComputerKeyboard: View {
         activeModifiers.removeAll()
         feedback.keyPressed()
         session.sendKeyChord(code, modifiers: modifiers)
-        let task = Task { @MainActor [session] in
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            while !Task.isCancelled {
-                session.sendKeyChord(code, modifiers: modifiers)
-                try? await Task.sleep(nanoseconds: 60_000_000)
-            }
+        deleteRepeat = RemoteDeleteRepeat(code: code) { [session] in
+            session.sendKeyChord(code, modifiers: modifiers)
         }
-        deleteRepeat = (code, task)
     }
 
     private func stopDeleteRepeat() {
-        deleteRepeat?.task.cancel()
+        deleteRepeat?.cancel()
         deleteRepeat = nil
     }
 
@@ -2658,6 +2655,12 @@ private struct FloatingVideoSettings: View {
                        values: session.videoSettings.frameRates, selection: Binding(
                         get: { session.videoSettings.selection.frameRate },
                         set: { session.updateVideoSettings(frameRate: $0) }
+                       ))
+            settingRow(NSLocalizedString("画面偏好", comment: ""), options: VideoAdaptationPolicy.allCases.map(\.title),
+                       values: VideoAdaptationPolicy.allCases.map { $0.bridgeValue.rawValue },
+                       selection: Binding(
+                        get: { session.videoSettings.selection.preference },
+                        set: { session.updateVideoSettings(preference: $0) }
                        ))
         }
         .padding(.vertical, 2)

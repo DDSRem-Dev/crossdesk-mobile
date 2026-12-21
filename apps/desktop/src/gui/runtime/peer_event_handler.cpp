@@ -423,6 +423,12 @@ void PeerEventHandler::OnSignalStatus(MiniRtcSignalStatus status, const char* us
   }
 }
 
+void PeerEventHandler::OnIceFailure(MiniRtcIceFailure failure, const char* id,
+                                    size_t size, void* context) {
+  // For ID viewers a classified failure replaces the generic Failed callback.
+  DispatchConnectionStatus(MiniRtcConnectionFailed, id, size, context, 0, failure);
+}
+
 void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
                                           const char* user_id, size_t size,
                                           void* context) {
@@ -449,17 +455,19 @@ void PeerEventHandler::OnConnectionStatus(MiniRtcConnectionStatus status,
 void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
                                                 const char* user_id,
                                                 const size_t user_id_size,
-                                                void* user_data, int64_t connected_at) {
+                                                void* user_data, int64_t connected_at,
+                                                MiniRtcIceFailure failure) {
   auto* handler = static_cast<PeerEventHandler*>(user_data);
   if (!handler) return;
   auto callback = handler->EnterCallback();
   if (!callback) return;
-  handler->ProcessConnectionStatus(status, handler->ConnectionKey(user_id, user_id_size), connected_at);
+  handler->ProcessConnectionStatus(status, handler->ConnectionKey(user_id, user_id_size),
+                                   connected_at, failure);
 }
 
 void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
                                                 const std::string& remote_id,
-                                                int64_t connected_at) {
+                                                int64_t connected_at, MiniRtcIceFailure failure) {
   auto* handler = this;
   auto* runtime = &owner_;
   const bool disconnected = status == MiniRtcConnectionDisconnected ||
@@ -487,15 +495,6 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
   if (!props) {
     if (status == MiniRtcConnectionConnected) {
       if (!runtime->BeginControllerTrust(remote_id, handler)) return;
-      // Set the sender policy before capture starts, including for legacy
-      // controllers that never send a live video settings request.
-      if (!runtime->UsesHostMirror(remote_id)) {
-        const auto wire_id = handler->WireId(remote_id);
-        const auto preview = runtime->preview_subscriptions_.Get(remote_id);
-        if (!PreviewSubscriptions::ApplyVideoMinimums(
-                handler->BoundPeer(runtime->peer_), wire_id, preview))
-          LOG_WARN("Could not set desktop video minimums");
-      }
       if (connected_at <= 0) connected_at = std::time(nullptr);
       runtime->BeginDisplayResolutionStartup(remote_id, handler);
     } else {
@@ -608,7 +607,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
           props->gallery_video_latency_->Reset();
           props->gallery_frame_timing_ = {};
         }
-        props->traversal_mode_ = MiniRtcTraversalUnknown;
+        const auto last_path = props->traversal_mode_.exchange(MiniRtcTraversalUnknown);
         props->enable_mouse_control_ = false;
         props->display_windows_supported_ = false;
         props->display_input_supported_ = false;
@@ -701,6 +700,14 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
 
         if (status == MiniRtcConnectionClosed) {
           props->remote_close_pending_.store(true, std::memory_order_release);
+        } else if (status == MiniRtcConnectionFailed && props->was_connected_) {
+          // Publish after retiring input, audio and video. A path report alone
+          // can offer a manual retry, but never authorizes an automatic Join.
+          using Retry = GuiRuntime::RemoteSession::DirectRetry;
+          if (failure == MiniRtcIceFailureDirectConsentExpired)
+            props->direct_retry_ = Retry::ConsentExpired;
+          else if (last_path == MiniRtcTraversalP2P)
+            props->direct_retry_ = Retry::Manual;
         }
 
         break;
@@ -835,6 +842,9 @@ void PeerEventHandler::OnNetStatusReport(
   if (!net_traffic_stats) {
     return;
   }
+
+  if (props->peer_events_.get() == handler)
+    props->stream_liveness_.Observe(*net_traffic_stats);
 
   // only display client side net status if connected to itself
   if (!(runtime->peer_reserved_ && !strstr(client_id, "C-"))) {

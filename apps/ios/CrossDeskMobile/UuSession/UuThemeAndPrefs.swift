@@ -483,6 +483,7 @@ final class UuPrefsStore: ObservableObject {
 }
 
 /// SwiftUI coordinator driving UuSessionBridge, wakeup timer, haptics, and outbound wire dispatch.
+@MainActor
 final class UuSessionController: ObservableObject {
     static let modeNormalTouch = 0
     static let modeNormalPointer = 1
@@ -517,7 +518,7 @@ final class UuSessionController: ObservableObject {
     private let hapticGen = UIImpactFeedbackGenerator(style: .light)
     private var gcObservers: [NSObjectProtocol] = []
 
-    static func nowMs() -> Int64 {
+    nonisolated static func nowMs() -> Int64 {
         Int64(ProcessInfo.processInfo.systemUptime * 1000.0)
     }
 
@@ -560,9 +561,8 @@ final class UuSessionController: ObservableObject {
         dispatchBatch(bridge.syncRemoteCursorU(Float(pos.x), v: Float(pos.y)))
     }
 
-    @MainActor
     func handleHardwarePresses(_ presses: Set<UIPress>, down: Bool,
-                               allowNewPress: (UIKeyboardHIDUsage) -> Bool = { _ in true }) -> Set<UIPress> {
+                               allowNewPress: (UIKey) -> Bool = { _ in true }) -> Set<UIPress> {
         guard let session, session.isConnected, !session.viewOnly else {
             if !down { physicalKeyboard.releaseAll() }
             return presses
@@ -868,13 +868,15 @@ final class UuSessionController: ObservableObject {
                      Notification.Name.GCMouseDidDisconnect,
                      Notification.Name.GCKeyboardDidConnect,
                      Notification.Name.GCKeyboardDidDisconnect] {
-            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                guard let self else { return }
-                if name == .GCMouseDidDisconnect || name == .GCKeyboardDidDisconnect {
-                    self.physicalKeyboard.releaseAll()
-                    self.dispatchBatch(self.bridge.onDeviceDisconnected(1))
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if name == .GCMouseDidDisconnect || name == .GCKeyboardDidDisconnect {
+                        self.physicalKeyboard.releaseAll()
+                        self.dispatchBatch(self.bridge.onDeviceDisconnected(1))
+                    }
+                    self.refreshConnectedPeripherals()
                 }
-                self.refreshConnectedPeripherals()
             }
             gcObservers.append(token)
         }
@@ -897,32 +899,32 @@ final class UuSessionController: ObservableObject {
     private func bindGCMouse(_ mouse: GCMouse) {
         guard let input = mouse.mouseInput else { return }
         input.mouseMovedHandler = { [weak self] _, dx, dy in
-            guard let self else { return }
             // GCMouse dy is positive-up; screen/desktop dy is positive-down
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(0, deviceId: 1, a: dx, b: -dy, flag: true))
             }
         }
         input.leftButton.pressedChangedHandler = { [weak self] _, _, pressed in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 1, b: 0, flag: pressed))
             }
         }
         input.rightButton?.pressedChangedHandler = { [weak self] _, _, pressed in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 2, b: 0, flag: pressed))
             }
         }
         input.middleButton?.pressedChangedHandler = { [weak self] _, _, pressed in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(1, deviceId: 1, a: 3, b: 0, flag: pressed))
             }
         }
         input.scroll.valueChangedHandler = { [weak self] _, xValue, yValue in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(2, deviceId: 1, a: xValue, b: yValue, flag: false))
             }
