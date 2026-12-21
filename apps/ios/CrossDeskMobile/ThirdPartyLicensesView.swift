@@ -88,8 +88,6 @@ struct ThirdPartyLicensesView: View {
                         ? "\(appUpdates.currentVersion) (Build \(appUpdates.currentBuild))"
                         : appUpdates.currentVersion
                 )
-                Button(NSLocalizedString("复制诊断 ID", comment: "")) { session.copyDiagnostics(lastFailure: false) }
-                Button(NSLocalizedString("复制最近故障信息", comment: "")) { session.copyDiagnostics(lastFailure: true) }
                 if appUpdates.updateAvailable, let releaseURL = appUpdates.releaseURL {
                     Link(destination: releaseURL) {
                         HStack {

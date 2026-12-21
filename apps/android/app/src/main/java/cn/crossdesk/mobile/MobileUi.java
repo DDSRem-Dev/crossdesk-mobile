@@ -244,6 +244,104 @@ final class MobileUi {
                     gear.close(); c.drawPath(gear, paint); c.drawCircle(12, 12, 3.2f, paint); break;
                 case "envelope":
                     c.drawRoundRect(2, 5, 22, 19, 2.5f, 2.5f, paint); path(c, 3, 6, 12, 13, 21, 6); break;
+                case "bell":
+                    Path bell = new Path();
+                    bell.moveTo(6, 16);
+                    bell.lineTo(6, 10.5f);
+                    bell.arcTo(6, 4.5f, 18, 16.5f, 180, 180, false);
+                    bell.lineTo(18, 16);
+                    bell.lineTo(20, 18.5f);
+                    bell.lineTo(4, 18.5f);
+                    bell.close();
+                    c.drawPath(bell, paint);
+                    c.drawArc(9.5f, 18.5f, 14.5f, 22, 0, 180, false, paint);
+                    break;
+                case "bolt":
+                    path(c, 13.5f, 2.5f, 5.5f, 13.5f, 11.5f, 13.5f, 10.5f, 21.5f, 18.5f, 10.5f, 12.5f, 10.5f, 13.5f, 2.5f);
+                    break;
+                case "user":
+                    c.drawCircle(12, 8.2f, 3.8f, paint);
+                    c.drawArc(4.5f, 14.5f, 19.5f, 25f, 190, 160, false, paint);
+                    break;
+                case "search":
+                    c.drawCircle(10.5f, 10.5f, 6.5f, paint);
+                    c.drawLine(15.3f, 15.3f, 20.5f, 20.5f, paint);
+                    break;
+                case "grid":
+                    c.drawRoundRect(3.5f, 3.5f, 10.2f, 10.2f, 1.8f, 1.8f, paint);
+                    c.drawRoundRect(13.8f, 3.5f, 20.5f, 10.2f, 1.8f, 1.8f, paint);
+                    c.drawRoundRect(3.5f, 13.8f, 10.2f, 20.5f, 1.8f, 1.8f, paint);
+                    c.drawRoundRect(13.8f, 13.8f, 20.5f, 20.5f, 1.8f, 1.8f, paint);
+                    break;
+                case "list":
+                    c.drawLine(8, 6.5f, 20.5f, 6.5f, paint);
+                    c.drawLine(8, 12f, 20.5f, 12f, paint);
+                    c.drawLine(8, 17.5f, 20.5f, 17.5f, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawCircle(4.5f, 6.5f, 1.25f, paint);
+                    c.drawCircle(4.5f, 12f, 1.25f, paint);
+                    c.drawCircle(4.5f, 17.5f, 1.25f, paint);
+                    break;
+                case "star":
+                case "star_filled":
+                    Path star = new Path();
+                    for (int i = 0; i < 10; i++) {
+                        double a = Math.toRadians(i * 36 - 90);
+                        float r = (i % 2 == 0) ? 9.5f : 4.2f;
+                        float sx = 12 + r * (float) Math.cos(a);
+                        float sy = 12.2f + r * (float) Math.sin(a);
+                        if (i == 0) star.moveTo(sx, sy); else star.lineTo(sx, sy);
+                    }
+                    star.close();
+                    if (name.equals("star_filled")) paint.setStyle(Paint.Style.FILL);
+                    c.drawPath(star, paint);
+                    break;
+                case "network":
+                    c.drawCircle(12, 12, 9, paint);
+                    c.drawOval(8, 3, 16, 21, paint);
+                    c.drawLine(3.3f, 9.2f, 20.7f, 9.2f, paint);
+                    c.drawLine(3.3f, 14.8f, 20.7f, 14.8f, paint);
+                    break;
+                case "shield":
+                    Path shield = new Path();
+                    shield.moveTo(12, 2.5f);
+                    shield.lineTo(19.5f, 5.5f);
+                    shield.lineTo(19.5f, 12.0f);
+                    shield.quadTo(19.5f, 18.0f, 12, 21.5f);
+                    shield.quadTo(4.5f, 18.0f, 4.5f, 12.0f);
+                    shield.lineTo(4.5f, 5.5f);
+                    shield.close();
+                    c.drawPath(shield, paint);
+                    break;
+                case "info":
+                    c.drawCircle(12, 12, 9, paint);
+                    c.drawLine(12, 11, 12, 16.5f, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawCircle(12, 7.6f, 1.15f, paint);
+                    break;
+                case "palette":
+                    c.drawCircle(12, 12, 9, paint);
+                    c.drawLine(12, 3, 12, 21, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawArc(3, 3, 21, 21, -90, 180, true, paint);
+                    break;
+                case "laptop":
+                    c.drawRoundRect(4, 4.5f, 20, 16, 1.8f, 1.8f, paint);
+                    path(c, 2, 19.5f, 22, 19.5f);
+                    break;
+                case "terminal":
+                    c.drawRoundRect(3, 4.5f, 21, 19.5f, 2.4f, 2.4f, paint);
+                    path(c, 7, 9.5f, 10.5f, 12, 7, 14.5f);
+                    c.drawLine(12.5f, 14.5f, 17, 14.5f, paint);
+                    break;
+                case "phone":
+                    c.drawRoundRect(6.5f, 2.5f, 17.5f, 21.5f, 2.4f, 2.4f, paint);
+                    c.drawLine(10.5f, 18.5f, 13.5f, 18.5f, paint);
+                    break;
+                case "copy":
+                    c.drawRoundRect(8.5f, 8.5f, 20, 20, 2, 2, paint);
+                    path(c, 15.5f, 8.5f, 15.5f, 5, 5, 5, 5, 15.5f, 8.5f, 15.5f);
+                    break;
                 case "history":
                     c.drawArc(4, 4, 21, 21, 215, 315, false, paint); path(c, 3, 4, 3, 10, 9, 10); path(c, 12, 7, 12, 13, 16, 15); break;
                 case "back": path(c, 15, 4, 7, 12, 15, 20); break;

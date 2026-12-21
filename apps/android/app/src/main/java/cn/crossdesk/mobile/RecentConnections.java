@@ -132,6 +132,20 @@ final class RecentConnections {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;
     }
+    static boolean isFavorite(JSONObject item) {
+        return item != null && item.optBoolean("favorite");
+    }
+    void setFavorite(String server, String id, boolean favorite) {
+        JSONArray records = list(server);
+        JSONObject item = find(records, id);
+        if (item == null) return;
+        try {
+            item.put("favorite", favorite);
+        } catch (JSONException error) {
+            throw new IllegalStateException(error);
+        }
+        preferences.edit().putString(key(server), records.toString()).apply();
+    }
     static Set<String> groups(JSONObject item) {
         Set<String> names = new TreeSet<>();
         JSONArray groups = item.optJSONArray("groups");

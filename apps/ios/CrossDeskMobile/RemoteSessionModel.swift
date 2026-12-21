@@ -1493,7 +1493,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
     }
 
-    func editRecentConnection(_ id: String, alias: String? = nil, groups: [String]? = nil) {
+    func editRecentConnection(_ id: String, alias: String? = nil, groups: [String]? = nil, favorite: Bool? = nil) {
         guard let index = recentConnections.firstIndex(where: { $0.id == id }) else { return }
         if let alias {
             recentConnections[index].alias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1501,6 +1501,15 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if let groups {
             recentConnections[index].groups = Array(Set(groups)).sorted()
         }
+        if let favorite {
+            recentConnections[index].favorite = favorite
+        }
+        history.save(recentConnections)
+    }
+
+    func toggleRecentFavorite(_ id: String) {
+        guard let index = recentConnections.firstIndex(where: { $0.id == id }) else { return }
+        recentConnections[index].favorite.toggle()
         history.save(recentConnections)
     }
 
@@ -1615,7 +1624,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             thumbnailFileName: previous?.thumbnailFileName,
             platform: remoteHostInfoReceived ? remotePlatform : (previous?.platform ?? .unknown),
             alias: previous?.alias ?? "",
-            groups: previous?.groups ?? []
+            groups: previous?.groups ?? [],
+            favorite: previous?.favorite ?? false
         )
         connection.usesLegacyPassword = previous?.usesLegacyPassword
         connection.credentialRef = ref

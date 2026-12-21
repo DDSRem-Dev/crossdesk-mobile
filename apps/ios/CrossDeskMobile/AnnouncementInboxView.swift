@@ -2,33 +2,41 @@ import SwiftUI
 
 struct AnnouncementBadge: View {
     @ObservedObject var inbox: AnnouncementInbox
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                Image(systemName: "envelope")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(LGColors.inkPrimary)
-            } else {
-                Image(systemName: "envelope")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(LGColors.inkPrimary)
-                    .frame(width: 38, height: 38)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay { Circle().strokeBorder(LGColors.glassBorder, lineWidth: 0.6) }
+        let isDark = (colorScheme == .dark)
+        Image(systemName: inbox.state.unread > 0 ? "bell.badge" : "bell")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(LGColors.inkPrimary)
+            .frame(width: 38, height: 38)
+            .background {
+                if reduceTransparency {
+                    Circle().fill(LGColors.insetCardSolid)
+                } else if #available(iOS 26.0, *) {
+                    Color.clear
+                        .glassEffect(.regular.interactive(), in: Circle())
+                } else {
+                    Circle().fill(.ultraThinMaterial)
+                    Circle().fill(isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.72))
+                }
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            if inbox.state.unread > 0 {
-                Text(inbox.state.unread > 99 ? "99+" : "\(inbox.state.unread)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 4)
-                    .frame(minWidth: 16, minHeight: 16)
-                    .background(LGColors.coral, in: Capsule())
-                    .offset(x: 6, y: -5)
+            .overlay {
+                Circle().strokeBorder(LGColors.glassBorder, lineWidth: 0.65)
             }
-        }
+            .overlay(alignment: .topTrailing) {
+                if inbox.state.unread > 0 {
+                    Text(inbox.state.unread > 99 ? "99+" : "\(inbox.state.unread)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(LGColors.coral, in: Capsule())
+                        .offset(x: 4, y: -4)
+                }
+            }
+            .contentShape(Circle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(NSLocalizedString("通知公告", comment: ""))
             .accessibilityValue(inbox.state.unread > 0 ? String(format: NSLocalizedString("%1$@ 条未读", comment: ""), String(describing: inbox.state.unread)) : NSLocalizedString("无未读公告", comment: ""))

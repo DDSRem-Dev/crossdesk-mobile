@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 enum MobileLayout {
-    static let twoColumnBreakpoint: CGFloat = 900
-    static let homeMaximumWidth: CGFloat = 1200
+    static let sidebarBreakpoint: CGFloat = 820
+    static let homeMaximumWidth: CGFloat = 1120
     static let readableMaximumWidth: CGFloat = 720
 }
 
@@ -26,8 +26,43 @@ extension View {
     }
 }
 
+enum HomeTab: String, CaseIterable, Identifiable, Hashable {
+    case devices
+    case connect
+    case profile
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .devices: return NSLocalizedString("设备", comment: "")
+        case .connect: return NSLocalizedString("连接", comment: "")
+        case .profile: return NSLocalizedString("我的", comment: "")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .devices: return "desktopcomputer"
+        case .connect: return "bolt.fill"
+        case .profile: return "person.crop.circle"
+        }
+    }
+}
+
+enum DeviceFilter: Hashable {
+    case all
+    case online
+    case favorites
+    case ungrouped
+    case group(String)
+}
+
 enum HomeDestination: Hashable {
-    case settings
+    case controlsSettings(deviceID: String)
+    case networkSettings
+    case privacySettings
+    case aboutSettings
     case announcements
     case announcement(AnnouncementSelection)
 }
@@ -36,6 +71,7 @@ struct ContentView: View {
     @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var session: RemoteSessionModel
+    @State private var navigationPath = NavigationPath()
 
     var body: some View {
         Group {
@@ -43,23 +79,28 @@ struct ContentView: View {
                 UuRemoteSessionView(session: session)
                     .transition(.opacity)
             } else {
-                NavigationStack {
-                    ConnectionHomeView(session: session)
-                        .navigationTitle("")
-                        .navigationBarTitleDisplayMode(.inline)
-                        // Keep inbox and detail in the same value-based stack.
-                        // Mixing an isPresented inbox with a value-based detail
-                        // can reinsert the inbox above the detail on updates.
-                        .navigationDestination(for: HomeDestination.self) { destination in
-                            switch destination {
-                            case .settings:
-                                ServerSettingsView(session: session)
-                            case .announcements:
-                                AnnouncementInboxView(session: session, inbox: session.announcements)
-                            case .announcement(let selection):
-                                AnnouncementDetailView(inbox: session.announcements, selection: selection)
-                            }
+                NavigationStack(path: $navigationPath) {
+                    MainHomeShellView(session: session) { destination in
+                        navigationPath.append(destination)
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+                    // Keep inbox, detail, and categorized settings in one value-based stack.
+                    .navigationDestination(for: HomeDestination.self) { destination in
+                        switch destination {
+                        case .controlsSettings(let deviceID):
+                            ControlsAndDisplaySettingsView(session: session, initialDeviceID: deviceID)
+                        case .networkSettings:
+                            NetworkServerSettingsView(session: session)
+                        case .privacySettings:
+                            PrivacySecuritySettingsView(session: session)
+                        case .aboutSettings:
+                            ThirdPartyLicensesView(session: session)
+                        case .announcements:
+                            AnnouncementInboxView(session: session, inbox: session.announcements)
+                        case .announcement(let selection):
+                            AnnouncementDetailView(inbox: session.announcements, selection: selection)
                         }
+                    }
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .transition(.opacity)
@@ -197,167 +238,113 @@ private struct KeyboardDismissTapView: UIViewRepresentable {
     }
 }
 
-private struct HomeScrollBounds: UIViewRepresentable {
-    final class Marker: UIView {
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil else { return }
-            // Only the enclosing home scroll view should stop at its bounds.
-            var ancestor = superview
-            while let view = ancestor {
-                if let scrollView = view as? UIScrollView {
-                    scrollView.bounces = false
-                    return
-                }
-                ancestor = view.superview
-            }
-        }
-    }
-
-    func makeUIView(context: Context) -> Marker { Marker() }
-    func updateUIView(_ view: Marker, context: Context) {}
+private func formatGroupedID(_ value: String) -> String {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.count <= 9, trimmed.allSatisfy({ $0.isNumber }) else { return value }
+    let digits = Array(trimmed)
+    return stride(from: 0, to: digits.count, by: 3)
+        .map { start in String(digits[start..<min(start + 3, digits.count)]) }
+        .joined(separator: " ")
 }
 
-private struct ConnectionHomeView: View {
+private func platformSymbol(for platform: RemoteHostPlatform) -> String {
+    switch platform {
+    case .windows: return "desktopcomputer"
+    case .macos: return "laptopcomputer"
+    case .linux: return "terminal.fill"
+    case .ios: return "iphone"
+    case .android, .harmonyos: return "candybarphone"
+    case .unknown: return "display"
+    }
+}
+
+private func platformAccentColor(for platform: RemoteHostPlatform) -> Color {
+    switch platform {
+    case .windows: return LGColors.blue
+    case .macos: return LGColors.violet
+    case .linux: return LGColors.amber
+    case .ios, .android, .harmonyos: return LGColors.emerald
+    case .unknown: return LGColors.cyan
+    }
+}
+
+// MARK: - Root 3-Tab Shell (Floating Bottom Pill Dock on Phone / Left Glass Sidebar on Tablet)
+
+private struct MainHomeShellView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
-    @FocusState private var remoteIDFocused: Bool
+    let navigate: (HomeDestination) -> Void
+
+    @AppStorage("crossdesk.mobile.home_device_view_cards") private var deviceViewCards = false
+    @State private var selectedTab: HomeTab = .devices
     @State private var passwordPromptVisible = false
     @State private var promptRemoteID = ""
     @State private var promptViewOnly = false
     @State private var replacementKey: String?
     @State private var promptPassword = ""
     @State private var promptRememberPassword = false
-    @State private var groupFilter: String?
+    @State private var searchQuery = ""
+    @State private var activeFilter: DeviceFilter = .all
     @State private var groupDevice: RecentConnection?
     @State private var passwordEdit: RecentPasswordEdit?
+    @State private var renamingDevice: RecentConnection?
+    @State private var renameDraft = ""
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
-
-    @Environment(\.colorScheme) private var colorScheme
-    private var connectionAccent: Color { LGColors.blue }
-    private var connectionAccentEnd: Color { LGColors.blueDeep }
-
-    private var trimmedRemoteID: String {
-        session.remoteID.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var groupedRemoteID: Binding<String> {
-        Binding(
-            get: { formatRemoteID(session.remoteID) },
-            set: { value in
-                session.remoteID = value.allSatisfy { $0.isNumber || $0 == " " } ? value.replacingOccurrences(of: " ", with: "") : value
-            }
-        )
-    }
-
-    private var signalIsConnected: Bool { session.signalConnected }
-    private var signalHasError: Bool { session.signalHasError }
-
-    private var signalTint: Color {
-        if signalIsConnected { return LGColors.emerald }
-        if signalHasError { return LGColors.coral }
-        return LGColors.amber
-    }
-
-    private var signalSymbol: String {
-        if signalIsConnected { return "checkmark.circle.fill" }
-        if signalHasError { return "exclamationmark.triangle.fill" }
-        return "arrow.triangle.2.circlepath"
-    }
-
-    private func recentConnectionColumns(windowWidth: CGFloat) -> [GridItem] {
-        if windowWidth >= 600 {
-            return [GridItem(.adaptive(minimum: 180), spacing: 12, alignment: .top)]
-        }
-        return [
-            GridItem(.flexible(), spacing: 12, alignment: .top),
-            GridItem(.flexible(), spacing: 12, alignment: .top)
-        ]
-    }
 
     private var recentGroups: [String] {
         Set(session.recentConnections.flatMap(\.groups)).sorted()
     }
 
-    private var orderedRecentConnections: [RecentConnection] {
-        session.recentConnections.enumerated()
-            .filter { entry in
-                guard let groupFilter else { return true }
-                return groupFilter.isEmpty ? entry.element.groups.isEmpty : entry.element.groups.contains(groupFilter)
-            }
-            .sorted { lhs, rhs in
-                let lhsOnline = session.isRecentConnectionOnline(lhs.element)
-                let rhsOnline = session.isRecentConnectionOnline(rhs.element)
-                if lhsOnline != rhsOnline { return lhsOnline }
-                return lhs.offset < rhs.offset
-            }
-            .map(\.element)
+    private var signalTint: Color {
+        if session.signalConnected { return LGColors.emerald }
+        if session.signalHasError { return LGColors.coral }
+        return LGColors.amber
     }
 
     var body: some View {
         ZStack {
-            LGAuroraBackground(preset: .brandBlue)
+            LGAuroraBackground(preset: selectedTab == .profile ? .substageIndigo : .brandBlue)
 
             GeometryReader { proxy in
-                let isWide = proxy.size.width >= MobileLayout.twoColumnBreakpoint
-                // AnyLayout keeps the fields, focus and scroll view alive when
-                // rotation or iPad multitasking crosses the layout breakpoint.
-                let layout = isWide
-                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
-                    : AnyLayout(VStackLayout(spacing: 20))
+                let isWide = proxy.size.width >= MobileLayout.sidebarBreakpoint
 
-                ScrollView(.vertical) {
-                    layout {
-                        remoteConnectionPanel
-                            .frame(width: isWide ? 360 : nil)
-                        recentConnectionsPanel(windowWidth: proxy.size.width)
-                            .id(session.history.key)
-                            .alert(NSLocalizedString("删除分组", comment: ""),
-                                   isPresented: Binding(get: { groupToDelete != nil },
-                                                        set: { if !$0 { groupToDelete = nil } }),
-                                   presenting: groupToDelete) { group in
-                                Button(NSLocalizedString("删除", comment: ""), role: .destructive) {
-                                    session.deleteGroup(group.name, in: group.history)
-                                }
-                                Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
-                            } message: { group in
-                                Text(verbatim: group.name + "\n" + NSLocalizedString("组内设备和连接记录将保留。", comment: ""))
+                if isWide {
+                    HStack(spacing: 0) {
+                        TabletGlassSidebar(
+                            selectedTab: $selectedTab,
+                            signalStatus: session.signalStatus,
+                            signalTint: signalTint,
+                            hasUpdate: appUpdates.updateAvailable,
+                            hasNetworkConsent: session.hasNetworkConsent,
+                            onTapStatus: {
+                                if !session.hasNetworkConsent { session.showPrivacyNotice() }
                             }
-                            .frame(maxHeight: .infinity)
+                        )
+                        activeTabBody(isWide: true, windowWidth: proxy.size.width - 216, bottomInset: 20)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: MobileLayout.homeMaximumWidth)
-                    // Short multitasking windows and the onscreen keyboard
-                    // must not squeeze the recent list below a usable height.
-                    .frame(height: max(isWide ? 260 : 420, proxy.size.height - 36),
-                           alignment: .top)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 12)
-                    .padding(.bottom, 16)
-                    .background {
-                        HomeScrollBounds().allowsHitTesting(false)
+                } else {
+                    ZStack(alignment: .bottom) {
+                        activeTabBody(isWide: false, windowWidth: proxy.size.width, bottomInset: 92)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        FloatingGlassTabDock(
+                            selectedTab: $selectedTab,
+                            hasUpdate: appUpdates.updateAvailable
+                        )
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, max(10, proxy.safeAreaInsets.bottom > 0 ? 4 : 12))
                     }
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
 
             if session.isConnecting {
                 connectionProgressOverlay
             }
-
-        }
-        .toolbar {
-            if #available(iOS 26.0, *) {
-                navigationToolbar.sharedBackgroundVisibility(.hidden)
-            } else {
-                navigationToolbar
-            }
         }
         .background {
-            KeyboardDismissTapView {
-                remoteIDFocused = false
-            }
-            .allowsHitTesting(false)
+            KeyboardDismissTapView { }
+                .allowsHitTesting(false)
         }
         .sheet(isPresented: $passwordPromptVisible) {
             PasswordPromptView(remoteID: promptRemoteID,
@@ -367,7 +354,8 @@ private struct ConnectionHomeView: View {
                 passwordPromptVisible = false
                 session.remoteID = promptRemoteID
                 session.connect(password: promptPassword,
-                                rememberPassword: promptRememberPassword, viewOnly: promptViewOnly,
+                                rememberPassword: promptRememberPassword,
+                                viewOnly: promptViewOnly,
                                 replacement: replacementKey)
             }
             .presentationDetents([.height(340)])
@@ -376,7 +364,11 @@ private struct ConnectionHomeView: View {
         .onValueChange(of: session.requestedPasswordPrompt) { prompt in
             guard let prompt else { return }
             session.requestedPasswordPrompt = nil
-            connectOrPromptForPassword(for: prompt.target, viewOnly: session.viewOnly, replacement: prompt.expectedKey)
+            connectOrPromptForPassword(for: prompt.target,
+                                       inlinePassword: nil,
+                                       rememberInline: false,
+                                       viewOnly: session.viewOnly,
+                                       replacement: prompt.expectedKey)
         }
         .sheet(item: $groupDevice) { device in
             RecentGroupEditor(device: device, groups: recentGroups) { groups in
@@ -390,20 +382,33 @@ private struct ConnectionHomeView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .onValueChange(of: session.history) { _ in
-            passwordPromptVisible = false
-            promptRemoteID = ""
-            promptPassword = ""
-            promptRememberPassword = false
-            groupFilter = nil
-            groupDevice = nil
-            passwordEdit = nil
-            groupToDelete = nil
-        }
-        .onValueChange(of: recentGroups) { groups in
-            if let groupFilter, !groupFilter.isEmpty, !groups.contains(groupFilter) {
-                self.groupFilter = nil
+        .alert(NSLocalizedString("修改名称", comment: ""), isPresented: Binding(
+            get: { renamingDevice != nil },
+            set: { if !$0 { renamingDevice = nil } }
+        )) {
+            TextField(renamingDevice?.hostName ?? "", text: $renameDraft)
+            Button(NSLocalizedString("取消", comment: ""), role: .cancel) { renamingDevice = nil }
+            Button(NSLocalizedString("保存", comment: "")) {
+                if let device = renamingDevice {
+                    session.editRecentConnection(device.id, alias: renameDraft)
+                }
+                renamingDevice = nil
             }
+        } message: {
+            if let device = renamingDevice {
+                Text(device.remoteID.contains(":") ? device.remoteID : "ID \(device.remoteID)")
+            }
+        }
+        .alert(NSLocalizedString("删除分组", comment: ""),
+               isPresented: Binding(get: { groupToDelete != nil },
+                                    set: { if !$0 { groupToDelete = nil } }),
+               presenting: groupToDelete) { group in
+            Button(NSLocalizedString("删除", comment: ""), role: .destructive) {
+                session.deleteGroup(group.name, in: group.history)
+            }
+            Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
+        } message: { group in
+            Text(verbatim: group.name + "\n" + NSLocalizedString("组内设备和连接记录将保留。", comment: ""))
         }
         .alert(NSLocalizedString("设备离线", comment: ""), isPresented: Binding(
             get: { session.deviceOfflineAlertVisible },
@@ -415,241 +420,89 @@ private struct ConnectionHomeView: View {
                 session.dismissDeviceOfflineAlert()
             }
         }
-        .onDisappear { remoteIDFocused = false }
-    }
-
-    @ToolbarContentBuilder
-    private var navigationToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarLeading) {
-            if session.hasNetworkConsent {
-                signalStatusBadge
-                    .fixedSize(horizontal: true, vertical: false)
-            } else {
-                Button {
-                    remoteIDFocused = false
-                    session.showPrivacyNotice()
-                } label: {
-                    signalStatusBadge
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(NSLocalizedString("打开隐私政策", comment: ""))
+        .onValueChange(of: session.history) { _ in
+            passwordPromptVisible = false
+            promptRemoteID = ""
+            promptPassword = ""
+            promptRememberPassword = false
+            activeFilter = .all
+            groupDevice = nil
+            passwordEdit = nil
+            renamingDevice = nil
+            groupToDelete = nil
+        }
+        .onValueChange(of: recentGroups) { groups in
+            if case .group(let name) = activeFilter, !groups.contains(name) {
+                activeFilter = .all
             }
         }
-        ToolbarItem(placement: announcementPlacement) {
-            NavigationLink(value: HomeDestination.announcements) {
-                AnnouncementBadge(inbox: session.announcements)
-            }
-            .foregroundStyle(MobileTheme.ink)
-            .disabled(session.isConnecting)
-        }
-        ToolbarItem(placement: .navigationBarTrailing) {
-            NavigationLink(value: HomeDestination.settings) {
-                Group {
-                    if #available(iOS 26.0, *) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(LGColors.inkPrimary)
-                    } else {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(LGColors.inkPrimary)
-                            .frame(width: 38, height: 38)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay { Circle().strokeBorder(LGColors.glassBorder, lineWidth: 0.6) }
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if appUpdates.updateAvailable {
-                        Text("!")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 16, height: 16)
-                            .background(LGColors.coral, in: Circle())
-                            .offset(x: 6, y: -5)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-            .foregroundStyle(LGColors.inkPrimary)
-            .disabled(session.isConnecting)
-            .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("设置，有新版本", comment: "") : NSLocalizedString("设置", comment: ""))
-        }
-    }
-
-    private var announcementPlacement: ToolbarItemPlacement {
-        if #available(iOS 27.0, *) { return .topBarPinnedTrailing }
-        return .navigationBarTrailing
-    }
-
-    private var signalStatusBadge: some View {
-        LGStatusPill(text: session.signalStatus, dotColor: signalTint)
-            .frame(maxWidth: 180, alignment: .leading)
-    }
-
-    private var remoteConnectionPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(NSLocalizedString("远程桌面", comment: ""))
-                    .font(.system(size: 20, weight: .semibold))
-                    .tracking(-0.35)
-                    .foregroundStyle(LGColors.inkPrimary)
-                Spacer(minLength: 12)
-                Toggle(NSLocalizedString("仅观看", comment: ""), isOn: $session.connectViewOnly)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(LGColors.inkSecondary)
-                    .toggleStyle(ConnectionModeToggleStyle())
-                    .disabled(session.isConnecting)
-            }
-
-            HStack(spacing: 10) {
-                let placeholder = NSLocalizedString("设备 ID、IP 或域名", comment: "")
-                TextField(placeholder, text: groupedRemoteID,
-                          prompt: Text(placeholder).foregroundColor(MobileTheme.placeholder))
-                    .keyboardType(.asciiCapable)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.system(size: 16, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(LGColors.inkPrimary)
-                    .focused($remoteIDFocused)
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .lgInputFieldSurface(focused: remoteIDFocused, cornerRadius: LGRadius.md)
-
-                Button {
-                    connectOrPromptForPassword(for: trimmedRemoteID, viewOnly: session.connectViewOnly)
-                } label: {
-                    Text(NSLocalizedString("连接", comment: ""))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(minWidth: 52)
-                }
-                .buttonStyle(LGPrimaryGlassButtonStyle())
-                .frame(height: 48)
-                .disabled(trimmedRemoteID.isEmpty || session.isConnecting)
-                .accessibilityLabel(NSLocalizedString("连接", comment: ""))
-            }
-        }
-        .padding(18)
-        .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue))
-    }
-
-    private var recentGroupPicker: some View {
-        let all = NSLocalizedString("全部设备", comment: "")
-        let ungrouped = NSLocalizedString("未分组", comment: "")
-        let selected = groupFilter.map { $0.isEmpty ? ungrouped : $0 } ?? all
-        return Menu {
-            Picker(NSLocalizedString("分组", comment: ""), selection: $groupFilter) {
-                Text(all).tag(nil as String?)
-                Text(ungrouped).tag(Optional(""))
-                ForEach(recentGroups, id: \.self) { group in
-                    Text(verbatim: group).tag(Optional(group))
-                }
-            }
-            .pickerStyle(.inline)
-            if !recentGroups.isEmpty {
-                Divider()
-                Menu {
-                    ForEach(recentGroups, id: \.self) { name in
-                        Button { groupToDelete = (name, session.history) } label: { Text(verbatim: name) }
-                    }
-                } label: {
-                    Label(NSLocalizedString("删除分组", comment: ""), systemImage: "trash")
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(verbatim: selected).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-            }
-            .font(.subheadline)
-            .foregroundStyle(.tint)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(NSLocalizedString("分组", comment: ""))
-        .accessibilityValue(Text(verbatim: selected))
     }
 
     @ViewBuilder
-    private func recentConnectionsPanel(windowWidth: CGFloat) -> some View {
-        let connections = orderedRecentConnections
-        let scrollIndicatorGutter: CGFloat = 8
-        let title = Text(NSLocalizedString("最近连接", comment: "")).font(.title3.bold())
-        VStack(alignment: .leading, spacing: 14) {
-            if session.recentConnections.isEmpty {
-                title
-            } else {
-                let count = Text(String(format: NSLocalizedString("%1$@ 台设备", comment: ""), String(connections.count)))
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.secondary)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
-                        title
-                        Spacer(minLength: 8)
-                        count
-                        recentGroupPicker
+    private func activeTabBody(isWide: Bool, windowWidth: CGFloat, bottomInset: CGFloat) -> some View {
+        switch selectedTab {
+        case .devices:
+            DevicesTabView(
+                session: session,
+                searchQuery: $searchQuery,
+                activeFilter: $activeFilter,
+                deviceViewCards: $deviceViewCards,
+                windowWidth: windowWidth,
+                bottomInset: bottomInset,
+                signalTint: signalTint,
+                openAnnouncements: { navigate(.announcements) },
+                openQuickConnect: {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        selectedTab = .connect
                     }
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline) {
-                            title
-                            Spacer(minLength: 8)
-                            count
-                        }
-                        recentGroupPicker
-                    }
+                },
+                connect: { device, viewOnly in
+                    connectOrPromptForPassword(for: device.remoteID,
+                                               inlinePassword: nil,
+                                               rememberInline: false,
+                                               viewOnly: viewOnly)
+                },
+                toggleFavorite: { device in
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    session.toggleRecentFavorite(device.id)
+                },
+                rename: { device in
+                    renameDraft = device.displayName
+                    renamingDevice = device
+                },
+                editGroups: { device in groupDevice = device },
+                editPassword: { device, lock in
+                    passwordEdit = RecentPasswordEdit(device: device, history: session.history, lock: lock)
+                },
+                openDeviceSettings: { device in
+                    navigate(.controlsSettings(deviceID: device.id))
+                },
+                deleteDevice: { device in
+                    session.removeRecentConnection(device)
+                },
+                requestDeleteGroup: { name in
+                    groupToDelete = (name, session.history)
                 }
-            }
-
-            if session.recentConnections.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 30, weight: .medium))
-                        .foregroundStyle(.tertiary)
-                    Text(NSLocalizedString("还没有连接记录", comment: ""))
-                        .font(.headline)
-                    Text(NSLocalizedString("成功连接后，这里会显示远端桌面的缩略图。", comment: ""))
-                        .font(.footnote)
-                        .foregroundStyle(MobileTheme.secondary)
-                        .multilineTextAlignment(.center)
+            )
+        case .connect:
+            QuickConnectTabView(
+                session: session,
+                bottomInset: bottomInset,
+                signalTint: signalTint,
+                submitConnect: { target, inlinePassword, rememberInline, viewOnly in
+                    connectOrPromptForPassword(for: target,
+                                               inlinePassword: inlinePassword,
+                                               rememberInline: rememberInline,
+                                               viewOnly: viewOnly)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if connections.isEmpty {
-                Text(NSLocalizedString("该分组暂无近期连接", comment: ""))
-                    .foregroundStyle(MobileTheme.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.vertical) {
-                    LazyVGrid(columns: recentConnectionColumns(windowWidth: windowWidth), spacing: 12) {
-                        ForEach(connections) { connection in
-                            RecentConnectionCard(
-                                connection: connection,
-                                thumbnail: session.thumbnailImage(for: connection),
-                                online: session.isRecentConnectionOnline(connection),
-                                connect: { connectOrPromptForPassword(for: connection.remoteID, viewOnly: session.connectViewOnly) },
-                                watch: { connectOrPromptForPassword(for: connection.remoteID, viewOnly: true) },
-                                rename: { session.editRecentConnection(connection.id, alias: $0) },
-                                editGroups: { groupDevice = connection },
-                                editPassword: { passwordEdit = RecentPasswordEdit(device: connection, history: session.history, lock: $0) },
-                                delete: {
-                                    session.removeRecentConnection(connection)
-                                }
-                            )
-                        }
-                    }
-                    .padding(.bottom, 2)
-                    .padding(.horizontal, scrollIndicatorGutter)
-                }
-                // Let the indicator use the panel padding without narrowing the cards.
-                .padding(.horizontal, -scrollIndicatorGutter)
-            }
+            )
+        case .profile:
+            ProfileSettingsHubView(
+                session: session,
+                bottomInset: bottomInset,
+                navigate: navigate
+            )
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .lgInsetSurface(cornerRadius: LGRadius.xl)
     }
 
     private var connectionProgressOverlay: some View {
@@ -701,21 +554,30 @@ private struct ConnectionHomeView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
-    private func connectOrPromptForPassword(for identifier: String, viewOnly: Bool, replacement: String? = nil) {
+    private func connectOrPromptForPassword(for identifier: String,
+                                            inlinePassword: String?,
+                                            rememberInline: Bool,
+                                            viewOnly: Bool,
+                                            replacement: String? = nil) {
         guard !passwordPromptVisible, session.canStartConnection else { return }
         guard session.hasNetworkConsent else {
-            remoteIDFocused = false
             session.showPrivacyNotice()
             return
         }
         let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            remoteIDFocused = true
-            return
-        }
-        remoteIDFocused = false
+        guard !trimmed.isEmpty else { return }
         guard let target = session.connectionTarget(trimmed) else { return }
         session.remoteID = target
+
+        if let pwd = inlinePassword, !pwd.isEmpty {
+            session.connect(password: pwd,
+                            rememberPassword: rememberInline,
+                            viewOnly: viewOnly,
+                            saved: false,
+                            replacement: replacement)
+            return
+        }
+
         if replacement == nil, let saved = session.savedCredential(for: target) {
             session.connect(password: saved, rememberPassword: true, viewOnly: viewOnly, saved: true)
             return
@@ -727,40 +589,1245 @@ private struct ConnectionHomeView: View {
         promptRememberPassword = session.remembersPassword(for: target)
         passwordPromptVisible = true
     }
+}
 
-    private func formatRemoteID(_ value: String) -> String {
-        guard value.count <= 9, value.allSatisfy({ $0.isNumber }) else { return value }
-        let digits = Array(value)
-        return stride(from: 0, to: digits.count, by: 3)
-            .map { start in
-                String(digits[start..<min(start + 3, digits.count)])
+// MARK: - Floating 3-Tab Liquid Glass Dock & Tablet Left Sidebar
+
+private struct FloatingGlassTabDock: View {
+    @Binding var selectedTab: HomeTab
+    let hasUpdate: Bool
+    @Namespace private var activeNamespace
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let isDark = (colorScheme == .dark)
+        HStack(spacing: 6) {
+            ForEach(HomeTab.allCases) { tab in
+                let isSelected = (selectedTab == tab)
+                Button {
+                    guard selectedTab != tab else { return }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                        selectedTab = tab
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 17, weight: isSelected ? .semibold : .medium))
+                            if tab == .profile && hasUpdate {
+                                Circle()
+                                    .fill(LGColors.coral)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: 6, y: -3)
+                            }
+                        }
+                        Text(tab.title)
+                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(isSelected ? LGColors.blue : LGColors.inkSecondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background {
+                        if isSelected {
+                            Capsule(style: .continuous)
+                                .fill(LGColors.blue.opacity(isDark ? 0.19 : 0.12))
+                                .overlay {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(LGColors.blue.opacity(isDark ? 0.36 : 0.24), lineWidth: 0.7)
+                                }
+                                .matchedGeometryEffect(id: "ActiveTabCapsule", in: activeNamespace)
+                        }
+                    }
+                    .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            .joined(separator: " ")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: 360)
+        .background {
+            let shape = Capsule(style: .continuous)
+            if reduceTransparency {
+                shape.fill(LGColors.solidShellFallback)
+            } else if #available(iOS 26.0, *) {
+                Color.clear
+                    .glassEffect(.regular.tint(LGColors.blue.opacity(isDark ? 0.06 : 0.03)), in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(isDark ? Color(red: 0.04, green: 0.08, blue: 0.14).opacity(0.68) : Color.white.opacity(0.80))
+            }
+        }
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(LGColors.topLitBorder(highContrast: false, isDark: isDark), lineWidth: 0.7)
+        }
+        .shadow(
+            color: isDark ? Color.black.opacity(0.42) : Color(red: 0.04, green: 0.16, blue: 0.30).opacity(0.12),
+            radius: 18,
+            y: 8
+        )
     }
 }
 
-private struct ConnectionModeToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            HStack(spacing: 7) {
-                configuration.label
-                Capsule()
-                    .fill(configuration.isOn ? LGColors.blue : Color(uiColor: .systemGray4).opacity(0.65))
-                    .frame(width: 34, height: 20)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle().fill(.white).padding(2)
+private struct TabletGlassSidebar: View {
+    @Binding var selectedTab: HomeTab
+    let signalStatus: String
+    let signalTint: Color
+    let hasUpdate: Bool
+    let hasNetworkConsent: Bool
+    let onTapStatus: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = (colorScheme == .dark)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(LinearGradient(colors: [LGColors.blue, LGColors.blueDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 32, height: 32)
+                    .overlay {
+                        Image(systemName: "desktopcomputer")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
                     }
-                    .animation(.spring(response: 0.24, dampingFraction: 0.8), value: configuration.isOn)
+                Text("CrossDesk")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(LGColors.inkPrimary)
             }
-            .frame(minHeight: 36)
+            .padding(.horizontal, 18)
+            .padding(.top, 20)
+            .padding(.bottom, 22)
+
+            VStack(spacing: 6) {
+                ForEach(HomeTab.allCases) { tab in
+                    let isSelected = (selectedTab == tab)
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            selectedTab = tab
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
+                                .frame(width: 22)
+                            Text(tab.title)
+                                .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                            Spacer()
+                            if tab == .profile && hasUpdate {
+                                UpdateDot()
+                            }
+                        }
+                        .foregroundStyle(isSelected ? LGColors.blue : LGColors.inkSecondary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(LGColors.blue.opacity(isDark ? 0.18 : 0.11))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(LGColors.blue.opacity(0.28), lineWidth: 0.7)
+                                    }
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+
+            Spacer()
+
+            Button(action: onTapStatus) {
+                LGStatusPill(text: signalStatus, dotColor: signalTint, compact: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(hasNetworkConsent)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 20)
+        }
+        .frame(width: 216)
+        .background {
+            Rectangle()
+                .fill(isDark ? Color(red: 0.045, green: 0.082, blue: 0.141).opacity(0.76) : Color.white.opacity(0.62))
+                .ignoresSafeArea()
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(LGColors.hairlineDivider)
+                .frame(width: 0.6)
+                .ignoresSafeArea()
+        }
+    }
+}
+
+// MARK: - Tab 1: 设备 (Default Home)
+
+private struct DevicesTabView: View {
+    @ObservedObject var session: RemoteSessionModel
+    @Binding var searchQuery: String
+    @Binding var activeFilter: DeviceFilter
+    @Binding var deviceViewCards: Bool
+    let windowWidth: CGFloat
+    let bottomInset: CGFloat
+    let signalTint: Color
+    let openAnnouncements: () -> Void
+    let openQuickConnect: () -> Void
+    let connect: (RecentConnection, Bool) -> Void
+    let toggleFavorite: (RecentConnection) -> Void
+    let rename: (RecentConnection) -> Void
+    let editGroups: (RecentConnection) -> Void
+    let editPassword: (RecentConnection, Bool) -> Void
+    let openDeviceSettings: (RecentConnection) -> Void
+    let deleteDevice: (RecentConnection) -> Void
+    let requestDeleteGroup: (String) -> Void
+
+    @FocusState private var searchFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var recentGroups: [String] {
+        Set(session.recentConnections.flatMap(\.groups)).sorted()
+    }
+
+    private var hasUngroupedDevices: Bool {
+        !recentGroups.isEmpty && session.recentConnections.contains { $0.groups.isEmpty }
+    }
+
+    private var onlineCount: Int {
+        session.recentConnections.filter { session.isRecentConnectionOnline($0) }.count
+    }
+
+    private var favoriteCount: Int {
+        session.recentConnections.filter(\.favorite).count
+    }
+
+    private var filteredConnections: [RecentConnection] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return session.recentConnections.enumerated()
+            .filter { entry in
+                let item = entry.element
+                switch activeFilter {
+                case .all: break
+                case .online:
+                    if !session.isRecentConnectionOnline(item) { return false }
+                case .favorites:
+                    if !item.favorite { return false }
+                case .ungrouped:
+                    if !item.groups.isEmpty { return false }
+                case .group(let name):
+                    if !item.groups.contains(name) { return false }
+                }
+                if query.isEmpty { return true }
+                let compactQuery = query.replacingOccurrences(of: " ", with: "")
+                return item.displayName.lowercased().contains(query)
+                    || item.hostName.lowercased().contains(query)
+                    || item.remoteID.lowercased().contains(compactQuery)
+                    || item.groups.contains(where: { $0.lowercased().contains(query) })
+            }
+            .sorted { lhs, rhs in
+                let lFav = lhs.element.favorite
+                let rFav = rhs.element.favorite
+                if lFav != rFav { return lFav }
+                let lOnline = session.isRecentConnectionOnline(lhs.element)
+                let rOnline = session.isRecentConnectionOnline(rhs.element)
+                if lOnline != rOnline { return lOnline }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    private func cardColumns() -> [GridItem] {
+        if windowWidth >= 700 {
+            return [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .top)]
+        }
+        return [
+            GridItem(.flexible(), spacing: 12, alignment: .top),
+            GridItem(.flexible(), spacing: 12, alignment: .top)
+        ]
+    }
+
+    var body: some View {
+        let connections = filteredConnections
+        VStack(spacing: 0) {
+            // Minimal Top Header: Title + Signal Status Pill | ONLY Bell Badge on right
+            HStack(spacing: 10) {
+                Text(NSLocalizedString("设备", comment: ""))
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(LGColors.inkPrimary)
+
+                Button {
+                    if !session.hasNetworkConsent {
+                        searchFocused = false
+                        session.showPrivacyNotice()
+                    }
+                } label: {
+                    LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
+                        .frame(maxWidth: 168, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.hasNetworkConsent)
+                .accessibilityHint(session.hasNetworkConsent ? "" : NSLocalizedString("打开隐私政策", comment: ""))
+
+                Spacer(minLength: 8)
+
+                Button(action: openAnnouncements) {
+                    AnnouncementBadge(inbox: session.announcements)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.isConnecting)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+
+            // Search Bar + Single Compact List / Card Grid Toggle Icon
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(LGColors.inkTertiary)
+                    TextField(
+                        NSLocalizedString("搜索设备名称、ID 或 IP", comment: ""),
+                        text: $searchQuery,
+                        prompt: Text(NSLocalizedString("搜索设备名称、ID 或 IP", comment: "")).foregroundColor(MobileTheme.placeholder)
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14.5))
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .focused($searchFocused)
+
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(LGColors.inkTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("清除搜索", comment: ""))
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .lgInputFieldSurface(focused: searchFocused, cornerRadius: LGRadius.md)
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                        deviceViewCards.toggle()
+                    }
+                } label: {
+                    Image(systemName: deviceViewCards ? "list.bullet" : "square.grid.2x2")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(LGColors.inkPrimary)
+                        .frame(width: 42, height: 42)
+                        .lgInsetSurface(cornerRadius: LGRadius.md)
+                }
+                .buttonStyle(LGTactileScaleButtonStyle(scale: 0.94))
+                .accessibilityLabel(deviceViewCards ? NSLocalizedString("切换为列表视图", comment: "") : NSLocalizedString("切换为卡片视图", comment: ""))
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 10)
+
+            // Horizontal Filter Pills Strip (All / Online / Favorites / Custom Groups)
+            if !session.recentConnections.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterPill(
+                            title: "\(NSLocalizedString("全部", comment: "")) \(session.recentConnections.count)",
+                            filter: .all
+                        )
+                        filterPill(
+                            title: "\(NSLocalizedString("在线", comment: "")) \(onlineCount)",
+                            filter: .online,
+                            dotColor: LGColors.emerald
+                        )
+                        filterPill(
+                            title: favoriteCount > 0 ? "★ \(NSLocalizedString("收藏", comment: "")) \(favoriteCount)" : "★ \(NSLocalizedString("收藏", comment: ""))",
+                            filter: .favorites
+                        )
+                        ForEach(recentGroups, id: \.self) { group in
+                            filterPill(title: group, filter: .group(group))
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        requestDeleteGroup(group)
+                                    } label: {
+                                        Label(NSLocalizedString("删除分组", comment: ""), systemImage: "trash")
+                                    }
+                                }
+                        }
+                        if hasUngroupedDevices {
+                            filterPill(title: NSLocalizedString("未分组", comment: ""), filter: .ungrouped)
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                }
+                .padding(.bottom, 10)
+            }
+
+            // Main Device Content (Empty / Compact List / 2-Column Cards)
+            if session.recentConnections.isEmpty {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Image(systemName: "desktopcomputer")
+                            .font(.system(size: 36, weight: .light))
+                            .foregroundStyle(LGColors.blue.opacity(0.75))
+                        Text(NSLocalizedString("还没有设备记录", comment: ""))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(LGColors.inkPrimary)
+                        Text(NSLocalizedString("连接过的远程电脑会自动保存在这里，支持一键直连、收藏与分组管理。", comment: ""))
+                            .font(.system(size: 13))
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                        Button(action: openQuickConnect) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bolt.fill")
+                                Text(NSLocalizedString("发起首次连接", comment: ""))
+                            }
+                        }
+                        .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
+                        .padding(.top, 4)
+                    }
+                    .padding(.vertical, 42)
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: 420)
+                    .lgInsetSurface(cornerRadius: LGRadius.xl)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 28)
+                    .padding(.bottom, bottomInset)
+                }
+            } else if connections.isEmpty {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(LGColors.inkTertiary)
+                    Text(NSLocalizedString("没有匹配的设备", comment: ""))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(LGColors.inkSecondary)
+                    Button {
+                        searchQuery = ""
+                        activeFilter = .all
+                    } label: {
+                        Text(NSLocalizedString("重置筛选", comment: ""))
+                    }
+                    .buttonStyle(LGSecondaryGlassButtonStyle(compact: true))
+                    Spacer()
+                }
+                .padding(.bottom, bottomInset)
+            } else if deviceViewCards {
+                ScrollView(.vertical) {
+                    LazyVGrid(columns: cardColumns(), spacing: 12) {
+                        ForEach(connections) { connection in
+                            RecentConnectionCard(
+                                connection: connection,
+                                thumbnail: session.thumbnailImage(for: connection),
+                                online: session.isRecentConnectionOnline(connection),
+                                connect: { connect(connection, session.connectViewOnly) },
+                                watch: { connect(connection, true) },
+                                toggleFavorite: { toggleFavorite(connection) },
+                                rename: { rename(connection) },
+                                editGroups: { editGroups(connection) },
+                                editPassword: { editPassword(connection, $0) },
+                                openDeviceSettings: { openDeviceSettings(connection) },
+                                delete: { deleteDevice(connection) }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 2)
+                    .padding(.bottom, bottomInset)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            } else {
+                List {
+                    ForEach(connections) { connection in
+                        CompactDeviceRow(
+                            connection: connection,
+                            online: session.isRecentConnectionOnline(connection),
+                            connect: { connect(connection, session.connectViewOnly) },
+                            watch: { connect(connection, true) },
+                            toggleFavorite: { toggleFavorite(connection) },
+                            rename: { rename(connection) },
+                            editGroups: { editGroups(connection) },
+                            editPassword: { editPassword(connection, $0) },
+                            openDeviceSettings: { openDeviceSettings(connection) },
+                            delete: { deleteDevice(connection) }
+                        )
+                        .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                deleteDevice(connection)
+                            } label: {
+                                Label(NSLocalizedString("删除", comment: ""), systemImage: "trash")
+                            }
+                            Button {
+                                connect(connection, true)
+                            } label: {
+                                Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye")
+                            }
+                            .tint(LGColors.blue)
+                        }
+                    }
+                    Color.clear
+                        .frame(height: bottomInset)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+            }
+        }
+        .frame(maxWidth: MobileLayout.homeMaximumWidth)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func filterPill(title: String, filter: DeviceFilter, dotColor: Color? = nil) -> some View {
+        let isSelected = (activeFilter == filter)
+        let isDark = (colorScheme == .dark)
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.16)) {
+                activeFilter = filter
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if let dotColor {
+                    Circle()
+                        .fill(isSelected ? (isDark ? LGColors.onPrimaryGlassButton : .white) : dotColor)
+                        .frame(width: 6, height: 6)
+                }
+                Text(title)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? LGColors.onPrimaryGlassButton : LGColors.inkSecondary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background {
+                if isSelected {
+                    Capsule(style: .continuous)
+                        .fill(LinearGradient(colors: [LGColors.blue, LGColors.blueDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                } else {
+                    Capsule(style: .continuous)
+                        .fill(LGColors.insetCard)
+                        .overlay {
+                            Capsule(style: .continuous)
+                                .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
+                        }
+                }
+            }
+        }
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.96))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct CompactDeviceRow: View {
+    let connection: RecentConnection
+    let online: Bool
+    let connect: () -> Void
+    let watch: () -> Void
+    let toggleFavorite: () -> Void
+    let rename: () -> Void
+    let editGroups: () -> Void
+    let editPassword: (Bool) -> Void
+    let openDeviceSettings: () -> Void
+    let delete: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var subtitleText: String {
+        let base = connection.remoteID.contains(":") ? connection.remoteID : formatGroupedID(connection.remoteID)
+        if connection.groups.isEmpty { return base }
+        return base + " · " + connection.groups.joined(separator: " / ")
+    }
+
+    var body: some View {
+        let isDark = (colorScheme == .dark)
+        let accent = platformAccentColor(for: connection.platform)
+        let isLAN = connection.remoteID.contains(":")
+
+        HStack(spacing: 12) {
+            Button(action: connect) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(accent.opacity(isDark ? 0.16 : 0.11))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .strokeBorder(accent.opacity(isDark ? 0.30 : 0.22), lineWidth: 0.6)
+                            }
+                        Image(systemName: platformSymbol(for: connection.platform))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(accent)
+                    }
+                    .frame(width: 40, height: 40)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(connection.displayName)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(LGColors.inkPrimary)
+                                .lineLimit(1)
+                            if connection.favorite {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(LGColors.amber)
+                                    .accessibilityLabel(NSLocalizedString("已收藏", comment: ""))
+                            }
+                        }
+
+                        HStack(spacing: 5) {
+                            Text(subtitleText)
+                                .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(LGColors.inkSecondary)
+                                .lineLimit(1)
+                            if connection.remembersPassword {
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(LGColors.blue)
+                                    .accessibilityLabel(NSLocalizedString("已保存密码", comment: ""))
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    LGMicroBadge(
+                        text: isLAN ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")),
+                        active: isLAN || online,
+                        accent: isLAN ? LGColors.blue : LGColors.emerald
+                    )
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                menuActions
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(LGColors.inkSecondary)
+                    .frame(width: 32, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .lgInsetSurface(cornerRadius: LGRadius.lg)
+        .contextMenu { menuActions }
+    }
+
+    @ViewBuilder
+    private var menuActions: some View {
+        Button(action: watch) {
+            Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye")
+        }
+        Button(action: toggleFavorite) {
+            Label(
+                connection.favorite ? NSLocalizedString("取消收藏", comment: "") : NSLocalizedString("收藏设备", comment: ""),
+                systemImage: connection.favorite ? "star.slash" : "star"
+            )
+        }
+        Divider()
+        Button(action: rename) {
+            Label(NSLocalizedString("修改名称", comment: ""), systemImage: "pencil")
+        }
+        Button(action: editGroups) {
+            Label(NSLocalizedString("修改分组", comment: ""), systemImage: "folder")
+        }
+        Button { editPassword(false) } label: {
+            Label(NSLocalizedString("修改连接密码", comment: ""), systemImage: "key")
+        }
+        if connection.platform == .windows || connection.platform == .unknown {
+            Button { editPassword(true) } label: {
+                Label(NSLocalizedString("修改锁屏密码", comment: ""), systemImage: "lock")
+            }
+        }
+        Button(action: openDeviceSettings) {
+            Label(NSLocalizedString("设备专属设置", comment: ""), systemImage: "slider.horizontal.3")
+        }
+        Divider()
+        Button(role: .destructive, action: delete) {
+            Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
+        }
+    }
+}
+
+// MARK: - Tab 2: 连接 (Pure Quick Connect)
+
+private struct QuickConnectTabView: View {
+    @ObservedObject var session: RemoteSessionModel
+    let bottomInset: CGFloat
+    let signalTint: Color
+    let submitConnect: (String, String?, Bool, Bool) -> Void
+
+    @State private var inlinePassword = ""
+    @State private var passwordVisible = false
+    @State private var rememberPassword = true
+    @State private var inlineValidationError: String?
+    @FocusState private var focusedField: ConnectField?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private enum ConnectField: Hashable {
+        case target, password
+    }
+
+    private var trimmedTarget: String {
+        session.remoteID.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var groupedRemoteID: Binding<String> {
+        Binding(
+            get: { formatGroupedID(session.remoteID) },
+            set: { value in
+                inlineValidationError = nil
+                session.remoteID = value.allSatisfy { $0.isNumber || $0 == " " }
+                    ? value.replacingOccurrences(of: " ", with: "")
+                    : value
+            }
+        )
+    }
+
+    var body: some View {
+        let isDark = (colorScheme == .dark)
+        VStack(spacing: 0) {
+            // Minimal Top Header: Title + Signal Status Pill | EMPTY Right Side
+            HStack(spacing: 10) {
+                Text(NSLocalizedString("连接", comment: ""))
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(LGColors.inkPrimary)
+
+                Button {
+                    if !session.hasNetworkConsent {
+                        focusedField = nil
+                        session.showPrivacyNotice()
+                    }
+                } label: {
+                    LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
+                        .frame(maxWidth: 168, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.hasNetworkConsent)
+
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+
+            ScrollView(.vertical) {
+                VStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // Mode Segmented Control: 远程控制 | 仅观看
+                        HStack(spacing: 4) {
+                            modeSegment(title: NSLocalizedString("远程控制", comment: ""), isViewOnly: false, isDark: isDark)
+                            modeSegment(title: NSLocalizedString("仅观看", comment: ""), isViewOnly: true, isDark: isDark)
+                        }
+                        .padding(4)
+                        .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
+
+                        // Target Input + Inline Paste Button
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(NSLocalizedString("设备 ID、IP 或域名", comment: ""))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(LGColors.inkSecondary)
+
+                            HStack(spacing: 8) {
+                                TextField(
+                                    "123 456 789",
+                                    text: groupedRemoteID,
+                                    prompt: Text("123 456 789").foregroundColor(MobileTheme.placeholder)
+                                )
+                                .keyboardType(.asciiCapable)
+                                .textContentType(.username)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 18, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(LGColors.inkPrimary)
+                                .focused($focusedField, equals: .target)
+                                .submitLabel(.next)
+                                .onSubmit { focusedField = .password }
+
+                                Button {
+                                    if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        let compact = pasted.allSatisfy({ $0.isNumber || $0 == " " })
+                                            ? pasted.replacingOccurrences(of: " ", with: "")
+                                            : pasted
+                                        session.remoteID = compact
+                                        inlineValidationError = nil
+                                    }
+                                } label: {
+                                    Text(NSLocalizedString("粘贴", comment: ""))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(LGColors.blue)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 30)
+                                        .background(LGColors.blue.opacity(isDark ? 0.16 : 0.10), in: Capsule(style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.leading, 14)
+                            .padding(.trailing, 8)
+                            .frame(height: 52)
+                            .lgInputFieldSurface(focused: focusedField == .target, cornerRadius: LGRadius.md)
+                        }
+
+                        // Optional Inline Password
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(NSLocalizedString("访问密码（选填）", comment: ""))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(LGColors.inkSecondary)
+
+                            HStack(spacing: 8) {
+                                Group {
+                                    if passwordVisible {
+                                        TextField(
+                                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
+                                            text: $inlinePassword,
+                                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
+                                        )
+                                    } else {
+                                        SecureField(
+                                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
+                                            text: $inlinePassword,
+                                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
+                                        )
+                                    }
+                                }
+                                .keyboardType(.asciiCapable)
+                                .textContentType(.password)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 15))
+                                .foregroundStyle(LGColors.inkPrimary)
+                                .focused($focusedField, equals: .password)
+                                .submitLabel(.go)
+                                .onSubmit { performConnect() }
+                                .onValueChange(of: inlinePassword) { _ in inlineValidationError = nil }
+
+                                Button { passwordVisible.toggle() } label: {
+                                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(LGColors.inkSecondary)
+                                        .frame(width: 34, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
+                            }
+                            .padding(.leading, 14)
+                            .padding(.trailing, 8)
+                            .frame(height: 48)
+                            .lgInputFieldSurface(focused: focusedField == .password, cornerRadius: LGRadius.md)
+                        }
+
+                        // Save Password Toggle
+                        Toggle(isOn: $rememberPassword) {
+                            Text(NSLocalizedString("保存密码到本机", comment: ""))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(LGColors.inkPrimary)
+                        }
+                        .tint(LGColors.blue)
+                        .padding(.horizontal, 2)
+
+                        if let inlineValidationError {
+                            Text(inlineValidationError)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(LGColors.coral)
+                        }
+
+                        // Full-Width Primary CTA
+                        Button(action: performConnect) {
+                            HStack(spacing: 8) {
+                                Text(NSLocalizedString("立即连接", comment: ""))
+                                    .font(.system(size: 15.5, weight: .semibold))
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 14, weight: .bold))
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(LGPrimaryGlassButtonStyle())
+                        .frame(height: 50)
+                        .disabled(trimmedTarget.isEmpty || session.isConnecting)
+                    }
+                    .padding(20)
+                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue))
+
+                    Text(NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: ""))
+                        .font(.system(size: 12))
+                        .foregroundStyle(LGColors.inkTertiary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 18)
+                .padding(.top, 16)
+                .padding(.bottom, bottomInset)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .frame(maxWidth: MobileLayout.homeMaximumWidth)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func modeSegment(title: String, isViewOnly: Bool, isDark: Bool) -> some View {
+        let selected = (session.connectViewOnly == isViewOnly)
+        return Button {
+            guard session.connectViewOnly != isViewOnly else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.16)) {
+                session.connectViewOnly = isViewOnly
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? LGColors.inkPrimary : LGColors.inkSecondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
+                            .fill(isDark ? Color(red: 0.10, green: 0.17, blue: 0.27) : Color.white)
+                            .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.06), radius: 4, y: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .disabled(session.isConnecting)
+    }
+
+    private func performConnect() {
+        focusedField = nil
+        let target = trimmedTarget
+        guard !target.isEmpty else { return }
+        if !inlinePassword.isEmpty && target.contains(":"),
+           inlinePassword.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) == nil {
+            inlineValidationError = NSLocalizedString("访问密码必须为 6 位英文字母或数字，区分大小写。", comment: "")
+            return
+        }
+        let pwd = inlinePassword.isEmpty ? nil : inlinePassword
+        inlinePassword = ""
+        inlineValidationError = nil
+        submitConnect(target, pwd, rememberPassword, session.connectViewOnly)
+    }
+}
+
+// MARK: - Tab 3: 我的 (Compact Local Identity + Appearance + 4 Categorized Settings)
+
+private struct ProfileSettingsHubView: View {
+    @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
+    @EnvironmentObject private var appUpdates: AppUpdateChecker
+    @ObservedObject var session: RemoteSessionModel
+    let bottomInset: CGFloat
+    let navigate: (HomeDestination) -> Void
+
+    @State private var copiedLocalID = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var controlsSummary: String {
+        let prefs = MobileSessionPreferences.global
+        let mode = prefs.mouseControlMode == .absolute
+            ? NSLocalizedString("直触", comment: "")
+            : NSLocalizedString("触控板", comment: "")
+        let qualityIdx = RemoteVideoSettings.quality(saved: prefs.savedVideoQuality, recommended: session.recommendedVideoQuality)
+        let qualityName: String
+        switch qualityIdx {
+        case 0: qualityName = NSLocalizedString("流畅", comment: "")
+        case 2: qualityName = NSLocalizedString("高清", comment: "")
+        default: qualityName = NSLocalizedString("均衡", comment: "")
+        }
+        return "\(mode) · \(qualityName) \(prefs.savedVideoRate)fps"
+    }
+
+    private var networkSummary: String {
+        let serverPart = session.customServer?.host ?? NSLocalizedString("默认节点", comment: "")
+        let routePart: String
+        if !session.signalingProxy.isEmpty {
+            routePart = NSLocalizedString("代理", comment: "")
+        } else if session.forceRelay {
+            routePart = NSLocalizedString("中继", comment: "")
+        } else {
+            routePart = NSLocalizedString("直连", comment: "")
+        }
+        return "\(serverPart) · \(routePart)"
+    }
+
+    private var privacySummary: String {
+        let auth = session.hasNetworkConsent ? NSLocalizedString("已授权", comment: "") : NSLocalizedString("未授权", comment: "")
+        let preview = session.savesConnectionThumbnails ? NSLocalizedString("预览开", comment: "") : NSLocalizedString("预览关", comment: "")
+        return "\(auth) · \(preview)"
+    }
+
+    private var versionSummary: String {
+        appUpdates.currentVersion.isEmpty ? "" : "v\(appUpdates.currentVersion)"
+    }
+
+    var body: some View {
+        let isDark = (colorScheme == .dark)
+        VStack(spacing: 0) {
+            // Minimal Top Header: Title ONLY | Empty Right Side
+            HStack {
+                Text(NSLocalizedString("我的", comment: ""))
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(LGColors.inkPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+
+            ScrollView(.vertical) {
+                VStack(spacing: 16) {
+                    // Ultra-Compact Local Identity Card
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(NSLocalizedString("本机设备 ID", comment: ""))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(LGColors.inkSecondary)
+                            Spacer()
+                            LGStatusPill(
+                                text: session.customServer?.host ?? NSLocalizedString("默认节点", comment: ""),
+                                dotColor: session.signalConnected ? LGColors.emerald : (session.signalHasError ? LGColors.coral : LGColors.amber),
+                                compact: true
+                            )
+                        }
+
+                        HStack(alignment: .center, spacing: 12) {
+                            if !session.hasNetworkConsent {
+                                Button {
+                                    session.showPrivacyNotice()
+                                } label: {
+                                    Text(NSLocalizedString("点击完成隐私授权以获取本机 ID", comment: ""))
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(LGColors.blue)
+                                }
+                                .buttonStyle(.plain)
+                            } else if session.localIdentity.isEmpty {
+                                Text(NSLocalizedString("正在获取本机 ID…", comment: ""))
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(LGColors.inkSecondary)
+                            } else {
+                                Text(formatGroupedID(session.localIdentity))
+                                    .font(.system(size: 24, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(LGColors.inkPrimary)
+                                    .textSelection(.enabled)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            if session.hasNetworkConsent && !session.localIdentity.isEmpty {
+                                Button {
+                                    UIPasteboard.general.string = session.localIdentity
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    withAnimation(.easeOut(duration: 0.16)) { copiedLocalID = true }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                                        withAnimation(.easeOut(duration: 0.16)) { copiedLocalID = false }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: copiedLocalID ? "checkmark" : "doc.on.doc")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                        Text(copiedLocalID ? NSLocalizedString("已复制", comment: "") : NSLocalizedString("复制", comment: ""))
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                    }
+                                    .foregroundStyle(copiedLocalID ? LGColors.emerald : LGColors.blue)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(
+                                        (copiedLocalID ? LGColors.emerald : LGColors.blue).opacity(isDark ? 0.16 : 0.10),
+                                        in: Capsule(style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if let warning = session.identityStorageWarning {
+                            Text(warning)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(LGColors.amber)
+                        }
+                    }
+                    .padding(18)
+                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue))
+
+                    // Single Inline Appearance Selector (ONLY Theme Switcher in Mobile App)
+                    HStack(spacing: 12) {
+                        HStack(spacing: 10) {
+                            iconBadge(symbol: "circle.lefthalf.filled", tint: LGColors.violet, isDark: isDark)
+                            Text(NSLocalizedString("外观", comment: ""))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(LGColors.inkPrimary)
+                        }
+                        Spacer(minLength: 8)
+                        HStack(spacing: 3) {
+                            appearancePill(title: NSLocalizedString("自动", comment: ""), mode: .system, isDark: isDark)
+                            appearancePill(title: NSLocalizedString("浅色", comment: ""), mode: .light, isDark: isDark)
+                            appearancePill(title: NSLocalizedString("深色", comment: ""), mode: .dark, isDark: isDark)
+                        }
+                        .padding(3)
+                        .background(LGColors.segmentTrack, in: Capsule(style: .continuous))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .lgInsetSurface(cornerRadius: LGRadius.xl)
+
+                    // 4 Categorized Non-Overlapping Settings Sub-Pages
+                    VStack(spacing: 0) {
+                        settingsCategoryRow(
+                            symbol: "slider.horizontal.3",
+                            tint: LGColors.blue,
+                            title: NSLocalizedString("操控与画面", comment: ""),
+                            summary: controlsSummary,
+                            showUpdateDot: false,
+                            isDark: isDark
+                        ) { navigate(.controlsSettings(deviceID: "")) }
+
+                        LGHairlineDivider(horizontalInset: 54)
+
+                        settingsCategoryRow(
+                            symbol: "network",
+                            tint: LGColors.cyan,
+                            title: NSLocalizedString("网络与服务器", comment: ""),
+                            summary: networkSummary,
+                            showUpdateDot: false,
+                            isDark: isDark
+                        ) { navigate(.networkSettings) }
+
+                        LGHairlineDivider(horizontalInset: 54)
+
+                        settingsCategoryRow(
+                            symbol: "lock.shield",
+                            tint: LGColors.emerald,
+                            title: NSLocalizedString("隐私与安全", comment: ""),
+                            summary: privacySummary,
+                            showUpdateDot: false,
+                            isDark: isDark
+                        ) { navigate(.privacySettings) }
+
+                        LGHairlineDivider(horizontalInset: 54)
+
+                        settingsCategoryRow(
+                            symbol: "info.circle",
+                            tint: LGColors.amber,
+                            title: NSLocalizedString("关于与更新", comment: ""),
+                            summary: appUpdates.updateAvailable ? NSLocalizedString("有新版本", comment: "") : versionSummary,
+                            showUpdateDot: appUpdates.updateAvailable,
+                            isDark: isDark
+                        ) { navigate(.aboutSettings) }
+                    }
+                    .lgInsetSurface(cornerRadius: LGRadius.xl)
+                }
+                .readableContentWidth()
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, bottomInset)
+            }
+        }
+        .frame(maxWidth: MobileLayout.homeMaximumWidth)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func iconBadge(symbol: String, tint: Color, isDark: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(tint.opacity(isDark ? 0.18 : 0.12))
+            Image(systemName: symbol)
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundStyle(tint)
+        }
+        .frame(width: 32, height: 32)
+    }
+
+    private func appearancePill(title: String, mode: ThemeMode, isDark: Bool) -> some View {
+        let selected = (themeMode == mode)
+        return Button {
+            guard themeMode != mode else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.16)) {
+                themeMode = mode
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? LGColors.inkPrimary : LGColors.inkSecondary)
+                .padding(.horizontal, 11)
+                .frame(height: 28)
+                .background {
+                    if selected {
+                        Capsule(style: .continuous)
+                            .fill(isDark ? Color(red: 0.12, green: 0.20, blue: 0.31) : Color.white)
+                            .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.08), radius: 3, y: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func settingsCategoryRow(
+        symbol: String,
+        tint: Color,
+        title: String,
+        summary: String,
+        showUpdateDot: Bool,
+        isDark: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                iconBadge(symbol: symbol, tint: tint, isDark: isDark)
+                Text(title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(LGColors.inkPrimary)
+                Spacer(minLength: 8)
+                if showUpdateDot {
+                    UpdateDot()
+                }
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(showUpdateDot ? LGColors.coral : LGColors.inkSecondary)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(LGColors.inkTertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
-        }
     }
 }
+
+// MARK: - Thumbnail Card View (Toggled from Tab 1)
 
 private struct RecentConnectionCard: View {
     let connection: RecentConnection
@@ -768,12 +1835,12 @@ private struct RecentConnectionCard: View {
     let online: Bool
     let connect: () -> Void
     let watch: () -> Void
-    let rename: (String) -> Void
+    let toggleFavorite: () -> Void
+    let rename: () -> Void
     let editGroups: () -> Void
     let editPassword: (Bool) -> Void
+    let openDeviceSettings: () -> Void
     let delete: () -> Void
-    @State private var renaming = false
-    @State private var nameDraft = ""
 
     private var platformColors: [Color] {
         switch connection.platform {
@@ -821,10 +1888,17 @@ private struct RecentConnectionCard: View {
                 .clipped()
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(connection.displayName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(connection.displayName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if connection.favorite {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(LGColors.amber)
+                        }
+                    }
                     if !connection.groups.isEmpty {
                         Text(connection.groups.joined(separator: " · "))
                             .font(.caption2)
@@ -846,8 +1920,8 @@ private struct RecentConnectionCard: View {
                         }
                         LGMicroBadge(
                             text: connection.remoteID.contains(":") ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")),
-                            active: online,
-                            accent: LGColors.emerald
+                            active: connection.remoteID.contains(":") || online,
+                            accent: connection.remoteID.contains(":") ? LGColors.blue : LGColors.emerald
                         )
                     }
                 }
@@ -859,7 +1933,6 @@ private struct RecentConnectionCard: View {
         .buttonStyle(LGTactileScaleButtonStyle(scale: 0.985))
         .contextMenu { actions }
         .overlay(alignment: .topTrailing) {
-            // The system animates the menu label. Keep the visible capsule on the card.
             Image(systemName: "ellipsis")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.white)
@@ -877,31 +1950,32 @@ private struct RecentConnectionCard: View {
                     .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
                 }
         }
-        .alert(NSLocalizedString("修改名称", comment: ""), isPresented: $renaming) {
-            TextField(connection.hostName, text: $nameDraft)
-            Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
-            Button(NSLocalizedString("保存", comment: "")) { rename(nameDraft) }
-        } message: {
-            Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
-        }
     }
 
     @ViewBuilder private var actions: some View {
-        Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "play.fill") }
-        Button {
-            nameDraft = connection.displayName
-            renaming = true
-        } label: { Label(NSLocalizedString("修改名称", comment: ""), systemImage: "pencil") }
-        Button(action: editGroups) { Label(NSLocalizedString("修改分组", comment: ""), systemImage: "folder") }
-        Button { editPassword(false) } label: { Label("修改连接密码", systemImage: "key") }
-        if connection.platform == .windows || connection.platform == .unknown {
-            Button { editPassword(true) } label: { Label("修改锁屏密码", systemImage: "lock") }
+        Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye") }
+        Button(action: toggleFavorite) {
+            Label(
+                connection.favorite ? NSLocalizedString("取消收藏", comment: "") : NSLocalizedString("收藏设备", comment: ""),
+                systemImage: connection.favorite ? "star.slash" : "star"
+            )
         }
+        Divider()
+        Button(action: rename) { Label(NSLocalizedString("修改名称", comment: ""), systemImage: "pencil") }
+        Button(action: editGroups) { Label(NSLocalizedString("修改分组", comment: ""), systemImage: "folder") }
+        Button { editPassword(false) } label: { Label(NSLocalizedString("修改连接密码", comment: ""), systemImage: "key") }
+        if connection.platform == .windows || connection.platform == .unknown {
+            Button { editPassword(true) } label: { Label(NSLocalizedString("修改锁屏密码", comment: ""), systemImage: "lock") }
+        }
+        Button(action: openDeviceSettings) { Label(NSLocalizedString("设备专属设置", comment: ""), systemImage: "slider.horizontal.3") }
+        Divider()
         Button(role: .destructive, action: delete) {
             Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
         }
     }
 }
+
+// MARK: - Device Editors & Password Sheet
 
 private struct RecentPasswordEdit: Identifiable {
     let device: RecentConnection
@@ -1121,6 +2195,8 @@ private struct PasswordPromptView: View {
     }
 }
 
+// MARK: - Categorized Settings Sub-Pages (Non-Overlapping)
+
 private struct DevicePairingView: View {
     let deviceID: String
     @State private var info: [String: String]?
@@ -1149,7 +2225,7 @@ private struct DevicePairingView: View {
         .scrollContentBackground(.hidden)
         .readableContentWidth()
         .background(LGAuroraBackground(preset: .substageIndigo))
-        .navigationTitle(NSLocalizedString("本机配对信息", comment: ""))
+        .navigationTitle(NSLocalizedString("本机配对指纹", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
     }
@@ -1195,7 +2271,6 @@ struct SettingsSegments: UIViewRepresentable {
         }
 
         override func layoutSubviews() {
-            // Keep equal segments unless a localized title needs more room.
             let fitTitles = bounds.width < minimumWidthForEqualSegments
             if apportionsSegmentWidthsByContent != fitTitles { apportionsSegmentWidthsByContent = fitTitles }
             super.layoutSubviews()
@@ -1228,25 +2303,27 @@ private struct PencilShortcutSettings: View {
     }
 }
 
-private struct ServerSettingsView: View {
-    @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
-    @EnvironmentObject private var appUpdates: AppUpdateChecker
+private struct ControlsAndDisplaySettingsView: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject private var pictureInPicture: RemotePictureInPicture
-    @AppStorage(AppThemeMode.storageKey) private var appThemeModeRaw = AppThemeMode.system.rawValue
-    @State private var profileDeviceID = ""
-    @State private var serverConfigurationExpanded = false
-    @State private var usesCustomServer: Bool
-    @State private var customServerHost: String
-    @State private var proxyRemoteSession: Bool
-    @State private var proxyAddress: String
-    @State private var customServerPort: String
-    @State private var serverConfigurationError: String?
-    @FocusState private var focusedServerField: ServerField?
-
+    @State private var profileDeviceID: String
     @State private var toggleHelp: String?
-    private let qualityTitles = [NSLocalizedString("低", comment: ""), NSLocalizedString("中", comment: ""),
+
+    private let qualityTitles = [NSLocalizedString("低", comment: ""),
+                                 NSLocalizedString("中", comment: ""),
                                  NSLocalizedString("高", comment: "")]
+
+    init(session: RemoteSessionModel, initialDeviceID: String = "") {
+        self.session = session
+        self.pictureInPicture = session.pictureInPicture
+        _profileDeviceID = State(initialValue: initialDeviceID)
+    }
+
+    private var profileKey: String? { session.profileKey(for: profileDeviceID) }
+    private var profile: Binding<MobileSessionPreferences> {
+        Binding(get: { session.devicePreferences(for: profileKey) ?? .global },
+                set: { session.savePreferences($0, for: profileKey) })
+    }
 
     private func settingsToggle(_ title: String, isOn: Binding<Bool>, help: String) -> some View {
         HStack {
@@ -1264,222 +2341,11 @@ private struct ServerSettingsView: View {
         .accessibilityRepresentation { Toggle(title, isOn: isOn).accessibilityHint(Text(help)) }
     }
 
-    private enum ServerField: Hashable {
-        case host, port, proxy
-    }
-
-    init(session: RemoteSessionModel) {
-        self.session = session
-        self.pictureInPicture = session.pictureInPicture
-        _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
-        _proxyAddress = State(initialValue: session.signalingProxy)
-        let server = session.customServer
-        _usesCustomServer = State(initialValue: server != nil)
-        _customServerHost = State(initialValue: server?.host ?? "")
-        _customServerPort = State(initialValue: server.map { String($0.signalPort) } ?? "")
-    }
-
-    private var profileKey: String? { session.profileKey(for: profileDeviceID) }
-    private var profile: Binding<MobileSessionPreferences> {
-        Binding(get: { session.devicePreferences(for: profileKey) ?? .global },
-                set: { session.savePreferences($0, for: profileKey) })
-    }
-
-    @ViewBuilder private var sessionSettings: some View {
-        Section(NSLocalizedString("鼠标控制", comment: "")) {
-            Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
-            Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)
-            VStack(alignment: .leading) {
-                Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
-                Picker(NSLocalizedString("控制模式", comment: ""), selection: profile.mouseControlMode) {
-                    ForEach(MouseControlMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(NSLocalizedString("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", comment: ""))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading) {
-                Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
-                Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: profile.virtualMouseVisible) {
-                    Text(NSLocalizedString("显示", comment: "")).tag(true)
-                    Text(NSLocalizedString("隐藏", comment: "")).tag(false)
-                }
-                .pickerStyle(.segmented)
-            }
-            Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
-            Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
-            Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
-        }
-        .listRowBackground(MobileTheme.surface)
-        let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
-        let panHelp = NSLocalizedString("双指滚动远程页面。放大后可用三指拖动画面。", comment: "")
-        Section {
-            Picker(panTitle, selection: profile.fixedPicture) {
-                Text(NSLocalizedString("自动平移", comment: "")).tag(false)
-                Text(NSLocalizedString("保持原位", comment: "")).tag(true)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityHint(Text(panHelp))
-        } header: {
-            Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
-        }
-        .listRowBackground(MobileTheme.surface)
-        Section(NSLocalizedString("画面设置", comment: "")) {
-            VStack(alignment: .leading) {
-                Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
-                let recommended = session.recommendedVideoQuality
-                let labels = qualityTitles.enumerated().map { index, title in
-                    index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
-                }
-                SettingsSegments(labels: labels,
-                    selectedIndex: RemoteVideoSettings.quality(saved: profile.wrappedValue.savedVideoQuality, recommended: recommended)
-                ) { profile.wrappedValue.savedVideoQuality = $0 }
-            }
-            VStack(alignment: .leading) {
-                Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
-                Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: profile.savedVideoRate) {
-                    ForEach(RemoteVideoSettings.frameRates, id: \.self) { rate in
-                        Text("\(rate) fps").tag(rate)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-        }
-        .listRowBackground(MobileTheme.surface)
-        Section(NSLocalizedString("屏幕方向", comment: "")) {
-            settingsToggle(NSLocalizedString("自动旋转屏幕", comment: ""), isOn: profile.autoRotate,
-                           help: NSLocalizedString("手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。", comment: ""))
-        }
-        .listRowBackground(MobileTheme.surface)
-    }
-
-    @ViewBuilder private var applicationSettings: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            PencilShortcutSettings()
-        }
-        Section {
-            Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
-        }
-        .listRowBackground(MobileTheme.surface)
-        Section {
-            Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
-                .disabled(session.isConnecting || session.isConnected)
-            DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
-                Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
-                if usesCustomServer {
-                    LabeledContent(NSLocalizedString("地址", comment: "")) {
-                        TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .multilineTextAlignment(.trailing)
-                            .focused($focusedServerField, equals: .host)
-                            .submitLabel(.next)
-                            .onSubmit { focusedServerField = .port }
-                            .accessibilityLabel(NSLocalizedString("服务器地址", comment: ""))
-                    }
-                    LabeledContent(NSLocalizedString("端口", comment: "")) {
-                        TextField(NSLocalizedString("填写端口", comment: ""), text: $customServerPort)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .focused($focusedServerField, equals: .port)
-                            .accessibilityLabel(NSLocalizedString("服务器端口", comment: ""))
-                    }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(NSLocalizedString("远控数据也使用代理", comment: ""), isOn: $proxyRemoteSession)
-                    Text(NSLocalizedString("网络代理", comment: ""))
-                    TextField(NSLocalizedString("proxy:8080（留空直连）", comment: ""), text: $proxyAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .focused($focusedServerField, equals: .proxy)
-                        .submitLabel(.done)
-                        .onSubmit { focusedServerField = nil }
-                        .accessibilityLabel(NSLocalizedString("HTTP 代理", comment: ""))
-                }
-            } label: {
-                HStack {
-                    Text(NSLocalizedString("服务器", comment: ""))
-                    Spacer()
-                    Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
-                        .foregroundStyle(MobileTheme.secondary)
-                }
-            }
-        } footer: {
-            if let serverConfigurationError {
-                Text(serverConfigurationError)
-                    .foregroundStyle(MobileTheme.error)
-            }
-            if let warning = session.identityStorageWarning {
-                Text(warning)
-                    .foregroundStyle(MobileTheme.warning)
-            }
-            VStack(spacing: 4) {
-                Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
-                     ? NSLocalizedString("正在获取本机 ID…", comment: "")
-                     : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
-                    .monospacedDigit()
-                    .textSelection(.enabled)
-                Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
-            }
-            .font(.caption2)
-            .foregroundStyle(MobileTheme.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 16)
-        }
-        .listRowBackground(MobileTheme.surface)
-        PrivacySettingsSection(session: session)
-        Section {
-            NavigationLink(NSLocalizedString("本机配对信息", comment: "")) {
-                DevicePairingView(deviceID: session.localIdentity)
-            }
-        }
-        .listRowBackground(MobileTheme.surface)
-        Section {
-            NavigationLink {
-                ThirdPartyLicensesView(session: session)
-            } label: {
-                HStack {
-                    Text(NSLocalizedString("关于", comment: ""))
-                    Spacer()
-                    if appUpdates.updateAvailable {
-                        Text(NSLocalizedString("新版本", comment: "")).foregroundStyle(MobileTheme.secondary)
-                        UpdateDot()
-                    }
-                }
-            }
-            .accessibilityLabel(appUpdates.updateAvailable ? NSLocalizedString("关于，有新版本", comment: "") : NSLocalizedString("关于", comment: ""))
-        }
-        .listRowBackground(MobileTheme.surface)
-    }
-
-    private var appearanceBinding: Binding<AppThemeMode> {
-        Binding(
-            get: { AppThemeMode(rawValue: appThemeModeRaw) ?? .system },
-            set: { appThemeModeRaw = $0.rawValue }
-        )
-    }
-
     var body: some View {
         Form {
-            if profileKey == nil {
-                Section(NSLocalizedString("主题模式", comment: "")) {
-                    Picker(NSLocalizedString("主题模式", comment: ""), selection: appearanceBinding) {
-                        ForEach(AppThemeMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
             if !session.recentConnections.isEmpty {
                 Section {
-                    Picker(NSLocalizedString("会话设置", comment: ""), selection: $profileDeviceID) {
+                    Picker(NSLocalizedString("适用范围", comment: ""), selection: $profileDeviceID) {
                         Text(NSLocalizedString("全局默认设置", comment: "")).tag("")
                         ForEach(session.recentConnections) { device in
                             Text(device.displayName == device.id ? device.id : "\(device.displayName) · \(device.id)")
@@ -1497,58 +2363,224 @@ private struct ServerSettingsView: View {
                 }
                 .listRowBackground(MobileTheme.surface)
             }
-            if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
-            if profileKey == nil { applicationSettings }
+
+            if profileKey == nil || session.devicePreferences(for: profileKey) != nil {
+                Section(NSLocalizedString("鼠标控制", comment: "")) {
+                    Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
+                    Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)
+                    VStack(alignment: .leading) {
+                        Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("控制模式", comment: ""), selection: profile.mouseControlMode) {
+                            ForEach(MouseControlMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        Text(NSLocalizedString("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", comment: ""))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading) {
+                        Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: profile.virtualMouseVisible) {
+                            Text(NSLocalizedString("显示", comment: "")).tag(true)
+                            Text(NSLocalizedString("隐藏", comment: "")).tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
+                    Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
+                    Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
+                }
+                .listRowBackground(MobileTheme.surface)
+
+                let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
+                let panHelp = NSLocalizedString("双指滚动远程页面。放大后可用三指拖动画面。", comment: "")
+                Section {
+                    Picker(panTitle, selection: profile.fixedPicture) {
+                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
+                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityHint(Text(panHelp))
+                } header: {
+                    Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
+                }
+                .listRowBackground(MobileTheme.surface)
+
+                Section(NSLocalizedString("画面设置", comment: "")) {
+                    VStack(alignment: .leading) {
+                        Text(NSLocalizedString("画面质量", comment: "")).font(.subheadline)
+                        let recommended = session.recommendedVideoQuality
+                        let labels = qualityTitles.enumerated().map { index, title in
+                            index == recommended ? String(format: NSLocalizedString("%1$@（推荐）", comment: ""), title) : title
+                        }
+                        SettingsSegments(
+                            labels: labels,
+                            selectedIndex: RemoteVideoSettings.quality(saved: profile.wrappedValue.savedVideoQuality, recommended: recommended)
+                        ) { profile.wrappedValue.savedVideoQuality = $0 }
+                    }
+                    VStack(alignment: .leading) {
+                        Text(NSLocalizedString("画面采集帧率", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("画面采集帧率", comment: ""), selection: profile.savedVideoRate) {
+                            ForEach(RemoteVideoSettings.frameRates, id: \.self) { rate in
+                                Text("\(rate) fps").tag(rate)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+                .listRowBackground(MobileTheme.surface)
+
+                Section(NSLocalizedString("屏幕方向", comment: "")) {
+                    settingsToggle(
+                        NSLocalizedString("自动旋转屏幕", comment: ""),
+                        isOn: profile.autoRotate,
+                        help: NSLocalizedString("手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响。关闭后锁定当前方向。", comment: "")
+                    )
+                }
+                .listRowBackground(MobileTheme.surface)
+            }
+
+            if profileKey == nil {
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    PencilShortcutSettings()
+                }
+                Section {
+                    Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
+                }
+                .listRowBackground(MobileTheme.surface)
+            }
         }
         .scrollContentBackground(.hidden)
-        .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
+        .readableContentWidth()
+        .background(LGAuroraBackground(preset: .substageIndigo))
+        .navigationTitle(NSLocalizedString("操控与画面", comment: ""))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(NSLocalizedString("说明", comment: ""), isPresented: Binding(
             get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {
             Button(NSLocalizedString("知道了", comment: "")) { toggleHelp = nil }
         } message: { Text(toggleHelp ?? "") }
+    }
+}
+
+private struct NetworkServerSettingsView: View {
+    @ObservedObject var session: RemoteSessionModel
+    @State private var usesCustomServer: Bool
+    @State private var customServerHost: String
+    @State private var customServerPort: String
+    @State private var proxyRemoteSession: Bool
+    @State private var proxyAddress: String
+    @State private var serverConfigurationError: String?
+    @FocusState private var focusedField: ServerField?
+
+    private enum ServerField: Hashable {
+        case host, port, proxy
+    }
+
+    init(session: RemoteSessionModel) {
+        self.session = session
+        _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
+        _proxyAddress = State(initialValue: session.signalingProxy)
+        let server = session.customServer
+        _usesCustomServer = State(initialValue: server != nil)
+        _customServerHost = State(initialValue: server?.host ?? "")
+        _customServerPort = State(initialValue: server.map { String($0.signalPort) } ?? "")
+    }
+
+    var body: some View {
+        Form {
+            Section(NSLocalizedString("传输方式", comment: "")) {
+                Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
+                    .disabled(session.isConnecting || session.isConnected)
+            }
+            .listRowBackground(MobileTheme.surface)
+
+            Section {
+                Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
+                if usesCustomServer {
+                    LabeledContent(NSLocalizedString("地址", comment: "")) {
+                        TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedField, equals: .host)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .port }
+                    }
+                    LabeledContent(NSLocalizedString("端口", comment: "")) {
+                        TextField(NSLocalizedString("填写端口", comment: ""), text: $customServerPort)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedField, equals: .port)
+                    }
+                }
+            } header: {
+                Text(NSLocalizedString("信令服务器", comment: ""))
+            } footer: {
+                if let serverConfigurationError {
+                    Text(serverConfigurationError)
+                        .foregroundStyle(MobileTheme.error)
+                }
+            }
+            .listRowBackground(MobileTheme.surface)
+
+            Section(NSLocalizedString("网络代理", comment: "")) {
+                Toggle(NSLocalizedString("远控数据也使用代理", comment: ""), isOn: $proxyRemoteSession)
+                TextField(NSLocalizedString("proxy:8080（留空直连）", comment: ""), text: $proxyAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .focused($focusedField, equals: .proxy)
+                    .submitLabel(.done)
+                    .onSubmit { focusedField = nil }
+            }
+            .listRowBackground(MobileTheme.surface)
+
+            Section(NSLocalizedString("网络诊断", comment: "")) {
+                Button(NSLocalizedString("复制诊断 ID", comment: "")) {
+                    session.copyDiagnostics(lastFailure: false)
+                }
+                Button(NSLocalizedString("复制最近故障信息", comment: "")) {
+                    session.copyDiagnostics(lastFailure: true)
+                }
+            }
+            .listRowBackground(MobileTheme.surface)
+        }
+        .scrollContentBackground(.hidden)
         .readableContentWidth()
         .background(LGAuroraBackground(preset: .substageIndigo))
-        .navigationTitle(NSLocalizedString("设置", comment: ""))
+        .navigationTitle(NSLocalizedString("网络与服务器", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .background {
-            KeyboardDismissTapView {
-                focusedServerField = nil
-            }
-            .allowsHitTesting(false)
-        }
-        .onValueChange(of: serverConfigurationExpanded) { expanded in
-            if !expanded {
-                focusedServerField = nil
+        .onValueChange(of: usesCustomServer) { isCustom in
+            if !isCustom {
+                serverConfigurationError = nil
+                focusedField = nil
+                customServerHost = ""
+                customServerPort = ""
                 validateAndApplyServerConfiguration()
             }
         }
-        .onValueChange(of: usesCustomServer) { isCustom in
-            if !isCustom { useDefaultServer() }
+        .onValueChange(of: proxyRemoteSession) { _ in
+            validateAndApplyServerConfiguration()
         }
-        .onValueChange(of: focusedServerField) { field in
+        .onValueChange(of: focusedField) { field in
             if field == nil { validateAndApplyServerConfiguration() }
         }
         .onDisappear {
-            // Native back navigation can remove the view before focus updates.
-            focusedServerField = nil
+            focusedField = nil
             validateAndApplyServerConfiguration()
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button(NSLocalizedString("完成", comment: "")) {
-                    focusedServerField = nil
+                    focusedField = nil
                 }
             }
         }
-    }
-
-    private func useDefaultServer() {
-        serverConfigurationError = nil
-        focusedServerField = nil
-        customServerHost = ""
-        customServerPort = ""
-        validateAndApplyServerConfiguration()
     }
 
     private func validateAndApplyServerConfiguration() {
@@ -1575,5 +2607,28 @@ private struct ServerSettingsView: View {
         customServerHost = host
         customServerPort = String(portNumber)
         session.setNetworkSettings(server: SignalServerConfiguration(host: host, signalPort: portNumber), proxy: proxy, full: proxyRemoteSession)
+    }
+}
+
+private struct PrivacySecuritySettingsView: View {
+    @ObservedObject var session: RemoteSessionModel
+
+    var body: some View {
+        Form {
+            PrivacySettingsSection(session: session)
+            Section {
+                NavigationLink(NSLocalizedString("本机配对指纹", comment: "")) {
+                    DevicePairingView(deviceID: session.localIdentity)
+                }
+            } footer: {
+                Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码。", comment: ""))
+            }
+            .listRowBackground(MobileTheme.surface)
+        }
+        .scrollContentBackground(.hidden)
+        .readableContentWidth()
+        .background(LGAuroraBackground(preset: .substageIndigo))
+        .navigationTitle(NSLocalizedString("隐私与安全", comment: ""))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -22,6 +22,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
     var hostName: String
     var alias: String
     var groups: [String]
+    var favorite: Bool
     var lastConnectedAt: Date
     var remembersPassword: Bool
     var savedPasswordRejected = false
@@ -41,11 +42,13 @@ struct RecentConnection: Codable, Identifiable, Equatable {
 
     init(remoteID: String, displayName: String, lastConnectedAt: Date,
          remembersPassword: Bool, thumbnailFileName: String?,
-         platform: RemoteHostPlatform = .unknown, alias: String = "", groups: [String] = []) {
+         platform: RemoteHostPlatform = .unknown, alias: String = "",
+         groups: [String] = [], favorite: Bool = false) {
         self.remoteID = remoteID
         self.hostName = displayName
         self.alias = alias
         self.groups = groups
+        self.favorite = favorite
         self.lastConnectedAt = lastConnectedAt
         self.remembersPassword = remembersPassword
         self.thumbnailFileName = thumbnailFileName
@@ -55,7 +58,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case hostName = "displayName"
         case credentialRef, fingerprint, savedPasswordRejected
-        case remoteID, alias, groups, lastConnectedAt, remembersPassword, thumbnailFileName, platform, usesLegacyPassword
+        case remoteID, alias, groups, favorite, lastConnectedAt, remembersPassword, thumbnailFileName, platform, usesLegacyPassword
     }
 
     init(from decoder: Decoder) throws {
@@ -64,6 +67,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
         hostName = try values.decode(String.self, forKey: .hostName)
         alias = try values.decodeIfPresent(String.self, forKey: .alias) ?? ""
         groups = try values.decodeIfPresent([String].self, forKey: .groups) ?? []
+        favorite = try values.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
         lastConnectedAt = try values.decode(Date.self, forKey: .lastConnectedAt)
         remembersPassword = try values.decode(Bool.self, forKey: .remembersPassword)
         savedPasswordRejected = try values.decodeIfPresent(Bool.self, forKey: .savedPasswordRejected) ?? false

@@ -116,10 +116,6 @@ final class AboutPages {
         checkButton = ui.action(L10n.tr("检查更新"), ui.blue, activity::checkAppUpdates);
         version.addView(checkButton);
         renderUpdates();
-        ui.divider(version);
-        actionLink(version, L10n.tr("复制诊断 ID"), () -> activity.copyDiagnostics(false));
-        ui.divider(version);
-        actionLink(version, L10n.tr("复制最近故障信息"), () -> activity.copyDiagnostics(true));
         ui.gap(content, 20);
 
         if (catalog == null) { unavailable(content); return; }

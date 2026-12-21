@@ -45,8 +45,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private AboutPages aboutPages;
     private AppUpdateChecker appUpdates;
     private AppUpdateInstaller appUpdateInstaller;
-    private View settingsUpdateDot, aboutUpdateDot, settingsUpdateButton, aboutUpdateRow;
+    private View settingsUpdateDot, aboutUpdateDot, settingsUpdateButton, aboutUpdateRow, homeProfileTabDot;
     private TextView aboutUpdateLabel;
+    private int homeTab = 0; // 0 = 设备, 1 = 连接, 2 = 我的
+    private boolean homeDeviceViewCards;
+    private String homeSearchQuery = "";
+    private String homeFilterMode = "all"; // all | online | favorites | ungrouped | group:<name>
+    private boolean controlsReturnToDevices;
+    private FrameLayout homeTabContainer;
+    private LinearLayout devicesFilterRow;
+    private EditText devicesSearchInput, connectPasswordField;
+    private MobileUi.Icon devicesViewToggleIcon;
+    private LiquidGlass.GlassSwitch connectRememberSwitch;
+    private TextView connectErrorText, profileLocalIdText, profileNodeBadge, profileCopyButton;
+    private View[] homeTabButtons;
+    private MobileUi.Icon[] homeTabIcons;
+    private TextView[] homeTabLabels;
     private boolean navigatingBack;
     private FrameLayout canvas, safeArea;
     private View buttonBar;
@@ -236,6 +250,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             pageHost.getViewTreeObserver().addOnGlobalFocusChangeListener((old, next) -> syncKeyboardCapture());
         }
         host=preferences.getString("host","api.crossdesk.cn");port=preferences.getInt("port",9099);
+        homeDeviceViewCards = preferences.getBoolean("homeDeviceViewCards", false);
         physicalKeyboard.setRightCtrlAsWin(preferences.getBoolean(RIGHT_CTRL_AS_WIN, false));
         physicalKeyboard.setAltCapsAsAltTab(preferences.getBoolean(ALT_CAPS_AS_ALT_TAB, false));
         recentPresence.sender=ids->{if(signaling!=null&&!signaling.isClosed())signaling.presenceRequest(ids);};
@@ -265,16 +280,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (state == null || !state.containsKey("themePage")) { home(""); return; }
         skipThemeConsent=state.getBoolean("skipThemeConsent");
         updateHomeOrientation();
+        homeTab = state.getInt("homeTab", 0);
+        homeFilterMode = state.getString("homeFilterMode", "all");
+        homeSearchQuery = state.getString("homeSearchQuery", "");
         recentFilter=state.getString("themeRecentFilter");
         recentFilterServer=state.getString("themeServer");
         String savedPage=state.getString("themePage", "home");
         switch (savedPage) {
-            case "settings" -> settings(state.getBoolean("serverExpanded"));
+            case "controls-settings" -> controlsSettingsPage(null, false);
+            case "network-settings" -> networkSettingsPage();
+            case "privacy-security" -> privacySecurityPage();
+            case "settings" -> { homeTab = 2; home(""); }
             case "device-settings" -> {
                 JSONObject device=serverKey().equals(state.getString("themeServer"))
                         ? history.find(serverKey(),state.getString("themeDevice","")) : null;
-                if (device!=null) deviceSettings(device);
-                else home("");
+                if (device!=null) controlsSettingsPage(device, controlsReturnToDevices);
+                else { homeTab = 2; home(""); }
             }
             case "privacy" -> privacyPage();
             case "privacy-policy" -> privacyPolicyPage();
@@ -287,7 +308,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             case "home", "session" -> {
                 home(state.getString("themeConnectionMessage", ""));
-                if (state.containsKey("themeRemoteInput")) remote.setText(state.getString("themeRemoteInput"));
+                if (state.containsKey("themeRemoteInput") && remote != null) remote.setText(state.getString("themeRemoteInput"));
             }
             default -> aboutPages().restore(savedPage);
         }
@@ -305,14 +326,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("connectViewOnly", connectViewOnly);
+        state.putInt("homeTab", homeTab);
+        state.putString("homeFilterMode", homeFilterMode);
+        state.putString("homeSearchQuery", homeSearchQuery);
         if (!recreatingForTheme) return;
         state.putString("themePage",page);
         state.putString("themeServer",serverKey());
         state.putString("themeRecentFilter",recentFilter);
         if ("device-settings".equals(page)) state.putString("themeDevice",settingsDeviceId);
-        if ("settings".equals(page)) {
-            state.putBoolean("serverExpanded",root.findViewById(R.id.server_fields).getVisibility()==View.VISIBLE);
-        }
         if ("announcement-detail".equals(page)) {
             state.putLong("themeAnnouncement",announcementView.id);
             state.putLong("themeRevision",announcementView.revision);
@@ -347,7 +368,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // fills behind system bars & display cutouts while safeArea insets content.
         if(Build.VERSION.SDK_INT>=30&&Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(false);
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
-        settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
+        settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;homeProfileTabDot=null;
+        homeTabContainer=null;devicesFilterRow=null;devicesSearchInput=null;devicesViewToggleIcon=null;
+        connectPasswordField=null;connectRememberSwitch=null;connectErrorText=null;
+        profileLocalIdText=null;profileNodeBadge=null;profileCopyButton=null;
+        homeTabButtons=null;homeTabIcons=null;homeTabLabels=null;remote=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
         canvas=new FrameLayout(this);
         if (sessionPage) {
@@ -575,81 +600,758 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         int orientation=isTablet()||isInMultiWindowMode()?ActivityInfo.SCREEN_ORIENTATION_FULL_USER:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         if(getRequestedOrientation()!=orientation)setRequestedOrientation(orientation);
     }
+    private void openHomeTab(int tab) {
+        homeTab = tab;
+        home("");
+    }
+
     private void home(String message){
-        backAction=null;updateHomeOrientation();installRoot("home",false);
-        LinearLayout toolbar=row();toolbar.setPadding(dp(20),dp(6),dp(20),dp(4));root.addView(toolbar,ui.size(-1,56));
-        signalBadge=text("",12,true);signalBadge.setGravity(Gravity.CENTER_VERTICAL);signalBadge.setPadding(dp(12),0,dp(12),0);signalBadge.setSingleLine(true);
-        LiquidGlass.setTabular(signalBadge);LiquidGlass.attachPressFeedback(signalBadge,false);
-        signalBadge.setOnClickListener(v->{
-            if(!preferences.getBoolean("networkConsent",false))consent(this::renderSignaling);
-            else if(signalState==1)toast(L10n.tr("已连接 ")+serverKey());
-            else {stopSignaling();ensureSignaling();}
-        });renderSignaling();toolbar.addView(signalBadge,ui.size(-2,32));toolbar.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        FrameLayout announcementButton=(FrameLayout)ui.iconButton("envelope",L10n.tr("通知公告"),this::announcements);announcementButton.setClipChildren(false);toolbar.setClipChildren(false);toolbar.setClipToPadding(false);
-        announcementBadge=text("",10,true);announcementBadge.setTextColor(Color.WHITE);announcementBadge.setGravity(Gravity.CENTER);announcementBadge.setMinWidth(dp(16));announcementBadge.setPadding(dp(4),0,dp(4),0);announcementBadge.setBackground(ui.background(DANGER_FILL,12));announcementBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        FrameLayout.LayoutParams badgePosition=new FrameLayout.LayoutParams(-2,dp(16),Gravity.TOP|Gravity.END);badgePosition.topMargin=-dp(3);badgePosition.setMarginEnd(-dp(5));announcementButton.addView(announcementBadge,badgePosition);renderAnnouncements();
-        toolbar.addView(announcementButton,ui.size(40,40));View spacer=new View(this);toolbar.addView(spacer,ui.size(10,1));
-        FrameLayout settingsButton=(FrameLayout)ui.iconButton("settings",L10n.tr("设置"),this::settings);settingsButton.setClipChildren(false);settingsUpdateButton=settingsButton;
-        TextView updateBadge=text("!",10,true);updateBadge.setTextColor(Color.WHITE);updateBadge.setGravity(Gravity.CENTER);updateBadge.setIncludeFontPadding(false);updateBadge.setBackground(ui.background(DANGER_FILL,8));updateBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);settingsUpdateDot=updateBadge;
-        FrameLayout.LayoutParams updatePosition=new FrameLayout.LayoutParams(dp(16),dp(16),Gravity.TOP|Gravity.END);updatePosition.topMargin=-dp(3);updatePosition.setMarginEnd(-dp(5));settingsButton.addView(settingsUpdateDot,updatePosition);
-        toolbar.addView(settingsButton,ui.size(40,40));renderAppUpdates();
-        HomeLayout layout=new HomeLayout(ui);root.addView(layout,new LinearLayout.LayoutParams(-1,0,1));LinearLayout content=layout.panels;
-        LinearLayout connection=column();connection.setPadding(dp(18),dp(18),dp(18),dp(18));content.addView(ui.shadowCard(connection,LiquidGlass.R_2XL));
-        LinearLayout connectionHeader=row();
-        connectionHeader.addView(text(L10n.tr("远程桌面"),20,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView viewOnlyLabel=text(L10n.tr("仅观看"),13,false);
-        viewOnlyLabel.setTextColor(ui.secondary);
-        viewOnlyLabel.setPadding(0,0,dp(8),0);
-        LiquidGlass.GlassSwitch viewOnlySwitch=new LiquidGlass.GlassSwitch(this);
-        viewOnlySwitch.setContentDescription(L10n.tr("仅观看"));
-        viewOnlySwitch.setChecked(connectViewOnly,false,false);
-        viewOnlySwitch.setOnCheckedChangeListener((button,checked)->connectViewOnly=checked);
-        viewOnlyLabel.setOnClickListener(v->viewOnlySwitch.setChecked(!viewOnlySwitch.isChecked(),true,true));
-        connectionHeader.addView(viewOnlyLabel);
-        connectionHeader.addView(viewOnlySwitch);
-        connection.addView(connectionHeader,ui.size(-1,-2));
-        ui.gap(connection,12);
-        LinearLayout entry=row();connection.addView(entry,ui.size(-1,48));
-        remote=field(L10n.tr("设备 ID、IP 或域名"), InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        remote.setImeOptions(remote.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII);
-        remote.setTextSize(15);remote.setEllipsize(TextUtils.TruncateAt.END);remote.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        LiquidGlass.setTabular(remote);
-        remote.setOnFocusChangeListener((view,focused)->remote.setBackground(LiquidGlass.inputFieldDrawable(this,LiquidGlass.R_MD,focused)));
-        remote.setText(formatId(preferences.getString("lastRemote","")));
-        entry.addView(remote,new LinearLayout.LayoutParams(0,-1,1));
-        TextView connect=ui.primary(L10n.tr("连接"),()->promptConnection(id()));connect.setContentDescription(L10n.tr("连接"));LinearLayout.LayoutParams buttonParams=ui.size(92,48);buttonParams.leftMargin=dp(10);entry.addView(connect,buttonParams);
-        Runnable update=()->{boolean empty=id().isEmpty();connect.setEnabled(!empty);connect.setAlpha(empty?.38f:1f);};update.run();
-        remote.addTextChangedListener(new TextWatcher(){boolean editing;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}public void afterTextChanged(Editable value){if(editing)return;String formatted=formatId(value.toString());if(!formatted.equals(value.toString())){editing=true;int cursor=remote.getSelectionStart(),digits=value.subSequence(0,Math.max(0,cursor)).toString().replaceAll("[^0-9]","").length();remote.setText(formatted);remote.setSelection(Math.min(formatted.length(),digits+Math.max(0,digits-1)/3));editing=false;}}});
-        int panelInset=dp(16);
-        int scrollGutter=dp(8);
-        LinearLayout recent=column();recent.setPadding(panelInset-scrollGutter,panelInset,panelInset-scrollGutter,panelInset);ui.card(recent,LiquidGlass.R_XL);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,0,1);p.topMargin=dp(18);content.addView(recent,p);
-        JSONArray records=history.list(serverKey());recentPresence.watch(records,android.os.SystemClock.elapsedRealtime());LinearLayout heading=row();heading.addView(text(L10n.tr("最近连接"),20,true),new LinearLayout.LayoutParams(0,-2,1));
-        if(!serverKey().equals(recentFilterServer)){recentFilter=null;recentFilterServer=serverKey();}
-        if(records.length()>0){
-            recentCount=text("",12,false);recentCount.setTextColor(ui.secondary);LiquidGlass.setTabular(recentCount);heading.addView(recentCount);
-            recentFilterButton=text("",13,true);recentFilterButton.setTextColor(ui.blue);
-            recentFilterButton.setSingleLine();recentFilterButton.setEllipsize(TextUtils.TruncateAt.END);
-            recentFilterButton.setMaxWidth(dp(120));recentFilterButton.setPadding(dp(10),0,dp(4),0);
-            recentFilterButton.setGravity(Gravity.CENTER);recentFilterButton.setOnClickListener(v->showRecentFilter());
-            heading.addView(recentFilterButton,ui.size(-2,40));
+        backAction = (homeTab == 0) ? null : () -> selectHomeTab(0);
+        updateHomeOrientation();
+        installRoot("home", false);
+        if (!serverKey().equals(recentFilterServer)) {
+            homeFilterMode = "all";
+            recentFilter = null;
+            recentFilterServer = serverKey();
         }
-        heading.setPadding(scrollGutter,0,scrollGutter,0);
-        recent.addView(heading);
-        if(records.length()==0){
-            LinearLayout empty=column();empty.setPadding(scrollGutter,0,scrollGutter,0);empty.setGravity(Gravity.CENTER);recent.addView(empty,new LinearLayout.LayoutParams(-1,0,1));empty.addView(ui.icon("history",ui.mutedIcon),ui.size(34,34));ui.gap(empty,12);
-            TextView emptyTitle=text(L10n.tr("还没有连接记录"),16,true);emptyTitle.setGravity(Gravity.CENTER);empty.addView(emptyTitle);ui.gap(empty,8);TextView hint=text(L10n.tr("成功连接后，这里会显示最近的远程设备。"),13,false);hint.setTextColor(ui.secondary);hint.setGravity(Gravity.CENTER);empty.addView(hint);
-        }else{
-            ui.gap(recent,14);ScrollView scroll=new ScrollView(this);scroll.setPadding(scrollGutter,0,scrollGutter,0);scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);recent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));recentGrid=column();scroll.addView(recentGrid);
-            recentGrid.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
-                int width=right-left;if(width<=0)return;
-                int columns=width<dp(300)?1:Math.max(2,Math.min(4,(width+dp(12))/dp(192)));
-                if(columns!=recentColumns){recentColumns=columns;view.post(()->{if(view==recentGrid)renderRecentConnections();});}
-            });renderRecentConnections();
+
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 820;
+        String[] tabTitles = {L10n.tr("设备"), L10n.tr("连接"), L10n.tr("我的")};
+        String[] tabIconNames = {"display", "bolt", "user"};
+        homeTabButtons = new View[3];
+        homeTabIcons = new MobileUi.Icon[3];
+        homeTabLabels = new TextView[3];
+
+        if (wide) {
+            LinearLayout shell = new LinearLayout(this);
+            shell.setOrientation(LinearLayout.HORIZONTAL);
+            root.addView(shell, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            LinearLayout sidebar = column();
+            sidebar.setBackgroundColor(LiquidGlass.isLightTheme() ? 0xA6FFFFFF : 0xC20B1524);
+            sidebar.setPadding(dp(12), dp(20), dp(12), dp(18));
+
+            LinearLayout brand = row();
+            brand.setPadding(dp(6), 0, dp(6), dp(20));
+            FrameLayout logo = new FrameLayout(this);
+            logo.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{LiquidGlass.ACCENT_BLUE, LiquidGlass.ACCENT_BLUE_DEEP}));
+            ((GradientDrawable) logo.getBackground()).setCornerRadius(dp(9));
+            logo.addView(ui.icon("display", Color.WHITE), new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+            brand.addView(logo, ui.size(32, 32));
+            TextView appTitle = text("CrossDesk", 17, true);
+            appTitle.setPadding(dp(10), 0, 0, 0);
+            brand.addView(appTitle);
+            sidebar.addView(brand);
+
+            for (int i = 0; i < 3; i++) {
+                final int idx = i;
+                LinearLayout item = row();
+                item.setPadding(dp(12), dp(10), dp(12), dp(10));
+                item.setClickable(true);
+                item.setFocusable(true);
+                LiquidGlass.attachPressFeedback(item, false);
+                MobileUi.Icon ic = ui.icon(tabIconNames[i], ui.secondary);
+                item.addView(ic, ui.size(20, 20));
+                TextView lbl = text(tabTitles[i], 15, false);
+                lbl.setPadding(dp(12), 0, 0, 0);
+                item.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1));
+                if (i == 2) {
+                    homeProfileTabDot = updateDot();
+                    item.addView(homeProfileTabDot, ui.size(8, 8));
+                }
+                item.setOnClickListener(v -> selectHomeTab(idx));
+                LinearLayout.LayoutParams lp = ui.size(-1, 44);
+                lp.bottomMargin = dp(6);
+                sidebar.addView(item, lp);
+                homeTabButtons[i] = item;
+                homeTabIcons[i] = ic;
+                homeTabLabels[i] = lbl;
+            }
+            sidebar.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+            shell.addView(sidebar, new LinearLayout.LayoutParams(dp(212), -1));
+
+            View sep = new View(this);
+            sep.setBackgroundColor(LiquidGlass.HAIRLINE);
+            shell.addView(sep, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), -1));
+
+            homeTabContainer = new FrameLayout(this);
+            shell.addView(homeTabContainer, new LinearLayout.LayoutParams(0, -1, 1));
+        } else {
+            FrameLayout shell = new FrameLayout(this);
+            shell.setClipChildren(false);
+            root.addView(shell, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            homeTabContainer = new FrameLayout(this);
+            shell.addView(homeTabContainer, new FrameLayout.LayoutParams(-1, -1));
+
+            // Floating 3-Tab Liquid Glass Pill Dock
+            LinearLayout dock = row();
+            dock.setPadding(dp(6), dp(5), dp(6), dp(5));
+            GradientDrawable dockBg = new GradientDrawable();
+            dockBg.setShape(GradientDrawable.RECTANGLE);
+            dockBg.setCornerRadius(dp(999));
+            dockBg.setColor(LiquidGlass.isLightTheme() ? 0xD9FFFFFF : 0xCC0A1424);
+            dockBg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.isLightTheme() ? 0x260C2440 : 0x38BAE6FD);
+            dock.setBackground(dockBg);
+            dock.setElevation(dp(12));
+            dock.setClipToOutline(true);
+
+            for (int i = 0; i < 3; i++) {
+                final int idx = i;
+                FrameLayout cellWrap = new FrameLayout(this);
+                cellWrap.setClipChildren(false);
+                LinearLayout cell = column();
+                cell.setGravity(Gravity.CENTER);
+                cell.setPadding(dp(4), dp(4), dp(4), dp(4));
+                FrameLayout iconWrap = new FrameLayout(this);
+                iconWrap.setClipChildren(false);
+                MobileUi.Icon ic = ui.icon(tabIconNames[i], ui.secondary);
+                iconWrap.addView(ic, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                if (i == 2) {
+                    homeProfileTabDot = updateDot();
+                    FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
+                    dotLp.topMargin = -dp(1);
+                    dotLp.setMarginEnd(-dp(5));
+                    iconWrap.addView(homeProfileTabDot, dotLp);
+                }
+                cell.addView(iconWrap, ui.size(28, 22));
+                TextView lbl = text(tabTitles[i], 11, false);
+                lbl.setGravity(Gravity.CENTER);
+                lbl.setPadding(0, dp(2), 0, 0);
+                cell.addView(lbl);
+                cellWrap.addView(cell, new FrameLayout.LayoutParams(-1, -1));
+                cellWrap.setClickable(true);
+                cellWrap.setFocusable(true);
+                cellWrap.setContentDescription(tabTitles[i]);
+                LiquidGlass.attachPressFeedback(cellWrap, false);
+                cellWrap.setOnClickListener(v -> selectHomeTab(idx));
+                dock.addView(cellWrap, new LinearLayout.LayoutParams(0, dp(50), 1));
+                homeTabButtons[i] = cellWrap;
+                homeTabIcons[i] = ic;
+                homeTabLabels[i] = lbl;
+            }
+            int maxDockW = Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360));
+            FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(maxDockW, dp(60), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            dockLp.bottomMargin = dp(12);
+            shell.addView(dock, dockLp);
         }
-        if(!message.isEmpty())pendingConnectionMessage=message;
+
+        selectHomeTab(homeTab);
+        renderAppUpdates();
+
+        if (!message.isEmpty()) pendingConnectionMessage = message;
         showConnectionMessage();
     }
+
+    private void selectHomeTab(int tab) {
+        homeTab = Math.max(0, Math.min(2, tab));
+        backAction = (homeTab == 0) ? null : () -> selectHomeTab(0);
+        if (root != null) hideKeyboard();
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 820;
+
+        if (homeTabButtons != null) {
+            for (int i = 0; i < 3; i++) {
+                boolean active = (i == homeTab);
+                if (active) {
+                    GradientDrawable pill = new GradientDrawable();
+                    pill.setCornerRadius(dp(wide ? 12 : 999));
+                    pill.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.12f : 0.20f));
+                    pill.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.24f : 0.36f));
+                    homeTabButtons[i].setBackground(pill);
+                } else {
+                    homeTabButtons[i].setBackground(null);
+                }
+                homeTabIcons[i].setColor(active ? LiquidGlass.ACCENT_BLUE : ui.secondary);
+                homeTabLabels[i].setTextColor(active ? LiquidGlass.ACCENT_BLUE : ui.secondary);
+                homeTabLabels[i].setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif",
+                        active ? Typeface.BOLD : Typeface.NORMAL));
+            }
+        }
+
+        if (homeTabContainer == null) return;
+        homeTabContainer.removeAllViews();
+        signalBadge = null;
+        announcementBadge = null;
+        recentGrid = null;
+        devicesFilterRow = null;
+        devicesSearchInput = null;
+        devicesViewToggleIcon = null;
+        remote = null;
+        connectPasswordField = null;
+        connectRememberSwitch = null;
+        connectErrorText = null;
+        profileLocalIdText = null;
+        profileNodeBadge = null;
+        profileCopyButton = null;
+        aboutUpdateDot = null;
+        aboutUpdateRow = null;
+        aboutUpdateLabel = null;
+        previewCards.clear();
+
+        int bottomPad = wide ? dp(24) : dp(94);
+        if (homeTab == 0) {
+            homeTabContainer.addView(buildDevicesTab(bottomPad), new FrameLayout.LayoutParams(-1, -1));
+        } else if (homeTab == 1) {
+            homeTabContainer.addView(buildConnectTab(bottomPad), new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            homeTabContainer.addView(buildProfileTab(bottomPad), new FrameLayout.LayoutParams(-1, -1));
+        }
+        renderSignaling();
+        renderAnnouncements();
+        renderAppUpdates();
+    }
+
+    private TextView createSignalPill() {
+        TextView pill = text("", 12, true);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(11), 0, dp(11), 0);
+        pill.setSingleLine(true);
+        pill.setEllipsize(TextUtils.TruncateAt.END);
+        pill.setMaxWidth(dp(172));
+        LiquidGlass.setTabular(pill);
+        LiquidGlass.attachPressFeedback(pill, false);
+        pill.setOnClickListener(v -> {
+            if (!preferences.getBoolean("networkConsent", false)) consent(this::renderSignaling);
+            else if (signalState == 1) toast(L10n.tr("已连接 ") + serverKey());
+            else { stopSignaling(); ensureSignaling(); }
+        });
+        return pill;
+    }
+
+    private View buildDevicesTab(int bottomPad) {
+        LinearLayout pageCol = column();
+        JSONArray records = history.list(serverKey());
+        recentPresence.watch(records, android.os.SystemClock.elapsedRealtime());
+
+        // Minimal Top Header: Bold 设备 + Signal Status Pill | ONLY Bell Badge on right
+        LinearLayout header = row();
+        header.setPadding(dp(18), dp(10), dp(18), dp(10));
+        header.setClipChildren(false);
+        header.setClipToPadding(false);
+        TextView title = text(L10n.tr("设备"), 26, true);
+        header.addView(title);
+        signalBadge = createSignalPill();
+        LinearLayout.LayoutParams sigLp = ui.size(-2, 30);
+        sigLp.setMarginStart(dp(10));
+        header.addView(signalBadge, sigLp);
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+
+        FrameLayout bellButton = (FrameLayout) ui.iconButton("bell", L10n.tr("通知公告"), this::announcements);
+        bellButton.setClipChildren(false);
+        announcementBadge = text("", 10, true);
+        announcementBadge.setTextColor(Color.WHITE);
+        announcementBadge.setGravity(Gravity.CENTER);
+        announcementBadge.setMinWidth(dp(16));
+        announcementBadge.setPadding(dp(4), 0, dp(4), 0);
+        announcementBadge.setBackground(ui.background(DANGER_FILL, 12));
+        announcementBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams badgePos = new FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP | Gravity.END);
+        badgePos.topMargin = -dp(3);
+        badgePos.setMarginEnd(-dp(5));
+        bellButton.addView(announcementBadge, badgePos);
+        header.addView(bellButton, ui.size(40, 40));
+        pageCol.addView(header);
+
+        // Search Row + Single View Mode Toggle Icon (List <-> Cards)
+        LinearLayout searchRow = row();
+        searchRow.setPadding(dp(18), 0, dp(18), dp(10));
+        LinearLayout searchBox = row();
+        searchBox.setPadding(dp(12), 0, dp(8), 0);
+        searchBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+        searchBox.addView(ui.icon("search", ui.mutedIcon), ui.size(16, 16));
+        devicesSearchInput = new EditText(this);
+        devicesSearchInput.setHint(L10n.tr("搜索设备名称、ID 或 IP"));
+        devicesSearchInput.setSingleLine(true);
+        devicesSearchInput.setTextSize(14);
+        devicesSearchInput.setTextColor(ui.ink);
+        devicesSearchInput.setHintTextColor(ui.mutedIcon);
+        devicesSearchInput.setBackgroundColor(Color.TRANSPARENT);
+        devicesSearchInput.setPadding(dp(8), 0, dp(4), 0);
+        devicesSearchInput.setText(homeSearchQuery);
+        devicesSearchInput.setOnFocusChangeListener((v, focused) ->
+                searchBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, focused)));
+        searchBox.addView(devicesSearchInput, new LinearLayout.LayoutParams(0, dp(42), 1));
+
+        FrameLayout clearSearchBtn = new FrameLayout(this);
+        clearSearchBtn.addView(ui.icon("close", ui.mutedIcon), new FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER));
+        clearSearchBtn.setVisibility(homeSearchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+        clearSearchBtn.setContentDescription(L10n.tr("清除搜索"));
+        clearSearchBtn.setOnClickListener(v -> devicesSearchInput.setText(""));
+        searchBox.addView(clearSearchBtn, ui.size(30, 30));
+
+        devicesSearchInput.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(Editable s) {
+                homeSearchQuery = s.toString();
+                clearSearchBtn.setVisibility(homeSearchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                renderRecentConnections();
+            }
+        });
+        searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, dp(42), 1));
+
+        FrameLayout viewToggleBtn = new FrameLayout(this);
+        ui.card(viewToggleBtn, LiquidGlass.R_MD);
+        devicesViewToggleIcon = ui.icon(homeDeviceViewCards ? "list" : "grid", ui.ink);
+        viewToggleBtn.addView(devicesViewToggleIcon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        viewToggleBtn.setContentDescription(homeDeviceViewCards ? L10n.tr("切换为列表视图") : L10n.tr("切换为卡片视图"));
+        viewToggleBtn.setClickable(true);
+        viewToggleBtn.setFocusable(true);
+        LiquidGlass.attachPressFeedback(viewToggleBtn, true);
+        viewToggleBtn.setOnClickListener(v -> {
+            homeDeviceViewCards = !homeDeviceViewCards;
+            preferences.edit().putBoolean("homeDeviceViewCards", homeDeviceViewCards).apply();
+            devicesViewToggleIcon.setName(homeDeviceViewCards ? "list" : "grid");
+            viewToggleBtn.setContentDescription(homeDeviceViewCards ? L10n.tr("切换为列表视图") : L10n.tr("切换为卡片视图"));
+            renderRecentConnections();
+        });
+        LinearLayout.LayoutParams toggleLp = ui.size(42, 42);
+        toggleLp.setMarginStart(dp(10));
+        searchRow.addView(viewToggleBtn, toggleLp);
+        pageCol.addView(searchRow);
+
+        // Horizontal Filter Pills Strip (All / Online / Favorites / Custom Groups)
+        HorizontalScrollView filterScroll = new HorizontalScrollView(this);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        filterScroll.setClipToPadding(false);
+        filterScroll.setPadding(dp(18), 0, dp(18), dp(10));
+        devicesFilterRow = row();
+        filterScroll.addView(devicesFilterRow);
+        pageCol.addView(filterScroll, new LinearLayout.LayoutParams(-1, -2));
+
+        // Device List / Card Grid ScrollView
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(dp(18), dp(2), dp(18), bottomPad);
+        scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+        recentGrid = column();
+        scroll.addView(recentGrid, new FrameLayout.LayoutParams(-1, -2));
+        recentGrid.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            if (width <= 0) return;
+            int columns = width < dp(300) ? 1 : Math.max(2, Math.min(4, (width + dp(12)) / dp(192)));
+            if (columns != recentColumns) {
+                recentColumns = columns;
+                view.post(() -> { if (view == recentGrid && homeDeviceViewCards) renderRecentConnections(); });
+            }
+        });
+        pageCol.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        renderRecentConnections();
+        return pageCol;
+    }
+
+    private View buildConnectTab(int bottomPad) {
+        LinearLayout pageCol = column();
+
+        // Minimal Top Header: Bold 连接 + Signal Status Pill | EMPTY Right Side
+        LinearLayout header = row();
+        header.setPadding(dp(18), dp(10), dp(18), dp(12));
+        header.addView(text(L10n.tr("连接"), 26, true));
+        signalBadge = createSignalPill();
+        LinearLayout.LayoutParams sigLp = ui.size(-2, 30);
+        sigLp.setMarginStart(dp(10));
+        header.addView(signalBadge, sigLp);
+        pageCol.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(dp(18), dp(12), dp(18), bottomPad);
+
+        LinearLayout centerWrap = column();
+        centerWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout cardHolder = ui.pageColumn(480);
+
+        LinearLayout card = column();
+        card.setPadding(dp(20), dp(20), dp(20), dp(20));
+
+        // Mode Segmented Control: 远程控制 | 仅观看
+        SegmentedControl modeSegments = segments(
+                new String[]{L10n.tr("远程控制"), L10n.tr("仅观看")},
+                connectViewOnly ? 1 : 0, true,
+                index -> connectViewOnly = (index == 1));
+        card.addView(modeSegments, ui.size(-1, -2));
+        ui.gap(card, 18);
+
+        // Target Input + Inline Paste Button
+        TextView targetLabel = text(L10n.tr("设备 ID、IP 或域名"), 12, true);
+        targetLabel.setTextColor(ui.secondary);
+        card.addView(targetLabel);
+        ui.gap(card, 7);
+
+        LinearLayout targetBox = row();
+        targetBox.setPadding(dp(14), 0, dp(8), 0);
+        targetBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+        remote = new EditText(this);
+        remote.setHint("123 456 789");
+        remote.setContentDescription(L10n.tr("设备 ID、IP 或域名"));
+        remote.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        remote.setImeOptions(remote.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII);
+        remote.setSingleLine(true);
+        remote.setTextSize(17);
+        remote.setTextColor(ui.ink);
+        remote.setHintTextColor(ui.mutedIcon);
+        remote.setBackgroundColor(Color.TRANSPARENT);
+        remote.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        LiquidGlass.setTabular(remote);
+        remote.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        remote.setOnFocusChangeListener((v, focused) ->
+                targetBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, focused)));
+        remote.setText(formatId(preferences.getString("lastRemote", "")));
+        targetBox.addView(remote, new LinearLayout.LayoutParams(0, dp(50), 1));
+
+        TextView pasteBtn = text(L10n.tr("粘贴"), 12, true);
+        pasteBtn.setTextColor(LiquidGlass.ACCENT_BLUE);
+        pasteBtn.setGravity(Gravity.CENTER);
+        pasteBtn.setPadding(dp(11), 0, dp(11), 0);
+        GradientDrawable pasteBg = new GradientDrawable();
+        pasteBg.setCornerRadius(dp(999));
+        pasteBg.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.10f : 0.16f));
+        pasteBtn.setBackground(pasteBg);
+        LiquidGlass.attachPressFeedback(pasteBtn, false);
+        pasteBtn.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence clip = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                String textVal = clip == null ? "" : clip.toString().trim();
+                if (!textVal.isEmpty()) {
+                    remote.setText(formatId(textVal));
+                    remote.setSelection(remote.getText().length());
+                }
+            }
+        });
+        targetBox.addView(pasteBtn, ui.size(-2, 30));
+        card.addView(targetBox, ui.size(-1, 52));
+        ui.gap(card, 16);
+
+        // Optional Inline Password + Eye Toggle
+        TextView pwdLabel = text(L10n.tr("访问密码（选填）"), 12, true);
+        pwdLabel.setTextColor(ui.secondary);
+        card.addView(pwdLabel);
+        ui.gap(card, 7);
+
+        LinearLayout pwdBox = row();
+        pwdBox.setPadding(dp(14), 0, dp(6), 0);
+        pwdBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+        connectPasswordField = new EditText(this);
+        connectPasswordField.setHint(L10n.tr("留空将使用已保存密码或连接时提示"));
+        connectPasswordField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        connectPasswordField.setSingleLine(true);
+        connectPasswordField.setTextSize(14);
+        connectPasswordField.setTextColor(ui.ink);
+        connectPasswordField.setHintTextColor(ui.mutedIcon);
+        connectPasswordField.setBackgroundColor(Color.TRANSPARENT);
+        connectPasswordField.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        connectPasswordField.setOnFocusChangeListener((v, focused) ->
+                pwdBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, focused)));
+        pwdBox.addView(connectPasswordField, new LinearLayout.LayoutParams(0, dp(48), 1));
+
+        MobileUi.Icon eyeIcon = ui.icon("eye", ui.secondary);
+        FrameLayout eyeBtn = new FrameLayout(this);
+        eyeBtn.addView(eyeIcon, new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
+        eyeBtn.setContentDescription(L10n.tr("显示密码"));
+        eyeBtn.setClickable(true);
+        eyeBtn.setFocusable(true);
+        eyeBtn.setOnClickListener(v -> {
+            boolean hidden = connectPasswordField.getTransformationMethod() != null;
+            connectPasswordField.setTransformationMethod(hidden ? null : PasswordTransformationMethod.getInstance());
+            eyeIcon.setName(hidden ? "eye_off" : "eye");
+            connectPasswordField.setSelection(connectPasswordField.length());
+        });
+        pwdBox.addView(eyeBtn, ui.size(38, 38));
+        card.addView(pwdBox, ui.size(-1, 48));
+        ui.gap(card, 14);
+
+        // Save Password Toggle
+        LinearLayout saveRow = row();
+        saveRow.setPadding(dp(2), dp(4), dp(2), dp(4));
+        saveRow.addView(text(L10n.tr("保存密码到本机"), 14, false), new LinearLayout.LayoutParams(0, -2, 1));
+        connectRememberSwitch = new LiquidGlass.GlassSwitch(this);
+        connectRememberSwitch.setContentDescription(L10n.tr("保存密码到本机"));
+        connectRememberSwitch.setChecked(true, false, false);
+        saveRow.addView(connectRememberSwitch);
+        card.addView(saveRow);
+
+        connectErrorText = text("", 12, false);
+        connectErrorText.setTextColor(ui.red);
+        connectErrorText.setPadding(dp(2), dp(6), dp(2), 0);
+        connectErrorText.setVisibility(View.GONE);
+        card.addView(connectErrorText);
+        ui.gap(card, 16);
+
+        TextView connectBtn = ui.primary(L10n.tr("立即连接 →"), this::submitQuickConnect);
+        connectBtn.setContentDescription(L10n.tr("立即连接"));
+        card.addView(connectBtn, ui.size(-1, 48));
+
+        Runnable updateEnabled = () -> {
+            boolean empty = id().isEmpty();
+            connectBtn.setEnabled(!empty);
+            connectBtn.setAlpha(empty ? 0.38f : 1f);
+        };
+        updateEnabled.run();
+        remote.addTextChangedListener(new TextWatcher() {
+            boolean editing;
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (connectErrorText != null) connectErrorText.setVisibility(View.GONE);
+                updateEnabled.run();
+            }
+            public void afterTextChanged(Editable value) {
+                if (editing) return;
+                String formatted = formatId(value.toString());
+                if (!formatted.equals(value.toString())) {
+                    editing = true;
+                    int cursor = remote.getSelectionStart();
+                    int digits = value.subSequence(0, Math.max(0, cursor)).toString().replaceAll("[^0-9]", "").length();
+                    remote.setText(formatted);
+                    remote.setSelection(Math.min(formatted.length(), digits + Math.max(0, digits - 1) / 3));
+                    editing = false;
+                }
+            }
+        });
+        connectPasswordField.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (connectErrorText != null) connectErrorText.setVisibility(View.GONE);
+            }
+            public void afterTextChanged(Editable s) {}
+        });
+
+        cardHolder.addView(ui.shadowCard(card, LiquidGlass.R_2XL));
+        ui.gap(cardHolder, 16);
+        TextView hint = text(L10n.tr("支持 9 位设备 ID、局域网 IP:端口 或域名直连"), 12, false);
+        hint.setTextColor(ui.mutedIcon);
+        hint.setGravity(Gravity.CENTER);
+        cardHolder.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        centerWrap.addView(cardHolder, new LinearLayout.LayoutParams(-1, -2));
+        scroll.addView(centerWrap);
+        pageCol.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        return pageCol;
+    }
+
+    private void submitQuickConnect() {
+        String targetInput = id();
+        String inlinePwd = connectPasswordField != null ? connectPasswordField.getText().toString() : "";
+        boolean rememberInline = connectRememberSwitch == null || connectRememberSwitch.isChecked();
+        if (!inlinePwd.isEmpty()) {
+            if (inlinePwd.length() > 128 || inlinePwd.contains("@") || (targetInput.contains(":") && !inlinePwd.matches("[a-zA-Z0-9]{6}"))) {
+                if (connectErrorText != null) {
+                    connectErrorText.setText(L10n.tr(targetInput.contains(":") ? "访问密码必须为 6 位英文字母或数字，区分大小写。" : "请输入有效访问密码"));
+                    connectErrorText.setVisibility(View.VISIBLE);
+                }
+                return;
+            }
+            if (connectPasswordField != null) connectPasswordField.setText("");
+            promptConnectionWithInlinePassword(targetInput, inlinePwd, rememberInline, connectViewOnly);
+        } else {
+            promptConnection(targetInput, connectViewOnly);
+        }
+    }
+
+    private void promptConnectionWithInlinePassword(String idInput, String inlinePwd, boolean rememberInline, boolean viewOnly) {
+        if (session != null || (passwordDialog != null && passwordDialog.isShowing()) ||
+                (privacyDialog != null && privacyDialog.isShowing())) return;
+        hideKeyboard();
+        final String target = idInput.matches("[0-9]{9}") ? idInput : NativeSession.directEndpoint(idInput);
+        if (target.isEmpty()) {
+            if (connectErrorText != null) {
+                connectErrorText.setText(L10n.tr("请输入设备 ID、IP 或域名"));
+                connectErrorText.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        Runnable launch = () -> {
+            expectedHostKey = history.fingerprint(serverKey(), target);
+            rememberPassword = rememberInline;
+            begin(target, inlinePwd, false, viewOnly);
+        };
+        if (!preferences.getBoolean("networkConsent", false)) {
+            consent(launch);
+            return;
+        }
+        launch.run();
+    }
+
+    private View buildProfileTab(int bottomPad) {
+        LinearLayout pageCol = column();
+
+        // Minimal Top Header: Bold 我的 | EMPTY Right Side
+        LinearLayout header = row();
+        header.setPadding(dp(18), dp(10), dp(18), dp(10));
+        header.addView(text(L10n.tr("我的"), 26, true));
+        pageCol.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(dp(18), dp(4), dp(18), bottomPad);
+
+        LinearLayout centerWrap = column();
+        centerWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout content = ui.pageColumn(720);
+
+        // 1. Ultra-Compact Local Identity Card
+        LinearLayout idCard = column();
+        idCard.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout idTop = row();
+        TextView idCap = text(L10n.tr("本机设备 ID"), 12, true);
+        idCap.setTextColor(ui.secondary);
+        idTop.addView(idCap, new LinearLayout.LayoutParams(0, -2, 1));
+        profileNodeBadge = text("", 11, true);
+        profileNodeBadge.setGravity(Gravity.CENTER_VERTICAL);
+        profileNodeBadge.setPadding(dp(10), 0, dp(10), 0);
+        profileNodeBadge.setSingleLine(true);
+        idTop.addView(profileNodeBadge, ui.size(-2, 26));
+        idCard.addView(idTop);
+        ui.gap(idCard, 10);
+
+        LinearLayout idMain = row();
+        profileLocalIdText = text("", 22, true);
+        profileLocalIdText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        profileLocalIdText.setSingleLine(true);
+        profileLocalIdText.setEllipsize(TextUtils.TruncateAt.END);
+        profileLocalIdText.setOnClickListener(v -> {
+            if (!preferences.getBoolean("networkConsent", false)) consent(this::renderSignaling);
+        });
+        idMain.addView(profileLocalIdText, new LinearLayout.LayoutParams(0, -2, 1));
+
+        profileCopyButton = text(L10n.tr("复制"), 12, true);
+        profileCopyButton.setTextColor(LiquidGlass.ACCENT_BLUE);
+        profileCopyButton.setGravity(Gravity.CENTER);
+        profileCopyButton.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable copyBg = new GradientDrawable();
+        copyBg.setCornerRadius(dp(999));
+        copyBg.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.10f : 0.16f));
+        profileCopyButton.setBackground(copyBg);
+        LiquidGlass.attachPressFeedback(profileCopyButton, false);
+        profileCopyButton.setOnClickListener(v -> {
+            if (localIdentity.isEmpty()) return;
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                    .setPrimaryClip(ClipData.newPlainText("CrossDesk", localIdentity));
+            toast(L10n.tr("本机 ID 已复制"));
+        });
+        LinearLayout.LayoutParams copyLp = ui.size(-2, 32);
+        copyLp.setMarginStart(dp(10));
+        idMain.addView(profileCopyButton, copyLp);
+        idCard.addView(idMain);
+        content.addView(ui.shadowCard(idCard, LiquidGlass.R_2XL));
+        ui.gap(content, 16);
+
+        // 2. Single Inline Appearance Card (ONLY Theme Switcher in Android App)
+        LinearLayout appearCard = row();
+        appearCard.setPadding(dp(14), dp(11), dp(14), dp(11));
+        ui.card(appearCard, LiquidGlass.R_XL);
+        appearCard.addView(iconBadge("palette", LiquidGlass.ACCENT_VIOLET), ui.size(32, 32));
+        TextView appearTitle = text(L10n.tr("外观"), 15, true);
+        appearTitle.setPadding(dp(11), 0, dp(8), 0);
+        appearCard.addView(appearTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        SegmentedControl themeSegments = segments(
+                new String[]{L10n.tr("自动"), L10n.tr("浅色"), L10n.tr("深色")},
+                themeMode.ordinal(), true, index -> {
+                    themeMode = ThemeMode.CHOICES[index];
+                    ThemeMode.save(preferences, themeMode);
+                    ThemeMode.applyToSystem(this, themeMode);
+                    LiquidGlass.applyThemeChoice(this, themeMode);
+                    if (themeChanged()) recreateForTheme();
+                });
+        appearCard.addView(themeSegments, ui.size(186, -2));
+        content.addView(appearCard, ui.size(-1, -2));
+        ui.gap(content, 16);
+
+        // 3. 4 Categorized Non-Overlapping Settings Sub-Pages
+        LinearLayout menuCard = column();
+        ui.card(menuCard, LiquidGlass.R_XL);
+
+        addProfileMenuRow(menuCard, "sliders", LiquidGlass.ACCENT_BLUE,
+                L10n.tr("操控与画面"), controlsSummary(), false, () -> controlsSettingsPage(null, false));
+        ui.divider(menuCard);
+        addProfileMenuRow(menuCard, "network", LiquidGlass.ACCENT_CYAN,
+                L10n.tr("网络与服务器"), networkSummary(), false, this::networkSettingsPage);
+        ui.divider(menuCard);
+        addProfileMenuRow(menuCard, "shield", LiquidGlass.ACCENT_EMERALD,
+                L10n.tr("隐私与安全"), privacySummary(), false, this::privacySecurityPage);
+        ui.divider(menuCard);
+        LinearLayout aboutRow = addProfileMenuRow(menuCard, "info", LiquidGlass.ACCENT_AMBER,
+                L10n.tr("关于与更新"), "v" + applicationVersion(), true, this::about);
+        aboutUpdateRow = aboutRow;
+        content.addView(menuCard, ui.size(-1, -2));
+
+        centerWrap.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        scroll.addView(centerWrap);
+        pageCol.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        return pageCol;
+    }
+
+    private View iconBadge(String iconName, int accentColor) {
+        FrameLayout box = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(9));
+        bg.setColor(LiquidGlass.withAlpha(accentColor, LiquidGlass.isLightTheme() ? 0.12f : 0.18f));
+        box.setBackground(bg);
+        box.addView(ui.icon(iconName, accentColor), new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+        return box;
+    }
+
+    private LinearLayout addProfileMenuRow(LinearLayout parent, String iconName, int accentColor,
+                                           String title, String summary, boolean isAboutRow, Runnable action) {
+        LinearLayout item = row();
+        item.setPadding(dp(14), dp(13), dp(12), dp(13));
+        item.setMinimumHeight(dp(52));
+        item.setClickable(true);
+        item.setFocusable(true);
+        LiquidGlass.attachPressFeedback(item, false);
+        item.addView(iconBadge(iconName, accentColor), ui.size(32, 32));
+        TextView titleView = text(title, 15, false);
+        titleView.setPadding(dp(12), 0, dp(8), 0);
+        item.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1));
+        if (isAboutRow) {
+            aboutUpdateDot = updateDot();
+            LinearLayout.LayoutParams dotLp = ui.size(8, 8);
+            dotLp.setMarginEnd(dp(6));
+            item.addView(aboutUpdateDot, dotLp);
+            aboutUpdateLabel = text(L10n.tr("有新版本"), 12, true);
+            aboutUpdateLabel.setTextColor(ui.red);
+            aboutUpdateLabel.setPadding(0, 0, dp(6), 0);
+            item.addView(aboutUpdateLabel);
+        }
+        TextView detailView = text(summary, 12, false);
+        detailView.setTextColor(ui.secondary);
+        detailView.setSingleLine(true);
+        detailView.setEllipsize(TextUtils.TruncateAt.END);
+        detailView.setMaxWidth(dp(150));
+        item.addView(detailView);
+        TextView chevron = text(" ›", 20, false);
+        chevron.setTextColor(ui.mutedIcon);
+        item.addView(chevron);
+        item.setContentDescription(title + (summary.isEmpty() ? "" : "，" + summary));
+        item.setOnClickListener(v -> action.run());
+        parent.addView(item);
+        return item;
+    }
+
+    private String controlsSummary() {
+        String mode = preferences.getBoolean("relativeMouse", true) ? L10n.tr("触控板") : L10n.tr("直触");
+        RemoteVideoSettings vs = loadVideoDefaults(preferences);
+        String q = vs.selection.quality == 0 ? L10n.tr("流畅") : vs.selection.quality == 2 ? L10n.tr("高清") : L10n.tr("均衡");
+        return mode + " · " + q + " " + vs.selection.frameRate + "fps";
+    }
+
+    private String networkSummary() {
+        boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
+        String srv = custom ? host : L10n.tr("默认节点");
+        String proxy = preferences.getString(NativeSession.PROXY_PREFERENCE, "");
+        String route = !proxy.isEmpty() ? L10n.tr("代理")
+                : preferences.getBoolean(NativeSession.FORCE_RELAY_PREFERENCE, false) ? L10n.tr("中继") : L10n.tr("直连");
+        return srv + " · " + route;
+    }
+
+    private String privacySummary() {
+        String auth = preferences.getBoolean("networkConsent", false) ? L10n.tr("已授权") : L10n.tr("未授权");
+        String prev = previews != null && previews.enabled() ? L10n.tr("预览开") : L10n.tr("预览关");
+        return auth + " · " + prev;
+    }
+
     private void showConnectionMessage(){
         if(pendingConnectionMessage.isEmpty()||!foreground||isFinishing()||isDestroyed())return;
         if(connectionDialog!=null)connectionDialog.dismiss();
@@ -663,72 +1365,311 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 .setOnDismissListener(dialog -> connectionDialog = null)
                 .show();
     }
-    private String id(){String value=remote.getText().toString().trim();return value.matches("[0-9 ]+")?value.replace(" ",""):value;}
+    private String id(){
+        if (remote == null) return "";
+        String value=remote.getText().toString().trim();
+        return value.matches("[0-9 ]+")?value.replace(" ",""):value;
+    }
     static String formatId(String value) {
         String target = value.replace(" ", "");
         return target.matches("[0-9]{1,9}") ? target.replaceAll("(.{3})(?=.)", "$1 ") : value;
     }
-    private void renderRecentConnections(){
-        if(recentGrid==null)return;
-        JSONArray all = history.list(serverKey());
-        if (recentFilter != null && !recentFilter.isEmpty() && !RecentConnections.availableGroups(all).contains(recentFilter)) {
-            recentFilter = null;
+
+    private void renderFilterPills(JSONArray all, int onlineCount, int favoriteCount, Set<String> groups) {
+        if (devicesFilterRow == null) return;
+        devicesFilterRow.removeAllViews();
+        if (all.length() == 0) {
+            devicesFilterRow.setVisibility(View.GONE);
+            return;
         }
-        JSONArray records = recentPresence.ordered(all, android.os.SystemClock.elapsedRealtime());
-        if (recentFilter != null) {
-            JSONArray filtered = new JSONArray();
-            for (int i = 0; i < records.length(); i++) {
-                JSONObject item = records.optJSONObject(i);
-                Set<String> groups = RecentConnections.groups(item);
-                if (recentFilter.isEmpty() ? groups.isEmpty() : groups.contains(recentFilter)) filtered.put(item);
+        devicesFilterRow.setVisibility(View.VISIBLE);
+        addFilterPill(L10n.tr("全部") + " " + all.length(), "all", 0, null);
+        addFilterPill(L10n.tr("在线") + " " + onlineCount, "online", LiquidGlass.ACCENT_EMERALD, null);
+        addFilterPill(favoriteCount > 0 ? "★ " + L10n.tr("收藏") + " " + favoriteCount : "★ " + L10n.tr("收藏"), "favorites", 0, null);
+        boolean hasUngrouped = false;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject item = all.optJSONObject(i);
+            if (item != null && RecentConnections.groups(item).isEmpty()) { hasUngrouped = true; break; }
+        }
+        for (String group : groups) {
+            addFilterPill(group, "group:" + group, 0, group);
+        }
+        if (!groups.isEmpty() && hasUngrouped) {
+            addFilterPill(L10n.tr("未分组"), "ungrouped", 0, null);
+        }
+    }
+
+    private void addFilterPill(String label, String key, int dotColor, String deletableGroup) {
+        boolean selected = key.equals(homeFilterMode);
+        LinearLayout pill = row();
+        pill.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        if (selected) {
+            bg.setColors(new int[]{LiquidGlass.ACCENT_BLUE, LiquidGlass.ACCENT_BLUE_DEEP});
+            bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        } else {
+            bg.setColor(LiquidGlass.INSET_CARD);
+            bg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.CARD_STROKE);
+        }
+        pill.setBackground(bg);
+        if (dotColor != 0) {
+            View dot = new View(this);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(selected ? LiquidGlass.INK_ON_PRIMARY : dotColor);
+            dot.setBackground(d);
+            LinearLayout.LayoutParams dlp = ui.size(6, 6);
+            dlp.setMarginEnd(dp(5));
+            pill.addView(dot, dlp);
+        }
+        TextView tv = text(label, 12, selected);
+        tv.setTextColor(selected ? LiquidGlass.INK_ON_PRIMARY : ui.secondary);
+        tv.setSingleLine(true);
+        pill.addView(tv);
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        LiquidGlass.attachPressFeedback(pill, false);
+        pill.setOnClickListener(v -> {
+            if (!key.equals(homeFilterMode)) {
+                homeFilterMode = key;
+                renderRecentConnections();
             }
-            records = filtered;
+        });
+        if (deletableGroup != null) {
+            String server = serverKey();
+            pill.setOnLongClickListener(v -> {
+                confirmDeleteGroup(server, deletableGroup);
+                return true;
+            });
         }
-        recentCount.setText(L10n.format("{0} 台设备",records.length()));
-        recentFilterButton.setText(recentGroupLabel(recentFilter)+" ▾");
-        recentFilterButton.setContentDescription(L10n.tr("分组")+" · "+recentGroupLabel(recentFilter));
-        recentGrid.removeAllViews();previewCards.clear();
-        if(records.length()==0){
-            TextView empty=text(L10n.tr("该分组暂无近期连接"),14,false);
-            empty.setGravity(Gravity.CENTER);empty.setTextColor(ui.secondary);recentGrid.addView(empty,ui.size(-1,72));
+        LinearLayout.LayoutParams lp = ui.size(-2, 32);
+        lp.setMarginEnd(dp(8));
+        devicesFilterRow.addView(pill, lp);
+    }
+
+    private void renderRecentConnections(){
+        if (recentGrid == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        JSONArray all = history.list(serverKey());
+        Set<String> availableGroups = RecentConnections.availableGroups(all);
+        if (homeFilterMode.startsWith("group:") && !availableGroups.contains(homeFilterMode.substring(6))) {
+            homeFilterMode = "all";
         }
-        for(int i=0;i<records.length();i+=recentColumns){LinearLayout line=row();line.setGravity(Gravity.TOP);recentGrid.addView(line);for(int j=i;j<i+recentColumns;j++){View card=j<records.length()?recentCard(records.optJSONObject(j)):new View(this);LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);if(j>i)cell.setMarginStart(dp(12));line.addView(card,cell);}ui.gap(recentGrid,12);}
+        int onlineCount = 0, favoriteCount = 0;
+        List<JSONObject> favOnline = new ArrayList<>(), favOffline = new ArrayList<>(),
+                normOnline = new ArrayList<>(), normOffline = new ArrayList<>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject item = all.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("id");
+            boolean online = recentPresence.isOnline(id, now);
+            boolean fav = RecentConnections.isFavorite(item);
+            if (online) onlineCount++;
+            if (fav) favoriteCount++;
+            if (fav && online) favOnline.add(item);
+            else if (fav) favOffline.add(item);
+            else if (online) normOnline.add(item);
+            else normOffline.add(item);
+        }
+        renderFilterPills(all, onlineCount, favoriteCount, availableGroups);
+
+        List<JSONObject> ordered = new ArrayList<>(all.length());
+        ordered.addAll(favOnline);
+        ordered.addAll(favOffline);
+        ordered.addAll(normOnline);
+        ordered.addAll(normOffline);
+
+        String q = homeSearchQuery == null ? "" : homeSearchQuery.trim().toLowerCase(java.util.Locale.ROOT);
+        String compactQ = q.replace(" ", "");
+        List<JSONObject> filtered = new ArrayList<>();
+        for (JSONObject item : ordered) {
+            String id = item.optString("id");
+            boolean online = recentPresence.isOnline(id, now);
+            boolean fav = RecentConnections.isFavorite(item);
+            Set<String> groups = RecentConnections.groups(item);
+            if ("online".equals(homeFilterMode) && !online) continue;
+            if ("favorites".equals(homeFilterMode) && !fav) continue;
+            if ("ungrouped".equals(homeFilterMode) && !groups.isEmpty()) continue;
+            if (homeFilterMode.startsWith("group:") && !groups.contains(homeFilterMode.substring(6))) continue;
+            if (!q.isEmpty()) {
+                String name = RecentConnections.displayName(item).toLowerCase(java.util.Locale.ROOT);
+                String rawName = item.optString("name").toLowerCase(java.util.Locale.ROOT);
+                String idLower = id.toLowerCase(java.util.Locale.ROOT);
+                boolean groupMatch = false;
+                for (String g : groups) {
+                    if (g.toLowerCase(java.util.Locale.ROOT).contains(q)) { groupMatch = true; break; }
+                }
+                if (!name.contains(q) && !rawName.contains(q) && !idLower.contains(compactQ) && !groupMatch) continue;
+            }
+            filtered.add(item);
+        }
+
+        recentGrid.removeAllViews();
+        previewCards.clear();
+
+        if (all.length() == 0) {
+            LinearLayout empty = column();
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(dp(24), dp(36), dp(24), dp(36));
+            ui.card(empty, LiquidGlass.R_XL);
+            empty.addView(ui.icon("display", LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.78f)), ui.size(38, 38));
+            ui.gap(empty, 12);
+            TextView emptyTitle = text(L10n.tr("还没有设备记录"), 17, true);
+            emptyTitle.setGravity(Gravity.CENTER);
+            empty.addView(emptyTitle);
+            ui.gap(empty, 6);
+            TextView hint = text(L10n.tr("连接过的远程电脑会自动保存在这里，支持一键直连、收藏与分组管理。"), 13, false);
+            hint.setTextColor(ui.secondary);
+            hint.setGravity(Gravity.CENTER);
+            empty.addView(hint);
+            ui.gap(empty, 16);
+            TextView cta = LiquidGlass.primaryButton(this, L10n.tr("发起首次连接"), true, () -> selectHomeTab(1));
+            empty.addView(cta, ui.size(160, LiquidGlass.H_MD));
+            LinearLayout.LayoutParams ep = ui.size(-1, -2);
+            ep.topMargin = dp(20);
+            recentGrid.addView(empty, ep);
+            return;
+        }
+
+        if (filtered.isEmpty()) {
+            LinearLayout empty = column();
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(dp(20), dp(40), dp(20), dp(40));
+            empty.addView(ui.icon("search", ui.mutedIcon), ui.size(28, 28));
+            ui.gap(empty, 10);
+            TextView msg = text(L10n.tr("没有匹配的设备"), 14, false);
+            msg.setTextColor(ui.secondary);
+            empty.addView(msg);
+            ui.gap(empty, 12);
+            TextView reset = LiquidGlass.secondaryButton(this, L10n.tr("重置筛选"), true, () -> {
+                homeFilterMode = "all";
+                homeSearchQuery = "";
+                if (devicesSearchInput != null) devicesSearchInput.setText("");
+                else renderRecentConnections();
+            });
+            empty.addView(reset, ui.size(120, LiquidGlass.H_MD));
+            recentGrid.addView(empty);
+            return;
+        }
+
+        if (homeDeviceViewCards) {
+            for (int i = 0; i < filtered.size(); i += recentColumns) {
+                LinearLayout line = row();
+                line.setGravity(Gravity.TOP);
+                recentGrid.addView(line);
+                for (int j = i; j < i + recentColumns; j++) {
+                    View card = j < filtered.size() ? recentCard(filtered.get(j)) : new View(this);
+                    LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+                    if (j > i) cell.setMarginStart(dp(12));
+                    line.addView(card, cell);
+                }
+                ui.gap(recentGrid, 12);
+            }
+        } else {
+            for (JSONObject item : filtered) {
+                recentGrid.addView(compactDeviceRow(item, now));
+                ui.gap(recentGrid, 10);
+            }
+        }
     }
-    private String recentGroupLabel(String filter) {
-        if (filter == null) return L10n.tr("全部设备");
-        return filter.isEmpty() ? L10n.tr("未分组") : filter;
-    }
-    private void showRecentFilter() {
+
+    private View compactDeviceRow(JSONObject item, long now) {
+        String id = item.optString("id");
+        String platform = item.optString("platform");
+        String title = RecentConnections.displayName(item);
+        boolean fav = RecentConnections.isFavorite(item);
+        boolean isLan = id.contains(":");
+        boolean online = recentPresence.isOnline(id, now);
         String server = serverKey();
-        List<String> filters = new ArrayList<>();
-        filters.add(null);
-        filters.add("");
-        String[] groups = RecentConnections.availableGroups(history.list(server)).toArray(new String[0]);
-        java.util.Collections.addAll(filters, groups);
-        String[] labels = new String[filters.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = recentGroupLabel(filters.get(i));
-        LiquidGlass.GlassDialog picker = new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle(L10n.tr("分组"))
-                .setSingleChoiceItems(labels, filters.indexOf(recentFilter), (dialog, index) -> {
-                    if (!server.equals(serverKey())) return;
-                    recentFilter = filters.get(index);
-                    dialog.dismiss();
-                    renderRecentConnections();
-                })
-                .setNegative(L10n.tr("关闭"), null);
-        if (groups.length > 0) {
-            picker.setNeutral(L10n.tr("删除分组"), () ->
-                    new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.WARNING_AMBER)
-                            .setTitle(L10n.tr("删除分组"))
-                            .setItems(groups, (list, index) -> {
-                                list.dismiss();
-                                confirmDeleteGroup(server, groups[index]);
-                            })
-                            .setNegative(L10n.tr("取消"), null)
-                            .show());
+
+        int platColor = "windows".equals(platform) ? LiquidGlass.ACCENT_BLUE
+                : "macos".equals(platform) ? LiquidGlass.ACCENT_VIOLET
+                : "linux".equals(platform) ? LiquidGlass.ACCENT_AMBER
+                : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? LiquidGlass.ACCENT_EMERALD
+                : LiquidGlass.ACCENT_CYAN;
+        String platIcon = "macos".equals(platform) ? "laptop"
+                : "linux".equals(platform) ? "terminal"
+                : ("ios".equals(platform) || "android".equals(platform) || "harmonyos".equals(platform)) ? "phone"
+                : "display";
+
+        LinearLayout rowBox = row();
+        rowBox.setPadding(dp(12), dp(10), dp(6), dp(10));
+        ui.card(rowBox, LiquidGlass.R_LG);
+        LiquidGlass.attachPressFeedback(rowBox, false);
+
+        FrameLayout osBadge = new FrameLayout(this);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(dp(11));
+        badgeBg.setColor(LiquidGlass.withAlpha(platColor, LiquidGlass.isLightTheme() ? 0.11f : 0.17f));
+        badgeBg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.withAlpha(platColor, LiquidGlass.isLightTheme() ? 0.22f : 0.30f));
+        osBadge.setBackground(badgeBg);
+        osBadge.addView(ui.icon(platIcon, platColor), new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
+        rowBox.addView(osBadge, ui.size(40, 40));
+
+        LinearLayout info = column();
+        info.setPadding(dp(12), 0, dp(8), 0);
+        LinearLayout titleLine = row();
+        TextView nameTv = text(title, 15, true);
+        nameTv.setSingleLine();
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleLine.addView(nameTv, new LinearLayout.LayoutParams(-2, -2));
+        if (fav) {
+            MobileUi.Icon star = ui.icon("star_filled", LiquidGlass.ACCENT_AMBER);
+            LinearLayout.LayoutParams slp = ui.size(12, 12);
+            slp.setMarginStart(dp(5));
+            titleLine.addView(star, slp);
         }
-        picker.show();
+        info.addView(titleLine);
+        ui.gap(info, 3);
+
+        LinearLayout subLine = row();
+        Set<String> groups = RecentConnections.groups(item);
+        String subStr = isLan ? id : formatId(id);
+        if (!groups.isEmpty()) subStr += " · " + TextUtils.join(" / ", groups);
+        TextView subTv = text(subStr, 12, false);
+        subTv.setTextColor(ui.secondary);
+        subTv.setSingleLine();
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        LiquidGlass.setTabular(subTv);
+        subLine.addView(subTv, new LinearLayout.LayoutParams(-2, -2));
+        if (item.optBoolean("remember")) {
+            View key = ui.icon("key", LiquidGlass.ACCENT_BLUE);
+            LinearLayout.LayoutParams klp = ui.size(11, 11);
+            klp.setMarginStart(dp(5));
+            subLine.addView(key, klp);
+        }
+        info.addView(subLine);
+        rowBox.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+
+        String availability = isLan ? "IP" : online ? L10n.tr("在线") : L10n.tr("离线");
+        boolean active = isLan || online;
+        int accent = isLan ? LiquidGlass.ACCENT_BLUE : LiquidGlass.ACCENT_EMERALD;
+        TextView presence = LiquidGlass.microBadge(this, availability,
+                active ? LiquidGlass.withAlpha(accent, LiquidGlass.isLightTheme() ? 0.14f : 0.28f) : LiquidGlass.CHIP_SURFACE,
+                active ? LiquidGlass.withAlpha(accent, 0.50f) : LiquidGlass.CARD_STROKE,
+                active ? (LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY) : ui.secondary);
+        rowBox.addView(presence, ui.size(-2, -2));
+
+        ImageButton more = new ImageButton(this);
+        more.setImageResource(R.drawable.ic_more_horizontal);
+        more.setScaleType(ImageView.ScaleType.CENTER);
+        more.setBackgroundColor(Color.TRANSPARENT);
+        more.setColorFilter(ui.secondary);
+        more.setContentDescription(L10n.tr("更多操作"));
+        more.setOnClickListener(v -> showRecentActions(server, item));
+        LinearLayout.LayoutParams mlp = ui.size(34, 38);
+        mlp.setMarginStart(dp(2));
+        rowBox.addView(more, mlp);
+
+        rowBox.setClickable(true);
+        rowBox.setFocusable(true);
+        rowBox.setContentDescription(L10n.tr("连接 ") + title + "，" + availability);
+        rowBox.setOnClickListener(v -> promptConnection(id));
+        rowBox.setOnLongClickListener(v -> { showRecentActions(server, item); return true; });
+        return rowBox;
     }
+
     private void confirmDeleteGroup(String server, String group) {
         new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.WARNING_AMBER)
                 .setTitle(group)
@@ -743,6 +1684,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private View recentCard(JSONObject item){
         if(item==null)return new View(this);String id=item.optString("id"),platform=item.optString("platform");
+        boolean fav = RecentConnections.isFavorite(item);
         LinearLayout card=column();ui.card(card,LiquidGlass.R_LG);LiquidGlass.attachPressFeedback(card,false);
         FrameLayout preview=new FrameLayout(this){@Override protected void onMeasure(int w,int h){super.onMeasure(w,MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w)*9/16,MeasureSpec.EXACTLY));}};
         int[] platGrad = platform.equals("windows") ? new int[]{0xFF1D4187, 0xFF122349}
@@ -767,7 +1709,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         more.setOnClickListener(v -> actions.run());
         preview.addView(more, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END));
         String title=RecentConnections.displayName(item);
-        LinearLayout caption=column();caption.setPadding(dp(10),dp(10),dp(10),dp(10));TextView name=text(title,13,true);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);caption.addView(name);ui.gap(caption,4);
+        LinearLayout caption=column();caption.setPadding(dp(10),dp(10),dp(10),dp(10));
+        LinearLayout nameLine = row();
+        TextView name=text(title,13,true);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);
+        nameLine.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        if (fav) {
+            MobileUi.Icon star = ui.icon("star_filled", LiquidGlass.ACCENT_AMBER);
+            LinearLayout.LayoutParams slp = ui.size(10, 10);
+            slp.setMarginStart(dp(4));
+            nameLine.addView(star, slp);
+        }
+        caption.addView(nameLine);ui.gap(caption,4);
         Set<String> groups=RecentConnections.groups(item);
         if(!groups.isEmpty()){
             TextView groupNames=text(TextUtils.join(" · ",groups),10,false);groupNames.setTextColor(ui.secondary);
@@ -786,8 +1738,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "修改名称", "修改分组", "修改连接密码"));
+        boolean fav = RecentConnections.isFavorite(item);
+        String favAction = fav ? "取消收藏" : "收藏设备";
+        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", favAction, "修改名称", "修改分组", "修改连接密码"));
         if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
+        actions.add("设备专属设置");
         actions.add("删除记录");
         String[] labels = actions.stream().map(L10n::tr).toArray(String[]::new);
         new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
@@ -796,11 +1751,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     dialog.dismiss();
                     switch (actions.get(index)) {
                         case "仅观看": promptConnection(id, true); break;
+                        case "收藏设备": history.setFavorite(server, id, true); renderRecentConnections(); break;
+                        case "取消收藏": history.setFavorite(server, id, false); renderRecentConnections(); break;
                         case "修改名称": editRecentDevice(server, item, false); break;
                         case "修改分组": editRecentDevice(server, item, true); break;
                         case "修改连接密码": editRecentPassword(server, item, false); break;
                         case "修改锁屏密码": editRecentPassword(server, item, true); break;
-                        case "删除记录": history.delete(server, id); home(""); break;
+                        case "设备专属设置": controlsSettingsPage(item, true); break;
+                        case "删除记录": history.delete(server, id); renderRecentConnections(); break;
                     }
                 })
                 .setNegative(L10n.tr("取消"), null)
@@ -929,8 +1887,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 (privacyDialog != null && privacyDialog.isShowing())) return;
         hideKeyboard();
         final String target = id.matches("[0-9]{9}") ? id : NativeSession.directEndpoint(id);
-        if (target.isEmpty()) { remote.setError(L10n.tr("请输入设备 ID、IP 或域名")); remote.requestFocus(); return; }
-        if (!target.equals(id())) remote.setText(formatId(target));
+        if (target.isEmpty()) {
+            if (remote != null) { remote.setError(L10n.tr("请输入设备 ID、IP 或域名")); remote.requestFocus(); }
+            else toast(L10n.tr("请输入设备 ID、IP 或域名"));
+            return;
+        }
+        if (remote != null && !target.equals(id())) remote.setText(formatId(target));
         if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly));return;}connectOrPrompt(target, viewOnly);
     }
     private void connectOrPrompt(String id, boolean viewOnly){
@@ -1259,7 +2221,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void showProfileSelector(LinearLayout content, JSONObject device) {
         JSONArray recent = history.list(serverKey());
         if (recent.length() == 0) return;
-        LinearLayout section = section(content, L10n.tr("会话设置"));
+        LinearLayout section = section(content, L10n.tr("适用范围"), MobileUi.SETTINGS_CARD_RADIUS);
         String global = L10n.tr("全局默认设置");
         String label = device == null ? global : RecentConnections.displayName(device);
         section.addView(ui.action(label, ui.blue, () -> {
@@ -1275,49 +2237,181 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 devices.add(item);
             }
             new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                    .setTitle(L10n.tr("会话设置"))
+                    .setTitle(L10n.tr("适用范围"))
                     .setItems(labels.toArray(new String[0]), (dialog, index) -> {
                         dialog.dismiss();
-                        if (index == 0) settings(); else deviceSettings(devices.get(index));
+                        controlsSettingsPage(devices.get(index), controlsReturnToDevices);
                     })
                     .setNegative(L10n.tr("取消"), null)
                     .show();
         }));
     }
 
-    private void deviceSettings(JSONObject device) {
-        LinearLayout content = formPage("device-settings", L10n.tr("会话设置"), this::settings);
+    private void controlsSettingsPage(JSONObject device, boolean returnToDevices) {
+        controlsReturnToDevices = returnToDevices;
+        Runnable goBack = () -> openHomeTab(returnToDevices ? 0 : 2);
+        String pageId = device == null ? "controls-settings" : "device-settings";
+        LinearLayout content = formPage(pageId, L10n.tr("操控与画面"), goBack);
         showProfileSelector(content, device);
-        settingsDeviceId = device.optString("id");
-        SharedPreferences profile = history.deviceProfile(serverKey(), settingsDeviceId);
-        LinearLayout customCard = section(content, "");
-        LinearLayout customRow = row();
-        customRow.setPadding(dp(16), dp(12), dp(16), dp(12));
-        customRow.addView(text(L10n.tr("使用设备专属设置"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
-        LiquidGlass.GlassSwitch custom = new LiquidGlass.GlassSwitch(this);
-        custom.setContentDescription(L10n.tr("使用设备专属设置"));
-        custom.setChecked(profile.getBoolean("enabled", false), false, false);
-        customRow.addView(custom);
-        customCard.addView(customRow);
-        if (custom.isChecked()) sessionSettings(content, profile);
-        custom.setOnCheckedChangeListener((button, enabled) -> {
-            SharedPreferences.Editor edit = profile.edit().clear();
-            if (enabled) {
-                edit.putBoolean("enabled", true);
-                RemoteOrientation.copyDefaults(preferences, edit);
-                for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
-                        VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
-                        SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
-                    if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
+        if (device != null) {
+            settingsDeviceId = device.optString("id");
+            SharedPreferences profile = history.deviceProfile(serverKey(), settingsDeviceId);
+            LinearLayout customCard = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+            LinearLayout customRow = row();
+            customRow.setPadding(dp(16), dp(12), dp(16), dp(12));
+            customRow.addView(text(L10n.tr("使用设备专属设置"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
+            LiquidGlass.GlassSwitch custom = new LiquidGlass.GlassSwitch(this);
+            custom.setContentDescription(L10n.tr("使用设备专属设置"));
+            custom.setChecked(profile.getBoolean("enabled", false), false, false);
+            customRow.addView(custom);
+            customCard.addView(customRow);
+            if (custom.isChecked()) sessionSettings(content, profile);
+            custom.setOnCheckedChangeListener((button, enabled) -> {
+                SharedPreferences.Editor edit = profile.edit().clear();
+                if (enabled) {
+                    edit.putBoolean("enabled", true);
+                    RemoteOrientation.copyDefaults(preferences, edit);
+                    for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
+                            VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
+                            SessionControls.SWAP_MAC_CTRL_CMD_KEY, "gameMode", "nativeTouch", FIXED_PICTURE}) {
+                        if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
+                    }
+                    for (String key : new String[]{RemoteVideoSettings.DEFAULT_QUALITY,
+                            RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
+                        if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
+                    }
                 }
-                for (String key : new String[]{RemoteVideoSettings.DEFAULT_QUALITY,
-                        RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
-                    if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
-                }
-            }
-            edit.apply();
-            deviceSettings(device);
+                edit.apply();
+                controlsSettingsPage(device, returnToDevices);
+            });
+            return;
+        }
+
+        sessionSettings(content, preferences);
+        LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        preferenceSwitch(background, L10n.tr("切换应用时进入画中画"), AUTO_PICTURE_IN_PICTURE, true,
+                checked -> updatePictureInPicture());
+        ui.gap(content, 20);
+        LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
+        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, true, checked -> {
+            physicalKeyboard.setRightCtrlAsWin(checked);
+            new UuPrefs(this).setRightCtrlToWin(checked);
         });
+        ui.divider(hardwareKeys);
+        preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, true, checked -> {
+            physicalKeyboard.setAltCapsAsAltTab(checked);
+            new UuPrefs(this).setLeftAltCapsToTab(checked);
+        });
+        footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
+    }
+
+    private void networkSettingsPage() {
+        LinearLayout content = formPage("network-settings", L10n.tr("网络与服务器"), () -> openHomeTab(2));
+
+        LinearLayout relay = section(content, L10n.tr("传输方式"), MobileUi.SETTINGS_CARD_RADIUS);
+        preferenceSwitch(relay, L10n.tr("强制中继连接"), NativeSession.FORCE_RELAY_PREFERENCE, false, checked -> {});
+        ui.gap(content, 16);
+
+        boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
+        LinearLayout serverCard = section(content, L10n.tr("信令服务器与代理"), MobileUi.SETTINGS_CARD_RADIUS);
+        LinearLayout form = column();
+        form.setPaddingRelative(dp(16), dp(6), dp(16), dp(14));
+        serverCard.addView(form);
+
+        LinearLayout customRow = row();
+        customRow.setPadding(0, dp(8), 0, dp(10));
+        customRow.addView(text(L10n.tr("使用自定义服务器"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
+        LiquidGlass.GlassSwitch toggle = new LiquidGlass.GlassSwitch(this);
+        toggle.setId(R.id.custom_server);
+        toggle.setContentDescription(L10n.tr("使用自定义服务器"));
+        toggle.setChecked(custom, false, false);
+        customRow.addView(toggle);
+        form.addView(customRow, ui.size(-1, -2));
+
+        LinearLayout endpoint = column();
+        form.addView(endpoint);
+        int addressType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+        EditText address = serverField(endpoint, R.id.server_address, L10n.tr("服务器地址"), "server.example.com", addressType);
+        address.setText(custom ? host : "");
+        ui.gap(endpoint, 12);
+        EditText number = serverField(endpoint, R.id.server_port, L10n.tr("服务器端口"), "9099", InputType.TYPE_CLASS_NUMBER);
+        number.setText(custom ? String.valueOf(port) : "");
+        ui.gap(endpoint, 12);
+        endpoint.setVisibility(custom ? View.VISIBLE : View.GONE);
+        toggle.setOnCheckedChangeListener((button, checked) ->
+                endpoint.setVisibility(checked ? View.VISIBLE : View.GONE));
+
+        EditText proxy = serverField(form, R.id.network_proxy, L10n.tr("网络代理"), "proxy:8080", addressType);
+        proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
+        ui.gap(form, 6);
+        TextView hint = text(L10n.tr("留空时直接连接。"), 12, false);
+        hint.setTextColor(ui.secondary);
+        form.addView(hint);
+
+        LinearLayout proxyRow = row();
+        proxyRow.setPadding(0, dp(10), 0, dp(6));
+        proxyRow.addView(text(L10n.tr("远控数据也使用代理"), 14, false), new LinearLayout.LayoutParams(0, -2, 1));
+        LiquidGlass.GlassSwitch sessionProxy = new LiquidGlass.GlassSwitch(this);
+        sessionProxy.setId(R.id.session_proxy);
+        sessionProxy.setContentDescription(L10n.tr("远控数据也使用代理"));
+        sessionProxy.setChecked(preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false), false, false);
+        proxyRow.addView(sessionProxy);
+        form.addView(proxyRow);
+
+        ui.divider(serverCard);
+        serverCard.addView(ui.action(L10n.tr("保存配置"), ui.blue, () -> {
+            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) return;
+            hideKeyboard();
+            toast(L10n.tr("网络配置已保存"));
+        }));
+
+        backAction = () -> {
+            if (saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
+                hideKeyboard();
+                openHomeTab(2);
+            }
+        };
+
+        ui.gap(content, 20);
+        LinearLayout diag = section(content, L10n.tr("网络诊断"), MobileUi.SETTINGS_CARD_RADIUS);
+        link(diag, L10n.tr("复制诊断 ID"), "", () -> copyDiagnostics(false));
+        ui.divider(diag);
+        link(diag, L10n.tr("复制最近故障信息"), "", () -> copyDiagnostics(true));
+    }
+
+    private void privacySecurityPage() {
+        LinearLayout content = formPage("privacy-security", L10n.tr("隐私与安全"), () -> openHomeTab(2));
+        LinearLayout privacy = section(content, L10n.tr("隐私与授权"), MobileUi.SETTINGS_CARD_RADIUS);
+        link(privacy, L10n.tr("隐私与授权"), preferences.getBoolean("networkConsent", false) ? L10n.tr("已授权") : L10n.tr("未授权"), this::privacyPage);
+        ui.divider(privacy);
+        LinearLayout preview = row();
+        preview.setPadding(dp(16), dp(10), dp(16), dp(10));
+        preview.addView(text(L10n.tr("保存远程画面预览"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
+        previewSwitch = new LiquidGlass.GlassSwitch(this);
+        previewSwitch.setContentDescription(L10n.tr("保存远程画面预览"));
+        preview.addView(previewSwitch);
+        privacy.addView(preview);
+        previewSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingPreviewSwitch) return;
+            if (checked) { renderPreviews(); confirmPreviewSaving(); }
+            else previews.setEnabled(false);
+        });
+        ui.divider(privacy);
+        clearPreviewsButton = ui.action(L10n.tr("清除预览图"), ui.red, this::confirmClearPreviews);
+        clearPreviewsButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        clearPreviewsButton.setTypeface(Typeface.DEFAULT);
+        clearPreviewsButton.setPadding(dp(16), 0, dp(16), 0);
+        privacy.addView(clearPreviewsButton, ui.size(-1, 48));
+        previewCleanupError = text("", 12, false);
+        previewCleanupError.setTextColor(ui.red);
+        previewCleanupError.setPadding(dp(16), dp(8), dp(16), dp(12));
+        privacy.addView(previewCleanupError);
+        renderPreviews();
+
+        ui.gap(content, 20);
+        LinearLayout trust = section(content, L10n.tr("安全配对"), MobileUi.SETTINGS_CARD_RADIUS);
+        link(trust, L10n.tr("本机配对指纹"), "", this::showPairingInfo);
+        footer(content, L10n.tr("本设备仅作为控制端使用，无访问密码。"));
     }
 
     private LiquidGlass.GlassSwitch addModeSwitch(LinearLayout section, String label, boolean checked) {
@@ -1414,58 +2508,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(content, 20);
     }
 
-    private void settings(){ settings(false); }
-    private void settings(boolean serverExpanded){
-        LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
-        LinearLayout appearance = section(content, L10n.tr("主题模式"), MobileUi.SETTINGS_CARD_RADIUS);
-        appearance.setPadding(dp(14), dp(14), dp(14), dp(14));
-        appearance.addView(segments(ThemeMode.labels(), themeMode.ordinal(), true, index -> {
-            themeMode = ThemeMode.CHOICES[index];
-            ThemeMode.save(preferences, themeMode);
-            ThemeMode.applyToSystem(this, themeMode);
-            LiquidGlass.applyThemeChoice(this, themeMode);
-            if (themeChanged()) recreateForTheme();
-        }));
-        ui.gap(content, 12);
-        showProfileSelector(content, null);
-        sessionSettings(content, preferences);
-        LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(background, L10n.tr("切换应用时进入画中画"), AUTO_PICTURE_IN_PICTURE, true,
-                checked -> updatePictureInPicture());
-        ui.gap(content, 28);
-        LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, true, checked -> {
-            physicalKeyboard.setRightCtrlAsWin(checked);
-            new UuPrefs(this).setRightCtrlToWin(checked);
-        });
-        ui.divider(hardwareKeys);
-        preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, true, checked -> {
-            physicalKeyboard.setAltCapsAsAltTab(checked);
-            new UuPrefs(this).setLeftAltCapsToTab(checked);
-        });
-        footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
-        ui.gap(content, 12);
-        LinearLayout relay = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(relay, L10n.tr("强制中继连接"), NativeSession.FORCE_RELAY_PREFERENCE, false, checked -> {});
-        ui.gap(content, 12);
-        serverSettings(content, serverExpanded);
-        identitySummary=text("",12,false);identitySummary.setTextColor(ui.secondary);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
-        TextView accessHint = text(L10n.tr("本设备仅作为控制端使用，无访问密码"), 12, false);
-        accessHint.setTextColor(ui.secondary);
-        accessHint.setGravity(Gravity.CENTER);
-        accessHint.setPadding(dp(16), dp(4), dp(16), dp(16));
-        content.addView(accessHint);
-        LinearLayout trust=section(content,L10n.tr("本机配对信息"),MobileUi.SETTINGS_CARD_RADIUS);
-        link(trust,L10n.tr("查看指纹"),"",this::showPairingInfo);ui.gap(content,28);
-        LinearLayout privacy=section(content,L10n.tr("隐私"),MobileUi.SETTINGS_CARD_RADIUS);link(privacy,L10n.tr("隐私与授权"),preferences.getBoolean("networkConsent",false)?L10n.tr("已授权"):L10n.tr("未授权"),this::privacyPage);ui.divider(privacy);
-        LinearLayout preview=row();preview.setPadding(dp(16),dp(10),dp(16),dp(10));preview.addView(text(L10n.tr("保存远程画面预览"),15,false),new LinearLayout.LayoutParams(0,-2,1));previewSwitch=new LiquidGlass.GlassSwitch(this);previewSwitch.setContentDescription(L10n.tr("保存远程画面预览"));preview.addView(previewSwitch);privacy.addView(preview);
-        previewSwitch.setOnCheckedChangeListener((button,checked)->{if(updatingPreviewSwitch)return;if(checked){renderPreviews();confirmPreviewSaving();}else previews.setEnabled(false);});
-        ui.divider(privacy);clearPreviewsButton=ui.action(L10n.tr("清除预览图"),ui.red,this::confirmClearPreviews);clearPreviewsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);clearPreviewsButton.setTypeface(Typeface.DEFAULT);clearPreviewsButton.setPadding(dp(16),0,dp(16),0);privacy.addView(clearPreviewsButton,ui.size(-1,48));
-        previewCleanupError=text("",12,false);previewCleanupError.setTextColor(ui.red);previewCleanupError.setPadding(dp(16),dp(8),dp(16),dp(12));privacy.addView(previewCleanupError);renderPreviews();
-        ui.gap(content,28);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
-        aboutUpdateLabel=(TextView)aboutLink.getChildAt(1);aboutUpdateLabel.setPadding(0,0,dp(8),0);
-        aboutUpdateDot=updateDot();LinearLayout.LayoutParams dotPosition=new LinearLayout.LayoutParams(dp(8),dp(8));dotPosition.setMarginEnd(dp(8));aboutLink.addView(aboutUpdateDot,2,dotPosition);renderAppUpdates();
-    }
     private EditText serverField(LinearLayout parent, int id, String title, String hint, int inputType) {
         TextView label = text(title, 14, false);
         parent.addView(label);
@@ -1478,97 +2520,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         input.setMinHeight(dp(48));
         parent.addView(input, ui.size(-1, -2));
         return input;
-    }
-
-    private void serverSettings(LinearLayout content, boolean expanded) {
-        boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
-        LinearLayout card = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        String title = L10n.tr("服务器");
-        LinearLayout header = linkRow(card, title, custom ? L10n.tr("自定义") : L10n.tr("默认"));
-        TextView detail = (TextView) header.getChildAt(1);
-        TextView arrow = (TextView) header.getChildAt(2);
-        arrow.setText("›");
-        arrow.setGravity(Gravity.CENTER);
-        arrow.setMinWidth(dp(16));
-
-        LinearLayout fields = column();
-        fields.setId(R.id.server_fields);
-        fields.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        arrow.setRotation(expanded ? 90 : 0);
-        card.addView(fields);
-        ui.divider(fields);
-        LinearLayout form = column();
-        form.setPaddingRelative(dp(16), 0, dp(16), dp(12));
-        fields.addView(form);
-        LinearLayout customRow = row();
-        customRow.setPadding(0, dp(10), 0, dp(10));
-        customRow.addView(text(L10n.tr("使用自定义服务器"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
-        LiquidGlass.GlassSwitch toggle = new LiquidGlass.GlassSwitch(this);
-        toggle.setId(R.id.custom_server);
-        toggle.setContentDescription(L10n.tr("使用自定义服务器"));
-        toggle.setChecked(custom, false, false);
-        customRow.addView(toggle);
-        form.addView(customRow, ui.size(-1, -2));
-
-        LinearLayout endpoint = column();
-        form.addView(endpoint);
-        int addressType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
-        EditText address = serverField(endpoint, R.id.server_address, L10n.tr("服务器地址"), "server.example.com", addressType);
-        address.setText(custom ? host : "");
-        ui.gap(endpoint, 12);
-        EditText number = serverField(endpoint, R.id.server_port, L10n.tr("服务器端口"), "9099", InputType.TYPE_CLASS_NUMBER);
-        number.setText(custom ? String.valueOf(port) : "");
-        ui.gap(endpoint, 12);
-        endpoint.setVisibility(custom ? View.VISIBLE : View.GONE);
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            endpoint.setVisibility(checked ? View.VISIBLE : View.GONE);
-            String value = checked ? L10n.tr("自定义") : L10n.tr("默认");
-            detail.setText(value);
-            header.setContentDescription(title + "，" + value);
-        });
-
-        EditText proxy = serverField(form, R.id.network_proxy, L10n.tr("网络代理"), "proxy:8080", addressType);
-        proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
-        ui.gap(form, 6);
-        TextView hint = text(L10n.tr("留空时直接连接。"), 12, false);
-        hint.setTextColor(ui.secondary);
-        form.addView(hint);
-
-        LinearLayout proxyRow = row();
-        proxyRow.setPadding(0, dp(10), 0, dp(4));
-        proxyRow.addView(text(L10n.tr("远控数据也使用代理"), 14, false), new LinearLayout.LayoutParams(0, -2, 1));
-        LiquidGlass.GlassSwitch sessionProxy = new LiquidGlass.GlassSwitch(this);
-        sessionProxy.setId(R.id.session_proxy);
-        sessionProxy.setContentDescription(L10n.tr("远控数据也使用代理"));
-        sessionProxy.setChecked(preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false), false, false);
-        proxyRow.addView(sessionProxy);
-        form.addView(proxyRow);
-        Runnable saveAndCollapse = () -> {
-            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) return;
-            hideKeyboard();
-            fields.setVisibility(View.GONE);
-            arrow.setRotation(0);
-            boolean savedCustom = !host.equals("api.crossdesk.cn") || port != 9099;
-            toggle.setChecked(savedCustom);
-            address.setText(savedCustom ? host : "");
-            number.setText(savedCustom ? String.valueOf(port) : "");
-            proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
-        };
-        ui.divider(fields);
-        fields.addView(ui.action(L10n.tr("完成"), ui.blue, saveAndCollapse));
-        header.setOnClickListener(v -> {
-            if (fields.getVisibility() == View.VISIBLE) saveAndCollapse.run();
-            else {
-                fields.setVisibility(View.VISIBLE);
-                arrow.setRotation(90);
-            }
-        });
-        backAction = () -> {
-            if (fields.getVisibility() != View.VISIBLE || saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
-                hideKeyboard();
-                home("");
-            }
-        };
     }
     private void preferenceSwitch(LinearLayout card, String label, String preference, boolean defaultValue,
                                   java.util.function.Consumer<Boolean> update) {
@@ -1588,7 +2539,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private void showPairingInfo(){
         NativeSession.pairingInfo(this,localIdentity,info->{
-            if(isFinishing()||isDestroyed()||!page.equals("settings"))return;
+            if(isFinishing()||isDestroyed()||!page.equals("privacy-security"))return;
             if(info==null){toast(L10n.tr("安全存储不可用，请解锁设备后重试"));return;}
             TextView fingerprint=text(info.optString("fingerprint").replaceAll("(.{4})(?!$)","$1 "),13,false);
             fingerprint.setTypeface(android.graphics.Typeface.MONOSPACE);fingerprint.setTextIsSelectable(true);
@@ -1700,7 +2651,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void announcementFailed(String requestId){announcementInbox.failed(requestId);}
     private void privacyPage(){
-        LinearLayout content=formPage("privacy",L10n.tr("隐私与授权"),this::settings);LinearLayout card=section(content,"");boolean consent=preferences.getBoolean("networkConsent",false);link(card,L10n.tr("授权状态"),consent?L10n.tr("已授权"):L10n.tr("未授权"),()->{});ui.divider(card);link(card,L10n.tr("隐私政策"),"",this::privacyPolicyPage);
+        LinearLayout content=formPage("privacy",L10n.tr("隐私与授权"),this::privacySecurityPage);LinearLayout card=section(content,"");boolean consent=preferences.getBoolean("networkConsent",false);link(card,L10n.tr("授权状态"),consent?L10n.tr("已授权"):L10n.tr("未授权"),()->{});ui.divider(card);link(card,L10n.tr("隐私政策"),"",this::privacyPolicyPage);
         footer(content,L10n.tr("设备身份及选择保存的访问密码使用 Android Keystore 加密。连接记录仅保存在本机，不纳入设备备份。会话结束时清除应用内缓存的远端剪贴板文本。离开应用后通过画中画或连接通知保持会话，可在应用或通知中断开。"));
         if(consent)content.addView(LiquidGlass.destructiveButton(this,L10n.tr("撤回联网授权"),false,()->new LiquidGlass.GlassDialog(this,LiquidGlass.AuroraPreset.WARNING_AMBER).setTitle(L10n.tr("撤回联网授权？")).setMessage(L10n.tr("撤回后将停止远程连接、关闭画面预览保存并清除已有预览。连接记录和密码会保留，重新连接前需再次授权。")).setNegative(L10n.tr("取消"),null).setDestructive(L10n.tr("撤回"),()->{preferences.edit().putBoolean("networkConsent",false).apply();appUpdateInstaller.stop();appUpdates.setEnabled(false);previews.setEnabled(false);stopSignaling();announcementInbox.reset();privacyPage();}).show()),ui.size(-1,LiquidGlass.H_LG));else content.addView(ui.primary(L10n.tr("阅读并授权"),()->consent(this::privacyPage)),ui.size(-1,LiquidGlass.H_LG));
     }
@@ -1731,14 +2682,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void renderAppUpdates(){
         boolean available=appUpdates.updateAvailable();
         if(settingsUpdateDot!=null)settingsUpdateDot.setVisibility(available?View.VISIBLE:View.GONE);
+        if(homeProfileTabDot!=null)homeProfileTabDot.setVisibility(available?View.VISIBLE:View.GONE);
         if(aboutUpdateDot!=null)aboutUpdateDot.setVisibility(available?View.VISIBLE:View.GONE);
         if(aboutUpdateLabel!=null)aboutUpdateLabel.setVisibility(available?View.VISIBLE:View.GONE);
         if(settingsUpdateButton!=null)settingsUpdateButton.setContentDescription(available?L10n.tr("设置，有新版本"):L10n.tr("设置"));
-        if(aboutUpdateRow!=null)aboutUpdateRow.setContentDescription(available?L10n.tr("关于，有新版本"):L10n.tr("关于"));
+        if(aboutUpdateRow!=null)aboutUpdateRow.setContentDescription(available?L10n.tr("关于与更新，有新版本"):L10n.tr("关于与更新"));
         if(aboutPages!=null&&page.equals("about"))aboutPages.renderUpdates();
     }
     private AboutPages aboutPages(){
-        if(aboutPages==null)aboutPages=new AboutPages(this,ui,this::settings,appUpdates,appUpdateInstaller);
+        if(aboutPages==null)aboutPages=new AboutPages(this,ui,()->openHomeTab(2),appUpdates,appUpdateInstaller);
         return aboutPages;
     }
     private void about(){ aboutPages().show(); }
@@ -1999,6 +2951,37 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             signalBadge.setContentDescription(signalError.isEmpty()?label:signalError+L10n.tr("，点击重试"));
         }
         if(identitySummary!=null)identitySummary.setText(!consent?L10n.tr("完成隐私授权后登记本机身份"):!localIdentity.isEmpty()?L10n.format("本机 ID  {0}",localIdentity):!signalError.isEmpty()?signalError:L10n.tr("正在获取本机 ID…"));
+        if(profileLocalIdText!=null){
+            if(!consent){
+                profileLocalIdText.setText(L10n.tr("点击完成隐私授权以获取本机 ID"));
+                profileLocalIdText.setTextSize(14);
+                profileLocalIdText.setTextColor(LiquidGlass.ACCENT_BLUE);
+            }else if(localIdentity.isEmpty()){
+                profileLocalIdText.setText(!signalError.isEmpty()?signalError:L10n.tr("正在获取本机 ID…"));
+                profileLocalIdText.setTextSize(15);
+                profileLocalIdText.setTextColor(ui.secondary);
+            }else{
+                profileLocalIdText.setText(formatId(localIdentity));
+                profileLocalIdText.setTextSize(22);
+                profileLocalIdText.setTextColor(ui.ink);
+            }
+        }
+        if(profileCopyButton!=null){
+            profileCopyButton.setVisibility(consent && !localIdentity.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if(profileNodeBadge!=null){
+            boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(dotColor);
+            int dSize = dp(6);
+            dot.setBounds(0, 0, dSize, dSize);
+            profileNodeBadge.setCompoundDrawablesRelative(dot, null, null, null);
+            profileNodeBadge.setCompoundDrawablePadding(dp(6));
+            profileNodeBadge.setText(custom ? host : L10n.tr("默认节点"));
+            profileNodeBadge.setTextColor(ui.ink);
+            profileNodeBadge.setBackground(LiquidGlass.statusPillDrawable(this, LiquidGlass.R_SM, dotColor));
+        }
     }
     @Override public void signaling(int state,String deviceId){
         signalState=state;localIdentity=deviceId;signalError="";renderSignaling();
