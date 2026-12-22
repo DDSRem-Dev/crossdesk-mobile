@@ -8,6 +8,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.6] - 2026-12-22
+
+### Added — 5-Platform Dual-Mode Remote Terminal (Zero-SSH P2P + Standard SSHv2)
+- **Decoupled Host Terminal & Smart Channel Routing**:
+  - **1-Tap Direct Host Terminal (`>_`)**: Every CrossDesk host row/card on iOS, Android, and Desktop now exposes a direct `>_` terminal button that opens a **headless (terminal-only) P2P tunnel** with zero video overhead—no need to open the remote desktop first.
+  - **Unified Host & Connect Flow**: Tab 1 (`设备`) unifies desktop and pure-terminal hosts under `全部｜桌面｜纯终端`; Tab 2 (`连接`) separates **CrossDesk 主机** (`远程控制｜仅观看｜终端`) from **SSH 直连** (`user@host:port`).
+  - **Smart Channel Policy**: Defaults to Zero-SSH persistent P2P (0ms reuse when desktop is connected), automatically falls back to a host's configured SSH channel when P2P is unreachable or disabled, supports a per-host **优先走 SSH** toggle, and lets users seamlessly upgrade a headless terminal session into full remote desktop or open a cross-channel tab from the terminal menu.
+- **Track A — Standard Direct / ProxyJump SSHv2 Engine (`libssh2 1.11.1` + `libvterm 0.3.3`)**:
+  - Full TrueColor / CJK / 10,000-line scrollback / OSC 52 VT100/xterm emulation shared via C++17 (`libs/ssh_terminal`), statically vendored across all 5 platforms.
+  - Supports Password, PEM Private Key (+ passphrase), and Keyboard-Interactive (2FA), strict **TOFU SHA-256** host-key pinning & MITM change warning, standalone `TestConnection()`, multi-hop **ProxyJump**, dynamic live Local `-L` Port Forwarding, full **SFTP** file browsing/upload/download/mkdir/rename/remove, and OS-encrypted secret vaults (iOS/macOS Keychain, AndroidKeyStore AES-256-GCM, Windows CredMan+DPAPI, Linux libsecret).
+  - Mobile terminal features a docked Glacier Mist **Extra-Key Bar** (`Esc`, `Tab`, sticky/locked `Ctrl`/`Alt`, arrows, symbols, `Shift+Enter`, Bracketed Paste, `^C`/`^D`, Snippets) and pinch-to-zoom font scaling.
+- **Track B — Zero-SSH Persistent P2P Remote PTY (`libs/host_pty`)**:
+  - Runs over CrossDesk's encrypted MiniRTC `kTerminalStream` (`'XT'` v1 binary framing) with 256 KiB credit-window flow control and 0ms out-of-band `SIGINT`/`SIGTERM`/`SIGHUP` on `kControlStream`.
+  - Host persistent PTY multiplexer (`forkpty` on macOS/Linux, ConPTY on Windows) survives network disconnects with 256 KiB sliding delta ring + server-side VT ANSI snapshot zero-garble hydration, guarded by the Desktop Security setting `允许免 SSH 远程终端` (`allow_remote_terminal`, strictly blocked in `view_only`).
+- **Desktop Minimal-Invasion Terminal Window**: Preserves the upstream desktop layout while adding a top-bar `终端` entry, recent-card `>_` action, stream toolbar terminal button, and standalone multi-tab Slint `TerminalWindow`.
+
+### Improved — Mobile Typography, Update Modal & 5-Platform Packaging Parity
+- **Mobile Multi-Font Hierarchy & Fixes**: Added bundled `Plus Jakarta Sans` + `JetBrains Mono` typography across iOS and Android, fixed the update dialog release URL overflow, and restored crisp high-contrast styling on the iOS connected-server status pill.
+- **5-Platform CI & Release Restoration (macOS / Windows / Linux / Android / iOS)**:
+  - Restored Windows (`x64` & `x86` NSIS `.exe` + portable `.zip`) and Linux (`amd64` & `arm64` standard & Xfce virtual-desktop `.deb`) desktop sources, packaging scripts, and Release CI workflows.
+  - Signed all 8 desktop auto-update targets—including `linux-amd64-virtual-desktop-xfce` and `linux-arm64-virtual-desktop-xfce`—with Ed25519 update envelopes in `version.json`.
+  - Updated desktop About repository/build URLs to `DDSRem-Dev/crossdesk-mobile` and embedded `libvterm` (MIT) and `libssh2` (BSD-3-Clause) third-party licenses.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.6` (`android_build=20`, `ios_build=21`, base semantic version `1.7.13`, artifact version `v1.7.13-6-<date>`).
+
 ## [1.7.13.5] - 2026-12-22
 
 ### Added & Redesigned — Mobile Main UI & Remote Screen Previews (iOS & Android)
