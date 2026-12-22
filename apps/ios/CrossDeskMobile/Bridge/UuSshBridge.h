@@ -51,6 +51,7 @@ NS_ASSUME_NONNULL_BEGIN
                                cols:(int32_t)cols
                                rows:(int32_t)rows;
 - (void)requestP2pSessionList;
+- (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum;
 - (void)handleInboundP2pFrame:(NSData *)frameData;
 - (NSString *)p2pSessionsJSON;
 

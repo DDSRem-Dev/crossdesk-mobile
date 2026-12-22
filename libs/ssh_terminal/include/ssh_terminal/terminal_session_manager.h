@@ -94,6 +94,10 @@ class TerminalSessionManager {
   // Track B: Request list of persistent remote sessions on the connected CrossDesk host.
   void RequestP2pSessionList();
 
+  // Track B: Terminate and delete a persistent remote P2P session (active or exited tombstone)
+  // directly by remote_term_num, also closing any local tab attached to it.
+  void TerminateRemoteP2pSession(uint16_t remote_term_num);
+
   // Track B: Deliver an inbound binary frame received on MiniRTC kTerminalStream.
   void HandleInboundP2pFrame(const char* data, std::size_t size);
 

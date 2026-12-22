@@ -2,6 +2,7 @@
 #define CROSSDESK_DESKTOP_TERMINAL_WINDOW_CONTROLLER_H_
 
 #include "crossdesk_ui.h"
+#include "config_center.h"
 #include "features/terminal/desktop_ssh_store.h"
 #include "runtime/remote_session.h"
 
@@ -36,6 +37,7 @@ class TerminalWindowController {
                               LookupSessionFn lookup_fn,
                               CloseHeadlessP2pFn close_fn);
 
+  void SetTheme(ThemePreference preference);
   void Show(bool focus_hosts = false);
   bool Visible() const;
 
@@ -64,6 +66,9 @@ class TerminalWindowController {
   void RenderActiveGrid(bool force = false);
   void OpenSshHostRecord(const DesktopSshHost& record);
   void ShowToast(const std::string& msg);
+  void ApplyNativeChrome();
+  void ScheduleHeadlessP2pCloseIfIdle(bool wait_for_remote_ack);
+  void CompleteHeadlessP2pCloseIfIdle();
   void TickPendingHeadlessP2p();
 
   struct PendingHeadlessP2p {
@@ -105,6 +110,9 @@ class TerminalWindowController {
   std::unordered_map<int32_t, std::string> tab_host_ids_;
   std::string pending_tofu_fp_;
   int32_t pending_tofu_tab_id_ = 0;
+  bool show_pending_ = false;
+  bool native_chrome_applied_ = false;
+  std::optional<std::chrono::steady_clock::time_point> pending_headless_close_at_;
   std::chrono::steady_clock::time_point toast_clear_at_{};
 };
 

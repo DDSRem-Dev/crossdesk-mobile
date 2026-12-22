@@ -110,6 +110,10 @@ final class UuSshNative {
         if (handle != 0) nRequestP2pList(handle);
     }
 
+    void terminateP2pSession(int remoteTermNum) {
+        if (handle != 0 && remoteTermNum > 0) nTerminateP2pSession(handle, remoteTermNum);
+    }
+
     void handleInboundP2pFrame(byte[] frame) {
         if (handle != 0 && frame != null && frame.length > 0) nHandleP2pFrame(handle, frame);
     }
@@ -255,6 +259,7 @@ final class UuSshNative {
     private static native int nOpenP2p(long ptr, String title, String shell, String cwd, int cols, int rows, boolean persistent);
     private static native int nAttachP2p(long ptr, String remoteId, int termNum, String title, long knownOffset, int cols, int rows);
     private static native void nRequestP2pList(long ptr);
+    private static native void nTerminateP2pSession(long ptr, int termNum);
     private static native void nHandleP2pFrame(long ptr, byte[] frame);
     private static native String nP2pSessionsJson(long ptr);
     private static native void nCloseTab(long ptr, int tabId, boolean terminateRemote);

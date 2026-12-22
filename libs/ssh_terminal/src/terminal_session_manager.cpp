@@ -477,6 +477,31 @@ std::vector<terminal_wire::SessionSummary> TerminalSessionManager::RemoteP2pSess
   return remote_p2p_sessions_;
 }
 
+void TerminalSessionManager::TerminateRemoteP2pSession(uint16_t remote_term_num) {
+  if (remote_term_num == 0) return;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    remote_p2p_sessions_.erase(
+        std::remove_if(remote_p2p_sessions_.begin(), remote_p2p_sessions_.end(),
+                       [remote_term_num](const terminal_wire::SessionSummary& s) {
+                         return s.term_num == remote_term_num;
+                       }),
+        remote_p2p_sessions_.end());
+    for (auto it = tabs_.begin(); it != tabs_.end();) {
+      if (it->second->info.track == TerminalTrackKind::P2p &&
+          it->second->info.remote_term_num == remote_term_num) {
+        it = tabs_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+  terminal_wire::Frame f;
+  f.opcode = terminal_wire::Opcode::Close;
+  f.term_num = remote_term_num;
+  SendP2pFrame(f);
+}
+
 void TerminalSessionManager::CloseTab(int32_t tab_id, bool terminate_remote) {
   std::shared_ptr<TabEntry> removed;
   uint16_t p2p_num = 0;
@@ -489,6 +514,14 @@ void TerminalSessionManager::CloseTab(int32_t tab_id, bool terminate_remote) {
     was_p2p = (removed->info.track == TerminalTrackKind::P2p);
     p2p_num = removed->info.remote_term_num;
     tabs_.erase(it);
+    if (was_p2p && terminate_remote && p2p_num > 0) {
+      remote_p2p_sessions_.erase(
+          std::remove_if(remote_p2p_sessions_.begin(), remote_p2p_sessions_.end(),
+                         [p2p_num](const terminal_wire::SessionSummary& s) {
+                           return s.term_num == p2p_num;
+                         }),
+          remote_p2p_sessions_.end());
+    }
   }
   if (removed && removed->ssh) {
     removed->ssh->Disconnect();

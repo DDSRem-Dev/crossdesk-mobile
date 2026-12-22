@@ -645,14 +645,27 @@ final class UuTerminalOverlayView {
         refreshTabsUi();
     }
 
+    private void checkP2pTabsEmpty(boolean waitForRemoteFlush) {
+        Runnable check = () -> {
+            try {
+                JSONArray arr = new JSONArray(nativeTerm.tabsJson());
+                for (int i = 0; i < arr.length(); i++) {
+                    if ("p2p".equals(arr.getJSONObject(i).optString("track"))) return;
+                }
+                hostCallbacks.onP2pTabsEmpty();
+            } catch (Exception ignored) {}
+        };
+        if (waitForRemoteFlush) {
+            // Let outbound Opcode::Close flush through MiniRTC SCTP before
+            // tearing down a headless terminal-only P2P session.
+            main.postDelayed(check, 900);
+        } else {
+            main.postDelayed(check, 200);
+        }
+    }
+
     private void checkP2pTabsEmpty() {
-        try {
-            JSONArray arr = new JSONArray(nativeTerm.tabsJson());
-            for (int i = 0; i < arr.length(); i++) {
-                if ("p2p".equals(arr.getJSONObject(i).optString("track"))) return;
-            }
-            hostCallbacks.onP2pTabsEmpty();
-        } catch (Exception ignored) {}
+        checkP2pTabsEmpty(false);
     }
 
     private void showMoreMenu(View anchor) {
@@ -695,7 +708,7 @@ final class UuTerminalOverlayView {
                     if (activeTabId > 0) {
                         nativeTerm.closeTab(activeTabId, true);
                         refreshTabsUi();
-                        checkP2pTabsEmpty();
+                        checkP2pTabsEmpty(true);
                         if (activeTabId == 0) dialog.dismiss();
                     }
                 }
@@ -1143,41 +1156,137 @@ final class UuTerminalOverlayView {
         box.setOrientation(LinearLayout.VERTICAL);
         Dialog[] holder = new Dialog[1];
 
-        TextView newBtn = LiquidGlass.primaryButton(activity, "+ 在远端新建持久化 P2P 终端", true, () -> {
+        LinearLayout topActions = new LinearLayout(activity);
+        topActions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView newBtn = LiquidGlass.primaryButton(activity, "+ 新建持久化终端", true, () -> {
             if (holder[0] != null) holder[0].dismiss();
             openP2pTerminal(hostCallbacks != null ? hostCallbacks.getRemoteDeviceName() : "P2P 终端");
         });
-        box.addView(newBtn, new LinearLayout.LayoutParams(-1, dp(38)));
+        LinearLayout.LayoutParams newLp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        topActions.addView(newBtn, newLp);
 
-        try {
-            JSONArray arr = new JSONArray(nativeTerm.p2pSessionsJson());
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject s = arr.getJSONObject(i);
-                String termId = s.optString("termId");
-                int termNum = s.optInt("termNum");
-                String title = s.optString("title", "Terminal #" + termNum);
-                TextView row = LiquidGlass.secondaryButton(activity,
-                        title + " · " + s.optString("state") + " (" + s.optInt("cols") + "×" + s.optInt("rows") + ")",
-                        true, () -> {
-                            int tid = nativeTerm.attachP2p(termId, termNum, title, 0, lastCols, lastRows);
-                            if (tid > 0) {
-                                activeTabId = tid;
+        LinearLayout listContainer = new LinearLayout(activity);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+
+        Runnable[] rebuild = new Runnable[1];
+        TextView refreshBtn = LiquidGlass.secondaryButton(activity, "刷新", true, () -> {
+            nativeTerm.requestP2pList();
+            main.postDelayed(() -> { if (rebuild[0] != null) rebuild[0].run(); }, 250);
+        });
+        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(dp(64), dp(38));
+        refLp.leftMargin = dp(8);
+        topActions.addView(refreshBtn, refLp);
+        box.addView(topActions, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        listLp.topMargin = dp(8);
+        box.addView(listContainer, listLp);
+
+        rebuild[0] = () -> {
+            listContainer.removeAllViews();
+            try {
+                JSONArray tabsArr = new JSONArray(nativeTerm.tabsJson());
+                java.util.HashSet<Integer> attachedNums = new java.util.HashSet<>();
+                for (int t = 0; t < tabsArr.length(); t++) {
+                    JSONObject tj = tabsArr.getJSONObject(t);
+                    if ("p2p".equals(tj.optString("track")) && tj.optInt("remoteTermNum") > 0) {
+                        attachedNums.add(tj.optInt("remoteTermNum"));
+                    }
+                }
+                JSONArray arr = new JSONArray(nativeTerm.p2pSessionsJson());
+                int detachedCount = 0;
+                for (int i = 0; i < arr.length(); i++) {
+                    if (!attachedNums.contains(arr.getJSONObject(i).optInt("termNum"))) detachedCount++;
+                }
+                if (detachedCount > 0) {
+                    final int dc = detachedCount;
+                    TextView cleanBtn = LiquidGlass.destructiveButton(activity,
+                            "清理未打开的后台会话 (" + dc + ")", true, () -> {
+                                try {
+                                    JSONArray cur = new JSONArray(nativeTerm.p2pSessionsJson());
+                                    for (int j = 0; j < cur.length(); j++) {
+                                        int tn = cur.getJSONObject(j).optInt("termNum");
+                                        if (tn > 0 && !attachedNums.contains(tn)) {
+                                            nativeTerm.terminateP2pSession(tn);
+                                        }
+                                    }
+                                } catch (Exception ignored) {}
                                 refreshTabsUi();
-                                if (canvasView != null) canvasView.refreshGrid();
-                            }
-                            if (holder[0] != null) holder[0].dismiss();
-                        });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(40));
-                lp.topMargin = dp(8);
-                box.addView(row, lp);
-            }
-        } catch (Exception ignored) {}
+                                toast("已清理 " + dc + " 个后台持久化会话");
+                                rebuild[0].run();
+                            });
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(36));
+                    clp.bottomMargin = dp(8);
+                    listContainer.addView(cleanBtn, clp);
+                }
+                if (arr.length() == 0) {
+                    TextView empty = new TextView(activity);
+                    empty.setText("暂无可恢复的远端持久化会话");
+                    empty.setTextColor(LiquidGlass.INK_SECONDARY);
+                    empty.setTextSize(12.5f);
+                    empty.setPadding(dp(4), dp(10), dp(4), dp(6));
+                    listContainer.addView(empty);
+                    return;
+                }
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject s = arr.getJSONObject(i);
+                    String termId = s.optString("termId");
+                    int termNum = s.optInt("termNum");
+                    String title = s.optString("title", "Terminal #" + termNum);
+                    String stateLabel = "running".equals(s.optString("state")) ? "运行中" : "已退出";
+                    boolean isAttached = attachedNums.contains(termNum);
+
+                    LinearLayout row = new LinearLayout(activity);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+
+                    TextView attachBtn = LiquidGlass.secondaryButton(activity,
+                            title + (isAttached ? " [已打开]" : "") + " · " + stateLabel
+                                    + " (" + s.optInt("cols") + "×" + s.optInt("rows") + ")",
+                            true, () -> {
+                                int tid = nativeTerm.attachP2p(termId, termNum, title, 0, lastCols, lastRows);
+                                if (tid > 0) {
+                                    activeTabId = tid;
+                                    refreshTabsUi();
+                                    if (canvasView != null) canvasView.refreshGrid();
+                                }
+                                if (holder[0] != null) holder[0].dismiss();
+                            });
+                    row.addView(attachBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+                    TextView delBtn = LiquidGlass.destructiveButton(activity, "删除", true, () -> {
+                        nativeTerm.terminateP2pSession(termNum);
+                        refreshTabsUi();
+                        if (canvasView != null) canvasView.refreshGrid();
+                        toast("已终止并删除远端会话 " + title);
+                        rebuild[0].run();
+                    });
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(58), dp(40));
+                    dlp.leftMargin = dp(6);
+                    row.addView(delBtn, dlp);
+
+                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+                    rlp.topMargin = dp(6);
+                    listContainer.addView(row, rlp);
+                }
+            } catch (Exception ignored) {}
+        };
+        rebuild[0].run();
+        main.postDelayed(() -> { if (rebuild[0] != null && holder[0] != null && holder[0].isShowing()) rebuild[0].run(); }, 350);
 
         holder[0] = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.ACTIVE_EMERALD)
                 .setTitle("远端 P2P 持久化会话")
                 .setView(box)
                 .setPositive("关闭", null)
                 .show();
+        if (holder[0] != null) {
+            holder[0].setOnDismissListener(d -> {
+                if (activeTabId == 0) {
+                    checkP2pTabsEmpty(true);
+                    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+                }
+            });
+        }
     }
 
     private void openNewTabPicker() {

@@ -148,6 +148,10 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
   cd_term_request_p2p_list(_handle);
 }
 
+- (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum {
+  cd_term_terminate_p2p_session(_handle, remoteTermNum);
+}
+
 - (void)handleInboundP2pFrame:(NSData *)frameData {
   if (frameData.length == 0) return;
   cd_term_handle_p2p_frame(_handle, static_cast<const char *>(frameData.bytes), frameData.length);

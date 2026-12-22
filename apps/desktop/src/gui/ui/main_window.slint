@@ -295,6 +295,11 @@ export global UiStrings {
     in-out property <string> microphone-package-description;
     in-out property <string> system-permissions: "System permissions";
     in-out property <string> manage-system-permissions: "Manage system permissions";
+    in-out property <string> allow-remote-terminal-label: "Allow Zero-SSH remote terminal";
+    in-out property <string> terminal-button: "Terminal";
+    in-out property <string> terminal-tooltip: "Remote terminal / SSH";
+    in-out property <string> open-host-terminal: "Open host terminal";
+    in-out property <string> manage-ssh-channel: "Manage SSH channel";
     in-out property <string> permission-migration-running: "Migrating permissions…";
     in-out property <string> permission-migration-failed;
     in-out property <string> retry-permission-migration: "Retry migration";
@@ -1640,15 +1645,16 @@ export component MainWindow inherits Window {
         }
         ssh-terminal-button := WorkbenchButton {
             visible: !root.gallery-mode;
-            x: menu-button.x - 54px; y: open-gallery-button.y;
-            width: 48px; height: 28px;
-            label-padding: 6px;
+            x: menu-button.x - self.width - 6px; y: open-gallery-button.y;
+            width: max(52px, ssh-terminal-metrics.preferred-width + 18px); height: 28px;
+            label-padding: 8px;
             text-size: 12px;
             normal-background: UiTheme.surface;
-            text: "终端";
-            tooltip: "远程终端 / SSH";
+            text: UiStrings.terminal-button;
+            tooltip: UiStrings.terminal-tooltip;
             z: 8;
             clicked => { root.open-ssh-terminal(); }
+            ssh-terminal-metrics := Text { visible: false; text: UiStrings.terminal-button; font-size: 12px; font-weight: 500; }
         }
         menu-button := WorkbenchButton {
             visible: !root.gallery-mode;
@@ -2349,8 +2355,8 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
-                                    {label: "打开主机终端", enabled: true},
-                                    {label: "管理 SSH 通道", enabled: true},
+                                    {label: UiStrings.open-host-terminal, enabled: true},
+                                    {label: UiStrings.manage-ssh-channel, enabled: true},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
@@ -2431,7 +2437,7 @@ export component MainWindow inherits Window {
                                     hover-background: UiTheme.pick(#e2e9f2, ControlStyle.hover);
                                     pressed-background: UiTheme.pick(#d2ddea, ControlStyle.pressed);
                                     icon: "\u{f120}";
-                                    tooltip: "打开主机终端";
+                                    tooltip: UiStrings.open-host-terminal;
                                     clicked => {
                                         root.copy-feedback = CopyFeedback.idle;
                                         root.recent-tooltip-visible = false;
@@ -4041,7 +4047,7 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 6 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 7 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
@@ -4087,7 +4093,7 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
-                            SettingsToggleRow { label: "允许免 SSH 远程终端"; checked <=> root.allow-remote-terminal; }
+                            SettingsToggleRow { label: UiStrings.allow-remote-terminal-label; checked <=> root.allow-remote-terminal; }
                             SettingsRow {
                                 label: TrustStrings.title; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
                                 SettingsButton {

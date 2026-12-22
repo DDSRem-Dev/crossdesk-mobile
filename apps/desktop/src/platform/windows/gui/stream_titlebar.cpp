@@ -347,6 +347,7 @@ template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::Ma
 template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::FileBrowserWindow>&);
 template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::StreamWindow>&);
 template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::DisplayWindow>&);
+template void ConfigureWindowsNativeTitlebar(const slint::ComponentHandle<ui::TerminalWindow>&);
 
 template <typename Window>
 bool ConfigureWindowsStreamTitlebar(const slint::ComponentHandle<Window>& stream) {

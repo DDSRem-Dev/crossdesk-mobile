@@ -260,8 +260,13 @@ void TestP2pPersistentPtyLoopback() {
   cd_term_free_string(parsed_json);
   cd_term_destroy(c_handle);
 
-  // Close & terminate cleanly
-  client.CloseTab(tab2, /*terminate_remote=*/true);
+  // Close local tab without terminating remote -> background session persists -> delete remotely!
+  client.CloseTab(tab2, /*terminate_remote=*/false);
+  Check(!host.ListSessions().empty(), "Background P2P session remains before explicit termination");
+  client.TerminateRemoteP2pSession(term_num);
+  Check(host.ListSessions().empty(), "TerminateRemoteP2pSession deletes detached background session on host");
+  Check(client.RemoteP2pSessions().empty(), "TerminateRemoteP2pSession updates client remote session cache");
+
   host.ShutdownAll();
 #endif
 }

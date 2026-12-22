@@ -1,5 +1,17 @@
 #include "features/terminal/terminal_window_controller.h"
 
+#include "application/window_presentation.h"
+#include "ui/ui_theme.h"
+
+#if defined(__APPLE__)
+#include "platform/window_drag.h"
+#elif defined(_WIN32)
+#include "platform/windows/gui/stream_titlebar.h"
+#endif
+
+extern unsigned char fa_solid_900_ttf[];
+extern unsigned int fa_solid_900_ttf_len;
+
 #include <SDL3/SDL_clipboard.h>
 #include <tinyfiledialogs.h>
 
@@ -8,6 +20,7 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <unordered_set>
 
 namespace crossdesk::terminal_ui {
 
@@ -75,6 +88,16 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
   };
   mgr_.SetCallbacks(std::move(cbs));
 
+  window_->window().window_handle().register_font_from_data(
+      fa_solid_900_ttf, fa_solid_900_ttf_len);
+  window_->window().set_size(slint::LogicalSize({1080, 700}));
+  window_->window().on_close_requested([this] {
+    show_pending_ = false;
+    window_->hide();
+    ScheduleHeadlessP2pCloseIfIdle(false);
+    return slint::CloseRequestResponse::KeepWindowShown;
+  });
+
   BindWindowCallbacks();
   SyncHostsModel();
   SyncSnippetsModel();
@@ -87,7 +110,60 @@ void TerminalWindowController::Shutdown() {
   for (const auto& t : mgr_.ListTabs()) {
     mgr_.CloseTab(t.tab_id, false);
   }
+  show_pending_ = false;
   window_->hide();
+}
+
+void TerminalWindowController::SetTheme(ThemePreference preference) {
+  ui_theme::Apply(window_, preference);
+#if defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
+#endif
+}
+
+void TerminalWindowController::ApplyNativeChrome() {
+  if (!NativeWindowReady(window_->window())) return;
+#if defined(__APPLE__)
+  if (!ConfigureOpaqueWindowChrome(window_->window().appkit_view())) return;
+#elif defined(_WIN32)
+  ConfigureWindowsNativeTitlebar(window_);
+#endif
+  native_chrome_applied_ = true;
+}
+
+void TerminalWindowController::ScheduleHeadlessP2pCloseIfIdle(bool wait_for_remote_ack) {
+  const auto remaining = mgr_.ListTabs();
+  const bool any_p2p = std::any_of(remaining.begin(), remaining.end(), [](const auto& t) {
+    return t.track == ssh_term::TerminalTrackKind::P2p;
+  });
+  if (any_p2p || !close_headless_p2p_) {
+    pending_headless_close_at_.reset();
+    return;
+  }
+  // Keep headless tunnel open briefly so outbound Opcode::Close flushes over SCTP.
+  const auto delay = wait_for_remote_ack ? std::chrono::milliseconds(1200)
+                                         : std::chrono::milliseconds(250);
+  pending_headless_close_at_ = std::chrono::steady_clock::now() + delay;
+}
+
+void TerminalWindowController::CompleteHeadlessP2pCloseIfIdle() {
+  pending_headless_close_at_.reset();
+  if (!close_headless_p2p_) return;
+  const auto remaining = mgr_.ListTabs();
+  const bool any_p2p = std::any_of(remaining.begin(), remaining.end(), [](const auto& t) {
+    return t.track == ssh_term::TerminalTrackKind::P2p;
+  });
+  if (any_p2p) return;
+  // Keep the headless tunnel alive while the user is actively managing the P2P drawer.
+  if (Visible() && std::string(window_->get_active_drawer()) == "p2p") return;
+  std::string close_id;
+  {
+    std::lock_guard lock(p2p_mutex_);
+    if (auto s = bound_session_.lock(); s && s->terminal_only_.load()) {
+      close_id = s->remote_id_;
+    }
+  }
+  if (!close_id.empty()) close_headless_p2p_(close_id);
 }
 
 void TerminalWindowController::PostUiTask(std::function<void()> fn) {
@@ -104,7 +180,16 @@ void TerminalWindowController::Show(bool focus_hosts) {
   if (focus_hosts && active_tab_id_ == 0) {
     window_->set_active_drawer(S("hosts"));
   }
-  window_->show();
+  if (Visible()) {
+    window_->window().set_minimized(false);
+    if (!native_chrome_applied_) ApplyNativeChrome();
+  } else {
+    show_pending_ = true;
+    ApplyNativeChrome();
+    window_->show();
+    if (!native_chrome_applied_) ApplyNativeChrome();
+    show_pending_ = false;
+  }
   grid_dirty_.store(true);
 }
 
@@ -255,7 +340,7 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
   window_->set_edit_linked_device_id(S(device_id));
   window_->set_edit_linked_device_name(S(device_name.empty() ? device_id : device_name));
   window_->set_edit_test_result(S(""));
-  window_->set_active_drawer(S("editor"));
+  window_->set_editor_open(true);
   Show(false);
 }
 
@@ -266,6 +351,7 @@ void TerminalWindowController::OpenSshHostRecord(const DesktopSshHost& record) {
   if (tab_id > 0) {
     tab_host_ids_[tab_id] = record.id;
     active_tab_id_ = tab_id;
+    window_->set_editor_open(false);
     window_->set_active_drawer(S(""));
     Show(false);
   }
@@ -284,25 +370,14 @@ void TerminalWindowController::BindWindowCallbacks() {
     scroll_offsets_.erase(id);
     tab_host_ids_.erase(id);
     if (active_tab_id_ == id) active_tab_id_ = 0;
-    const auto remaining = mgr_.ListTabs();
-    const bool any_p2p = std::any_of(remaining.begin(), remaining.end(), [](const auto& t) {
-      return t.track == ssh_term::TerminalTrackKind::P2p;
-    });
-    if (!any_p2p && close_headless_p2p_) {
-      std::string close_id;
-      {
-        std::lock_guard lock(p2p_mutex_);
-        if (auto s = bound_session_.lock(); s && s->terminal_only_.load()) {
-          close_id = s->remote_id_;
-        }
-      }
-      if (!close_id.empty()) close_headless_p2p_(close_id);
-    }
     SyncTabsModel();
+    SyncP2pSessionsModel();
     RenderActiveGrid(true);
+    ScheduleHeadlessP2pCloseIfIdle(terminate_remote);
   });
 
   window_->on_new_p2p_tab([this] {
+    pending_headless_close_at_.reset();
     std::string title;
     {
       std::lock_guard lock(p2p_mutex_);
@@ -318,13 +393,51 @@ void TerminalWindowController::BindWindowCallbacks() {
   });
 
   window_->on_attach_p2p_session([this](slint::SharedString tid, int tnum, slint::SharedString title) {
+    pending_headless_close_at_.reset();
     const int32_t id = mgr_.AttachP2pTab(std::string(tid), static_cast<uint16_t>(tnum),
                                          std::string(title), 0, last_cols_, last_rows_);
     if (id > 0) {
       active_tab_id_ = id;
       window_->set_active_drawer(S(""));
       SyncTabsModel();
+      SyncP2pSessionsModel();
       RenderActiveGrid(true);
+    }
+  });
+
+  window_->on_terminate_p2p_session([this](int tnum) {
+    if (tnum <= 0) return;
+    mgr_.TerminateRemoteP2pSession(static_cast<uint16_t>(tnum));
+    SyncTabsModel();
+    SyncP2pSessionsModel();
+    RenderActiveGrid(true);
+    ShowToast("已终止并删除远端持久化会话 #" + std::to_string(tnum));
+    // Keep headless P2P alive while P2P drawer is visible so Opcode::Close
+    // flushes and the user can manage other sessions; defer teardown otherwise.
+    if (std::string(window_->get_active_drawer()) != "p2p") {
+      ScheduleHeadlessP2pCloseIfIdle(true);
+    }
+  });
+
+  window_->on_terminate_detached_p2p_sessions([this] {
+    std::unordered_set<uint16_t> attached;
+    for (const auto& t : mgr_.ListTabs()) {
+      if (t.track == ssh_term::TerminalTrackKind::P2p && t.remote_term_num > 0) {
+        attached.insert(t.remote_term_num);
+      }
+    }
+    int count = 0;
+    for (const auto& s : mgr_.RemoteP2pSessions()) {
+      if (s.term_num > 0 && attached.find(s.term_num) == attached.end()) {
+        mgr_.TerminateRemoteP2pSession(s.term_num);
+        ++count;
+      }
+    }
+    SyncTabsModel();
+    SyncP2pSessionsModel();
+    RenderActiveGrid(true);
+    if (count > 0) {
+      ShowToast("已清理 " + std::to_string(count) + " 个未打开的后台会话");
     }
   });
 
@@ -332,6 +445,8 @@ void TerminalWindowController::BindWindowCallbacks() {
     mgr_.RequestP2pSessionList();
     SyncP2pSessionsModel();
   });
+
+  window_->on_canvas_theme_changed([this] { RenderActiveGrid(true); });
 
   window_->on_viewport_resized([this](int w, int h) {
     if (w < 80 || h < 60) return;
@@ -626,6 +741,7 @@ void TerminalWindowController::BindWindowCallbacks() {
                       draft.auth_kind == ssh_term::SshAuthKind::PrivateKey ? std::optional(pem) : std::optional(std::string{}),
                       draft.auth_kind == ssh_term::SshAuthKind::PrivateKey ? std::optional(pass) : std::optional(std::string{}));
     SyncHostsModel();
+    window_->set_editor_open(false);
     if (connect_now) {
       OpenSshHostRecord(draft);
     } else {
@@ -927,15 +1043,26 @@ void TerminalWindowController::SyncForwardsModel() {
 }
 
 void TerminalWindowController::SyncP2pSessionsModel() {
+  std::unordered_set<uint16_t> attached_nums;
+  for (const auto& t : mgr_.ListTabs()) {
+    if (t.track == ssh_term::TerminalTrackKind::P2p && t.remote_term_num > 0) {
+      attached_nums.insert(t.remote_term_num);
+    }
+  }
   auto model = std::make_shared<slint::VectorModel<ui::TermP2pItem>>();
+  int detached = 0;
   for (const auto& s : mgr_.RemoteP2pSessions()) {
+    const bool is_attached = attached_nums.find(s.term_num) != attached_nums.end();
+    if (!is_attached) ++detached;
     const std::string title = s.title.empty() ? ("Terminal #" + std::to_string(s.term_num)) : s.title;
+    const std::string state_cn = (s.state == "running") ? "运行中" : "已退出";
     const std::string detail = s.shell + " · " + std::to_string(s.cols) + "×" +
-                               std::to_string(s.rows) + " · " + s.state;
+                               std::to_string(s.rows) + " · " + state_cn;
     model->push_back(ui::TermP2pItem{S(s.term_id), static_cast<int>(s.term_num), S(title),
-                                     S(detail), s.state == "running"});
+                                     S(detail), s.state == "running", is_attached});
   }
   window_->set_p2p_sessions(model);
+  window_->set_p2p_detached_count(detached);
 }
 
 void TerminalWindowController::RenderActiveGrid(bool force) {
@@ -954,6 +1081,10 @@ void TerminalWindowController::RenderActiveGrid(bool force) {
   last_rendered_tab_id_ = active_tab_id_;
   last_rendered_revision_ = snap->revision;
   last_rendered_scroll_ = snap->scroll_offset;
+
+  const bool light_canvas = window_->get_canvas_light();
+  const uint32_t default_fg = light_canvas ? 0xFF1C2940u : 0xFFECEDEFu;
+  const uint32_t default_bg = light_canvas ? 0xFFFFFFFFu : 0xFF111214u;
 
   auto rows_model = std::make_shared<slint::VectorModel<ui::TermRow>>();
   for (int r = 0; r < snap->rows; ++r) {
@@ -984,11 +1115,13 @@ void TerminalWindowController::RenderActiveGrid(bool force) {
       const bool reverse = (cell.attrs & ssh_term::kAttrReverse) != 0;
       const bool bold = (cell.attrs & ssh_term::kAttrBold) != 0;
       const bool underline = (cell.attrs & ssh_term::kAttrUnderline) != 0;
-      uint32_t fg = cell.fg_argb ? cell.fg_argb : ssh_term::VtEngine::kDefaultFgArgb;
+      uint32_t fg = (cell.fg_argb == 0 || cell.fg_argb == ssh_term::VtEngine::kDefaultFgArgb)
+                        ? default_fg
+                        : cell.fg_argb;
       uint32_t bg = cell.bg_argb;  // 0 = transparent
       if (reverse) {
         const uint32_t tmp = fg;
-        fg = bg ? bg : ssh_term::VtEngine::kDefaultBgArgb;
+        fg = bg ? bg : default_bg;
         bg = tmp;
       }
       const bool is_cursor = snap->cursor_visible && snap->scroll_offset == 0 &&
@@ -1085,6 +1218,11 @@ void TerminalWindowController::Tick() {
 
   TickPendingHeadlessP2p();
 
+  if (pending_headless_close_at_.has_value() &&
+      std::chrono::steady_clock::now() >= *pending_headless_close_at_) {
+    CompleteHeadlessP2pCloseIfIdle();
+  }
+
   if (toast_clear_at_ != std::chrono::steady_clock::time_point{} &&
       std::chrono::steady_clock::now() >= toast_clear_at_) {
     toast_clear_at_ = {};
@@ -1092,7 +1230,11 @@ void TerminalWindowController::Tick() {
   }
 
   if (!Visible()) return;
-  if (tabs_dirty_.exchange(false)) SyncTabsModel();
+  if (!native_chrome_applied_) ApplyNativeChrome();
+  if (tabs_dirty_.exchange(false)) {
+    SyncTabsModel();
+    SyncP2pSessionsModel();
+  }
   if (grid_dirty_.exchange(false)) RenderActiveGrid(false);
 }
 

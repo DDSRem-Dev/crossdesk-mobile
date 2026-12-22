@@ -207,6 +207,12 @@ JNIEXPORT void JNICALL SSH_JNI(nRequestP2pList)(JNIEnv*, jclass, jlong ptr) {
   if (auto* ctx = Ctx(ptr); ctx && ctx->handle) cd_term_request_p2p_list(ctx->handle);
 }
 
+JNIEXPORT void JNICALL SSH_JNI(nTerminateP2pSession)(JNIEnv*, jclass, jlong ptr, jint term_num) {
+  if (auto* ctx = Ctx(ptr); ctx && ctx->handle && term_num > 0) {
+    cd_term_terminate_p2p_session(ctx->handle, static_cast<uint16_t>(term_num));
+  }
+}
+
 JNIEXPORT void JNICALL SSH_JNI(nHandleP2pFrame)(JNIEnv* env, jclass, jlong ptr, jbyteArray data) {
   auto* ctx = Ctx(ptr);
   if (!ctx || !ctx->handle || !data) return;

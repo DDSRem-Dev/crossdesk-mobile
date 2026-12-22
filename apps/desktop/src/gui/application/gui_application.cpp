@@ -2371,6 +2371,7 @@ void GuiApplication::InitializeUi() {
   terminal_runtime_.SetEnabled(config_center_->IsAllowRemoteTerminal());
   ui_->terminal_window = std::make_unique<terminal_ui::TerminalWindowController>(
       std::filesystem::path(cache_path_));
+  ui_->terminal_window->SetTheme(config_center_->GetThemePreference());
   ui_->terminal_window->SetHeadlessP2pHandlers(
       [this](const std::string& device_id) -> bool {
         if (server_switching_ || device_id.empty()) return false;
@@ -2590,6 +2591,7 @@ void GuiApplication::ApplyWindowThemes() {
   }
   for (const auto& [_, browser] : ui_->file_browsers)
     browser->SetTheme(preference);
+  if (ui_->terminal_window) ui_->terminal_window->SetTheme(preference);
   if (ui_->transfer_window) ui_theme::Apply(*ui_->transfer_window, preference);
   if (ui_->clipboard_notification) ui_theme::Apply(*ui_->clipboard_notification, preference);
 }

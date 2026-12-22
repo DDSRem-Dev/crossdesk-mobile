@@ -206,6 +206,9 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     private var lastGridCols: Int32 = 80
     private var lastGridRows: Int32 = 24
     private var toastDismissTask: Task<Void, Never>?
+    private var pendingHeadlessDisconnectWork: DispatchWorkItem?
+    private var awaitingCloseAckTermNums: Set<UInt16> = []
+    private var headlessDisconnectPendingOnAck: Bool = false
 
     var activeTab: TerminalTabModel? {
         guard let id = activeTabId else { return tabs.first }
@@ -232,9 +235,23 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     func attachToRemoteSession(_ session: RemoteSessionModel) {
         remoteSession = session
         session.onReceiveTerminalFrame = { [weak self] data in
+            let isListResp: Bool
+            if data.count >= 18 {
+                let b = data.startIndex
+                // kFrameMagic = 0x5854 ('XT') encoded little-endian -> [0x54, 0x58], version 1, Opcode::ListResp = 0x0B
+                isListResp = data[b] == 0x54 && data[b + 1] == 0x58 && data[b + 2] == 0x01 && data[b + 3] == 0x0B
+            } else {
+                isListResp = false
+            }
             self?.bridge.handleInboundP2pFrame(data)
-            Task { @MainActor [weak self] in
-                self?.refreshP2pSessions()
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.refreshP2pSessions(fromHostListResp: isListResp)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.refreshP2pSessions(fromHostListResp: isListResp)
+                }
             }
         }
         session.onTerminalOnlyReady = { [weak self] deviceID, displayName in
@@ -335,6 +352,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     @discardableResult
     func openP2pTerminal(title: String = "远程终端", shell: String = "", cwd: String = "", persistent: Bool = true) -> Int32 {
+        cancelPendingHeadlessDisconnect()
         if let rid = remoteSession?.currentRemoteID, !rid.isEmpty {
             linkedP2pDeviceID = rid
         }
@@ -356,6 +374,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     @discardableResult
     func attachP2pSession(_ info: P2pRemoteSessionInfo) -> Int32 {
+        cancelPendingHeadlessDisconnect()
         let tabId = bridge.attachP2pTab(
             withRemoteId: info.termId,
             termNum: info.termNum,
@@ -375,12 +394,86 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         bridge.requestP2pSessionList()
     }
 
-    func refreshP2pSessions() {
+    func terminateRemoteP2pSession(_ info: P2pRemoteSessionInfo) {
+        awaitingCloseAckTermNums.insert(info.termNum)
+        bridge.terminateRemoteP2pSession(info.termNum)
+        refreshP2pSessions(fromHostListResp: false)
+        reloadTabs()
+        let label = info.title.isEmpty ? "Terminal #\(info.termNum)" : info.title
+        showToast("已终止并删除远端会话 \(label)")
+        // Keep the headless P2P tunnel alive while the P2P Sessions sheet is open
+        // so Opcode::Close reliably flushes over SCTP, the host confirms via ListResp,
+        // and the user can continue managing or creating remote sessions.
+    }
+
+    func terminateDetachedBackgroundP2pSessions() {
+        let attachedNums = Set(tabs.filter(\.isP2p).map(\.remoteTermNum))
+        let targets = p2pSessions.filter { !attachedNums.contains($0.termNum) }
+        guard !targets.isEmpty else { return }
+        for item in targets {
+            awaitingCloseAckTermNums.insert(item.termNum)
+            bridge.terminateRemoteP2pSession(item.termNum)
+        }
+        refreshP2pSessions(fromHostListResp: false)
+        reloadTabs()
+        showToast("已清理 \(targets.count) 个后台持久化会话")
+    }
+
+    func refreshP2pSessions(fromHostListResp: Bool = false) {
         let json = bridge.p2pSessionsJSON()
         if let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([P2pRemoteSessionInfo].self, from: data) {
             p2pSessions = decoded
+            if fromHostListResp && !awaitingCloseAckTermNums.isEmpty {
+                let remaining = Set(decoded.map(\.termNum))
+                awaitingCloseAckTermNums = awaitingCloseAckTermNums.intersection(remaining)
+                if awaitingCloseAckTermNums.isEmpty && headlessDisconnectPendingOnAck {
+                    completeHeadlessDisconnectIfStillIdle()
+                }
+            }
         }
+    }
+
+    func cancelPendingHeadlessDisconnect() {
+        pendingHeadlessDisconnectWork?.cancel()
+        pendingHeadlessDisconnectWork = nil
+        headlessDisconnectPendingOnAck = false
+    }
+
+    func scheduleHeadlessDisconnectIfIdle(waitForRemoteAck: Bool = false) {
+        guard !tabs.contains(where: \.isP2p),
+              let session = remoteSession,
+              session.terminalOnly else {
+            return
+        }
+        cancelPendingHeadlessDisconnect()
+        let needsAck = waitForRemoteAck || !awaitingCloseAckTermNums.isEmpty
+        headlessDisconnectPendingOnAck = needsAck
+        // Allow outbound Opcode::Close frames to flush through MiniRTC SCTP and
+        // receive the host's authoritative ListResp before tearing down the tunnel.
+        let delay: TimeInterval = needsAck ? 1.5 : 0.25
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.completeHeadlessDisconnectIfStillIdle()
+            }
+        }
+        pendingHeadlessDisconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func completeHeadlessDisconnectIfStillIdle() {
+        pendingHeadlessDisconnectWork?.cancel()
+        pendingHeadlessDisconnectWork = nil
+        headlessDisconnectPendingOnAck = false
+        awaitingCloseAckTermNums.removeAll()
+        guard !tabs.contains(where: \.isP2p),
+              let session = remoteSession,
+              session.terminalOnly else {
+            return
+        }
+        session.disconnect()
+        linkedP2pDeviceID = nil
+        p2pSessions = []
     }
 
     func acceptHostKeyAndReconnect(tabId: Int32, fingerprint: String) {
@@ -410,18 +503,19 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     func closeTab(_ tabId: Int32, terminateRemote: Bool = false) {
+        if terminateRemote, let closing = tabs.first(where: { $0.tabId == tabId }),
+           closing.isP2p, closing.remoteTermNum > 0 {
+            awaitingCloseAckTermNums.insert(closing.remoteTermNum)
+        }
         bridge.closeTab(tabId, terminateRemote: terminateRemote)
         scrollOffsets.removeValue(forKey: tabId)
         tabHostRecordIds.removeValue(forKey: tabId)
+        refreshP2pSessions(fromHostListResp: false)
         reloadTabs()
-        let hasP2pTabs = tabs.contains(where: \.isP2p)
-        if !hasP2pTabs, let session = remoteSession, session.terminalOnly {
-            session.disconnect()
-            linkedP2pDeviceID = nil
-        }
         if tabs.isEmpty {
             isPresented = false
         }
+        scheduleHeadlessDisconnectIfIdle(waitForRemoteAck: terminateRemote)
     }
 
     func selectTab(_ tabId: Int32) {
@@ -734,7 +828,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     nonisolated func sshBridge(_ bridge: Any, tabDidUpdateJSON tabJSON: String) {
         Task { @MainActor in
             self.reloadTabs()
-            self.refreshP2pSessions()
+            self.refreshP2pSessions(fromHostListResp: false)
             self.gridRevision &+= 1
         }
     }
@@ -753,14 +847,28 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     nonisolated func sshBridge(_ bridge: Any, sendP2pFrame frameData: Data) {
-        Task { @MainActor in
-            self.remoteSession?.sendTerminalFrame(frameData)
+        // Dispatch synchronously when already on MainActor so Opcode::Close frames
+        // are enqueued onto MiniRTC's RTC queue BEFORE any subsequent teardown.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                self.remoteSession?.sendTerminalFrame(frameData)
+            }
+        } else {
+            Task { @MainActor in
+                self.remoteSession?.sendTerminalFrame(frameData)
+            }
         }
     }
 
     nonisolated func sshBridge(_ bridge: Any, sendP2pOobSignal signalCode: Int32, termNum: UInt16) {
-        Task { @MainActor in
-            self.remoteSession?.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                self.remoteSession?.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
+            }
+        } else {
+            Task { @MainActor in
+                self.remoteSession?.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
+            }
         }
     }
 }

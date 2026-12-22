@@ -353,6 +353,20 @@ inline int ApplyMainWindowStrings(
   strings.set_access_website(Text(localization::access_website[language]));
   strings.set_release_date_label(Text(localization::release_date[language]));
   strings.set_later(Text(localization::cancel[language]));
+  const bool is_zh = (language == 0 || language == 3);
+  const bool is_ja = (language == 4);
+  strings.set_allow_remote_terminal_label(Text(
+      is_zh ? "允许免 SSH 远程终端"
+            : is_ja ? "SSH 不要のリモートターミナルを許可"
+                    : "Allow Zero-SSH remote terminal"));
+  strings.set_terminal_button(Text(
+      is_zh ? "终端" : is_ja ? "ターミナル" : "Terminal"));
+  strings.set_terminal_tooltip(Text(
+      is_zh ? "远程终端 / SSH" : is_ja ? "リモートターミナル / SSH" : "Remote terminal / SSH"));
+  strings.set_open_host_terminal(Text(
+      is_zh ? "打开主机终端" : is_ja ? "ホストターミナルを開く" : "Open host terminal"));
+  strings.set_manage_ssh_channel(Text(
+      is_zh ? "管理 SSH 通道" : is_ja ? "SSH チャネルを管理" : "Manage SSH channel"));
   return language;
 }
 
@@ -437,6 +451,12 @@ inline int ApplyStreamWindowStrings(
   strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
+  const bool is_zh = (language == 0 || language == 3);
+  const bool is_ja = (language == 4);
+  strings.set_remote_terminal(Text(
+      is_zh ? "远程终端 (P2P / SSH)"
+            : is_ja ? "リモートターミナル (P2P / SSH)"
+                    : "Remote Terminal (P2P / SSH)"));
   strings.set_show_stats(
       Text(localization::show_net_traffic_stats[language]));
   strings.set_hide_stats(

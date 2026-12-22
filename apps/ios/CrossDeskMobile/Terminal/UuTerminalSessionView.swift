@@ -156,6 +156,9 @@ struct UuTerminalSessionView: View {
                 focusTrigger += 1
             }
         }
+        .onDisappear {
+            controller.scheduleHeadlessDisconnectIfIdle()
+        }
         .sheet(isPresented: $showingSftp) {
             SftpBrowserSheet(controller: controller)
                 .presentationDetents([.large])
@@ -937,6 +940,14 @@ private struct P2pSessionsSheet: View {
     let remoteDeviceName: String
     @Environment(\.dismiss) private var dismiss
 
+    private var attachedTermNums: Set<UInt16> {
+        Set(controller.tabs.filter(\.isP2p).map(\.remoteTermNum))
+    }
+
+    private var detachedCount: Int {
+        controller.p2pSessions.filter { !attachedTermNums.contains($0.termNum) }.count
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -947,46 +958,103 @@ private struct P2pSessionsSheet: View {
                     } label: {
                         Label("在远端主机新建持久化终端", systemImage: "plus.rectangle.fill")
                     }
+                    if detachedCount > 0 {
+                        Button(role: .destructive) {
+                            controller.terminateDetachedBackgroundP2pSessions()
+                        } label: {
+                            Label("清理未打开的后台会话 (\(detachedCount))", systemImage: "trash")
+                        }
+                    }
                 }
 
-                Section("远端活跃 / 后台持久化会话") {
+                Section {
                     if controller.p2pSessions.isEmpty {
                         Text("暂无可恢复的远端持久化会话")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(controller.p2pSessions) { item in
-                            Button {
-                                controller.attachP2pSession(item)
-                                dismiss()
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Text(item.title.isEmpty ? "Terminal #\(item.termNum)" : item.title)
-                                            .font(LGFonts.headline(14))
-                                        Spacer()
-                                        LGMicroBadge(
-                                            text: item.state == "running" ? "运行中" : "已退出",
-                                            active: item.state == "running",
-                                            accent: item.state == "running" ? LGColors.emerald : LGColors.amber
-                                        )
-                                    }
-                                    Text("\(item.shell) · \(item.cols)×\(item.rows) · \(item.cwd)")
-                                        .font(LGFonts.mono(11.5))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
+                            sessionRow(item)
                         }
+                    }
+                } header: {
+                    Text("远端活跃 / 后台持久化会话")
+                } footer: {
+                    if !controller.p2pSessions.isEmpty {
+                        Text("点击会话可重新接入；点击右侧删除图标或左滑可终止并移除远端后台 Shell。")
                     }
                 }
             }
             .navigationTitle("远端 P2P 持久化会话")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                controller.requestP2pSessionList()
+                controller.refreshP2pSessions(fromHostListResp: false)
+            }
+            .onDisappear {
+                if controller.tabs.isEmpty {
+                    controller.isPresented = false
+                    controller.scheduleHeadlessDisconnectIfIdle()
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { controller.requestP2pSessionList() } label: { Image(systemName: "arrow.clockwise") }
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sessionRow(_ item: P2pRemoteSessionInfo) -> some View {
+        let isAttached = attachedTermNums.contains(item.termNum)
+        HStack(spacing: 10) {
+            Button {
+                controller.attachP2pSession(item)
+                dismiss()
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(item.title.isEmpty ? "Terminal #\(item.termNum)" : item.title)
+                            .font(LGFonts.headline(14))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if isAttached {
+                            LGMicroBadge(text: "已打开", active: true, accent: LGColors.blue)
+                        }
+                        Spacer()
+                        LGMicroBadge(
+                            text: item.state == "running" ? "运行中" : "已退出",
+                            active: item.state == "running",
+                            accent: item.state == "running" ? LGColors.emerald : LGColors.amber
+                        )
+                    }
+                    Text("\(item.shell) · \(item.cols)×\(item.rows) · \(item.cwd)")
+                        .font(LGFonts.mono(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(role: .destructive) {
+                controller.terminateRemoteP2pSession(item)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(LGColors.coral)
+                    .frame(width: 34, height: 34)
+                    .background(LGColors.coral.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("终止并删除会话")
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                controller.terminateRemoteP2pSession(item)
+            } label: {
+                Label("删除", systemImage: "trash")
             }
         }
     }

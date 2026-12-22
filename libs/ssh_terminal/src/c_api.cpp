@@ -202,6 +202,10 @@ void cd_term_request_p2p_list(CdTermHandle* h) {
   if (h) h->mgr.RequestP2pSessionList();
 }
 
+void cd_term_terminate_p2p_session(CdTermHandle* h, uint16_t remote_term_num) {
+  if (h) h->mgr.TerminateRemoteP2pSession(remote_term_num);
+}
+
 void cd_term_handle_p2p_frame(CdTermHandle* h, const char* data, size_t len) {
   if (h && data && len > 0) h->mgr.HandleInboundP2pFrame(data, len);
 }

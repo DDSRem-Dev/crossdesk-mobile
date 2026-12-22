@@ -75,6 +75,7 @@ export global StreamStrings {
     in-out property <string> clipboard-global-off: "Turn on clipboard sync in Settings first";
     in-out property <string> mute: "Mute";
     in-out property <string> select-file: "Select File to Send";
+    in-out property <string> remote-terminal: "Remote Terminal (P2P / SSH)";
     in-out property <string> show-stats: "Show network status";
     in-out property <string> hide-stats: "Hide network status";
     in-out property <string> fullscreen: "Fullscreen";
@@ -2240,7 +2241,7 @@ export component StreamWindow inherits Window {
                     muted: root.view-only;
                     x: file-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
-                    icon: "\u{f120}"; tooltip: "远程终端 (P2P / SSH)";
+                    icon: "\u{f120}"; tooltip: StreamStrings.remote-terminal;
                     clicked => { root.close-control-menus(); root.open-terminal(); }
                 }
                 clipboard-button := ControlBarButton {

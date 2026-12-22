@@ -1,6 +1,11 @@
-import { ScrollView, LineEdit, CheckBox } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { UiTheme } from "ui_theme.slint";
+import { FlatSurface, UiSurface, SurfaceSeparator } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
+import { WorkbenchStyle, WorkbenchButton, WorkbenchCard, WorkbenchNotice } from "workbench_controls.slint";
+import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { SettingsButton, SettingsDialog, SettingsGroup, SettingsToggleRow } from "settings_controls.slint";
+import { FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
 
 export struct TermTabItem {
     tab-id: int,
@@ -60,35 +65,56 @@ export struct TermP2pItem {
     title: string,
     detail: string,
     running: bool,
+    attached: bool,
 }
 
-component TermPillButton inherits Rectangle {
+component DrawerScrollView inherits Rectangle {
+    out property <length> content-gutter: 14px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    clip: true;
+    scroll := ScrollView {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        content-width: self.visible-width;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: as-needed;
+        @children
+    }
+}
+
+component FieldLabel inherits Text {
+    color: WorkbenchStyle.muted-text;
+    font-size: 11px;
+    font-weight: 600;
+    overflow: elide;
+}
+
+component SegmentedOption inherits Rectangle {
     in property <string> label;
-    in property <color> accent: #38bdf8;
     in property <bool> active: false;
-    in property <bool> primary: false;
     callback clicked();
 
-    height: 28px;
-    min-width: label-txt.preferred-width + 18px;
-    border-radius: 7px;
-    background: root.primary ? (ta.pressed ? #0284c7 : ta.has-hover ? #0ea5e9 : #0284c7)
-        : root.active ? #38bdf833
-        : ta.pressed ? #ffffff24 : ta.has-hover ? #ffffff18 : #ffffff0e;
-    border-width: 1px;
-    border-color: root.primary ? #38bdf8 : root.active ? root.accent : #bae6fd24;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: 26px;
+    border-radius: UiRadius.control - 1px;
+    background: root.active ? ButtonStyle.selected
+        : touch.pressed ? ControlStyle.pressed
+        : touch.has-hover ? ControlStyle.hover : transparent;
+    animate background { duration: 120ms; }
 
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-    label-txt := Text {
+    Text {
         text: root.label;
-        color: root.primary ? #ffffff : root.active ? root.accent : #e6edf7;
+        color: root.active ? white : WorkbenchStyle.text;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: root.active ? 600 : 500;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -96,9 +122,9 @@ export component TerminalWindow inherits Window {
     title: root.window-title;
     preferred-width: 1080px;
     preferred-height: 700px;
-    min-width: 720px;
-    min-height: 460px;
-    background: #070d16;
+    min-width: 760px;
+    min-height: 480px;
+    background: WorkbenchStyle.canvas;
 
     in property <string> window-title: "CrossDesk Terminal";
     in property <bool> p2p-available: false;
@@ -115,8 +141,16 @@ export component TerminalWindow inherits Window {
     in property <[TermRow]> rows;
     in property <string> toast-message: "";
 
-    // Right side panel: "" | "hosts" | "editor" | "sftp" | "forwards" | "snippets" | "p2p"
+    // Option A: Outer chrome always tracks UiTheme (Light/Dark). Terminal
+    // viewport defaults to neutral graphite-obsidian (#111214) with a 1-click
+    // toolbar toggle to switch to crisp light paper (#ffffff) if desired.
+    in-out property <bool> canvas-light: false;
+
+    // Right side tool drawer: "" | "hosts" | "sftp" | "forwards" | "snippets" | "p2p"
     in-out property <string> active-drawer: "hosts";
+
+    // Option A: SSH Host / Channel Editor opens as a centered official SettingsDialog modal
+    in-out property <bool> editor-open: false;
 
     // Hosts & Editor state
     in property <[TermHostItem]> saved-hosts;
@@ -168,12 +202,15 @@ export component TerminalWindow inherits Window {
     in-out property <string> new-snippet-title: "";
     in-out property <string> new-snippet-cmd: "";
     in property <[TermP2pItem]> p2p-sessions;
+    in property <int> p2p-detached-count: 0;
 
     // Callbacks
     callback select-tab(int);
     callback close-tab(int, bool);
     callback new-p2p-tab();
     callback attach-p2p-session(string, int, string);
+    callback terminate-p2p-session(int);
+    callback terminate-detached-p2p-sessions();
     callback refresh-p2p-sessions();
     callback key-input(string, bool, bool, bool, bool);
     callback viewport-resized(int, int);
@@ -184,6 +221,7 @@ export component TerminalWindow inherits Window {
     callback clear-terminal();
     callback reconnect-active();
     callback adjust-font-size(int);
+    callback canvas-theme-changed();
 
     callback connect-saved-host(string);
     callback start-new-host();
@@ -211,32 +249,39 @@ export component TerminalWindow inherits Window {
     callback add-snippet(string, string);
     callback delete-snippet(string);
 
+    private property <color> viewport-bg: root.canvas-light ? #ffffff : #111214;
+    private property <color> viewport-text: root.canvas-light ? #1c2940 : #ecedef;
+    private property <color> viewport-muted: root.canvas-light ? #5f6b7a : #9da1aa;
+
     VerticalLayout {
         spacing: 0px;
 
-        // 1. Top Tab & Action Chrome
+        // 1. Official Desktop Top Chrome (seamless with native macOS/Win titlebar)
         Rectangle {
-            height: 44px;
-            background: #0b1422;
+            height: 46px;
+            background: WorkbenchStyle.canvas;
 
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 6px;
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
                 alignment: start;
 
-                // Tab pills
+                // Left: Active Tabs + New Tab Actions
                 HorizontalLayout {
                     spacing: 6px;
                     horizontal-stretch: 1;
-                    for tab in root.tabs: Rectangle {
+                    min-width: 0px;
+
+                    for tab in root.tabs: FlatSurface {
                         height: 30px;
                         min-width: 112px;
                         max-width: 210px;
-                        border-radius: 8px;
-                        background: tab.active ? #38bdf82e : #ffffff0d;
-                        border-width: 1px;
-                        border-color: tab.active ? #38bdf888 : #bae6fd1f;
+                        border-radius: UiRadius.control;
+                        background: tab.active ? UiTheme.accent-fill(#e8efff) : WorkbenchStyle.surface;
+                        outline-color: tab.active ? UiSurface.focus : UiSurface.edge;
 
                         TouchArea {
                             mouse-cursor: pointer;
@@ -247,53 +292,71 @@ export component TerminalWindow inherits Window {
                         }
 
                         HorizontalLayout {
-                            padding-left: 8px;
+                            padding-left: 9px;
                             padding-right: 6px;
                             spacing: 6px;
                             alignment: start;
 
                             Rectangle {
-                                width: 7px; height: 7px; border-radius: 4px;
+                                width: 7px; height: 7px; border-radius: 3.5px;
                                 y: (parent.height - self.height) / 2;
-                                background: tab.state == 1 ? #34d399 : (tab.state == 0 || tab.state == 2) ? #fbbf24 : #fb7185;
+                                background: tab.state == 1 ? WorkbenchStyle.success
+                                    : (tab.state == 0 || tab.state == 2) ? UiTheme.warning-text(#d97706)
+                                    : UiSurface.error;
                             }
                             Text {
                                 text: tab.is-p2p ? "P2P" : "SSH";
-                                color: tab.is-p2p ? #34d399 : #38bdf8;
+                                color: tab.is-p2p ? WorkbenchStyle.success : WorkbenchStyle.accent;
                                 font-size: 10px; font-weight: 700;
                                 vertical-alignment: center;
                             }
                             Text {
                                 text: tab.title;
-                                color: tab.active ? #ffffff : #a9bfd6;
+                                color: WorkbenchStyle.text;
                                 font-size: 12px; font-weight: tab.active ? 600 : 400;
                                 overflow: elide;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
+                                min-width: 0px;
                             }
-                            TouchArea {
+                            Rectangle {
                                 width: 18px; height: 18px;
                                 y: (parent.height - self.height) / 2;
-                                mouse-cursor: pointer;
-                                clicked => { root.close-tab(tab.tab-id, false); }
+                                border-radius: 4px;
+                                background: close-ta.has-hover ? ControlStyle.hover : transparent;
+                                close-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.close-tab(tab.tab-id, false); }
+                                }
                                 Text {
-                                    text: "×"; color: #94a3b8; font-size: 13px; font-weight: 700;
+                                    text: FontAwesomeIcons.xmark;
+                                    font-family: "Font Awesome 6 Free"; font-weight: 900;
+                                    color: WorkbenchStyle.muted; font-size: 10px;
                                     horizontal-alignment: center; vertical-alignment: center;
                                 }
                             }
                         }
                     }
 
-                    TermPillButton {
-                        label: "+ SSH";
+                    WorkbenchButton {
+                        width: 66px; height: 30px;
+                        label-padding: 8px;
+                        text-size: 12px;
+                        text: "+ SSH";
+                        tooltip: "新建 SSH 连接";
+                        normal-background: WorkbenchStyle.surface;
                         clicked => {
                             root.start-new-host();
-                            root.active-drawer = "editor";
+                            root.editor-open = true;
                         }
                     }
-                    if root.p2p-available: TermPillButton {
-                        label: "+ P2P 终端";
-                        accent: #34d399;
+                    if root.p2p-available: WorkbenchButton {
+                        width: 82px; height: 30px;
+                        label-padding: 8px;
+                        text-size: 12px;
+                        soft: true; primary: true;
+                        text: "+ P2P";
+                        tooltip: "在远端主机新建免 SSH 持久化终端";
                         clicked => {
                             root.new-p2p-tab();
                             term-focus.focus();
@@ -301,64 +364,119 @@ export component TerminalWindow inherits Window {
                     }
                 }
 
-                // Right tool actions
+                // Right: Side Panel Switches & Terminal Utility Actions
                 HorizontalLayout {
-                    spacing: 5px;
-                    TermPillButton {
-                        label: "主机";
-                        active: root.active-drawer == "hosts" || root.active-drawer == "editor";
+                    spacing: 6px;
+                    alignment: end;
+
+                    WorkbenchButton {
+                        width: 52px; height: 30px; label-padding: 8px; text-size: 12px;
+                        soft: root.active-drawer == "hosts";
+                        primary: root.active-drawer == "hosts";
+                        normal-background: WorkbenchStyle.surface;
+                        text: "主机";
+                        tooltip: "SSH 主机列表";
                         clicked => { root.active-drawer = root.active-drawer == "hosts" ? "" : "hosts"; }
                     }
-                    if root.active-is-ssh: TermPillButton {
-                        label: "SFTP";
-                        active: root.active-drawer == "sftp";
+                    if root.active-is-ssh: WorkbenchButton {
+                        width: 54px; height: 30px; label-padding: 8px; text-size: 12px;
+                        soft: root.active-drawer == "sftp";
+                        primary: root.active-drawer == "sftp";
+                        normal-background: WorkbenchStyle.surface;
+                        text: "SFTP";
+                        tooltip: "SFTP 远端文件浏览器";
                         clicked => {
                             root.active-drawer = root.active-drawer == "sftp" ? "" : "sftp";
                             if root.active-drawer == "sftp" { root.sftp-navigate(root.sftp-path); }
                         }
                     }
-                    if root.active-is-ssh: TermPillButton {
-                        label: "-L 转发";
-                        accent: #34d399;
-                        active: root.active-drawer == "forwards";
+                    if root.active-is-ssh: WorkbenchButton {
+                        width: 64px; height: 30px; label-padding: 8px; text-size: 12px;
+                        soft: root.active-drawer == "forwards";
+                        primary: root.active-drawer == "forwards";
+                        normal-background: WorkbenchStyle.surface;
+                        text: "-L 转发";
+                        tooltip: "本地端口转发 (-L)";
                         clicked => { root.active-drawer = root.active-drawer == "forwards" ? "" : "forwards"; }
                     }
-                    if root.p2p-available: TermPillButton {
-                        label: "P2P 会话";
-                        accent: #34d399;
-                        active: root.active-drawer == "p2p";
+                    if root.p2p-available: WorkbenchButton {
+                        width: 72px; height: 30px; label-padding: 8px; text-size: 12px;
+                        soft: root.active-drawer == "p2p";
+                        primary: root.active-drawer == "p2p";
+                        normal-background: WorkbenchStyle.surface;
+                        text: "P2P 会话";
+                        tooltip: "管理远端持久化 P2P 会话";
                         clicked => {
                             root.active-drawer = root.active-drawer == "p2p" ? "" : "p2p";
                             if root.active-drawer == "p2p" { root.refresh-p2p-sessions(); }
                         }
                     }
-                    TermPillButton {
-                        label: "片段";
-                        active: root.active-drawer == "snippets";
+                    WorkbenchButton {
+                        width: 52px; height: 30px; label-padding: 8px; text-size: 12px;
+                        soft: root.active-drawer == "snippets";
+                        primary: root.active-drawer == "snippets";
+                        normal-background: WorkbenchStyle.surface;
+                        text: "片段";
+                        tooltip: "快捷命令片段";
                         clicked => { root.active-drawer = root.active-drawer == "snippets" ? "" : "snippets"; }
                     }
-                    TermPillButton { label: "粘贴"; clicked => { root.paste-clipboard(); term-focus.focus(); } }
-                    TermPillButton { label: "A-"; clicked => { root.adjust-font-size(-1); } }
-                    TermPillButton { label: "A+"; clicked => { root.adjust-font-size(1); } }
-                    TermPillButton { label: "清屏"; clicked => { root.clear-terminal(); term-focus.focus(); } }
+
+                    Rectangle {
+                        width: 1px; height: 18px; y: 6px;
+                        background: UiSurface.separator;
+                    }
+
+                    WorkbenchButton {
+                        width: 30px; height: 30px; quiet: true;
+                        icon: FontAwesomeIcons.clipboard; icon-size: 13px;
+                        tooltip: "粘贴剪贴板内容到终端";
+                        clicked => { root.paste-clipboard(); term-focus.focus(); }
+                    }
+                    WorkbenchButton {
+                        width: 34px; height: 30px; quiet: true; label-padding: 4px; text-size: 12px;
+                        text: "A-"; tooltip: "缩小字号";
+                        clicked => { root.adjust-font-size(-1); }
+                    }
+                    WorkbenchButton {
+                        width: 34px; height: 30px; quiet: true; label-padding: 4px; text-size: 12px;
+                        text: "A+"; tooltip: "放大字号";
+                        clicked => { root.adjust-font-size(1); }
+                    }
+                    WorkbenchButton {
+                        width: 44px; height: 30px; quiet: true; label-padding: 4px; text-size: 12px;
+                        text: root.canvas-light ? "暗底" : "浅底";
+                        tooltip: root.canvas-light ? "切换为深色终端画布" : "切换为浅色终端画布";
+                        clicked => {
+                            root.canvas-light = !root.canvas-light;
+                            root.canvas-theme-changed();
+                            term-focus.focus();
+                        }
+                    }
+                    WorkbenchButton {
+                        width: 44px; height: 30px; quiet: true; label-padding: 4px; text-size: 12px;
+                        text: "清屏"; tooltip: "清空当前终端屏幕";
+                        clicked => { root.clear-terminal(); term-focus.focus(); }
+                    }
                 }
             }
 
-            Rectangle {
-                y: parent.height - 1px; height: 1px; width: parent.width;
-                background: #bae6fd1c;
+            SurfaceSeparator {
+                y: parent.height - 1px; width: parent.width;
             }
         }
 
-        // 2. Main Split Body: Terminal Stage + Optional Right Drawer
+        // 2. Main Official Workbench Split Body (12px outer padding & card framing)
         HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 0px;
+            padding: 12px;
+            spacing: 12px;
 
-            // Terminal Viewport Stage
-            stage := Rectangle {
+            // Primary Terminal Stage Card
+            stage := WorkbenchCard {
                 horizontal-stretch: 1;
-                background: #070d16;
+                min-width: 0px;
+                background: root.viewport-bg;
+                outline-color: UiSurface.edge;
                 clip: true;
 
                 changed width => { root.viewport-resized(self.width / 1px, self.height / 1px); }
@@ -368,7 +486,7 @@ export component TerminalWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     key-pressed(event) => {
-                        if root.active-tab-id > 0 && !root.tofu-visible {
+                        if root.active-tab-id > 0 && !root.tofu-visible && !root.editor-open {
                             root.key-input(event.text, event.modifiers.control, event.modifiers.alt,
                                            event.modifiers.shift, event.modifiers.meta);
                             return accept;
@@ -390,7 +508,7 @@ export component TerminalWindow inherits Window {
 
                 // Rendered TrueColor / CJK / Monospace Terminal Rows
                 if root.active-tab-id > 0: VerticalLayout {
-                    padding: 10px;
+                    padding: 12px;
                     spacing: 0px;
                     alignment: start;
 
@@ -400,13 +518,13 @@ export component TerminalWindow inherits Window {
                         height: (root.font-size-px + 5) * 1px;
 
                         for run in row.runs: Rectangle {
-                            background: run.is-cursor ? #38bdf8cc : run.bg;
+                            background: run.is-cursor ? ButtonStyle.selected : run.bg;
                             height: parent.height;
                             width: run-text.preferred-width;
 
                             run-text := Text {
                                 text: run.text;
-                                color: run.is-cursor ? #041524 : run.fg;
+                                color: run.is-cursor ? white : run.fg;
                                 font-family: "monospace";
                                 font-size: root.font-size-px * 1px;
                                 font-weight: run.bold ? 700 : 400;
@@ -422,70 +540,92 @@ export component TerminalWindow inherits Window {
                     }
                 }
 
-                // Empty State
+                // Official-Style Empty State
                 if root.active-tab-id == 0: VerticalLayout {
                     alignment: center;
                     spacing: 12px;
-                    Text {
-                        text: ">_  CrossDesk 双轨远程终端";
-                        color: #38bdf8;
-                        font-size: 20px; font-weight: 700;
-                        horizontal-alignment: center;
+                    padding: 24px;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        FlatSurface {
+                            width: 34px; height: 34px;
+                            border-radius: UiRadius.control;
+                            background: UiTheme.accent-fill(#e8efff);
+                            outline-color: UiSurface.edge;
+                            Text {
+                                text: "\u{f120}";
+                                font-family: "Font Awesome 6 Free"; font-weight: 900;
+                                color: WorkbenchStyle.accent;
+                                font-size: 15px;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: "CrossDesk 远程终端";
+                            color: root.viewport-text;
+                            font-size: 18px; font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                     Text {
-                        text: "支持标准 SSHv2 (ProxyJump / SFTP / -L 端口转发 / TOFU) 与免 SSH P2P 持久化终端";
-                        color: #a9bfd6;
-                        font-size: 13px;
+                        text: "支持标准 SSHv2（跳板机 / SFTP / -L 端口转发 / TOFU 指纹校验）与免 SSH P2P 持久化终端";
+                        color: root.viewport-muted;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
                         horizontal-alignment: center;
                     }
                     HorizontalLayout {
                         alignment: center;
                         spacing: 10px;
-                        if root.p2p-available: TermPillButton {
-                            label: "新建 P2P 终端 (" + root.p2p-device-name + ")";
+                        if root.p2p-available: WorkbenchButton {
+                            width: max(156px, p2p-cta-m.preferred-width + 28px); height: 34px;
                             primary: true;
+                            text: "新建 P2P 终端 (" + root.p2p-device-name + ")";
                             clicked => { root.new-p2p-tab(); term-focus.focus(); }
+                            p2p-cta-m := Text { visible: false; text: "新建 P2P 终端 (" + root.p2p-device-name + ")"; font-size: 13px; font-weight: 600; }
                         }
-                        TermPillButton {
-                            label: "+ 新建 SSH 连接";
+                        WorkbenchButton {
+                            width: 136px; height: 34px;
                             primary: !root.p2p-available;
-                            clicked => { root.start-new-host(); root.active-drawer = "editor"; }
+                            text: "+ 新建 SSH 连接";
+                            clicked => { root.start-new-host(); root.editor-open = true; }
                         }
                     }
                 }
 
-                // Connecting / Error Overlay
-                if root.active-tab-id > 0 && (root.active-state == 0 || root.active-state == 3 || root.active-state == 4): Rectangle {
+                // Connecting / Disconnected / Exited Card Overlay
+                if root.active-tab-id > 0 && (root.active-state == 0 || root.active-state == 3 || root.active-state == 4): WorkbenchCard {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 380px;
+                    width: min(380px, parent.width - 32px);
                     height: status-col.preferred-height + 32px;
-                    border-radius: 14px;
-                    background: #0d1829ee;
-                    border-width: 1px;
-                    border-color: root.active-state >= 3 ? #fb718588 : #38bdf866;
+                    background: UiTheme.panel;
+                    outline-color: root.active-state >= 3 ? UiSurface.error : UiSurface.edge;
 
                     status-col := VerticalLayout {
                         padding: 18px;
                         spacing: 10px;
                         Text {
                             text: root.active-status-title;
-                            color: root.active-state >= 3 ? #fb7185 : #38bdf8;
-                            font-size: 15px; font-weight: 700;
+                            color: root.active-state >= 3 ? UiTheme.failure-text : WorkbenchStyle.text;
+                            font-size: 15px; font-weight: 600;
                             horizontal-alignment: center;
                         }
                         Text {
                             text: root.active-status-detail;
-                            color: #a9bfd6;
+                            color: WorkbenchStyle.muted-text;
                             font-size: 12px;
                             wrap: word-wrap;
                             horizontal-alignment: center;
                         }
                         if root.active-state >= 3: HorizontalLayout {
                             alignment: center;
-                            TermPillButton {
-                                label: "重新连接";
+                            WorkbenchButton {
+                                width: 112px; height: 32px;
                                 primary: true;
+                                text: "重新连接";
                                 clicked => { root.reconnect-active(); }
                             }
                         }
@@ -493,13 +633,14 @@ export component TerminalWindow inherits Window {
                 }
 
                 // Scrollback Pill
-                if root.scroll-offset > 0: Rectangle {
+                if root.scroll-offset > 0: FlatSurface {
                     x: (parent.width - self.width) / 2;
                     y: 12px;
                     width: sb-lbl.preferred-width + 24px;
                     height: 28px;
                     border-radius: 14px;
-                    background: #0ea5e9dd;
+                    background: ButtonStyle.selected;
+                    outline-enabled: false;
                     TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.scroll-to-bottom(); }
@@ -511,253 +652,330 @@ export component TerminalWindow inherits Window {
                     }
                 }
 
-                // Transient Toast
-                if root.toast-message != "": Rectangle {
+                // Transient Toast (official WorkbenchCard style)
+                if root.toast-message != "": FlatSurface {
                     x: (parent.width - self.width) / 2;
-                    y: parent.height - 44px;
-                    width: toast-lbl.preferred-width + 24px;
-                    height: 28px;
-                    border-radius: 14px;
-                    background: #0b1422ee;
-                    border-width: 1px; border-color: #38bdf866;
+                    y: parent.height - 46px;
+                    width: min(parent.width - 32px, toast-lbl.preferred-width + 28px);
+                    height: 32px;
+                    border-radius: UiRadius.control;
+                    background: UiTheme.panel;
+                    outline-color: UiSurface.edge;
                     toast-lbl := Text {
+                        x: 14px; width: parent.width - 28px; height: parent.height;
                         text: root.toast-message;
-                        color: #e6edf7; font-size: 12px;
+                        color: WorkbenchStyle.text; font-size: 12px; font-weight: 500;
+                        overflow: elide;
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                 }
             }
 
-            // 3. Right Side Drawer (Hosts / Editor / SFTP / -L Forwards / Snippets / P2P)
-            if root.active-drawer != "": Rectangle {
-                width: 340px;
-                background: #0b1422;
+            // 3. Collapsible Official Right Tool Panel (zero horizontal scroll guaranteed)
+            if root.active-drawer != "": WorkbenchCard {
+                width: 320px;
+                background: WorkbenchStyle.surface;
+                outline-color: UiSurface.edge;
+                clip: true;
 
-                Rectangle { x: 0px; width: 1px; height: parent.height; background: #bae6fd1c; }
-
-                ScrollView {
-                    x: 1px; width: parent.width - 1px; height: parent.height;
+                drawer-scroll := DrawerScrollView {
+                    width: parent.width;
+                    height: parent.height;
 
                     VerticalLayout {
-                        padding: 14px;
+                        width: drawer-scroll.width - drawer-scroll.content-gutter;
+                        padding-left: 14px;
+                        padding-right: 6px;
+                        padding-top: 14px;
+                        padding-bottom: 14px;
                         spacing: 10px;
                         alignment: start;
 
                         // --- HOSTS LIST ---
                         if root.active-drawer == "hosts": VerticalLayout {
-                            spacing: 8px;
+                            spacing: 10px;
                             HorizontalLayout {
-                                Text { text: "SSH 主机列表"; color: white; font-size: 14px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
-                                TermPillButton { label: "+ 添加"; primary: true; clicked => { root.start-new-host(); root.active-drawer = "editor"; } }
+                                spacing: 8px;
+                                Text {
+                                    text: "SSH 主机列表";
+                                    color: WorkbenchStyle.text;
+                                    font-size: 14px; font-weight: 600;
+                                    horizontal-stretch: 1; min-width: 0px;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                                WorkbenchButton {
+                                    width: 64px; height: 28px; label-padding: 8px; text-size: 12px;
+                                    primary: true; text: "+ 添加";
+                                    clicked => { root.start-new-host(); root.editor-open = true; }
+                                }
                             }
+                            SurfaceSeparator { width: parent.width; }
                             if root.saved-hosts.length == 0: Text {
-                                text: "尚未保存 SSH 主机，点击右上角添加。";
-                                color: #758fa8; font-size: 12px; wrap: word-wrap;
+                                text: "尚未保存 SSH 主机，点击右上角「+ 添加」新建连接配置。";
+                                color: WorkbenchStyle.muted-text;
+                                font-size: 12px; wrap: word-wrap;
                             }
-                            for h in root.saved-hosts: Rectangle {
-                                border-radius: 10px;
-                                background: #132033;
-                                border-width: 1px; border-color: #bae6fd1f;
+                            for h in root.saved-hosts: FlatSurface {
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 10px; spacing: 6px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: h.name; color: #f3f8ff; font-size: 13px; font-weight: 600; overflow: elide; }
-                                        Text { text: h.endpoint + (h.has-jump ? " · 跳板" : ""); color: #a9bfd6; font-size: 11px; overflow: elide; }
+                                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                        Text { text: h.name; color: WorkbenchStyle.text; font-size: 13px; font-weight: 600; overflow: elide; }
+                                        Text { text: h.endpoint + (h.has-jump ? " · 跳板" : ""); color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide; }
                                     }
-                                    TermPillButton { label: "连接"; primary: true; clicked => { root.connect-saved-host(h.id); term-focus.focus(); } }
-                                    TermPillButton { label: "改"; clicked => { root.start-edit-host(h.id); root.active-drawer = "editor"; } }
+                                    WorkbenchButton {
+                                        width: 48px; height: 28px; label-padding: 6px; text-size: 12px;
+                                        primary: true; text: "连接";
+                                        clicked => { root.connect-saved-host(h.id); term-focus.focus(); }
+                                    }
+                                    WorkbenchButton {
+                                        width: 30px; height: 28px; quiet: true;
+                                        icon: FontAwesomeIcons.pen; icon-size: 12px;
+                                        tooltip: "编辑主机";
+                                        clicked => { root.start-edit-host(h.id); root.editor-open = true; }
+                                    }
                                 }
-                            }
-                        }
-
-                        // --- SSH HOST / FALLBACK EDITOR ---
-                        if root.active-drawer == "editor": VerticalLayout {
-                            spacing: 8px;
-                            HorizontalLayout {
-                                Text {
-                                    text: root.edit-linked-device-id != "" ? ("SSH 通道 · " + root.edit-linked-device-name)
-                                        : root.edit-host-id == "" ? "新建纯终端 SSH 主机" : "编辑 SSH 主机";
-                                    color: white; font-size: 14px; font-weight: 700; horizontal-stretch: 1; overflow: elide;
-                                }
-                                TermPillButton { label: "返回"; clicked => { root.active-drawer = "hosts"; } }
-                            }
-                            if root.edit-linked-device-id != "": VerticalLayout {
-                                spacing: 4px;
-                                CheckBox {
-                                    text: "优先走 SSH 通道（原生带 SFTP / 端口转发）";
-                                    checked <=> root.edit-prefer-ssh;
-                                }
-                                if !root.edit-prefer-ssh: CheckBox {
-                                    text: "P2P 免 SSH 不可达时自动回退 SSH";
-                                    checked <=> root.edit-auto-fallback;
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                LineEdit { placeholder-text: "粘贴 ssh -p 22 user@host"; text <=> root.edit-quick-parse; horizontal-stretch: 1; }
-                                TermPillButton { label: "识别"; clicked => { root.parse-quick-target(root.edit-quick-parse); } }
-                            }
-                            LineEdit { placeholder-text: "备注名称"; text <=> root.edit-name; }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                LineEdit { placeholder-text: "主机 IP / 域名"; text <=> root.edit-host; horizontal-stretch: 3; }
-                                LineEdit { placeholder-text: "22"; text <=> root.edit-port; horizontal-stretch: 1; }
-                            }
-                            LineEdit { placeholder-text: "用户名 (root)"; text <=> root.edit-username; }
-                            HorizontalLayout {
-                                spacing: 4px;
-                                TermPillButton { label: "密码"; active: root.edit-auth-kind == 0; clicked => { root.edit-auth-kind = 0; } }
-                                TermPillButton { label: "私钥 PEM"; active: root.edit-auth-kind == 1; clicked => { root.edit-auth-kind = 1; } }
-                                TermPillButton { label: "2FA"; active: root.edit-auth-kind == 2; clicked => { root.edit-auth-kind = 2; } }
-                            }
-                            if root.edit-auth-kind != 1: LineEdit {
-                                placeholder-text: "SSH 密码（安全存入系统凭据库）";
-                                input-type: password;
-                                text <=> root.edit-password;
-                            }
-                            if root.edit-auth-kind == 1: VerticalLayout {
-                                spacing: 6px;
-                                HorizontalLayout {
-                                    Text { text: "私钥 PEM"; color: #a9bfd6; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; }
-                                    TermPillButton { label: "选择密钥文件…"; clicked => { root.browse-pem-file(); } }
-                                }
-                                LineEdit { placeholder-text: "粘贴私钥 PEM 内容或点击选择文件"; text <=> root.edit-pem; }
-                                LineEdit { placeholder-text: "私钥口令（选填）"; input-type: password; text <=> root.edit-passphrase; }
-                            }
-                            LineEdit { placeholder-text: "跳板机 ID（留空直连）"; text <=> root.edit-jump-host-id; }
-                            LineEdit { placeholder-text: "启动命令（如 tmux attach）"; text <=> root.edit-startup-cmd; }
-                            if root.edit-pinned-fp != "": HorizontalLayout {
-                                spacing: 6px;
-                                Text { text: "TOFU: " + root.edit-pinned-fp; color: #34d399; font-size: 10px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-                                TermPillButton { label: "重置"; accent: #fb7185; clicked => { root.reset-editor-fingerprint(); } }
-                            }
-                            if root.edit-test-result != "": Text {
-                                text: root.edit-test-result;
-                                color: root.edit-test-ok ? #34d399 : #fb7185;
-                                font-size: 11.5px; wrap: word-wrap;
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                TermPillButton { label: root.edit-testing ? "测试中…" : "测试连接"; clicked => { root.test-editor-connection(); } }
-                                TermPillButton { label: "保存"; clicked => { root.save-editor-host(false); } }
-                                TermPillButton { label: "保存并连接"; primary: true; clicked => { root.save-editor-host(true); term-focus.focus(); } }
-                            }
-                            if root.edit-host-id != "": TermPillButton {
-                                label: "删除此 SSH 配置";
-                                accent: #fb7185;
-                                clicked => { root.delete-saved-host(root.edit-host-id); root.active-drawer = "hosts"; }
                             }
                         }
 
                         // --- SFTP BROWSER ---
                         if root.active-drawer == "sftp": VerticalLayout {
-                            spacing: 8px;
+                            spacing: 10px;
                             HorizontalLayout {
                                 spacing: 6px;
-                                TermPillButton { label: "↑ 上级"; clicked => { root.sftp-up(); } }
-                                Text { text: root.sftp-path; color: #e6edf7; font-size: 12px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-                                TermPillButton { label: "上传"; primary: true; clicked => { root.sftp-upload(); } }
+                                WorkbenchButton {
+                                    width: 30px; height: 28px; quiet: true;
+                                    icon: FontAwesomeIcons.arrow-up; icon-size: 12px;
+                                    tooltip: "返回上级目录";
+                                    clicked => { root.sftp-up(); }
+                                }
+                                Text {
+                                    text: root.sftp-path;
+                                    color: WorkbenchStyle.text; font-size: 12px; font-weight: 600;
+                                    overflow: elide; horizontal-stretch: 1; min-width: 0px;
+                                    vertical-alignment: center;
+                                }
+                                WorkbenchButton {
+                                    width: 56px; height: 28px; label-padding: 6px; text-size: 12px;
+                                    primary: true; text: "上传";
+                                    clicked => { root.sftp-upload(); }
+                                }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { placeholder-text: "新建文件夹名"; text <=> root.sftp-mkdir-name; horizontal-stretch: 1; }
-                                TermPillButton { label: "+ 目录"; clicked => { root.sftp-mkdir(root.sftp-mkdir-name); } }
+                                RoundedLineEdit {
+                                    horizontal-stretch: 1; min-width: 0px; height: 28px;
+                                    surrounding-background: WorkbenchStyle.surface;
+                                    placeholder-text: "新建文件夹名";
+                                    text <=> root.sftp-mkdir-name;
+                                }
+                                WorkbenchButton {
+                                    width: 58px; height: 28px; label-padding: 6px; text-size: 12px;
+                                    text: "+ 目录";
+                                    clicked => { root.sftp-mkdir(root.sftp-mkdir-name); }
+                                }
                             }
-                            if root.sftp-error != "": Text { text: root.sftp-error; color: #fb7185; font-size: 11.5px; wrap: word-wrap; }
-                            if root.sftp-loading: Text { text: "正在读取目录…"; color: #a9bfd6; font-size: 12px; }
-                            for entry in root.sftp-entries: Rectangle {
-                                border-radius: 8px; background: #132033;
+                            SurfaceSeparator { width: parent.width; }
+                            if root.sftp-error != "": Text { text: root.sftp-error; color: UiTheme.failure-text; font-size: 11.5px; wrap: word-wrap; }
+                            if root.sftp-loading: Text { text: "正在读取目录…"; color: WorkbenchStyle.muted-text; font-size: 12px; }
+                            for entry in root.sftp-entries: FlatSurface {
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 8px; spacing: 6px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: (entry.is-dir ? "📁 " : "📄 ") + entry.name; color: #f3f8ff; font-size: 12px; overflow: elide; }
-                                        Text { text: entry.detail; color: #758fa8; font-size: 10.5px; }
+                                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                        Text { text: (entry.is-dir ? "📁 " : "📄 ") + entry.name; color: WorkbenchStyle.text; font-size: 12px; overflow: elide; }
+                                        Text { text: entry.detail; color: WorkbenchStyle.muted-text; font-size: 10.5px; overflow: elide; }
                                     }
-                                    if entry.is-dir: TermPillButton { label: "进入"; clicked => { root.sftp-navigate(entry.path); } }
-                                    if !entry.is-dir: TermPillButton { label: "下载"; primary: true; clicked => { root.sftp-download(entry.path, entry.name); } }
-                                    TermPillButton { label: "删"; accent: #fb7185; clicked => { root.sftp-remove(entry.path, entry.is-dir); } }
+                                    if entry.is-dir: WorkbenchButton {
+                                        width: 44px; height: 26px; label-padding: 4px; text-size: 11.5px;
+                                        text: "进入";
+                                        clicked => { root.sftp-navigate(entry.path); }
+                                    }
+                                    if !entry.is-dir: WorkbenchButton {
+                                        width: 44px; height: 26px; label-padding: 4px; text-size: 11.5px;
+                                        primary: true; text: "下载";
+                                        clicked => { root.sftp-download(entry.path, entry.name); }
+                                    }
+                                    WorkbenchButton {
+                                        width: 28px; height: 26px; quiet: true;
+                                        icon: FontAwesomeIcons.trash-can; icon-size: 11px;
+                                        icon-color: UiTheme.danger-text;
+                                        tooltip: "删除";
+                                        clicked => { root.sftp-remove(entry.path, entry.is-dir); }
+                                    }
                                 }
                             }
                         }
 
                         // --- LIVE -L PORT FORWARDS ---
                         if root.active-drawer == "forwards": VerticalLayout {
-                            spacing: 8px;
-                            Text { text: "本地端口转发 (-L)"; color: white; font-size: 14px; font-weight: 700; }
-                            for pf in root.port-forwards: Rectangle {
-                                border-radius: 8px; background: #132033;
+                            spacing: 10px;
+                            Text { text: "本地端口转发 (-L)"; color: WorkbenchStyle.text; font-size: 14px; font-weight: 600; }
+                            SurfaceSeparator { width: parent.width; }
+                            for pf in root.port-forwards: FlatSurface {
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 8px; spacing: 6px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: (pf.listening ? "● " : "○ ") + pf.summary; color: pf.listening ? #34d399 : #fb7185; font-size: 11.5px; }
-                                        Text { text: pf.stats; color: #a9bfd6; font-size: 10.5px; }
+                                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                        Text { text: (pf.listening ? "● " : "○ ") + pf.summary; color: pf.listening ? WorkbenchStyle.success : UiTheme.failure-text; font-size: 11.5px; overflow: elide; }
+                                        Text { text: pf.stats; color: WorkbenchStyle.muted-text; font-size: 10.5px; overflow: elide; }
                                     }
-                                    TermPillButton { label: "停止"; accent: #fb7185; clicked => { root.remove-port-forward(pf.rule-id); } }
+                                    WorkbenchButton {
+                                        width: 44px; height: 26px; label-padding: 4px; text-size: 11.5px;
+                                        destructive: true; text: "停止";
+                                        clicked => { root.remove-port-forward(pf.rule-id); }
+                                    }
                                 }
                             }
-                            HorizontalLayout {
-                                spacing: 4px;
-                                LineEdit { placeholder-text: "本地端口"; text <=> root.pf-local-port; horizontal-stretch: 1; }
-                                LineEdit { placeholder-text: "远端主机"; text <=> root.pf-remote-host; horizontal-stretch: 2; }
-                                LineEdit { placeholder-text: "端口"; text <=> root.pf-remote-port; horizontal-stretch: 1; }
+                            VerticalLayout {
+                                spacing: 6px;
+                                FieldLabel { text: "添加转发规则（本地端口 → 远端主机:端口）"; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    RoundedLineEdit { horizontal-stretch: 1; min-width: 0px; height: 28px; surrounding-background: WorkbenchStyle.surface; placeholder-text: "本地"; text <=> root.pf-local-port; }
+                                    RoundedLineEdit { horizontal-stretch: 2; min-width: 0px; height: 28px; surrounding-background: WorkbenchStyle.surface; placeholder-text: "远端主机"; text <=> root.pf-remote-host; }
+                                    RoundedLineEdit { horizontal-stretch: 1; min-width: 0px; height: 28px; surrounding-background: WorkbenchStyle.surface; placeholder-text: "端口"; text <=> root.pf-remote-port; }
+                                }
                             }
-                            if root.pf-error != "": Text { text: root.pf-error; color: #fb7185; font-size: 11px; }
+                            if root.pf-error != "": Text { text: root.pf-error; color: UiTheme.failure-text; font-size: 11px; wrap: word-wrap; }
                             HorizontalLayout {
                                 spacing: 6px;
-                                TermPillButton { label: "启动转发"; primary: true; clicked => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); } }
-                                TermPillButton { label: "OAuth 1455"; clicked => { root.add-port-forward("1455", "127.0.0.1", "1455"); } }
+                                Rectangle {
+                                    horizontal-stretch: 1; min-width: 0px; height: 30px;
+                                    WorkbenchButton {
+                                        width: parent.width; height: parent.height; text-size: 12px;
+                                        primary: true; text: "启动转发";
+                                        clicked => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); }
+                                    }
+                                }
+                                WorkbenchButton {
+                                    width: 96px; height: 30px; text-size: 12px;
+                                    text: "OAuth 1455";
+                                    clicked => { root.add-port-forward("1455", "127.0.0.1", "1455"); }
+                                }
                             }
                         }
 
                         // --- SNIPPETS ---
                         if root.active-drawer == "snippets": VerticalLayout {
-                            spacing: 8px;
-                            Text { text: "快捷命令片段（点击即执行）"; color: white; font-size: 14px; font-weight: 700; }
-                            LineEdit { placeholder-text: "新片段标题"; text <=> root.new-snippet-title; }
+                            spacing: 10px;
+                            Text { text: "快捷命令片段"; color: WorkbenchStyle.text; font-size: 14px; font-weight: 600; }
+                            RoundedLineEdit {
+                                height: 28px; surrounding-background: WorkbenchStyle.surface;
+                                placeholder-text: "片段标题"; text <=> root.new-snippet-title;
+                            }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { placeholder-text: "Shell 命令"; text <=> root.new-snippet-cmd; horizontal-stretch: 1; }
-                                TermPillButton { label: "+ 保存"; clicked => { root.add-snippet(root.new-snippet-title, root.new-snippet-cmd); } }
+                                RoundedLineEdit {
+                                    horizontal-stretch: 1; min-width: 0px; height: 28px;
+                                    surrounding-background: WorkbenchStyle.surface;
+                                    placeholder-text: "Shell 命令"; text <=> root.new-snippet-cmd;
+                                }
+                                WorkbenchButton {
+                                    width: 58px; height: 28px; label-padding: 6px; text-size: 12px;
+                                    text: "+ 保存";
+                                    clicked => { root.add-snippet(root.new-snippet-title, root.new-snippet-cmd); }
+                                }
                             }
-                            for sn in root.snippets: Rectangle {
-                                border-radius: 8px; background: #132033;
+                            SurfaceSeparator { width: parent.width; }
+                            for sn in root.snippets: FlatSurface {
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 8px; spacing: 6px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: sn.title + " [" + sn.category + "]"; color: #f3f8ff; font-size: 12px; font-weight: 600; }
-                                        Text { text: sn.command; color: #a9bfd6; font-size: 11px; overflow: elide; }
+                                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                        Text { text: sn.title + " · " + sn.category; color: WorkbenchStyle.text; font-size: 12px; font-weight: 600; overflow: elide; }
+                                        Text { text: sn.command; color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide; }
                                     }
-                                    TermPillButton { label: "执行"; primary: true; clicked => { root.run-snippet(sn.id); term-focus.focus(); } }
-                                    if !sn.builtin: TermPillButton { label: "删"; accent: #fb7185; clicked => { root.delete-snippet(sn.id); } }
+                                    WorkbenchButton {
+                                        width: 44px; height: 26px; label-padding: 4px; text-size: 11.5px;
+                                        primary: true; text: "执行";
+                                        clicked => { root.run-snippet(sn.id); term-focus.focus(); }
+                                    }
+                                    if !sn.builtin: WorkbenchButton {
+                                        width: 28px; height: 26px; quiet: true;
+                                        icon: FontAwesomeIcons.trash-can; icon-size: 11px;
+                                        icon-color: UiTheme.danger-text;
+                                        tooltip: "删除片段";
+                                        clicked => { root.delete-snippet(sn.id); }
+                                    }
                                 }
                             }
                         }
 
-                        // --- P2P PERSISTENT SESSIONS ---
+                        // --- P2P PERSISTENT SESSIONS (with per-row delete + detached cleanup!) ---
                         if root.active-drawer == "p2p": VerticalLayout {
-                            spacing: 8px;
+                            spacing: 10px;
                             HorizontalLayout {
-                                Text { text: "远端持久化 P2P 会话"; color: white; font-size: 14px; font-weight: 700; horizontal-stretch: 1; }
-                                TermPillButton { label: "刷新"; clicked => { root.refresh-p2p-sessions(); } }
+                                spacing: 6px;
+                                Text {
+                                    text: "远端持久化 P2P 会话";
+                                    color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
+                                    horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; overflow: elide;
+                                }
+                                WorkbenchButton {
+                                    width: 30px; height: 28px; quiet: true;
+                                    icon: FontAwesomeIcons.rotate; icon-size: 12px;
+                                    tooltip: "刷新会话列表";
+                                    clicked => { root.refresh-p2p-sessions(); }
+                                }
                             }
-                            TermPillButton { label: "+ 在远端新建持久化终端"; primary: true; clicked => { root.new-p2p-tab(); term-focus.focus(); } }
-                            for s in root.p2p-sessions: Rectangle {
-                                border-radius: 8px; background: #132033;
+                            WorkbenchButton {
+                                width: parent.width; height: 32px; text-size: 12px;
+                                primary: true; text: "+ 在远端新建持久化终端";
+                                clicked => { root.new-p2p-tab(); term-focus.focus(); }
+                            }
+                            if root.p2p-detached-count > 0: SettingsButton {
+                                width: parent.width; height: 30px;
+                                destructive: true;
+                                text: "清理未打开的后台会话 (" + root.p2p-detached-count + ")";
+                                clicked => { root.terminate-detached-p2p-sessions(); }
+                            }
+                            SurfaceSeparator { width: parent.width; }
+                            if root.p2p-sessions.length == 0: Text {
+                                text: "远端暂无持久化 P2P 会话。";
+                                color: WorkbenchStyle.muted-text; font-size: 12px;
+                            }
+                            for s in root.p2p-sessions: FlatSurface {
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 8px; spacing: 6px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: s.title; color: #f3f8ff; font-size: 12.5px; font-weight: 600; }
-                                        Text { text: s.detail; color: s.running ? #34d399 : #fbbf24; font-size: 11px; overflow: elide; }
+                                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                        Text {
+                                            text: s.title + (s.attached ? " [已打开]" : "");
+                                            color: WorkbenchStyle.text; font-size: 12.5px; font-weight: 600; overflow: elide;
+                                        }
+                                        Text {
+                                            text: s.detail;
+                                            color: s.running ? WorkbenchStyle.success : UiTheme.warning-text(#d97706);
+                                            font-size: 11px; overflow: elide;
+                                        }
                                     }
-                                    TermPillButton {
-                                        label: "接入";
-                                        primary: true;
+                                    WorkbenchButton {
+                                        width: 44px; height: 26px; label-padding: 4px; text-size: 11.5px;
+                                        primary: true; text: "接入";
                                         clicked => { root.attach-p2p-session(s.term-id, s.term-num, s.title); term-focus.focus(); }
+                                    }
+                                    WorkbenchButton {
+                                        width: 28px; height: 26px; quiet: true;
+                                        icon: FontAwesomeIcons.trash-can; icon-size: 11px;
+                                        icon-color: UiTheme.danger-text;
+                                        tooltip: "终止并删除此远端会话";
+                                        clicked => { root.terminate-p2p-session(s.term-num); }
                                     }
                                 }
                             }
@@ -768,51 +986,320 @@ export component TerminalWindow inherits Window {
         }
     }
 
-    // 4. Strict TOFU Host Key Verification / MITM Key-Changed Modal
-    if root.tofu-visible: Rectangle {
+    // 4. Centered Official SettingsDialog Modal — New / Edit SSH Host (Option A!)
+    if root.editor-open: Rectangle {
         width: parent.width; height: parent.height;
-        background: #000000aa;
+        background: UiTheme.scrim(#00000050);
+        TouchArea { clicked => { root.editor-open = false; } }
 
-        Rectangle {
+        SettingsDialog {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: 460px;
-            height: tofu-col.preferred-height + 36px;
-            border-radius: 16px;
-            background: #0d1829;
-            border-width: 1.5px;
-            border-color: root.tofu-changed ? #fb7185 : #38bdf8;
+            width: min(500px, parent.width - 48px);
+            height: min(600px, parent.height - 40px);
+            title: root.edit-linked-device-id != "" ? ("SSH 通道 · " + root.edit-linked-device-name)
+                : root.edit-host-id == "" ? "新建 SSH 主机" : "编辑 SSH 主机";
+            close-label: "关闭";
+            close => { root.editor-open = false; }
+
+            VerticalLayout {
+                x: 24px; y: 60px;
+                width: parent.width - 48px;
+                height: parent.height - 76px;
+                spacing: 12px;
+
+                editor-scroll := DrawerScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        width: editor-scroll.width - editor-scroll.content-gutter;
+                        spacing: 12px;
+                        alignment: start;
+
+                        if root.edit-linked-device-id != "": SettingsGroup {
+                            title: "通道路由策略";
+                            rows: root.edit-prefer-ssh ? 1 : 2;
+                            SettingsToggleRow {
+                                label: "优先走 SSH 通道（原生支持 SFTP 与端口转发）";
+                                divider: !root.edit-prefer-ssh;
+                                checked <=> root.edit-prefer-ssh;
+                            }
+                            if !root.edit-prefer-ssh: SettingsToggleRow {
+                                label: "免 SSH P2P 不可达时自动回退至 SSH";
+                                divider: false;
+                                checked <=> root.edit-auto-fallback;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 5px;
+                            FieldLabel { text: "快速识别（可选）"; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                RoundedLineEdit {
+                                    horizontal-stretch: 1; min-width: 0px; height: 32px;
+                                    surrounding-background: UiTheme.panel;
+                                    placeholder-text: "粘贴 ssh -p 22 user@host";
+                                    text <=> root.edit-quick-parse;
+                                }
+                                WorkbenchButton {
+                                    width: 64px; height: 32px; text-size: 12px;
+                                    text: "识别";
+                                    clicked => { root.parse-quick-target(root.edit-quick-parse); }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 5px;
+                            FieldLabel { text: "备注名称"; }
+                            RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "如：生产服务器 / Mac Studio";
+                                text <=> root.edit-name;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 3; min-width: 0px; spacing: 5px;
+                                FieldLabel { text: "主机 IP / 域名"; }
+                                RoundedLineEdit {
+                                    height: 32px; surrounding-background: UiTheme.panel;
+                                    placeholder-text: "192.168.1.10 或 example.com";
+                                    text <=> root.edit-host;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; min-width: 72px; spacing: 5px;
+                                FieldLabel { text: "端口"; }
+                                RoundedLineEdit {
+                                    height: 32px; surrounding-background: UiTheme.panel;
+                                    placeholder-text: "22";
+                                    text <=> root.edit-port;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 5px;
+                            FieldLabel { text: "用户名"; }
+                            RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "root";
+                                text <=> root.edit-username;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            FieldLabel { text: "认证方式"; }
+                            FlatSurface {
+                                height: 32px;
+                                border-radius: UiRadius.control;
+                                background: WorkbenchStyle.field-surface;
+                                outline-color: UiSurface.edge;
+                                HorizontalLayout {
+                                    padding: 2px; spacing: 2px;
+                                    SegmentedOption { label: "密码"; active: root.edit-auth-kind == 0; clicked => { root.edit-auth-kind = 0; } }
+                                    SegmentedOption { label: "私钥 PEM"; active: root.edit-auth-kind == 1; clicked => { root.edit-auth-kind = 1; } }
+                                    SegmentedOption { label: "2FA / 交互认证"; active: root.edit-auth-kind == 2; clicked => { root.edit-auth-kind = 2; } }
+                                }
+                            }
+                        }
+
+                        if root.edit-auth-kind != 1: VerticalLayout {
+                            spacing: 5px;
+                            FieldLabel { text: "SSH 密码（安全存入系统凭据库）"; }
+                            RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "输入登录密码";
+                                input-type: password;
+                                text <=> root.edit-password;
+                            }
+                        }
+
+                        if root.edit-auth-kind == 1: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                FieldLabel { text: "私钥 PEM"; horizontal-stretch: 1; vertical-alignment: center; }
+                                WorkbenchButton {
+                                    width: 108px; height: 26px; label-padding: 8px; text-size: 11.5px;
+                                    text: "选择密钥文件…";
+                                    clicked => { root.browse-pem-file(); }
+                                }
+                            }
+                            RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "粘贴私钥 PEM 内容或点击选择文件";
+                                text <=> root.edit-pem;
+                            }
+                            RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "私钥口令（选填）";
+                                input-type: password;
+                                text <=> root.edit-passphrase;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1; min-width: 0px; spacing: 5px;
+                                FieldLabel { text: "跳板机 ID（留空直连）"; }
+                                RoundedLineEdit {
+                                    height: 32px; surrounding-background: UiTheme.panel;
+                                    placeholder-text: "ProxyJump 主机 ID";
+                                    text <=> root.edit-jump-host-id;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; min-width: 0px; spacing: 5px;
+                                FieldLabel { text: "启动命令（可选）"; }
+                                RoundedLineEdit {
+                                    height: 32px; surrounding-background: UiTheme.panel;
+                                    placeholder-text: "如 tmux attach";
+                                    text <=> root.edit-startup-cmd;
+                                }
+                            }
+                        }
+
+                        if root.edit-pinned-fp != "": FlatSurface {
+                            border-radius: UiRadius.control;
+                            background: UiTheme.success-fill(#e9f6ef);
+                            outline-color: UiSurface.edge;
+                            HorizontalLayout {
+                                padding: 8px; spacing: 8px;
+                                Text {
+                                    text: "TOFU 指纹: " + root.edit-pinned-fp;
+                                    color: UiTheme.success-text(#146c49);
+                                    font-family: "monospace"; font-size: 11px;
+                                    overflow: elide; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
+                                }
+                                SettingsButton {
+                                    width: 56px; height: 24px; destructive: true; text: "重置";
+                                    clicked => { root.reset-editor-fingerprint(); }
+                                }
+                            }
+                        }
+
+                        if root.edit-test-result != "": FlatSurface {
+                            border-radius: UiRadius.control;
+                            background: root.edit-test-ok ? UiTheme.success-fill(#e9f6ef) : UiTheme.error-fill(#fff1f0);
+                            outline-color: root.edit-test-ok ? UiSurface.edge : UiSurface.error;
+                            VerticalLayout {
+                                padding: 10px;
+                                Text {
+                                    text: root.edit-test-result;
+                                    color: root.edit-test-ok ? UiTheme.success-text(#146c49) : UiTheme.danger-text;
+                                    font-size: 12px; wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SurfaceSeparator { width: parent.width; }
+
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+
+                    if root.edit-host-id != "": SettingsButton {
+                        width: 68px; height: 34px; destructive: true;
+                        text: "删除";
+                        clicked => {
+                            root.delete-saved-host(root.edit-host-id);
+                            root.editor-open = false;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                    WorkbenchButton {
+                        width: 88px; height: 34px; text-size: 12.5px;
+                        enabled: !root.edit-testing;
+                        text: root.edit-testing ? "测试中…" : "测试连接";
+                        clicked => { root.test-editor-connection(); }
+                    }
+                    WorkbenchButton {
+                        width: 72px; height: 34px; text-size: 12.5px;
+                        text: "保存";
+                        clicked => { root.save-editor-host(false); }
+                    }
+                    WorkbenchButton {
+                        width: 104px; height: 34px; text-size: 12.5px;
+                        primary: true; text: "保存并连接";
+                        clicked => { root.save-editor-host(true); term-focus.focus(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Centered Official SettingsDialog Modal — Strict TOFU Host Key Verification
+    if root.tofu-visible: Rectangle {
+        width: parent.width; height: parent.height;
+        background: UiTheme.scrim(#00000050);
+        TouchArea { }
+
+        SettingsDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(460px, parent.width - 48px);
+            height: tofu-col.preferred-height + 84px;
+            title: root.tofu-changed ? "主机公钥指纹已变更" : "核对 SSH 主机指纹";
+            close-label: "取消";
+            close => { root.tofu-reject(); }
 
             tofu-col := VerticalLayout {
-                padding: 20px;
+                x: 24px; y: 60px;
+                width: parent.width - 48px;
                 spacing: 12px;
-                Text {
-                    text: root.tofu-changed ? "⚠ 警告：远程主机公钥指纹已变更！" : "首次连接：请核对 SSH 主机指纹";
-                    color: root.tofu-changed ? #fb7185 : #38bdf8;
-                    font-size: 16px; font-weight: 700;
-                }
+
                 Text {
                     text: root.tofu-host-port + " · " + root.tofu-algorithm;
-                    color: #a9bfd6; font-size: 12px;
+                    color: WorkbenchStyle.muted-text;
+                    font-size: 12.5px;
                 }
-                if root.tofu-changed: Text {
-                    text: "旧指纹：\n" + root.tofu-expected-fp + "\n\n当前指纹：\n" + root.tofu-observed-fp;
-                    color: #fbbf24; font-family: "monospace"; font-size: 11.5px; wrap: word-wrap;
+                FlatSurface {
+                    border-radius: UiRadius.control;
+                    background: root.tofu-changed ? UiTheme.error-fill(#fff1f0) : WorkbenchStyle.field-surface;
+                    outline-color: root.tofu-changed ? UiSurface.error : UiSurface.edge;
+                    VerticalLayout {
+                        padding: 12px; spacing: 6px;
+                        if root.tofu-changed: Text {
+                            text: "旧指纹：\n" + root.tofu-expected-fp + "\n\n当前指纹：\n" + root.tofu-observed-fp;
+                            color: UiTheme.danger-text;
+                            font-family: "monospace"; font-size: 11.5px; wrap: word-wrap;
+                        }
+                        if !root.tofu-changed: Text {
+                            text: "SHA-256 指纹：\n" + root.tofu-observed-fp;
+                            color: WorkbenchStyle.text;
+                            font-family: "monospace"; font-size: 11.5px; wrap: word-wrap;
+                        }
+                    }
                 }
-                if !root.tofu-changed: Text {
-                    text: "SHA-256 指纹：\n" + root.tofu-observed-fp;
-                    color: #34d399; font-family: "monospace"; font-size: 12px; wrap: word-wrap;
+                Text {
+                    text: root.tofu-changed
+                        ? "远端主机指纹与之前保存的不一致，可能存在中间人攻击或系统重装。请核实后再决定是否信任。"
+                        : "首次连接到此服务器，确认指纹无误后将固定保存用于后续防劫持校验。";
+                    color: WorkbenchStyle.muted-text;
+                    font-size: 12px; wrap: word-wrap;
                 }
+                SurfaceSeparator { width: parent.width; }
                 HorizontalLayout {
-                    spacing: 10px;
-                    alignment: end;
-                    TermPillButton {
-                        label: root.tofu-changed ? "断开（推荐）" : "取消";
+                    alignment: end; spacing: 8px;
+                    WorkbenchButton {
+                        width: 96px; height: 34px; text-size: 12.5px;
+                        text: "取消连接";
                         clicked => { root.tofu-reject(); }
                     }
-                    TermPillButton {
-                        label: root.tofu-changed ? "接受风险并更新" : "信任并连接";
-                        primary: true;
+                    WorkbenchButton {
+                        width: root.tofu-changed ? 148px : 108px; height: 34px; text-size: 12.5px;
+                        primary: !root.tofu-changed;
+                        destructive: root.tofu-changed;
+                        text: root.tofu-changed ? "信任并覆盖指纹" : "信任并连接";
                         clicked => { root.tofu-accept(); term-focus.focus(); }
                     }
                 }

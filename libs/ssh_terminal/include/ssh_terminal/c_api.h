@@ -64,6 +64,7 @@ int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
 int32_t cd_term_attach_p2p(CdTermHandle* h, const char* remote_term_id, uint16_t remote_term_num,
                            const char* title, uint64_t known_offset, int32_t cols, int32_t rows);
 void cd_term_request_p2p_list(CdTermHandle* h);
+void cd_term_terminate_p2p_session(CdTermHandle* h, uint16_t remote_term_num);
 void cd_term_handle_p2p_frame(CdTermHandle* h, const char* data, size_t len);
 char* cd_term_copy_p2p_sessions_json(CdTermHandle* h);
 
