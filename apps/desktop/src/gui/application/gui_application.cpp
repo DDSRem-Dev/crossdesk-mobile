@@ -2383,11 +2383,11 @@ void GuiApplication::InitializeUi() {
         const std::string compact = CompactPeerId(device_id);
         if (!gallery::Workspace::ValidId(compact)) return false;
         if (!FindRemoteSession(compact)) {
-          ConnectTo(compact, "", false, false,
+          ConnectTo(compact, "", false, true,
                     {.load_saved_password = true, .terminal_only = true});
         }
         auto session = FindRemoteSession(compact);
-        if (!session) return false;
+        if (!session) return pending_reconnects_.count(compact) > 0;
         std::weak_ptr<RemoteSession> weak = session;
         {
           std::lock_guard lock(session->terminal_callback_mutex_);
@@ -2423,6 +2423,16 @@ void GuiApplication::InitializeUi() {
         if (!s) s = FindRemoteSession(CompactPeerId(device_id));
         if (s && s->connection_status_ == MiniRtcConnectionConnected &&
             s->remote_terminal_supported_.load() && ui_ && ui_->terminal_window) {
+          {
+            std::lock_guard lock(s->terminal_callback_mutex_);
+            if (!s->on_terminal_frame_) {
+              s->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+                if (ui_ && ui_->terminal_window) {
+                  ui_->terminal_window->HandleInboundP2pFrame(data, len);
+                }
+              };
+            }
+          }
           std::weak_ptr<RemoteSession> weak = s;
           ui_->terminal_window->BindP2pSession(
               s, SessionDisplayName(s->remote_id_),
@@ -3410,7 +3420,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const auto mode = error != reconnect_errors_.end() ? error->second.mode
         : RemoteSession::StartMode{.background = ui_->connection_dialog_gallery,
                                    .view_only = props->view_only_.load(),
-                                   .load_saved_password = props->used_saved_password_};
+                                   .load_saved_password = props->used_saved_password_,
+                                   .terminal_only = props->terminal_only_.load()};
     ConnectTo(id, props && !mode.load_saved_password ? props->remote_password_ : "",
               props && props->remember_password_,
               true, mode);
@@ -9168,6 +9179,13 @@ void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& se
 }
 
 void GuiApplication::ShowStreamWindow(const std::shared_ptr<RemoteSession>& session) {
+  if (session->terminal_only_.exchange(false)) {
+    session->control_mouse_ = !session->view_only_;
+    session->enable_mouse_control_ = !session->view_only_;
+    InitializeViewerPreferences(*session, std::string(session->device_preference_key_));
+    if (session->audio_capture_button_pressed_) UnmuteRemoteAudio(session);
+    session->preview_needs_sync_ = true;
+  }
   session->stream_window_open_ = true;
   if (auto* view = FindStreamView(session->remote_id_)) {
     // Let the initial presentation install the display tabs and position the window.
@@ -11722,7 +11740,8 @@ void GuiApplication::SyncGallery() {
         const int slot = PrimaryFrameRefreshTarget(*props, connected && primary_visible, primary_presented, now);
         if (slot >= 0) legacy_refreshes.emplace_back(props, slot);
       } else {
-        if (wall_mode && !props->recovery_from_ && !ui_->gallery_hidden_active_ids.count(gallery_id))
+        if (wall_mode && !props->recovery_from_ && !props->terminal_only_ &&
+            !ui_->gallery_hidden_active_ids.count(gallery_id))
           props->wall_managed_ = true;
         // Keep session quality and audio; wall bandwidth, resolution and
         // cadence requests never overwrite session preferences.

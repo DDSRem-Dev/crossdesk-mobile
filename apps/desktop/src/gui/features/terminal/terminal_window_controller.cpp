@@ -1172,6 +1172,11 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
     if (now >= pending.deadline) finish_with_fallback("连接超时");
     return;
   }
+  if (session->connection_auth_.Get().password_required) {
+    // Pause timeout while the user is actively entering the host password.
+    pending_headless_->deadline = now + std::chrono::seconds(15);
+    return;
+  }
   const auto st = session->connection_status_.load();
   if (session->closing_ || st == MiniRtcConnectionFailed ||
       st == MiniRtcConnectionRemoteUnavailable || st == MiniRtcConnectionNoSuchTransmissionId ||

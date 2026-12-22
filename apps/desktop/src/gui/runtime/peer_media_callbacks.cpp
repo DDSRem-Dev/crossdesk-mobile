@@ -123,8 +123,8 @@ void PeerEventHandler::OnReceiveVideoBuffer(
       }
     }
     if (conversion_lock.owns_lock()) conversion_lock.unlock();
-    // A wall-only session does not need a second full-resolution CPU buffer.
-    if (props->wall_managed_ && !props->stream_window_open_) {
+    // A wall-only or terminal-only session does not need a second full-resolution CPU buffer.
+    if ((props->wall_managed_ || props->terminal_only_) && !props->stream_window_open_) {
       {
         std::lock_guard lock(props->video_frame_mutex_);
         props->video_width_ = video_frame->width;

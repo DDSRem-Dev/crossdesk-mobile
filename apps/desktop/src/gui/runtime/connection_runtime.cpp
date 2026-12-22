@@ -138,8 +138,9 @@ void GuiRuntime::InitializeViewerPreferences(RemoteSession& session, std::string
   session.device_preference_key_ = std::move(device);
   session.clipboard_sync_enabled_ =
       config_center_->IsDeviceClipboardSyncEnabled(session.device_preference_key_);
-  // Apply mute before the first audio subscription. DeskHub starts muted independently.
-  if (!session.wall_managed_)
+  // Apply mute before the first audio subscription. DeskHub and headless P2P
+  // terminal sessions start muted independently.
+  if (!session.wall_managed_ && !session.terminal_only_)
     session.audio_capture_button_pressed_ =
         remote_display_settings_.GetToolbarPreferences(session.device_preference_key_).audio;
 }
@@ -264,8 +265,11 @@ void GuiRuntime::HandlePendingRejoins() {
     // cache (for example, a newly added DeskHub device). A failed presence
     // probe has no auth callback and would leave the prompt validating forever.
     ConnectTo(props->remote_id_, props->remote_password_, props->remember_password_, true,
-              {props->wall_managed_.load(), props->view_only_.load(), false,
-               props->recovery_from_});
+              {.background = props->wall_managed_.load(),
+               .view_only = props->view_only_.load(),
+               .load_saved_password = false,
+               .recovery_from = props->recovery_from_,
+               .terminal_only = props->terminal_only_.load()});
   }
 }
 
@@ -1234,6 +1238,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         MiniRtcAddDataStream(props->peer_, props->file_feedback_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, props->clipboard_label_.c_str(), true);
         MiniRtcAddDataStream(props->peer_, kClipboardFilesStream, true);
+        MiniRtcAddDataStream(props->peer_, kTerminalStream, true);
 
         props->connection_status_.store(MiniRtcConnectionConnecting);
 
@@ -1260,7 +1265,13 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     // This also covers reusing a foreground connection that is awaiting auth.
     props->wall_managed_ = true;
     MuteRemoteAudio(props);
+  } else if (mode.terminal_only) {
+    if (!props->stream_window_open_) {
+      props->terminal_only_ = true;
+      MuteRemoteAudio(props);
+    }
   } else {
+    props->terminal_only_ = false;
     props->stream_window_open_ = true;
   }
   if (!props->connection_established_) {
