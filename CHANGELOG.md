@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.7] - 2026-12-22
+
+### Added — Remote P2P Persistent Session Deletion (All 5 Platforms)
+- **Core C++17 & C ABI (`libs/ssh_terminal`)**: Added `TerminalSessionManager::TerminateRemoteP2pSession(uint16_t)` and `cd_term_terminate_p2p_session` to cleanly terminate remote persistent host PTYs (`Opcode::Close`), close matching local tabs, and refresh cached session state, backed by unit tests.
+- **iOS & Android Mobile**: Added per-row delete buttons (plus iOS swipe-to-delete) and one-tap **「清理未打开的后台会话」** bulk cleanup inside the Remote P2P Persistent Sessions sheet/dialog, with `[已打开]` badges distinguishing active vs. detached background shells.
+- **Desktop Companion (macOS / Windows / Linux)**: Added per-row delete (`✕`) and bulk detached-session cleanup inside the `P2P 会话` drawer.
+
+### Redesigned — Official-Aligned Desktop Terminal Window
+- **Native Official Visual Parity**: Rebuilt `TerminalWindow` (`apps/desktop/src/gui/ui/terminal_window.slint`) using official CrossDesk `WorkbenchStyle`, `WorkbenchCard`, `WorkbenchButton`, `RoundedLineEdit`, `SettingsDialog`, `SettingsGroup`, `SettingsToggleRow`, `SurfaceSeparator`, and `DrawerScrollView` components with bundled Font Awesome icons (`fa_solid_900_ttf`).
+- **Native Titlebar & Theme Synchronization**: Wired `TerminalWindowController` to apply macOS `ConfigureOpaqueWindowChrome` / Windows `ConfigureWindowsNativeTitlebar` and follow the main window's Light/Dark theme automatically, while preserving a dedicated 1-click **暗底 / 浅底** terminal canvas toggle.
+- **Zero Horizontal Clipping & Modal Host Editor**: Replaced horizontal-scrolling sidebar forms with properly constrained drawers (`horizontal-scrollbar-policy: always-off`, `content-width: self.visible-width`) and a centered 500px official `SettingsDialog` SSH Host Editor modal.
+
+### Fixed
+- **Desktop Settings Overlap & i18n**: Fixed Security `SettingsGroup` row count (`rows: 6 + ...` → `7 + ...`) in `main_window.slint` so `系统权限` no longer collides with `本地存储`; localized all desktop terminal strings across Chinese, Japanese, and English.
+- **Mobile & Desktop Deleted P2P Session Persistence Race**: Fixed an async dispatch + immediate headless `terminalOnly` disconnect race on iOS/Android/Desktop where `Opcode::Close` was dropped before flushing over MiniRTC SCTP. iOS now dispatches `sendP2pFrame` synchronously on `MainActor`, keeps the headless tunnel open while managing sessions, and waits for host `Opcode::ListResp` confirmation (with safe fallback timeout) before disconnecting; Android and Desktop similarly defer headless teardown until `Opcode::Close` flushes and fix Android's `"p2p"` track string matching.
+
+### Documentation
+- **3-Language README Overhaul**: Rewrote [README.md](README.md), [README_ZH.md](README_ZH.md), and [README_JA.md](README_JA.md) to comprehensively document all 5 platforms, Dual-Mode Remote Terminal, Glacier Mist 3-Tab & 16:9 Previews, Landscape Peripheral Rail, 490 Keymap Presets, Self-Hosted Ed25519 Auto-Update, and Persistent Signing.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.7` (`android_build=21`, `ios_build=22`, base semantic version `1.7.13`, artifact version `v1.7.13-7-<date>`).
+
 ## [1.7.13.6] - 2026-12-22
 
 ### Added — 5-Platform Dual-Mode Remote Terminal (Zero-SSH P2P + Standard SSHv2)
