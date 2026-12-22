@@ -292,6 +292,7 @@ private struct MainHomeShellView: View {
     @State private var passwordPromptVisible = false
     @State private var promptRemoteID = ""
     @State private var promptViewOnly = false
+    @State private var promptTerminalOnly = false
     @State private var replacementKey: String?
     @State private var promptPassword = ""
     @State private var promptRememberPassword = false
@@ -371,6 +372,7 @@ private struct MainHomeShellView: View {
                 session.connect(password: promptPassword,
                                 rememberPassword: promptRememberPassword,
                                 viewOnly: promptViewOnly,
+                                terminalOnly: promptTerminalOnly,
                                 replacement: replacementKey)
             }
             .presentationDetents([.height(340)])
@@ -503,11 +505,7 @@ private struct MainHomeShellView: View {
                     navigate(.controlsSettings(deviceID: device.id))
                 },
                 openDeviceTerminal: { device in
-                    if let fallback = SshHostStore.shared.fallbackConfig(forDeviceID: device.remoteID) {
-                        UuTerminalController.shared.openSshHost(fallback)
-                    } else {
-                        fallbackEditorDevice = device
-                    }
+                    openSmartTerminal(for: device)
                 },
                 configureDeviceSshFallback: { device in
                     fallbackEditorDevice = device
@@ -535,11 +533,12 @@ private struct MainHomeShellView: View {
                 session: session,
                 bottomInset: bottomInset,
                 signalTint: signalTint,
-                submitConnect: { target, inlinePassword, rememberInline, viewOnly in
+                submitConnect: { target, inlinePassword, rememberInline, viewOnly, terminalOnly in
                     connectOrPromptForPassword(for: target,
                                                inlinePassword: inlinePassword,
                                                rememberInline: rememberInline,
-                                               viewOnly: viewOnly)
+                                               viewOnly: viewOnly,
+                                               terminalOnly: terminalOnly)
                 }
             )
         case .profile:
@@ -600,10 +599,52 @@ private struct MainHomeShellView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
+    private func openSmartTerminal(for device: RecentConnection) {
+        let sshChannel = SshHostStore.shared.fallbackConfig(forDeviceID: device.remoteID)
+        // A2 Policy:
+        // 1. If user explicitly marked this host "Prefer SSH", open SSH immediately.
+        if let ssh = sshChannel, ssh.preferSsh {
+            UuTerminalController.shared.openSshHost(ssh)
+            return
+        }
+        // 2. If already connected via P2P to this exact host (non-view-only):
+        if session.isConnected, session.currentRemoteID == device.remoteID, !session.viewOnly {
+            if session.supportsRemoteTerminal {
+                UuTerminalController.shared.openP2pTerminal(title: device.displayName)
+                return
+            }
+            if let ssh = sshChannel, ssh.autoFallback {
+                UuTerminalController.shared.openSshHost(ssh)
+                UuTerminalController.shared.showToast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道")
+                return
+            }
+            fallbackEditorDevice = device
+            return
+        }
+        // 3. Default: launch headless (terminal-only) P2P connection without opening desktop video.
+        //    If unreachable or unsupported, RemoteSessionModel.onTerminalOnlyFailed automatically
+        //    falls back to sshChannel (when configured & autoFallback == true).
+        if !session.canStartConnection {
+            if let ssh = sshChannel {
+                UuTerminalController.shared.openSshHost(ssh)
+                UuTerminalController.shared.showToast("当前已有桌面会话，已通过 SSH 通道打开终端")
+            } else {
+                fallbackEditorDevice = device
+            }
+            return
+        }
+        connectOrPromptForPassword(for: device.remoteID,
+                                   inlinePassword: nil,
+                                   rememberInline: false,
+                                   viewOnly: false,
+                                   terminalOnly: true)
+    }
+
     private func connectOrPromptForPassword(for identifier: String,
                                             inlinePassword: String?,
                                             rememberInline: Bool,
                                             viewOnly: Bool,
+                                            terminalOnly: Bool = false,
                                             replacement: String? = nil) {
         guard !passwordPromptVisible, session.canStartConnection else { return }
         guard session.hasNetworkConsent else {
@@ -619,17 +660,23 @@ private struct MainHomeShellView: View {
             session.connect(password: pwd,
                             rememberPassword: rememberInline,
                             viewOnly: viewOnly,
+                            terminalOnly: terminalOnly,
                             saved: false,
                             replacement: replacement)
             return
         }
 
         if replacement == nil, let saved = session.savedCredential(for: target) {
-            session.connect(password: saved, rememberPassword: true, viewOnly: viewOnly, saved: true)
+            session.connect(password: saved,
+                            rememberPassword: true,
+                            viewOnly: viewOnly,
+                            terminalOnly: terminalOnly,
+                            saved: true)
             return
         }
         replacementKey = replacement
         promptViewOnly = viewOnly
+        promptTerminalOnly = terminalOnly
         promptRemoteID = target
         promptPassword = ""
         promptRememberPassword = session.remembersPassword(for: target)
@@ -1069,7 +1116,7 @@ private struct DevicesTabView: View {
                             filter: .desktop
                         )
                         filterPill(
-                            title: "SSH \(sshStore.standaloneHosts.count)",
+                            title: "\(NSLocalizedString("纯终端", comment: "")) \(sshStore.standaloneHosts.count)",
                             filter: .ssh,
                             dotColor: LGColors.cyan
                         )
@@ -1468,13 +1515,34 @@ private struct CompactDeviceRow: View {
             }
             .buttonStyle(.plain)
 
+            // Direct 1-tap Terminal action on every host row (P2P headless -> auto SSH fallback)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                openTerminal()
+            } label: {
+                Text(">_")
+                    .font(LGFonts.mono(11.5, bold: true))
+                    .foregroundStyle(hasSshFallback ? LGColors.cyan : LGColors.emerald)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        (hasSshFallback ? LGColors.cyan : LGColors.emerald).opacity(isDark ? 0.16 : 0.11),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder((hasSshFallback ? LGColors.cyan : LGColors.emerald).opacity(0.32), lineWidth: 0.6)
+                    }
+            }
+            .buttonStyle(LGTactileScaleButtonStyle(scale: 0.92))
+            .accessibilityLabel(NSLocalizedString("打开主机终端", comment: ""))
+
             Menu {
                 menuActions
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(LGColors.inkSecondary)
-                    .frame(width: 32, height: 36)
+                    .frame(width: 28, height: 36)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
@@ -1492,13 +1560,13 @@ private struct CompactDeviceRow: View {
             Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye")
         }
         Button(action: openTerminal) {
-            Label(
-                hasSshFallback ? NSLocalizedString("打开 SSH 终端", comment: "") : NSLocalizedString("配置并打开终端", comment: ""),
-                systemImage: "terminal"
-            )
+            Label(NSLocalizedString("打开主机终端", comment: ""), systemImage: "terminal")
         }
         Button(action: editSshFallback) {
-            Label(NSLocalizedString("SSH 备用配置", comment: ""), systemImage: "key.horizontal")
+            Label(
+                hasSshFallback ? NSLocalizedString("管理 SSH 通道", comment: "") : NSLocalizedString("配置 SSH 通道", comment: ""),
+                systemImage: "key.horizontal"
+            )
         }
         Button(action: toggleFavorite) {
             Label(
@@ -1692,20 +1760,26 @@ private struct SshHostCard: View {
     }
 }
 
-// MARK: - Tab 2: 连接 (Pure Quick Connect: 远程控制 | 仅观看 | SSH)
+// MARK: - Tab 2: 连接 (CrossDesk 主机 [远程控制 | 仅观看 | 终端] vs SSH 直连)
+
+private enum QuickConnectChannel: String {
+    case crossdesk
+    case ssh
+}
 
 private enum QuickConnectMode: String {
     case control
     case viewOnly
-    case ssh
+    case terminal
 }
 
 private struct QuickConnectTabView: View {
     @ObservedObject var session: RemoteSessionModel
     let bottomInset: CGFloat
     let signalTint: Color
-    let submitConnect: (String, String?, Bool, Bool) -> Void
+    let submitConnect: (String, String?, Bool, Bool, Bool) -> Void
 
+    @State private var channel: QuickConnectChannel = .crossdesk
     @State private var connectMode: QuickConnectMode = .control
     @State private var inlinePassword = ""
     @State private var passwordVisible = false
@@ -1774,29 +1848,43 @@ private struct QuickConnectTabView: View {
 
             ScrollView(.vertical) {
                 VStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        // Mode Segmented Control: 远程控制 | 仅观看 | SSH
-                        HStack(spacing: 4) {
-                            modeSegment(title: NSLocalizedString("远程控制", comment: ""), mode: .control, isDark: isDark)
-                            modeSegment(title: NSLocalizedString("仅观看", comment: ""), mode: .viewOnly, isDark: isDark)
-                            modeSegment(title: "SSH", mode: .ssh, isDark: isDark)
-                        }
-                        .padding(4)
-                        .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
+                    // Top-Level Channel Switcher: CrossDesk 主机 | SSH 直连
+                    HStack(spacing: 4) {
+                        channelSegment(title: NSLocalizedString("CrossDesk 主机", comment: ""), icon: "desktopcomputer", target: .crossdesk, isDark: isDark)
+                        channelSegment(title: NSLocalizedString("SSH 直连", comment: ""), icon: "terminal.fill", target: .ssh, isDark: isDark)
+                    }
+                    .padding(4)
+                    .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
 
-                        if connectMode == .ssh {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if channel == .ssh {
                             quickSshForm(isDark: isDark)
                         } else {
+                            // CrossDesk Host Target Action: 远程控制 | 仅观看 | 终端
+                            HStack(spacing: 4) {
+                                modeSegment(title: NSLocalizedString("远程控制", comment: ""), mode: .control, isDark: isDark)
+                                modeSegment(title: NSLocalizedString("仅观看", comment: ""), mode: .viewOnly, isDark: isDark)
+                                modeSegment(title: NSLocalizedString("终端", comment: ""), mode: .terminal, isDark: isDark)
+                            }
+                            .padding(4)
+                            .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
+
                             desktopConnectForm(isDark: isDark)
                         }
                     }
                     .padding(20)
-                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: connectMode == .ssh ? LGColors.cyan : LGColors.blue))
+                    .background(LGRoundedGlassBackground(
+                        cornerRadius: LGRadius.xxl,
+                        feather: .heroCard,
+                        accentGlow: channel == .ssh ? LGColors.cyan : (connectMode == .terminal ? LGColors.emerald : LGColors.blue)
+                    ))
 
                     Text(
-                        connectMode == .ssh
-                            ? NSLocalizedString("支持 user@host:port 或直接粘贴完整 ssh 命令，首次连接自动校验 SHA-256 指纹", comment: "")
-                            : NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: "")
+                        channel == .ssh
+                            ? NSLocalizedString("通过标准 SSH 协议直连任意主机终端，支持 user@host:port 与 SHA-256 指纹校验", comment: "")
+                            : (connectMode == .terminal
+                                ? NSLocalizedString("无需开启 SSH 服务，通过 CrossDesk 加密隧道免视频流直达宿主持久化终端", comment: "")
+                                : NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: ""))
                     )
                     .font(.system(size: 12))
                     .foregroundStyle(LGColors.inkTertiary)
@@ -1805,7 +1893,7 @@ private struct QuickConnectTabView: View {
                 .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 18)
-                .padding(.top, 16)
+                .padding(.top, 12)
                 .padding(.bottom, bottomInset)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -1813,7 +1901,7 @@ private struct QuickConnectTabView: View {
         .frame(maxWidth: MobileLayout.homeMaximumWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear {
-            if connectMode != .ssh {
+            if connectMode != .terminal {
                 connectMode = session.connectViewOnly ? .viewOnly : .control
             }
         }
@@ -1935,10 +2023,17 @@ private struct QuickConnectTabView: View {
 
         Button(action: performConnect) {
             HStack(spacing: 8) {
-                Text(NSLocalizedString("立即连接", comment: ""))
-                    .font(LGFonts.headline(15.5, bold: true))
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 14, weight: .bold))
+                if connectMode == .terminal {
+                    Image(systemName: "terminal.fill")
+                        .font(.system(size: 14, weight: .bold))
+                    Text(NSLocalizedString("打开免 SSH 终端", comment: ""))
+                        .font(LGFonts.headline(15.5, bold: true))
+                } else {
+                    Text(NSLocalizedString("立即连接", comment: ""))
+                        .font(LGFonts.headline(15.5, bold: true))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 14, weight: .bold))
+                }
             }
             .frame(maxWidth: .infinity)
         }
@@ -2078,6 +2173,37 @@ private struct QuickConnectTabView: View {
         .disabled(sshRawTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
+    private func channelSegment(title: String, icon: String, target: QuickConnectChannel, isDark: Bool) -> some View {
+        let selected = (channel == target)
+        return Button {
+            guard channel != target else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.16)) {
+                channel = target
+                inlineValidationError = nil
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text(title)
+                    .font(LGFonts.headline(13.5, bold: selected))
+            }
+            .foregroundStyle(selected ? LGColors.inkPrimary : LGColors.inkSecondary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous)
+                        .fill(isDark ? Color(red: 0.10, green: 0.17, blue: 0.27) : Color.white)
+                        .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.06), radius: 4, y: 1)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(session.isConnecting)
+    }
+
     private func modeSegment(title: String, mode: QuickConnectMode, isDark: Bool) -> some View {
         let selected = (connectMode == mode)
         return Button {
@@ -2145,7 +2271,7 @@ private struct QuickConnectTabView: View {
         let pwd = inlinePassword.isEmpty ? nil : inlinePassword
         inlinePassword = ""
         inlineValidationError = nil
-        submitConnect(target, pwd, rememberPassword, session.connectViewOnly)
+        submitConnect(target, pwd, rememberPassword, connectMode == .viewOnly, connectMode == .terminal)
     }
 }
 
@@ -2587,6 +2713,23 @@ private struct RecentConnectionCard: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
+                        Spacer(minLength: 2)
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            openTerminal()
+                        } label: {
+                            Text(">_")
+                                .font(LGFonts.mono(10, bold: true))
+                                .foregroundStyle(hasSshFallback ? LGColors.cyan : LGColors.emerald)
+                                .padding(.horizontal, 6)
+                                .frame(height: 20)
+                                .background(
+                                    (hasSshFallback ? LGColors.cyan : LGColors.emerald).opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("打开主机终端", comment: ""))
                     }
                 }
                 .padding(10)
@@ -2619,13 +2762,13 @@ private struct RecentConnectionCard: View {
     @ViewBuilder private var actions: some View {
         Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye") }
         Button(action: openTerminal) {
-            Label(
-                hasSshFallback ? NSLocalizedString("打开 SSH 终端", comment: "") : NSLocalizedString("配置并打开终端", comment: ""),
-                systemImage: "terminal"
-            )
+            Label(NSLocalizedString("打开主机终端", comment: ""), systemImage: "terminal")
         }
         Button(action: editSshFallback) {
-            Label(NSLocalizedString("SSH 备用配置", comment: ""), systemImage: "key.horizontal")
+            Label(
+                hasSshFallback ? NSLocalizedString("管理 SSH 通道", comment: "") : NSLocalizedString("配置 SSH 通道", comment: ""),
+                systemImage: "key.horizontal"
+            )
         }
         Button(action: toggleFavorite) {
             Label(

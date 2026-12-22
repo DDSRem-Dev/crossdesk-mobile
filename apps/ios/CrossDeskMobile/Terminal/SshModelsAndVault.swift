@@ -38,8 +38,10 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
     var port: Int = 22
     var username: String = "root"
     var authKind: SshAuthKind = .password
-    /// Non-nil when bound as an SSH fallback config for a CrossDesk desktop device.
+    /// Non-nil when bound as an SSH terminal channel for a CrossDesk host.
     var linkedDeviceID: String? = nil
+    /// When true, opening a terminal for the linked CrossDesk host uses SSH first instead of P2P.
+    var preferSsh: Bool = false
     var autoFallback: Bool = true
     var pinnedFingerprintSha256: String = ""
     var startupCommand: String = ""
@@ -48,6 +50,65 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
     var groups: [String] = []
     var favorite: Bool = false
     var lastUsedAt: Date? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, host, port, username, authKind, linkedDeviceID, preferSsh, autoFallback,
+             pinnedFingerprintSha256, startupCommand, jumpHostId, portForwards, groups, favorite, lastUsedAt
+    }
+
+    init(id: String = UUID().uuidString,
+         name: String = "",
+         host: String = "",
+         port: Int = 22,
+         username: String = "root",
+         authKind: SshAuthKind = .password,
+         linkedDeviceID: String? = nil,
+         preferSsh: Bool = false,
+         autoFallback: Bool = true,
+         pinnedFingerprintSha256: String = "",
+         startupCommand: String = "",
+         jumpHostId: String? = nil,
+         portForwards: [SshPortForwardConfig] = [],
+         groups: [String] = [],
+         favorite: Bool = false,
+         lastUsedAt: Date? = nil) {
+        self.id = id
+        self.name = name
+        self.host = host
+        self.port = port
+        self.username = username
+        self.authKind = authKind
+        self.linkedDeviceID = linkedDeviceID
+        self.preferSsh = preferSsh
+        self.autoFallback = autoFallback
+        self.pinnedFingerprintSha256 = pinnedFingerprintSha256
+        self.startupCommand = startupCommand
+        self.jumpHostId = jumpHostId
+        self.portForwards = portForwards
+        self.groups = groups
+        self.favorite = favorite
+        self.lastUsedAt = lastUsedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 22
+        username = try c.decodeIfPresent(String.self, forKey: .username) ?? "root"
+        authKind = try c.decodeIfPresent(SshAuthKind.self, forKey: .authKind) ?? .password
+        linkedDeviceID = try c.decodeIfPresent(String.self, forKey: .linkedDeviceID)
+        preferSsh = try c.decodeIfPresent(Bool.self, forKey: .preferSsh) ?? false
+        autoFallback = try c.decodeIfPresent(Bool.self, forKey: .autoFallback) ?? true
+        pinnedFingerprintSha256 = try c.decodeIfPresent(String.self, forKey: .pinnedFingerprintSha256) ?? ""
+        startupCommand = try c.decodeIfPresent(String.self, forKey: .startupCommand) ?? ""
+        jumpHostId = try c.decodeIfPresent(String.self, forKey: .jumpHostId)
+        portForwards = try c.decodeIfPresent([SshPortForwardConfig].self, forKey: .portForwards) ?? []
+        groups = try c.decodeIfPresent([String].self, forKey: .groups) ?? []
+        favorite = try c.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
+        lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+    }
 
     var isStandalone: Bool { linkedDeviceID == nil }
 

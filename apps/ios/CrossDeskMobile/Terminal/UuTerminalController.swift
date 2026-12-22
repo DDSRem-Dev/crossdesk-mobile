@@ -201,6 +201,8 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     /// Maps tabId -> saved SshHostRecord.id so accepted TOFU fingerprints persist automatically.
     private var tabHostRecordIds: [Int32: String] = [:]
+    /// Active CrossDesk device ID bound to the live P2P terminal transport (for cross-channel switching).
+    @Published private(set) var linkedP2pDeviceID: String? = nil
     private var lastGridCols: Int32 = 80
     private var lastGridRows: Int32 = 24
     private var toastDismissTask: Task<Void, Never>?
@@ -234,6 +236,21 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
             Task { @MainActor [weak self] in
                 self?.refreshP2pSessions()
             }
+        }
+        session.onTerminalOnlyReady = { [weak self] deviceID, displayName in
+            guard let self else { return }
+            self.linkedP2pDeviceID = deviceID
+            let title = displayName.isEmpty ? "远程终端" : displayName
+            self.openP2pTerminal(title: title)
+        }
+        session.onTerminalOnlyFailed = { [weak self] deviceID, reason in
+            guard let self else { return false }
+            if let ssh = SshHostStore.shared.fallbackConfig(forDeviceID: deviceID), ssh.autoFallback {
+                self.openSshHost(ssh)
+                self.showToast("P2P 不可达（\(reason)），已自动切换至 SSH 通道")
+                return true
+            }
+            return false
         }
     }
 
@@ -318,6 +335,9 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     @discardableResult
     func openP2pTerminal(title: String = "远程终端", shell: String = "", cwd: String = "", persistent: Bool = true) -> Int32 {
+        if let rid = remoteSession?.currentRemoteID, !rid.isEmpty {
+            linkedP2pDeviceID = rid
+        }
         let tabId = bridge.openP2pTab(
             withTitle: title,
             shell: shell,
@@ -394,6 +414,11 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         scrollOffsets.removeValue(forKey: tabId)
         tabHostRecordIds.removeValue(forKey: tabId)
         reloadTabs()
+        let hasP2pTabs = tabs.contains(where: \.isP2p)
+        if !hasP2pTabs, let session = remoteSession, session.terminalOnly {
+            session.disconnect()
+            linkedP2pDeviceID = nil
+        }
         if tabs.isEmpty {
             isPresented = false
         }

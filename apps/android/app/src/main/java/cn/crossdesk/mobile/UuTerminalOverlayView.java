@@ -45,7 +45,11 @@ final class UuTerminalOverlayView {
 
     interface HostCallbacks {
         boolean isP2pAvailable();
+        default boolean isTerminalOnlyP2p() { return false; }
+        default String getRemoteDeviceId() { return ""; }
         String getRemoteDeviceName();
+        default void onUpgradeToDesktop() {}
+        default void onP2pTabsEmpty() {}
         void onRequestUploadFile(String remoteDir, int tabId, Runnable onUploaded);
         void onShareDownloadedFile(File localFile);
         void onDismissed();
@@ -620,6 +624,7 @@ final class UuTerminalOverlayView {
         xBtn.setOnClickListener(v -> {
             nativeTerm.closeTab(tid, false);
             refreshTabsUi();
+            checkP2pTabsEmpty();
             if (activeTabId == 0) dialog.dismiss();
             else if (canvasView != null) canvasView.refreshGrid();
         });
@@ -640,6 +645,16 @@ final class UuTerminalOverlayView {
         refreshTabsUi();
     }
 
+    private void checkP2pTabsEmpty() {
+        try {
+            JSONArray arr = new JSONArray(nativeTerm.tabsJson());
+            for (int i = 0; i < arr.length(); i++) {
+                if ("p2p".equals(arr.getJSONObject(i).optString("track"))) return;
+            }
+            hostCallbacks.onP2pTabsEmpty();
+        } catch (Exception ignored) {}
+    }
+
     private void showMoreMenu(View anchor) {
         PopupMenu menu = new PopupMenu(activity, anchor);
         menu.getMenu().add(0, 1, 0, "放大字号 (" + Math.round(canvasView.getFontSizeSp()) + "sp)");
@@ -648,7 +663,18 @@ final class UuTerminalOverlayView {
         menu.getMenu().add(0, 4, 3, "快捷命令片段");
         menu.getMenu().add(0, 5, 4, "清屏");
         menu.getMenu().add(0, 6, 5, "重新连接");
-        menu.getMenu().add(0, 7, 6, "终止远端 Shell 并关闭标签");
+        if (hostCallbacks.isTerminalOnlyP2p()) {
+            menu.getMenu().add(0, 8, 6, "切换到远程桌面画面");
+        }
+        String rid = hostCallbacks.getRemoteDeviceId();
+        SshHostStore.HostRecord linkedSsh = (rid != null && !rid.isEmpty()) ? hostStore.fallbackForDevice(rid) : null;
+        if (linkedSsh != null) {
+            menu.getMenu().add(0, 9, 7, "用 SSH 通道打开新标签");
+        }
+        if (hostCallbacks.isP2pAvailable()) {
+            menu.getMenu().add(0, 10, 8, "用 P2P 免 SSH 打开新标签");
+        }
+        menu.getMenu().add(0, 7, 9, "终止远端 Shell 并关闭标签");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1 -> canvasView.updateFontSize(canvasView.getFontSizeSp() + 1f);
@@ -657,10 +683,19 @@ final class UuTerminalOverlayView {
                 case 4 -> openSnippetsDialog();
                 case 5 -> { if (activeTabId > 0) { nativeTerm.clear(activeTabId); canvasView.refreshGrid(); } }
                 case 6 -> reconnectActiveTab();
+                case 8 -> {
+                    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+                    hostCallbacks.onUpgradeToDesktop();
+                }
+                case 9 -> {
+                    if (linkedSsh != null) openSshHost(linkedSsh);
+                }
+                case 10 -> openP2pTerminal(hostCallbacks.getRemoteDeviceName());
                 case 7 -> {
                     if (activeTabId > 0) {
                         nativeTerm.closeTab(activeTabId, true);
                         refreshTabsUi();
+                        checkP2pTabsEmpty();
                         if (activeTabId == 0) dialog.dismiss();
                     }
                 }

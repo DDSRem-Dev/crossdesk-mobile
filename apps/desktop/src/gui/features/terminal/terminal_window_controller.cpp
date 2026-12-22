@@ -113,6 +113,14 @@ void TerminalWindowController::ShowToast(const std::string& msg) {
   toast_clear_at_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2600);
 }
 
+void TerminalWindowController::SetHeadlessP2pHandlers(StartHeadlessP2pFn start_fn,
+                                                      LookupSessionFn lookup_fn,
+                                                      CloseHeadlessP2pFn close_fn) {
+  start_headless_p2p_ = std::move(start_fn);
+  lookup_session_ = std::move(lookup_fn);
+  close_headless_p2p_ = std::move(close_fn);
+}
+
 void TerminalWindowController::BindP2pSession(
     const std::shared_ptr<gui_detail::RemoteSession>& session,
     const std::string& device_name,
@@ -161,19 +169,50 @@ void TerminalWindowController::ClearP2pSessionIfMatches(const gui_detail::Remote
 void TerminalWindowController::OpenForDevice(
     const std::string& device_id, const std::string& device_name,
     const std::shared_ptr<gui_detail::RemoteSession>& active_session) {
-  const bool p2p_ok = active_session && !active_session->closing_ && !active_session->view_only_ &&
-                      active_session->connection_status_ == MiniRtcConnectionConnected &&
-                      active_session->remote_terminal_supported_.load();
-  if (p2p_ok) {
-    const std::string title = device_name.empty() ? device_id : device_name;
-    active_tab_id_ = mgr_.OpenP2pTab(title, "", "", last_cols_, last_rows_, true);
-    window_->set_active_drawer(S(""));
-    Show(false);
-    mgr_.RequestP2pSessionList();
+  const auto fb = store_.FindFallbackForDevice(device_id);
+  // A2 Policy:
+  // 1. If the user explicitly set "Prefer SSH" for this host, open SSH immediately.
+  if (fb && fb->prefer_ssh) {
+    OpenSshHostRecord(*fb);
     return;
   }
-  if (auto fb = store_.FindFallbackForDevice(device_id)) {
+
+  // 2. If already connected via P2P to this host (non-view-only):
+  if (active_session && !active_session->closing_ && !active_session->view_only_ &&
+      active_session->connection_status_ == MiniRtcConnectionConnected) {
+    if (active_session->remote_terminal_supported_.load()) {
+      const std::string title = device_name.empty() ? device_id : device_name;
+      active_tab_id_ = mgr_.OpenP2pTab(title, "", "", last_cols_, last_rows_, true);
+      window_->set_active_drawer(S(""));
+      Show(false);
+      mgr_.RequestP2pSessionList();
+      return;
+    }
+    if (fb && fb->auto_fallback) {
+      OpenSshHostRecord(*fb);
+      ShowToast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+      return;
+    }
+    EditFallbackForDevice(device_id, device_name);
+    return;
+  }
+
+  // 3. Default: launch headless (terminal-only) P2P tunnel without popping open a video window.
+  if (start_headless_p2p_ && start_headless_p2p_(device_id)) {
+    PendingHeadlessP2p p;
+    p.device_id = device_id;
+    p.device_name = device_name.empty() ? device_id : device_name;
+    p.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+    pending_headless_ = std::move(p);
+    window_->set_active_drawer(S(""));
+    Show(false);
+    ShowToast("正在通过 CrossDesk 免 SSH 隧道直连主机终端…");
+    return;
+  }
+
+  if (fb && fb->auto_fallback) {
     OpenSshHostRecord(*fb);
+    ShowToast("P2P 不可达，已自动切换至 SSH 通道");
     return;
   }
   EditFallbackForDevice(device_id, device_name);
@@ -195,6 +234,8 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
     window_->set_edit_startup_cmd(S(fb->startup_command));
     window_->set_edit_jump_host_id(S(fb->jump_host_id));
     window_->set_edit_pinned_fp(S(fb->pinned_fingerprint_sha256));
+    window_->set_edit_prefer_ssh(fb->prefer_ssh);
+    window_->set_edit_auto_fallback(fb->auto_fallback);
   } else {
     window_->set_edit_host_id(S(""));
     window_->set_edit_name(S((device_name.empty() ? device_id : device_name) + " SSH"));
@@ -208,6 +249,8 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
     window_->set_edit_startup_cmd(S(""));
     window_->set_edit_jump_host_id(S(""));
     window_->set_edit_pinned_fp(S(""));
+    window_->set_edit_prefer_ssh(false);
+    window_->set_edit_auto_fallback(true);
   }
   window_->set_edit_linked_device_id(S(device_id));
   window_->set_edit_linked_device_name(S(device_name.empty() ? device_id : device_name));
@@ -241,6 +284,20 @@ void TerminalWindowController::BindWindowCallbacks() {
     scroll_offsets_.erase(id);
     tab_host_ids_.erase(id);
     if (active_tab_id_ == id) active_tab_id_ = 0;
+    const auto remaining = mgr_.ListTabs();
+    const bool any_p2p = std::any_of(remaining.begin(), remaining.end(), [](const auto& t) {
+      return t.track == ssh_term::TerminalTrackKind::P2p;
+    });
+    if (!any_p2p && close_headless_p2p_) {
+      std::string close_id;
+      {
+        std::lock_guard lock(p2p_mutex_);
+        if (auto s = bound_session_.lock(); s && s->terminal_only_.load()) {
+          close_id = s->remote_id_;
+        }
+      }
+      if (!close_id.empty()) close_headless_p2p_(close_id);
+    }
     SyncTabsModel();
     RenderActiveGrid(true);
   });
@@ -509,6 +566,8 @@ void TerminalWindowController::BindWindowCallbacks() {
     h.startup_command = std::string(window_->get_edit_startup_cmd());
     h.jump_host_id = std::string(window_->get_edit_jump_host_id());
     h.pinned_fingerprint_sha256 = std::string(window_->get_edit_pinned_fp());
+    h.prefer_ssh = window_->get_edit_prefer_ssh();
+    h.auto_fallback = window_->get_edit_auto_fallback();
     return h;
   };
 
@@ -956,6 +1015,66 @@ void TerminalWindowController::RenderActiveGrid(bool force) {
   window_->set_rows(rows_model);
 }
 
+void TerminalWindowController::TickPendingHeadlessP2p() {
+  if (!pending_headless_.has_value() || !lookup_session_) return;
+  const auto now = std::chrono::steady_clock::now();
+  const auto pending = *pending_headless_;
+  auto session = lookup_session_(pending.device_id);
+
+  auto finish_with_fallback = [&](const std::string& reason) {
+    pending_headless_.reset();
+    if (session && session->terminal_only_.load() && close_headless_p2p_) {
+      close_headless_p2p_(session->remote_id_);
+    }
+    if (auto fb = store_.FindFallbackForDevice(pending.device_id); fb && fb->auto_fallback) {
+      OpenSshHostRecord(*fb);
+      ShowToast("P2P 不可达（" + reason + "），已自动切换至 SSH 通道");
+    } else {
+      ShowToast("免 SSH 终端不可用：" + reason + "，可配置 SSH 通道");
+      EditFallbackForDevice(pending.device_id, pending.device_name);
+    }
+  };
+
+  if (!session) {
+    if (now >= pending.deadline) finish_with_fallback("连接超时");
+    return;
+  }
+  const auto st = session->connection_status_.load();
+  if (session->closing_ || st == MiniRtcConnectionFailed ||
+      st == MiniRtcConnectionRemoteUnavailable || st == MiniRtcConnectionNoSuchTransmissionId ||
+      st == MiniRtcConnectionIncorrectPassword || st == MiniRtcConnectionProxyRelayUnavailable) {
+    finish_with_fallback("远端离线或鉴权未通过");
+    return;
+  }
+  if (st == MiniRtcConnectionConnected) {
+    if (session->remote_terminal_supported_.load()) {
+      pending_headless_.reset();
+      active_tab_id_ = mgr_.OpenP2pTab(pending.device_name, "", "", last_cols_, last_rows_, true);
+      window_->set_active_drawer(S(""));
+      Show(false);
+      mgr_.RequestP2pSessionList();
+      return;
+    }
+    bool host_info_done = false;
+    {
+      std::lock_guard lock(session->remote_version_mutex_);
+      host_info_done = session->remote_host_info_received_;
+    }
+    if (host_info_done) {
+      finish_with_fallback("宿主机未启用免 SSH 终端");
+      return;
+    }
+    if (pending_headless_->host_info_deadline == std::chrono::steady_clock::time_point{}) {
+      pending_headless_->host_info_deadline = now + std::chrono::seconds(3);
+    } else if (now >= pending_headless_->host_info_deadline) {
+      finish_with_fallback("宿主机版本暂不支持免 SSH 终端");
+      return;
+    }
+  } else if (now >= pending.deadline) {
+    finish_with_fallback("P2P 建链超时");
+  }
+}
+
 void TerminalWindowController::Tick() {
   std::deque<std::function<void()>> tasks;
   {
@@ -963,6 +1082,8 @@ void TerminalWindowController::Tick() {
     tasks.swap(ui_tasks_);
   }
   for (auto& fn : tasks) fn();
+
+  TickPendingHeadlessP2p();
 
   if (toast_clear_at_ != std::chrono::steady_clock::time_point{} &&
       std::chrono::steady_clock::now() >= toast_clear_at_) {

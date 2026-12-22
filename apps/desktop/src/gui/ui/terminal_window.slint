@@ -123,6 +123,8 @@ export component TerminalWindow inherits Window {
     in-out property <string> edit-host-id: "";
     in-out property <string> edit-linked-device-id: "";
     in-out property <string> edit-linked-device-name: "";
+    in-out property <bool> edit-prefer-ssh: false;
+    in-out property <bool> edit-auto-fallback: true;
     in-out property <string> edit-quick-parse: "";
     in-out property <string> edit-name: "";
     in-out property <string> edit-host: "";
@@ -574,11 +576,22 @@ export component TerminalWindow inherits Window {
                             spacing: 8px;
                             HorizontalLayout {
                                 Text {
-                                    text: root.edit-linked-device-id != "" ? ("SSH 备用配置 · " + root.edit-linked-device-name)
-                                        : root.edit-host-id == "" ? "新建 SSH 主机" : "编辑 SSH 主机";
+                                    text: root.edit-linked-device-id != "" ? ("SSH 通道 · " + root.edit-linked-device-name)
+                                        : root.edit-host-id == "" ? "新建纯终端 SSH 主机" : "编辑 SSH 主机";
                                     color: white; font-size: 14px; font-weight: 700; horizontal-stretch: 1; overflow: elide;
                                 }
                                 TermPillButton { label: "返回"; clicked => { root.active-drawer = "hosts"; } }
+                            }
+                            if root.edit-linked-device-id != "": VerticalLayout {
+                                spacing: 4px;
+                                CheckBox {
+                                    text: "优先走 SSH 通道（原生带 SFTP / 端口转发）";
+                                    checked <=> root.edit-prefer-ssh;
+                                }
+                                if !root.edit-prefer-ssh: CheckBox {
+                                    text: "P2P 免 SSH 不可达时自动回退 SSH";
+                                    checked <=> root.edit-auto-fallback;
+                                }
                             }
                             HorizontalLayout {
                                 spacing: 6px;

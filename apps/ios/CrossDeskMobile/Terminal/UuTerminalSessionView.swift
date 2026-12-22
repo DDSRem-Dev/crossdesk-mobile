@@ -273,6 +273,26 @@ struct UuTerminalSessionView: View {
                 Divider()
                 Button { controller.clearActiveTab() } label: { Label("清屏", systemImage: "sparkles") }
                 Button { controller.reconnectActiveTab() } label: { Label("重新连接", systemImage: "arrow.clockwise") }
+                if let session = controller.remoteSession, session.isConnected, session.terminalOnly {
+                    Divider()
+                    Button {
+                        onDismiss()
+                        session.upgradeTerminalSessionToDesktop()
+                    } label: { Label("切换到远程桌面画面", systemImage: "desktopcomputer") }
+                }
+                if let devID = controller.linkedP2pDeviceID ?? controller.remoteSession?.currentRemoteID,
+                   !devID.isEmpty,
+                   let ssh = SshHostStore.shared.fallbackConfig(forDeviceID: devID),
+                   controller.activeTab?.isP2p == true {
+                    Button {
+                        controller.openSshHost(ssh)
+                    } label: { Label("用 SSH 通道打开新标签", systemImage: "key.horizontal") }
+                }
+                if p2pAvailable, controller.activeTab?.isSsh == true {
+                    Button {
+                        controller.openP2pTerminal(title: remoteDeviceName.isEmpty ? "P2P 终端" : remoteDeviceName)
+                    } label: { Label("用 P2P 免 SSH 打开新标签", systemImage: "bolt.shield") }
+                }
                 if let tab = controller.activeTab, tab.isP2p {
                     Divider()
                     Button(role: .destructive) {

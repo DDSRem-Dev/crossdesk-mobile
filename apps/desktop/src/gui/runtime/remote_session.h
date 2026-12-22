@@ -116,16 +116,18 @@ struct RemoteSession {
     bool view_only = false;
     bool load_saved_password = false;
     uint64_t recovery_from = 0;  // Original foreground Join, never a credential.
+    bool terminal_only = false;
   };
 
   explicit RemoteSession(StartMode mode)
       : recovery_from_(mode.recovery_from),
-        wall_managed_(mode.background),
-        enable_mouse_control_(!mode.background && !mode.view_only),
-        audio_capture_button_pressed_(!mode.background),
-        view_only_(mode.view_only),
-        control_mouse_(!mode.background && !mode.view_only),
-        stream_window_open_(!mode.background) {}
+        wall_managed_(mode.background && !mode.terminal_only),
+        terminal_only_(mode.terminal_only),
+        enable_mouse_control_(!mode.background && !mode.terminal_only && !mode.view_only),
+        audio_capture_button_pressed_(!mode.background && !mode.terminal_only),
+        view_only_(mode.terminal_only ? false : mode.view_only),
+        control_mouse_(!mode.background && !mode.terminal_only && !mode.view_only),
+        stream_window_open_(!mode.background && !mode.terminal_only) {}
 
   // UI-owned. Only this Join's replacement may inherit its stream window.
   uint64_t recovery_from_ = 0;
@@ -136,6 +138,7 @@ struct RemoteSession {
   uint64_t history_password_revision_ = 0;
   // Wall membership, stream-window visibility and input ownership are separate.
   std::atomic<bool> wall_managed_{false};
+  std::atomic<bool> terminal_only_{false};
   std::atomic<bool> preview_subscription_supported_{false};
   std::atomic<bool> preview_resolution_supported_{false};
   std::atomic<bool> high_frame_rate_supported_{false};

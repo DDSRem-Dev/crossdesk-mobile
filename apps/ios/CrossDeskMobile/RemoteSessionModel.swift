@@ -641,8 +641,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsFileBrowser = false
     @Published private(set) var supportsPreciseWheel = false
     @Published private(set) var supportsRemoteTerminal = false
+    /// When true, the P2P tunnel stays headless (no video screen / audio / landscape lock) for direct terminal use.
+    @Published private(set) var terminalOnly = false
     var currentRemoteID: String { activeRemoteID.isEmpty ? remoteID : activeRemoteID }
     var onReceiveTerminalFrame: ((Data) -> Void)?
+    /// Fired when a headless terminal-only P2P connection confirms remote terminal support.
+    var onTerminalOnlyReady: ((String, String) -> Void)?
+    /// Fired when a headless terminal-only P2P attempt fails, is offline, or host does not support remote terminal.
+    /// Return true if handled (e.g. seamlessly fell back to SSH) to suppress the desktop error alert.
+    var onTerminalOnlyFailed: ((String, String) -> Bool)?
+    private var terminalOnlyProbeTask: DispatchWorkItem?
+    private var terminalOnlyDelivered = false
     @Published private(set) var latestFileBrowserEvent: Data?
     @Published private(set) var fileBrowserEventRevision: UInt64 = 0
     @Published private(set) var fileTransferRecords: [UuFileTransferRecord] = []
@@ -988,7 +997,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         return nil
     }
 
-    func connect(password: String, rememberPassword: Bool, viewOnly: Bool = false, saved: Bool = false, replacement: String? = nil) {
+    func connect(password: String,
+                 rememberPassword: Bool,
+                 viewOnly: Bool = false,
+                 terminalOnly: Bool = false,
+                 saved: Bool = false,
+                 replacement: String? = nil) {
         guard canStartConnection else { return }
         guard let target = connectionTarget(remoteID.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
         expectedHostKey = replacement ?? recentConnections.first(where: { $0.id == target })?.boundFingerprint ?? ""
@@ -998,8 +1012,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         rejectedPasswordPrompt = nil
         self.password = password
         pendingRememberPassword = rememberPassword
-        self.viewOnly = viewOnly
+        self.viewOnly = terminalOnly ? false : viewOnly
+        self.terminalOnly = terminalOnly
+        self.terminalOnlyDelivered = false
+        self.terminalOnlyProbeTask?.cancel()
+        self.terminalOnlyProbeTask = nil
         connect()
+    }
+
+    func upgradeTerminalSessionToDesktop() {
+        guard isConnected, terminalOnly else { return }
+        terminalOnly = false
+        terminalOnlyProbeTask?.cancel()
+        terminalOnlyProbeTask = nil
+        sessionVisible = true
+        if !hasVideoFrame { scheduleVideoRecovery() }
+        pictureInPicture.beginSession()
+        if videoSettings.requestID == 0 { updateVideoSettings() }
+        restoreMicrophoneIfReady()
+        updateAudioPlayback()
+        AppOrientation.setSessionOrientation(preferences.orientation)
+        bridge.requestKeyFrame()
     }
 
     private func connect() {
@@ -1102,10 +1135,19 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func showDeviceOffline() {
+        let wasTerminalOnly = terminalOnly
+        let targetID = activeRemoteID.isEmpty ? remoteID : activeRemoteID
+        terminalOnlyProbeTask?.cancel()
+        terminalOnlyProbeTask = nil
+        terminalOnly = false
+        terminalOnlyDelivered = false
         isConnecting = false
         isConnected = false
         sessionVisible = false
         connectionStatus = NSLocalizedString("设备离线", comment: "")
+        if wasTerminalOnly, onTerminalOnlyFailed?(targetID, NSLocalizedString("主机当前离线", comment: "")) == true {
+            return
+        }
         deviceOfflineAlertVisible = true
     }
 
@@ -1123,7 +1165,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func finishConnection(withError message: String) {
         // Cleanup may emit Closed. Preserve the terminal reason independently
         // of the progress view and invalidate those callbacks in the bridge.
+        let wasTerminalOnly = terminalOnly && !terminalOnlyDelivered
+        let targetID = activeRemoteID.isEmpty ? remoteID : activeRemoteID
         resetConnection()
+        if wasTerminalOnly, onTerminalOnlyFailed?(targetID, message) == true {
+            connectionStatus = NSLocalizedString("未连接", comment: "")
+            return
+        }
         connectionStatus = message
         connectionFailureMessage = message
     }
@@ -1183,6 +1231,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             refreshRecentConnectionPresence()
         }
         bridge.disconnect()
+        terminalOnlyProbeTask?.cancel()
+        terminalOnlyProbeTask = nil
+        terminalOnly = false
+        terminalOnlyDelivered = false
         isConnecting = false
         isConnected = false
         sessionVisible = false
@@ -2305,17 +2357,36 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         case 1:
             verifiedHostKey = detail
             connectionStatus = NSLocalizedString("已连接", comment: "")
-            startPrivacyMonitoring()
-            sessionVisible = true
-            if !hasVideoFrame { scheduleVideoRecovery() }
-            pictureInPicture.beginSession()
-            if videoSettings.requestID == 0 { updateVideoSettings() }
             checkRemoteVersionIfNeeded()
             recordSuccessfulConnectionIfNeeded()
-            restoreMicrophoneIfReady()
-            presentWindowsUnlockIfReady()
-            updateAudioPlayback()
-            AppOrientation.setSessionOrientation(preferences.orientation)
+            if terminalOnly {
+                if supportsRemoteTerminal {
+                    deliverTerminalOnlyReadyIfNeeded()
+                } else {
+                    let targetID = activeRemoteID
+                    terminalOnlyProbeTask?.cancel()
+                    let work = DispatchWorkItem { [weak self] in
+                        guard let self, self.isConnected, self.terminalOnly, !self.terminalOnlyDelivered else { return }
+                        let handled = self.onTerminalOnlyFailed?(targetID, NSLocalizedString("远端主机未启用或暂不支持免 SSH 终端", comment: "")) ?? false
+                        self.resetConnection()
+                        if !handled {
+                            self.connectionFailureMessage = NSLocalizedString("远端主机未启用免 SSH 终端（可在宿主机安全设置中开启，或为该主机配置 SSH 通道）。", comment: "")
+                        }
+                    }
+                    terminalOnlyProbeTask = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: work)
+                }
+            } else {
+                startPrivacyMonitoring()
+                sessionVisible = true
+                if !hasVideoFrame { scheduleVideoRecovery() }
+                pictureInPicture.beginSession()
+                if videoSettings.requestID == 0 { updateVideoSettings() }
+                restoreMicrophoneIfReady()
+                presentWindowsUnlockIfReady()
+                updateAudioPlayback()
+                AppOrientation.setSessionOrientation(preferences.orientation)
+            }
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
         case 4:
@@ -2563,6 +2634,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveRemoteTerminalSupported supported: Bool) {
         self.supportsRemoteTerminal = supported
+        guard terminalOnly, isConnected, !terminalOnlyDelivered else { return }
+        terminalOnlyProbeTask?.cancel()
+        terminalOnlyProbeTask = nil
+        if supported {
+            deliverTerminalOnlyReadyIfNeeded()
+        } else {
+            let targetID = activeRemoteID
+            let handled = onTerminalOnlyFailed?(targetID, NSLocalizedString("远端主机关闭了免 SSH 终端", comment: "")) ?? false
+            resetConnection()
+            if !handled {
+                connectionFailureMessage = NSLocalizedString("远端主机已关闭免 SSH 远程终端，请在该主机安全设置中开启，或配置 SSH 通道。", comment: "")
+            }
+        }
+    }
+
+    private func deliverTerminalOnlyReadyIfNeeded() {
+        guard terminalOnly, !terminalOnlyDelivered else { return }
+        terminalOnlyDelivered = true
+        terminalOnlyProbeTask?.cancel()
+        terminalOnlyProbeTask = nil
+        onTerminalOnlyReady?(activeRemoteID, currentHostDisplayName)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveTerminalFrame frame: Data) {

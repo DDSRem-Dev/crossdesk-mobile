@@ -26,6 +26,7 @@ struct SshHostEditorSheet: View {
     @State private var passphrase: String
     @State private var jumpHostId: String
     @State private var startupCommand: String
+    @State private var preferSsh: Bool
     @State private var autoFallback: Bool
     @State private var pinnedFingerprint: String
     @State private var portForwards: [SshPortForwardConfig]
@@ -62,6 +63,7 @@ struct SshHostEditorSheet: View {
         _passphrase = State(initialValue: existing != nil ? KeychainSshVault.load(hostId: id, kind: .privateKeyPassphrase) : "")
         _jumpHostId = State(initialValue: existing?.jumpHostId ?? "")
         _startupCommand = State(initialValue: existing?.startupCommand ?? "")
+        _preferSsh = State(initialValue: existing?.preferSsh ?? false)
         _autoFallback = State(initialValue: existing?.autoFallback ?? true)
         _pinnedFingerprint = State(initialValue: existing?.pinnedFingerprintSha256 ?? "")
         _portForwards = State(initialValue: existing?.portForwards ?? [])
@@ -83,10 +85,10 @@ struct SshHostEditorSheet: View {
 
     private var sheetTitle: String {
         if linkedDeviceID != nil {
-            return NSLocalizedString("SSH 备用配置", comment: "")
+            return NSLocalizedString("SSH 终端通道配置", comment: "")
         }
         return existing == nil
-            ? NSLocalizedString("添加 SSH 主机", comment: "")
+            ? NSLocalizedString("添加纯终端 SSH 主机", comment: "")
             : NSLocalizedString("编辑 SSH 主机", comment: "")
     }
 
@@ -101,13 +103,19 @@ struct SshHostEditorSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(linkedDeviceName)
                                     .font(LGFonts.headline(14))
-                                Text("绑定设备 ID: \(linkedDeviceID)")
+                                Text("绑定主机 ID: \(linkedDeviceID)")
                                     .font(LGFonts.mono(11.5))
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        Toggle("P2P 终端不可用时自动提示 SSH 回退", isOn: $autoFallback)
-                            .tint(LGColors.blue)
+                        Toggle("优先走 SSH 通道（原生带 SFTP / 端口转发）", isOn: $preferSsh)
+                            .tint(LGColors.cyan)
+                        if !preferSsh {
+                            Toggle("P2P 免 SSH 不可达时自动回退至 SSH", isOn: $autoFallback)
+                                .tint(LGColors.blue)
+                        }
+                    } footer: {
+                        Text("默认优先走 CrossDesk 免 SSH 持久化 P2P 终端；开启「优先走 SSH」后点击终端将直连此 SSH 通道。")
                     }
                     .listRowBackground(MobileTheme.surface)
                 }
@@ -448,6 +456,7 @@ struct SshHostEditorSheet: View {
             username: username.trimmingCharacters(in: .whitespacesAndNewlines),
             authKind: authKind,
             linkedDeviceID: linkedDeviceID,
+            preferSsh: preferSsh,
             autoFallback: autoFallback,
             pinnedFingerprintSha256: pinnedFingerprint,
             startupCommand: startupCommand.trimmingCharacters(in: .whitespacesAndNewlines),

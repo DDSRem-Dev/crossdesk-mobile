@@ -2371,6 +2371,81 @@ void GuiApplication::InitializeUi() {
   terminal_runtime_.SetEnabled(config_center_->IsAllowRemoteTerminal());
   ui_->terminal_window = std::make_unique<terminal_ui::TerminalWindowController>(
       std::filesystem::path(cache_path_));
+  ui_->terminal_window->SetHeadlessP2pHandlers(
+      [this](const std::string& device_id) -> bool {
+        if (server_switching_ || device_id.empty()) return false;
+        if (device_id.rfind("lan-", 0) == 0) {
+          // LAN headless sessions currently fall back cleanly when not already open.
+          return FindRemoteSession(device_id) != nullptr;
+        }
+        if (!IdConnectionsAllowed()) return false;
+        const std::string compact = CompactPeerId(device_id);
+        if (!gallery::Workspace::ValidId(compact)) return false;
+        if (!FindRemoteSession(compact)) {
+          ConnectTo(compact, "", false, false,
+                    {.load_saved_password = true, .terminal_only = true});
+        }
+        auto session = FindRemoteSession(compact);
+        if (!session) return false;
+        std::weak_ptr<RemoteSession> weak = session;
+        {
+          std::lock_guard lock(session->terminal_callback_mutex_);
+          session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+            if (ui_ && ui_->terminal_window) {
+              ui_->terminal_window->HandleInboundP2pFrame(data, len);
+            }
+          };
+        }
+        ui_->terminal_window->BindP2pSession(
+            session, SessionDisplayName(session->remote_id_),
+            [weak](const std::vector<char>& frame) {
+              auto s = weak.lock();
+              if (!s || !s->peer_ || s->closing_ ||
+                  s->connection_status_ != MiniRtcConnectionConnected) return;
+              MiniRtcSendReliableDataFrame(s->peer_, frame.data(), frame.size(), kTerminalStream);
+            },
+            [weak](uint16_t term_num, int32_t signal_code) {
+              auto s = weak.lock();
+              if (!s || !s->peer_ || s->closing_ ||
+                  s->connection_status_ != MiniRtcConnectionConnected) return;
+              RemoteAction action{};
+              action.type = ControlType::terminal_signal;
+              action.terminal_signal = {term_num, signal_code};
+              const auto msg = action.to_json();
+              MiniRtcSendReliableDataFrame(s->peer_, msg.data(), msg.size(),
+                                           s->control_data_label_.c_str());
+            });
+        return true;
+      },
+      [this](const std::string& device_id) -> std::shared_ptr<RemoteSession> {
+        auto s = FindRemoteSession(device_id);
+        if (!s) s = FindRemoteSession(CompactPeerId(device_id));
+        if (s && s->connection_status_ == MiniRtcConnectionConnected &&
+            s->remote_terminal_supported_.load() && ui_ && ui_->terminal_window) {
+          std::weak_ptr<RemoteSession> weak = s;
+          ui_->terminal_window->BindP2pSession(
+              s, SessionDisplayName(s->remote_id_),
+              [weak](const std::vector<char>& frame) {
+                auto sp = weak.lock();
+                if (!sp || !sp->peer_ || sp->closing_ ||
+                    sp->connection_status_ != MiniRtcConnectionConnected) return;
+                MiniRtcSendReliableDataFrame(sp->peer_, frame.data(), frame.size(), kTerminalStream);
+              },
+              [weak](uint16_t term_num, int32_t signal_code) {
+                auto sp = weak.lock();
+                if (!sp || !sp->peer_ || sp->closing_ ||
+                    sp->connection_status_ != MiniRtcConnectionConnected) return;
+                RemoteAction action{};
+                action.type = ControlType::terminal_signal;
+                action.terminal_signal = {term_num, signal_code};
+                const auto msg = action.to_json();
+                MiniRtcSendReliableDataFrame(sp->peer_, msg.data(), msg.size(),
+                                             sp->control_data_label_.c_str());
+              });
+        }
+        return s;
+      },
+      [this](const std::string& device_id) { DisconnectSession(device_id); });
   ResetSettingsUi();
   ResetSettingsUi(true);
   ui_->main->set_controllers(ui_->controller_model);

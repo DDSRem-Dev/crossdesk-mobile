@@ -18,7 +18,8 @@ struct DesktopSshHost {
   uint16_t port = 22;
   std::string username = "root";
   ssh_term::SshAuthKind auth_kind = ssh_term::SshAuthKind::Password;
-  std::string linked_device_id;  // Non-empty when bound as SSH fallback for a CrossDesk device
+  std::string linked_device_id;  // Non-empty when bound as SSH terminal channel for a CrossDesk device
+  bool prefer_ssh = false;
   bool auto_fallback = true;
   std::string pinned_fingerprint_sha256;
   std::string startup_command;

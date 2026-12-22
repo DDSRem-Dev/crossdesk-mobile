@@ -51,7 +51,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private boolean homeDeviceViewCards;
     private String homeSearchQuery = "";
     private String homeFilterMode = "all"; // all | desktop | ssh | online | favorites | ungrouped | group:<name>
-    private int connectModeIndex = 0; // 0=远程控制, 1=仅观看, 2=SSH
+    private int connectChannelIndex = 0; // 0=CrossDesk 主机, 1=SSH 直连
+    private int connectModeIndex = 0; // 0=远程控制, 1=仅观看, 2=免 SSH 终端
+    private boolean terminalOnlySession = false;
+    private boolean terminalOnlyDelivered = false;
+    private Runnable terminalOnlyProbeTimeout;
     private UuTerminalOverlayView terminalOverlay;
     private static final int REQUEST_SFTP_UPLOAD = 2901;
     private String pendingSftpUploadDir = "";
@@ -985,24 +989,51 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout card = column();
         card.setPadding(dp(20), dp(20), dp(20), dp(20));
 
-        // Mode Segmented Control: 远程控制 | 仅观看 | SSH
+        // Level 1 Channel Switcher: CrossDesk 主机 | SSH 直连
         LinearLayout desktopFormBox = column();
         LinearLayout sshFormBox = column();
-        sshFormBox.setVisibility(connectModeIndex == 2 ? View.VISIBLE : View.GONE);
-        desktopFormBox.setVisibility(connectModeIndex == 2 ? View.GONE : View.VISIBLE);
+        sshFormBox.setVisibility(connectChannelIndex == 1 ? View.VISIBLE : View.GONE);
+        desktopFormBox.setVisibility(connectChannelIndex == 1 ? View.GONE : View.VISIBLE);
 
+        final TextView[] connectBtnHolder = new TextView[1];
+        final TextView[] hintHolder = new TextView[1];
+        Runnable syncConnectLabels = () -> {
+            if (connectBtnHolder[0] != null) {
+                connectBtnHolder[0].setText(connectModeIndex == 2 ? L10n.tr("打开免 SSH 终端 →") : L10n.tr("立即连接 →"));
+            }
+            if (hintHolder[0] != null) {
+                hintHolder[0].setText(connectChannelIndex == 1
+                        ? L10n.tr("通过标准 SSH 协议直连任意主机终端，支持 user@host:port 与 SHA-256 指纹校验")
+                        : (connectModeIndex == 2
+                            ? L10n.tr("无需开启 SSH 服务，通过 CrossDesk 加密隧道免视频流直达宿主持久化终端")
+                            : L10n.tr("支持 9 位设备 ID、局域网 IP:端口 或域名直连")));
+            }
+        };
+
+        SegmentedControl channelSegments = segments(
+                new String[]{L10n.tr("CrossDesk 主机"), L10n.tr("SSH 直连")},
+                connectChannelIndex, true,
+                index -> {
+                    connectChannelIndex = index;
+                    desktopFormBox.setVisibility(index == 1 ? View.GONE : View.VISIBLE);
+                    sshFormBox.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+                    syncConnectLabels.run();
+                });
+        cardHolder.addView(channelSegments, ui.size(-1, -2));
+        ui.gap(cardHolder, 12);
+
+        // Level 2 CrossDesk Target Action: 远程控制 | 仅观看 | 终端
         SegmentedControl modeSegments = segments(
-                new String[]{L10n.tr("远程控制"), L10n.tr("仅观看"), "SSH"},
+                new String[]{L10n.tr("远程控制"), L10n.tr("仅观看"), L10n.tr("终端")},
                 connectModeIndex, true,
                 index -> {
                     connectModeIndex = index;
                     if (index == 0) connectViewOnly = false;
                     else if (index == 1) connectViewOnly = true;
-                    desktopFormBox.setVisibility(index == 2 ? View.GONE : View.VISIBLE);
-                    sshFormBox.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+                    syncConnectLabels.run();
                 });
-        card.addView(modeSegments, ui.size(-1, -2));
-        ui.gap(card, 18);
+        desktopFormBox.addView(modeSegments, ui.size(-1, -2));
+        ui.gap(desktopFormBox, 18);
 
         // --- Quick SSH Form (Mode == SSH) ---
         TextView sshTargetLbl = text("SSH 目标地址 (user@host:port)", 12, true);
@@ -1202,7 +1233,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         desktopFormBox.addView(connectErrorText);
         ui.gap(desktopFormBox, 16);
 
-        TextView connectBtn = ui.primary(L10n.tr("立即连接 →"), this::submitQuickConnect);
+        TextView connectBtn = ui.primary(connectModeIndex == 2 ? L10n.tr("打开免 SSH 终端 →") : L10n.tr("立即连接 →"), this::submitQuickConnect);
+        connectBtnHolder[0] = connectBtn;
         connectBtn.setContentDescription(L10n.tr("立即连接"));
         desktopFormBox.addView(connectBtn, ui.size(-1, 48));
 
@@ -1243,6 +1275,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         cardHolder.addView(ui.shadowCard(card, LiquidGlass.R_2XL));
         ui.gap(cardHolder, 16);
         TextView hint = text(L10n.tr("支持 9 位设备 ID、局域网 IP:端口 或域名直连"), 12, false);
+        hintHolder[0] = hint;
+        syncConnectLabels.run();
         hint.setTextColor(ui.mutedIcon);
         hint.setGravity(Gravity.CENTER);
         cardHolder.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -1257,6 +1291,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String targetInput = id();
         String inlinePwd = connectPasswordField != null ? connectPasswordField.getText().toString() : "";
         boolean rememberInline = connectRememberSwitch == null || connectRememberSwitch.isChecked();
+        boolean terminalOnly = (connectModeIndex == 2);
+        boolean viewOnly = !terminalOnly && connectViewOnly;
         if (!inlinePwd.isEmpty()) {
             if (inlinePwd.length() > 128 || inlinePwd.contains("@") || (targetInput.contains(":") && !inlinePwd.matches("[a-zA-Z0-9]{6}"))) {
                 if (connectErrorText != null) {
@@ -1266,13 +1302,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 return;
             }
             if (connectPasswordField != null) connectPasswordField.setText("");
-            promptConnectionWithInlinePassword(targetInput, inlinePwd, rememberInline, connectViewOnly);
+            promptConnectionWithInlinePassword(targetInput, inlinePwd, rememberInline, viewOnly, terminalOnly);
         } else {
-            promptConnection(targetInput, connectViewOnly);
+            promptConnection(targetInput, viewOnly, terminalOnly);
         }
     }
 
-    private void promptConnectionWithInlinePassword(String idInput, String inlinePwd, boolean rememberInline, boolean viewOnly) {
+    private void promptConnectionWithInlinePassword(String idInput, String inlinePwd, boolean rememberInline, boolean viewOnly, boolean terminalOnly) {
         if (session != null || (passwordDialog != null && passwordDialog.isShowing()) ||
                 (privacyDialog != null && privacyDialog.isShowing())) return;
         hideKeyboard();
@@ -1287,7 +1323,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Runnable launch = () -> {
             expectedHostKey = history.fingerprint(serverKey(), target);
             rememberPassword = rememberInline;
-            begin(target, inlinePwd, false, viewOnly);
+            begin(target, inlinePwd, false, viewOnly, terminalOnly);
         };
         if (!preferences.getBoolean("networkConsent", false)) {
             consent(launch);
@@ -1516,7 +1552,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         devicesFilterRow.setVisibility(View.VISIBLE);
         addFilterPill(L10n.tr("全部") + " " + totalCount, "all", 0, null);
         addFilterPill(L10n.tr("桌面") + " " + all.length(), "desktop", 0, null);
-        addFilterPill("SSH " + sshCount, "ssh", LiquidGlass.ACCENT_CYAN, null);
+        addFilterPill(L10n.tr("纯终端") + " " + sshCount, "ssh", LiquidGlass.ACCENT_CYAN, null);
         addFilterPill(L10n.tr("在线") + " " + onlineCount, "online", LiquidGlass.ACCENT_EMERALD, null);
         addFilterPill(favoriteCount > 0 ? "★ " + L10n.tr("收藏") + " " + favoriteCount : "★ " + L10n.tr("收藏"), "favorites", 0, null);
         boolean hasUngrouped = false;
@@ -1881,6 +1917,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 available ? (LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY) : ui.secondary);
         rowBox.addView(presence, ui.size(-2, -2));
 
+        // Direct 1-tap Terminal button right on the host row
+        boolean hasSshCh = SshHostStore.get(this).fallbackForDevice(id) != null;
+        int termAccent = hasSshCh ? LiquidGlass.ACCENT_CYAN : LiquidGlass.ACCENT_EMERALD;
+        TextView termBtn = text(">_", 11, true);
+        LiquidGlass.applyMono(termBtn, 11.5f, true);
+        termBtn.setGravity(Gravity.CENTER);
+        termBtn.setTextColor(termAccent);
+        GradientDrawable termBg = new GradientDrawable();
+        termBg.setCornerRadius(dp(8));
+        termBg.setColor(LiquidGlass.withAlpha(termAccent, LiquidGlass.isLightTheme() ? 0.11f : 0.18f));
+        termBg.setStroke(Math.max(1, dp(0.6f)), LiquidGlass.withAlpha(termAccent, 0.36f));
+        termBtn.setBackground(termBg);
+        termBtn.setContentDescription(L10n.tr("打开主机终端"));
+        LiquidGlass.attachPressFeedback(termBtn, true);
+        termBtn.setOnClickListener(v -> openSmartTerminalForDevice(id, title));
+        LinearLayout.LayoutParams tlp = ui.size(32, 32);
+        tlp.setMarginStart(dp(6));
+        rowBox.addView(termBtn, tlp);
+
         ImageButton more = new ImageButton(this);
         more.setImageResource(R.drawable.ic_more_horizontal);
         more.setScaleType(ImageView.ScaleType.CENTER);
@@ -1888,7 +1943,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         more.setColorFilter(ui.secondary);
         more.setContentDescription(L10n.tr("更多操作"));
         more.setOnClickListener(v -> showRecentActions(server, item));
-        LinearLayout.LayoutParams mlp = ui.size(34, 38);
+        LinearLayout.LayoutParams mlp = ui.size(30, 38);
         mlp.setMarginStart(dp(2));
         rowBox.addView(more, mlp);
 
@@ -2021,8 +2076,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Set<String> groups=RecentConnections.groups(item);
         String detailText = isLan ? id : formatId(id);
         if (!groups.isEmpty()) detailText += " · " + TextUtils.join(" / ", groups);
+        LinearLayout detailRow = row();
         TextView detail=text(detailText,11,false);LiquidGlass.applyMono(detail,10.5f,false);detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);
-        caption.addView(detail);
+        detailRow.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean hasSshCh = SshHostStore.get(this).fallbackForDevice(id) != null;
+        int termAccent = hasSshCh ? LiquidGlass.ACCENT_CYAN : LiquidGlass.ACCENT_EMERALD;
+        TextView cardTermBtn = text(">_", 10, true);
+        LiquidGlass.applyMono(cardTermBtn, 10f, true);
+        cardTermBtn.setGravity(Gravity.CENTER);
+        cardTermBtn.setPadding(dp(6), 0, dp(6), 0);
+        cardTermBtn.setTextColor(termAccent);
+        GradientDrawable cardTermBg = new GradientDrawable();
+        cardTermBg.setCornerRadius(dp(5));
+        cardTermBg.setColor(LiquidGlass.withAlpha(termAccent, 0.16f));
+        cardTermBtn.setBackground(cardTermBg);
+        cardTermBtn.setContentDescription(L10n.tr("打开主机终端"));
+        cardTermBtn.setOnClickListener(v -> openSmartTerminalForDevice(id, title));
+        LinearLayout.LayoutParams ctlp = ui.size(-2, 20);
+        ctlp.setMarginStart(dp(4));
+        detailRow.addView(cardTermBtn, ctlp);
+        caption.addView(detailRow);
         card.addView(caption);
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
@@ -2033,8 +2106,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 public boolean isP2pAvailable() {
                     return ready && session != null && session.supportsRemoteTerminal() && !session.isViewOnly();
                 }
+                public boolean isTerminalOnlyP2p() {
+                    return ready && session != null && terminalOnlySession;
+                }
+                public String getRemoteDeviceId() {
+                    return connectedRemote != null ? connectedRemote : "";
+                }
                 public String getRemoteDeviceName() {
                     return !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
+                }
+                public void onUpgradeToDesktop() {
+                    upgradeTerminalSessionToDesktop();
+                }
+                public void onP2pTabsEmpty() {
+                    if (terminalOnlySession && session != null) {
+                        end("");
+                    }
                 }
                 public void onRequestUploadFile(String remoteDir, int tabId, Runnable onUploaded) {
                     pendingSftpUploadDir = remoteDir;
@@ -2057,13 +2144,69 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return terminalOverlay;
     }
 
+    private void openSmartTerminalForDevice(String deviceId, String displayName) {
+        SshHostStore.HostRecord sshCh = SshHostStore.get(this).fallbackForDevice(deviceId);
+        // A2 Policy:
+        // 1. If user explicitly marked "Prefer SSH" for this host, open SSH immediately.
+        if (sshCh != null && sshCh.preferSsh) {
+            ensureTerminalOverlay().openSshHost(sshCh);
+            return;
+        }
+        // 2. If already connected via P2P to this exact host (non-view-only):
+        if (ready && session != null && deviceId.equals(connectedRemote) && !session.isViewOnly()) {
+            if (session.supportsRemoteTerminal()) {
+                ensureTerminalOverlay().openP2pTerminal(displayName);
+                return;
+            }
+            if (sshCh != null && sshCh.autoFallback) {
+                ensureTerminalOverlay().openSshHost(sshCh);
+                toast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+                return;
+            }
+            new SshHostEditorDialog(this, sshCh, deviceId, displayName,
+                    rec -> ensureTerminalOverlay().openSshHost(rec)).show();
+            return;
+        }
+        // 3. Default: launch headless (terminal-only) P2P connection without video screen.
+        if (session != null) {
+            if (sshCh != null) {
+                ensureTerminalOverlay().openSshHost(sshCh);
+                toast("当前已有桌面会话，已通过 SSH 通道打开终端");
+            } else {
+                new SshHostEditorDialog(this, null, deviceId, displayName,
+                        rec -> ensureTerminalOverlay().openSshHost(rec)).show();
+            }
+            return;
+        }
+        promptConnection(deviceId, false, true);
+    }
+
+    private void upgradeTerminalSessionToDesktop() {
+        if (!ready || session == null || !terminalOnlySession) return;
+        terminalOnlySession = false;
+        terminalOnlyDelivered = false;
+        if (terminalOnlyProbeTimeout != null) {
+            mainHandler.removeCallbacks(terminalOnlyProbeTimeout);
+            terminalOnlyProbeTimeout = null;
+        }
+        sessionScreen();
+        windowsUnlockChanged();
+        restoreMicrophoneIfReady();
+        if (!canUsePictureInPicture()) prepareBackgroundSession(true);
+        if (videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
+    }
+
     private void openSessionRemoteTerminal() {
         UuTerminalOverlayView term = ensureTerminalOverlay();
+        SshHostStore.HostRecord fallback = SshHostStore.get(this).fallbackForDevice(connectedRemote);
+        if (fallback != null && fallback.preferSsh) {
+            term.openSshHost(fallback);
+            return;
+        }
         if (ready && session != null && session.supportsRemoteTerminal() && !session.isViewOnly()) {
             term.openP2pTerminal(!connectedHostName.isEmpty() ? connectedHostName : connectedRemote);
             return;
         }
-        SshHostStore.HostRecord fallback = SshHostStore.get(this).fallbackForDevice(connectedRemote);
         if (fallback != null) {
             term.openSshHost(fallback);
         } else {
@@ -2181,7 +2324,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String id = item.optString("id");
         boolean fav = RecentConnections.isFavorite(item);
         String favAction = fav ? "取消收藏" : "收藏设备";
-        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "打开远程终端", "SSH 备用配置", favAction, "修改名称", "修改分组", "修改连接密码"));
+        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "打开主机终端", "管理 SSH 通道", favAction, "修改名称", "修改分组", "修改连接密码"));
         if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
         actions.add("设备专属设置");
         actions.add("删除记录");
@@ -2192,14 +2335,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     dialog.dismiss();
                     switch (actions.get(index)) {
                         case "仅观看": promptConnection(id, true); break;
-                        case "打开远程终端": {
-                            SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(id);
-                            if (fb != null) ensureTerminalOverlay().openSshHost(fb);
-                            else new SshHostEditorDialog(this, null, id, RecentConnections.displayName(item),
-                                    rec -> ensureTerminalOverlay().openSshHost(rec)).show();
-                            break;
-                        }
-                        case "SSH 备用配置": {
+                        case "打开主机终端": openSmartTerminalForDevice(id, RecentConnections.displayName(item)); break;
+                        case "管理 SSH 通道": {
                             SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(id);
                             new SshHostEditorDialog(this, fb, id, RecentConnections.displayName(item),
                                     rec -> renderRecentConnections()).show();
@@ -2334,9 +2471,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         updateUngrouped.run();
     }
     private void promptConnection(String id){
-        promptConnection(id, connectViewOnly);
+        promptConnection(id, connectViewOnly, false);
     }
     private void promptConnection(String id, boolean viewOnly){
+        promptConnection(id, viewOnly, false);
+    }
+    private void promptConnection(String id, boolean viewOnly, boolean terminalOnly){
         if (session != null || (passwordDialog != null && passwordDialog.isShowing()) ||
                 (privacyDialog != null && privacyDialog.isShowing())) return;
         hideKeyboard();
@@ -2347,15 +2487,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return;
         }
         if (remote != null && !target.equals(id())) remote.setText(formatId(target));
-        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly));return;}connectOrPrompt(target, viewOnly);
+        if(!preferences.getBoolean("networkConsent",false)){consent(()->connectOrPrompt(target, viewOnly, terminalOnly));return;}connectOrPrompt(target, viewOnly, terminalOnly);
     }
-    private void connectOrPrompt(String id, boolean viewOnly){
+    private void connectOrPrompt(String id, boolean viewOnly, boolean terminalOnly){
         expectedHostKey=history.fingerprint(serverKey(),id);
         String stored;
-        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly);return;}
-        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true,viewOnly);return;}
+        try{stored=history.password(serverKey(),id);}catch(Exception error){passwordSheet(id,L10n.tr("已保存密码无法读取，请重新输入"),true,viewOnly,terminalOnly);return;}
+        if(!stored.isEmpty()){rememberPassword=true;begin(id,stored,true,viewOnly,terminalOnly);return;}
         boolean remember=history.remembersPassword(serverKey(),id);
-        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember,viewOnly);
+        passwordSheet(id,remember?L10n.tr("已保存的密码未能保留，请重新输入一次"):"",remember,viewOnly,terminalOnly);
     }
     private void consent(Runnable accepted){
         if(privacyDialog!=null&&privacyDialog.isShowing())return;
@@ -2365,12 +2505,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         privacyDialog=dialog;dialog.setOnDismissListener(d->{if(privacyDialog==dialog)privacyDialog=null;});dialog.show();
     }
     private void passwordSheet(String id,String error,boolean rememberDefault,boolean viewOnly){
+        passwordSheet(id, error, rememberDefault, viewOnly, false);
+    }
+    private void passwordSheet(String id,String error,boolean rememberDefault,boolean viewOnly,boolean terminalOnly){
         Dialog dialog=new Dialog(this);passwordDialog=dialog;dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout sheet=column();sheet.setPadding(dp(22),dp(12),dp(22),dp(22));
         sheet.setBackground(LiquidGlass.auroraModalShell(this, LiquidGlass.AuroraPreset.BRAND_BLUE, LiquidGlass.R_2XL));
         sheet.setClipToOutline(true);
         View handle=new View(this);handle.setBackground(ui.background(LiquidGlass.isLightTheme()?0x330F172A:0x38FFFFFF,3));LinearLayout.LayoutParams hp=ui.size(36,4);hp.gravity=Gravity.CENTER;sheet.addView(handle,hp);ui.gap(sheet,18);
-        LinearLayout header=row(),titles=column();titles.addView(text(L10n.tr("连接远程桌面"),20,true));ui.gap(titles,4);TextView subtitle=text(id.contains(":") ? id : L10n.format("对端 ID  {0}",id),13,false);subtitle.setTextColor(ui.secondary);LiquidGlass.setTabular(subtitle);titles.addView(subtitle);header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭"),dialog::dismiss),ui.size(36,36));sheet.addView(header);ui.gap(sheet,18);
+        LinearLayout header=row(),titles=column();titles.addView(text(L10n.tr(terminalOnly ? "连接免 SSH 远程终端" : "连接远程桌面"),20,true));ui.gap(titles,4);TextView subtitle=text(id.contains(":") ? id : L10n.format("对端 ID  {0}",id),13,false);subtitle.setTextColor(ui.secondary);LiquidGlass.setTabular(subtitle);titles.addView(subtitle);header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭"),dialog::dismiss),ui.size(36,36));sheet.addView(header);ui.gap(sheet,18);
         if(!error.isEmpty()&&!id.contains(":"))sheet.addView(ui.action(L10n.tr("复制最近故障信息"),ui.blue,()->copyDiagnostics(true)));
         LinearLayout passwordRow=row();passwordRow.setBackground(LiquidGlass.inputFieldDrawable(this,LiquidGlass.R_MD,false));
         EditText password=field(L10n.tr(id.contains(":") ? "IP 直连密码" : "访问密码"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);password.setBackgroundColor(Color.TRANSPARENT);
@@ -2384,10 +2527,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         saveText.addView(text(L10n.tr("保存密码"),14,true));ui.gap(saveText,3);TextView security=text(L10n.tr("密码将加密保存在本机 Android Keystore 中"),11,false);security.setTextColor(ui.secondary);saveText.addView(security);save.addView(saveText,new LinearLayout.LayoutParams(0,-2,1));
         LiquidGlass.GlassSwitch remember=new LiquidGlass.GlassSwitch(this);remember.setContentDescription(L10n.tr("保存密码"));save.addView(remember);sheet.addView(save);
         remember.setChecked(rememberDefault);
-        ui.gap(sheet,18);TextView connect=ui.primary(L10n.tr("连接"),()->{
+        ui.gap(sheet,18);TextView connect=ui.primary(L10n.tr(terminalOnly ? "打开终端" : "连接"),()->{
             if (!dialog.isShowing() || session != null) return;
             String secret=password.getText().toString();if(secret.isEmpty()||secret.length()>128||secret.contains("@")||(id.contains(":")&&!secret.matches("[a-zA-Z0-9]{6}"))){password.setError(L10n.tr("请输入有效访问密码"));return;}
-            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret,false,viewOnly);
+            rememberPassword=remember.isChecked();password.setText("");dialog.dismiss();begin(id,secret,false,viewOnly,terminalOnly);
         });connect.setContentDescription(L10n.tr("确认连接"));sheet.addView(connect,ui.size(-1,LiquidGlass.H_LG));
         ScrollView scroll=new ScrollView(this);scroll.addView(sheet);
         @SuppressWarnings("deprecation") int resizeMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
@@ -2402,7 +2545,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     private String expectedHostKey = "";
     private void begin(String id,String secret,boolean saved,boolean viewOnly){
+        begin(id, secret, saved, viewOnly, false);
+    }
+    private void begin(String id,String secret,boolean saved,boolean viewOnly,boolean terminalOnly){
         if (session != null) return;
+        terminalOnlySession = terminalOnly;
+        terminalOnlyDelivered = false;
+        if (terminalOnlyProbeTimeout != null) {
+            mainHandler.removeCallbacks(terminalOnlyProbeTimeout);
+            terminalOnlyProbeTimeout = null;
+        }
         videoWidth=videoHeight=0;enteredPictureInPicture=false;
         pictureInPicture.disconnect();updatePictureInPicture();
         remoteServiceAvailable=false;
@@ -2413,10 +2565,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         connectedRemote=id;pendingPassword=rememberPassword?secret:"";ready=false;muted=false;selectedDisplay=0;hostPlatform="";keyboardProfile="";mappedKeys.clear();mappedShortcuts.clear();remoteClipboard="";displays=new JSONArray();preferences.edit().putString("lastRemote",id).apply();
         if (!id.contains(":")) {
             ensureSignaling();
-            if(signaling==null){pendingPassword="";toast(L10n.tr("请先完成联网授权"));return;}
+            if(signaling==null){pendingPassword="";terminalOnlySession=false;toast(L10n.tr("请先完成联网授权"));return;}
         }
         session=new NativeSession(this,host,port,id,secret,this);
-        session.setViewOnly(viewOnly);
+        session.setViewOnly(!terminalOnly && viewOnly);
         session.windowsUnlockEnabled = rememberPassword;
         session.setUnlockForeground(foreground && resumed);
         session.expectedKey=expectedHostKey;session.savedCredential=saved;
@@ -2642,6 +2794,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         disconnectDialog.setCancelable(!pending);
     }
     private void end(String reason){
+        boolean wasHeadlessPending = terminalOnlySession && !terminalOnlyDelivered;
+        String failedTargetId = connectedRemote;
+        terminalOnlySession = false;
+        terminalOnlyDelivered = false;
+        if (terminalOnlyProbeTimeout != null) {
+            mainHandler.removeCallbacks(terminalOnlyProbeTimeout);
+            terminalOnlyProbeTimeout = null;
+        }
         if (disconnectDialog != null) disconnectDialog.dismiss();
         releaseKeys();
         dismissWindowsUnlock();
@@ -2667,6 +2827,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             pendingConnectionMessage=reason;
             recreateForTheme();
             return;
+        }
+        if (wasHeadlessPending && reason != null && !reason.isEmpty() && failedTargetId != null && !failedTargetId.isEmpty()) {
+            SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(failedTargetId);
+            if (fb != null && fb.autoFallback) {
+                home("");
+                ensureTerminalOverlay().openSshHost(fb);
+                toast("P2P 不可达，已自动切换至 SSH 通道");
+                appUpdates.checkNow();
+                return;
+            }
         }
         home(reason);
         appUpdates.checkNow();
@@ -3503,13 +3673,47 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Transport readiness can be reported again after ICE changes its selected path.
         // The first success consumes pendingPassword; a duplicate must not save it again.
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
-        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";sessionScreen();
+        try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";
+        if (terminalOnlySession) {
+            UuSshNative.shared().bindRemoteSession(session);
+            if (session.supportsRemoteTerminal()) {
+                deliverTerminalOnlyReady();
+            } else {
+                String targetId = connectedRemote;
+                terminalOnlyProbeTimeout = () -> {
+                    if (session != null && ready && terminalOnlySession && !terminalOnlyDelivered) {
+                        SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(targetId);
+                        if (fb != null && fb.autoFallback) {
+                            end("");
+                            ensureTerminalOverlay().openSshHost(fb);
+                            toast("远端主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+                        } else {
+                            end(L10n.tr("远端主机未启用免 SSH 远程终端（可在宿主机安全设置中开启，或配置 SSH 通道）。"));
+                        }
+                    }
+                };
+                mainHandler.postDelayed(terminalOnlyProbeTimeout, 3500);
+            }
+            return;
+        }
+        sessionScreen();
         windowsUnlockChanged();
         if(session.isViewOnly()){if(uuSession!=null)uuSession.showViewOnlyNotice();else if(controls!=null)controls.showViewOnlyNotice();}
         restoreMicrophoneIfReady();
         if(!canUsePictureInPicture())prepareBackgroundSession(true);
         if(videoSettings.supported&&videoSettings.requestId==0)updateVideoSettings(videoSettings.selection, 0);
         if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.connected();
+    }
+
+    private void deliverTerminalOnlyReady() {
+        if (!terminalOnlySession || terminalOnlyDelivered || session == null) return;
+        terminalOnlyDelivered = true;
+        if (terminalOnlyProbeTimeout != null) {
+            mainHandler.removeCallbacks(terminalOnlyProbeTimeout);
+            terminalOnlyProbeTimeout = null;
+        }
+        String title = !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
+        ensureTerminalOverlay().openP2pTerminal(title);
     }
     @Override public void ended(String reason){
         if(session!=null)end(reason);
@@ -3652,9 +3856,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 uuSession.onHostInfoChanged(!connectedHostName.isEmpty()?connectedHostName:connectedRemote,hostPlatform,displays,selectedDisplay,remoteServiceAvailable);
                 uuSession.onVideoSettingsChanged(videoSettings);
             }
-            if(videoSettings.supported&&!wasSupported)updateVideoSettings(videoSettings.selection, 0);
+            if(videoSettings.supported&&!wasSupported&&!terminalOnlySession)updateVideoSettings(videoSettings.selection, 0);
             if(foreground&&preferences.getBoolean("networkConsent",false))remoteVersionCheck.hostInfo(info);
-            restoreMicrophoneIfReady();
+            if (terminalOnlySession && ready && !terminalOnlyDelivered) {
+                if (session.supportsRemoteTerminal()) {
+                    deliverTerminalOnlyReady();
+                } else {
+                    String targetId = connectedRemote;
+                    SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(targetId);
+                    if (fb != null && fb.autoFallback) {
+                        end("");
+                        ensureTerminalOverlay().openSshHost(fb);
+                        toast("远端主机已关闭免 SSH 终端，已自动切换至 SSH 通道");
+                    } else {
+                        end(L10n.tr("远端主机已关闭免 SSH 远程终端，请在该主机安全设置中开启，或配置 SSH 通道。"));
+                    }
+                }
+            } else {
+                restoreMicrophoneIfReady();
+            }
         }
     }
     private void dismissWindowsUnlock() {

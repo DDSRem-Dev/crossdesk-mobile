@@ -360,7 +360,7 @@ def build_release_notes(
         "## 🔧 安装与源码说明 / Installation & Source",
         "",
         f"- **macOS**：{mac_note}",
-        "- **Windows**：标准版 `.exe` 支持系统服务、无人值守与免 SSH 远程终端（ConPTY）；便携版 `.zip` 解压即用。",
+        "- **Windows**：提供 `x64` / `x86` 标准版 `.exe`（支持系统服务、无人值守、应用内 Ed25519 自动更新与 ConPTY 免 SSH 远程终端）与便携版 `.zip`（解压即用）。",
         "- **Linux**：`amd64` / `arm64` 均提供标准 `.deb` 与含 Xfce/Xvfb 的虚拟桌面 `.deb`；安装命令 `sudo apt install ./crossdesk-linux-*.deb`。",
         f"- **Android**：{android_note}",
         "- **iOS / iPadOS**：IPA 为未签名包，请使用个人或团队 Apple 证书重签安装，或参考源码自行通过 Xcode 构建。",
@@ -404,6 +404,8 @@ def run_self_test() -> None:
     assert "Developer ID" in describe_artifact("crossdesk-macos-arm64-v1.7.13-1-20261218.pkg", True, True, "keystore", "developer_id")
     assert "NSIS" in describe_artifact("crossdesk-win-x64-v1.7.13-4-20261222.exe", True, False)
     assert "便携版" in describe_artifact("crossdesk-win-x64-portable-v1.7.13-4-20261222.zip", True, False)
+    assert "NSIS" in describe_artifact("crossdesk-win-x86-v1.7.13-4-20261222.exe", True, False)
+    assert "便携版" in describe_artifact("crossdesk-win-x86-portable-v1.7.13-4-20261222.zip", True, False)
     assert "Linux 桌面端 (`amd64`)" in describe_artifact("crossdesk-linux-amd64-v1.7.13-4-20261222.deb", True, False)
     assert "虚拟桌面增强版" in describe_artifact("crossdesk-virtual-desktop-xfce-linux-arm64-v1.7.13-4-20261222.deb", True, False)
     print("generate_release_notes.py self-test: PASS")

@@ -449,7 +449,7 @@ jobs:
           rm -rf "${RUNNER_TEMP:?}/crossdesk-macos-signing"
 
   # ---------------------------------------------------------------------------
-  # 2b. Build Windows Desktop (x64 NSIS Installer + Portable ZIP)
+  # 2b. Build Windows Desktop (x64 & x86 NSIS Installer + Portable ZIP)
   # ---------------------------------------------------------------------------
   build-windows:
     name: Build Windows (${{ matrix.arch }})
@@ -461,6 +461,8 @@ jobs:
       matrix:
         include:
           - arch: x64
+            cuda: "false"
+          - arch: x86
             cuda: "false"
     env:
       VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
@@ -1231,9 +1233,11 @@ jobs:
           cp "artifacts/crossdesk-macos-arm64-${VERSION_NUM}"/*.pkg release/
           cp "artifacts/crossdesk-macos-x64-${VERSION_NUM}"/*.pkg release/
 
-          # Windows Desktop (x64 NSIS .exe & portable .zip)
-          cp "artifacts/crossdesk-win-x64-${VERSION_NUM}"/*.exe release/
-          cp "artifacts/crossdesk-win-x64-portable-${VERSION_NUM}"/*.zip release/
+          # Windows Desktop (x64 & x86 NSIS .exe + portable .zip)
+          for ARCH in x64 x86; do
+            cp "artifacts/crossdesk-win-${ARCH}-${VERSION_NUM}"/*.exe release/
+            cp "artifacts/crossdesk-win-${ARCH}-portable-${VERSION_NUM}"/*.zip release/
+          done
 
           # Linux Desktop (amd64 & arm64 standard + Xfce virtual-desktop .deb)
           cp "artifacts/crossdesk-linux-amd64-${VERSION_NUM}"/*.deb release/
@@ -1295,7 +1299,7 @@ jobs:
       - name: Summarize Release
         run: |
           {
-            echo "Published [${TAG_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}) with macOS (arm64/x64), Windows (x64 installer/portable), Linux (amd64/arm64 .deb), Android (arm64), and iOS (arm64) binaries."
+            echo "Published [${TAG_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}) with macOS (arm64/x64), Windows (x64/x86 installer/portable), Linux (amd64/arm64 .deb), Android (arm64), and iOS (arm64) binaries."
             echo ""
             cat release/SHA256SUMS.txt
           } >> "${GITHUB_STEP_SUMMARY}"

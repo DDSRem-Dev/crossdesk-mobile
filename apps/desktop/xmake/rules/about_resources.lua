@@ -17,7 +17,7 @@ rule("crossdesk.about_resources")
             try {function() result = os.iorunv("git", table.join({"-C", directory}, args)) end}
             return result and result:trim() or ""
         end
-        local repository = "https://github.com/kunkundi/crossdesk"
+        local repository = "https://github.com/DDSRem-Dev/crossdesk-mobile"
         local revision = git(root, {"rev-parse", "HEAD"})
         local source = repository .. (revision ~= "" and "/tree/" .. revision or "")
         local mini_root = path.join(root, "deps/submodules/minirtc")
@@ -46,6 +46,14 @@ rule("crossdesk.about_resources")
             license = "LGPL-3.0-only", sourceURL = mini_source,
             documents = {{title = "GNU LGPL v3", text = read("deps/submodules/minirtc/LICENSE")},
                          {title = "GNU GPL v3", text = read("LICENSE")}}
+        }, {
+            id = "libvterm", name = "libvterm", version = "0.3.3",
+            license = "MIT", sourceURL = "https://www.leonerd.org.uk/code/libvterm/",
+            documents = {{title = "MIT License", text = read("deps/thirdparty/libvterm/LICENSE")}}
+        }, {
+            id = "libssh2", name = "libssh2", version = "1.11.1",
+            license = "BSD-3-Clause", sourceURL = "https://github.com/libssh2/libssh2/tree/libssh2-1.11.1",
+            documents = {{title = "BSD-3-Clause", text = read("deps/thirdparty/libssh2/COPYING")}}
         }}
         if target:is_plat("windows") then
             table.insert(components, {
@@ -135,7 +143,7 @@ rule("crossdesk.about_resources")
         local data = json.encode({components = components, revision = revision:sub(1, 12),
             releaseNotes = json.decode(read("apps/desktop/resources/release-notes.json")),
             sourceURL = source,
-            buildURL = repository .. "/blob/" .. (revision ~= "" and revision or "main") .. "/docs/BUILD_EN.md"},
+            buildURL = repository .. "/blob/" .. (revision ~= "" and revision or "main") .. "/README.md"},
             {pure = true, orderkeys = true})
         -- A byte array avoids MSVC's limit on individual/concatenated string literals.
         local bytes = {}

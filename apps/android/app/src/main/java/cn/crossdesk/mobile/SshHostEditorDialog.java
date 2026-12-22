@@ -50,6 +50,7 @@ final class SshHostEditorDialog {
     private String authKind;
     private String jumpHostId;
     private String pinnedFingerprint;
+    private boolean preferSsh;
     private boolean autoFallback;
     private final List<SshHostStore.PortForwardRule> portForwards = new ArrayList<>();
 
@@ -67,6 +68,7 @@ final class SshHostEditorDialog {
         this.authKind = existing != null ? existing.authKind : "password";
         this.jumpHostId = existing != null ? existing.jumpHostId : "";
         this.pinnedFingerprint = existing != null ? existing.pinnedFingerprintSha256 : "";
+        this.preferSsh = existing != null && existing.preferSsh;
         this.autoFallback = existing == null || existing.autoFallback;
         if (existing != null) this.portForwards.addAll(existing.portForwards);
     }
@@ -90,8 +92,8 @@ final class SshHostEditorDialog {
         TextView cancelBtn = LiquidGlass.secondaryButton(activity, "取消", true, () -> dialog.dismiss());
         bar.addView(cancelBtn, new LinearLayout.LayoutParams(-2, dp(36)));
 
-        String titleText = !linkedDeviceId.isEmpty() ? "SSH 备用配置"
-                : (existing == null ? "添加 SSH 主机" : "编辑 SSH 主机");
+        String titleText = !linkedDeviceId.isEmpty() ? "SSH 终端通道配置"
+                : (existing == null ? "添加纯终端 SSH 主机" : "编辑 SSH 主机");
         TextView titleView = new TextView(activity);
         titleView.setText(titleText);
         titleView.setTextColor(LiquidGlass.INK_PRIMARY);
@@ -113,19 +115,33 @@ final class SshHostEditorDialog {
 
         // Linked device banner
         if (!linkedDeviceId.isEmpty()) {
-            LinearLayout card = sectionCard(form, "绑定设备");
+            LinearLayout card = sectionCard(form, "绑定主机");
             TextView devLbl = new TextView(activity);
             devLbl.setText((linkedDeviceName.isEmpty() ? linkedDeviceId : linkedDeviceName) + " · " + linkedDeviceId);
             devLbl.setTextColor(LiquidGlass.INK_PRIMARY);
             LiquidGlass.applyMono(devLbl, 12.5f, false);
             card.addView(devLbl);
 
+            LinearLayout prefRow = new LinearLayout(activity);
+            prefRow.setOrientation(LinearLayout.HORIZONTAL);
+            prefRow.setGravity(Gravity.CENTER_VERTICAL);
+            prefRow.setPadding(0, dp(10), 0, 0);
+            TextView prefTxt = new TextView(activity);
+            prefTxt.setText("优先走 SSH 通道（带 SFTP / 端口转发）");
+            prefTxt.setTextColor(LiquidGlass.INK_PRIMARY);
+            prefTxt.setTextSize(13.5f);
+            prefRow.addView(prefTxt, new LinearLayout.LayoutParams(0, -2, 1));
+            LiquidGlass.GlassSwitch prefSw = new LiquidGlass.GlassSwitch(activity);
+            prefSw.setChecked(preferSsh, false, false);
+            prefRow.addView(prefSw);
+            card.addView(prefRow);
+
             LinearLayout fbRow = new LinearLayout(activity);
             fbRow.setOrientation(LinearLayout.HORIZONTAL);
             fbRow.setGravity(Gravity.CENTER_VERTICAL);
             fbRow.setPadding(0, dp(10), 0, 0);
             TextView fbTxt = new TextView(activity);
-            fbTxt.setText("P2P 不可用时自动提示 SSH 回退");
+            fbTxt.setText("P2P 免 SSH 不可达时自动回退至 SSH");
             fbTxt.setTextColor(LiquidGlass.INK_PRIMARY);
             fbTxt.setTextSize(13.5f);
             fbRow.addView(fbTxt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -133,7 +149,13 @@ final class SshHostEditorDialog {
             fbSw.setChecked(autoFallback, false, false);
             fbSw.setOnCheckedChangeListener((sw, checked) -> autoFallback = checked);
             fbRow.addView(fbSw);
+            fbRow.setVisibility(preferSsh ? View.GONE : View.VISIBLE);
             card.addView(fbRow);
+
+            prefSw.setOnCheckedChangeListener((sw, checked) -> {
+                preferSsh = checked;
+                fbRow.setVisibility(checked ? View.GONE : View.VISIBLE);
+            });
         }
 
         // Quick parse card
@@ -473,6 +495,7 @@ final class SshHostEditorDialog {
         r.username = userField.getText().toString().trim();
         r.authKind = authKind;
         r.linkedDeviceId = linkedDeviceId;
+        r.preferSsh = preferSsh;
         r.autoFallback = autoFallback;
         r.pinnedFingerprintSha256 = pinnedFingerprint;
         r.startupCommand = cmdField.getText().toString().trim();

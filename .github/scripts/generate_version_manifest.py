@@ -243,23 +243,13 @@ def build_manifest(
         elif "win-x86" in lower and lower.endswith(".exe"):
             downloads["windows-x86"] = make_signed_desktop_entry("windows-x86", name, url, size, digest)
         elif "virtual-desktop-xfce-linux-amd64" in lower and lower.endswith(".deb"):
-            downloads["linux-amd64-virtual-desktop-xfce"] = {
-                "version": clean_version,
-                "tag": tag,
-                "filename": name,
-                "url": url,
-                "size": size,
-                "sha256": digest,
-            }
+            downloads["linux-amd64-virtual-desktop-xfce"] = make_signed_desktop_entry(
+                "linux-amd64-virtual-desktop-xfce", name, url, size, digest
+            )
         elif "virtual-desktop-xfce-linux-arm64" in lower and lower.endswith(".deb"):
-            downloads["linux-arm64-virtual-desktop-xfce"] = {
-                "version": clean_version,
-                "tag": tag,
-                "filename": name,
-                "url": url,
-                "size": size,
-                "sha256": digest,
-            }
+            downloads["linux-arm64-virtual-desktop-xfce"] = make_signed_desktop_entry(
+                "linux-arm64-virtual-desktop-xfce", name, url, size, digest
+            )
         elif "linux-amd64" in lower and lower.endswith(".deb"):
             downloads["linux-amd64"] = make_signed_desktop_entry("linux-amd64", name, url, size, digest)
         elif "linux-arm64" in lower and lower.endswith(".deb"):
@@ -353,6 +343,8 @@ def run_self_test() -> None:
         (art_dir / "crossdesk-macos-x64-v1.7.13-2-20261218.pkg").write_bytes(b"macos-x64-pkg")
         (art_dir / "crossdesk-win-x64-v1.7.13-2-20261218.exe").write_bytes(b"win-x64-exe")
         (art_dir / "crossdesk-win-x64-portable-v1.7.13-2-20261218.zip").write_bytes(b"win-x64-zip")
+        (art_dir / "crossdesk-win-x86-v1.7.13-2-20261218.exe").write_bytes(b"win-x86-exe")
+        (art_dir / "crossdesk-win-x86-portable-v1.7.13-2-20261218.zip").write_bytes(b"win-x86-zip")
         (art_dir / "crossdesk-linux-amd64-v1.7.13-2-20261218.deb").write_bytes(b"linux-amd64-deb")
         (art_dir / "crossdesk-linux-arm64-v1.7.13-2-20261218.deb").write_bytes(b"linux-arm64-deb")
         (art_dir / "crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.13-2-20261218.deb").write_bytes(b"linux-xfce-amd64")
@@ -381,6 +373,8 @@ def run_self_test() -> None:
             "macos-x64",
             "windows-x64",
             "windows-x64-portable",
+            "windows-x86",
+            "windows-x86-portable",
             "linux-amd64",
             "linux-arm64",
             "linux-amd64-virtual-desktop-xfce",
@@ -388,7 +382,16 @@ def run_self_test() -> None:
             "android-arm64",
             "ios-arm64",
         }
-        for signed_plat in ("macos-arm64", "macos-x64", "windows-x64", "linux-amd64", "linux-arm64"):
+        for signed_plat in (
+            "macos-arm64",
+            "macos-x64",
+            "windows-x64",
+            "windows-x86",
+            "linux-amd64",
+            "linux-arm64",
+            "linux-amd64-virtual-desktop-xfce",
+            "linux-arm64-virtual-desktop-xfce",
+        ):
             upd = manifest["downloads"][signed_plat]["update"]
             assert verify_ed25519(upd["payload"], upd["signature"], pub_hex)
         assert manifest["downloads"]["android-arm64"]["version_code"] == 16

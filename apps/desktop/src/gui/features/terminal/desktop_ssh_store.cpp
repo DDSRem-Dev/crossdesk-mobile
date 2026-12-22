@@ -70,6 +70,7 @@ void DesktopSshStore::Reload() {
         h.username = j.value("username", std::string{"root"});
         h.auth_kind = AuthFromString(j.value("authKind", std::string{"password"}));
         h.linked_device_id = j.value("linkedDeviceId", std::string{});
+        h.prefer_ssh = j.value("preferSsh", false);
         h.auto_fallback = j.value("autoFallback", true);
         h.pinned_fingerprint_sha256 = j.value("pinnedFingerprintSha256", std::string{});
         h.startup_command = j.value("startupCommand", std::string{});
@@ -135,6 +136,7 @@ void DesktopSshStore::Save() {
         {"username", h.username},
         {"authKind", AuthToString(h.auth_kind)},
         {"linkedDeviceId", h.linked_device_id},
+        {"preferSsh", h.prefer_ssh},
         {"autoFallback", h.auto_fallback},
         {"pinnedFingerprintSha256", h.pinned_fingerprint_sha256},
         {"startupCommand", h.startup_command},

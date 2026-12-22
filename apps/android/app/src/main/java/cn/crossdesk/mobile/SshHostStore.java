@@ -71,7 +71,8 @@ final class SshHostStore {
         int port = 22;
         String username = "root";
         String authKind = "password"; // password | private_key | keyboard_interactive
-        String linkedDeviceId = "";   // non-empty for per-device SSH fallback
+        String linkedDeviceId = "";   // non-empty for per-device SSH terminal channel
+        boolean preferSsh = false;    // when true, opening terminal prefers SSH over P2P
         boolean autoFallback = true;
         String pinnedFingerprintSha256 = "";
         String startupCommand = "";
@@ -102,6 +103,7 @@ final class SshHostStore {
                 j.put("username", username);
                 j.put("authKind", authKind);
                 j.put("linkedDeviceId", linkedDeviceId);
+                j.put("preferSsh", preferSsh);
                 j.put("autoFallback", autoFallback);
                 j.put("pinnedFingerprintSha256", pinnedFingerprintSha256);
                 j.put("startupCommand", startupCommand);
@@ -124,6 +126,7 @@ final class SshHostStore {
             r.username = j.optString("username", "root");
             r.authKind = j.optString("authKind", "password");
             r.linkedDeviceId = j.optString("linkedDeviceId", "");
+            r.preferSsh = j.optBoolean("preferSsh", false);
             r.autoFallback = j.optBoolean("autoFallback", true);
             r.pinnedFingerprintSha256 = j.optString("pinnedFingerprintSha256", "");
             r.startupCommand = j.optString("startupCommand", "");

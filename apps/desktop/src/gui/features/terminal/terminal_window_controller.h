@@ -24,9 +24,17 @@ class TerminalWindowController {
  public:
   using SendP2pFrameFn = std::function<void(const std::vector<char>&)>;
   using SendP2pOobSignalFn = std::function<void(uint16_t term_num, int32_t signal_code)>;
+  using StartHeadlessP2pFn = std::function<bool(const std::string& device_id)>;
+  using LookupSessionFn =
+      std::function<std::shared_ptr<gui_detail::RemoteSession>(const std::string& device_id)>;
+  using CloseHeadlessP2pFn = std::function<void(const std::string& device_id)>;
 
   explicit TerminalWindowController(std::filesystem::path config_dir);
   ~TerminalWindowController();
+
+  void SetHeadlessP2pHandlers(StartHeadlessP2pFn start_fn,
+                              LookupSessionFn lookup_fn,
+                              CloseHeadlessP2pFn close_fn);
 
   void Show(bool focus_hosts = false);
   bool Visible() const;
@@ -56,10 +64,23 @@ class TerminalWindowController {
   void RenderActiveGrid(bool force = false);
   void OpenSshHostRecord(const DesktopSshHost& record);
   void ShowToast(const std::string& msg);
+  void TickPendingHeadlessP2p();
+
+  struct PendingHeadlessP2p {
+    std::string device_id;
+    std::string device_name;
+    std::chrono::steady_clock::time_point deadline{};
+    std::chrono::steady_clock::time_point host_info_deadline{};
+  };
 
   DesktopSshStore store_;
   ssh_term::TerminalSessionManager mgr_;
   slint::ComponentHandle<ui::TerminalWindow> window_ = ui::TerminalWindow::create();
+
+  StartHeadlessP2pFn start_headless_p2p_;
+  LookupSessionFn lookup_session_;
+  CloseHeadlessP2pFn close_headless_p2p_;
+  std::optional<PendingHeadlessP2p> pending_headless_;
 
   std::mutex ui_tasks_mutex_;
   std::deque<std::function<void()>> ui_tasks_;
