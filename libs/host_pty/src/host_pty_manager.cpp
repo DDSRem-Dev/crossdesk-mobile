@@ -46,8 +46,10 @@ struct HostPtyManager::PtySession {
   uint64_t total_written = 0;     // Stream offset after delta_ring.back()
 
   std::map<std::string, ViewerAttachment> viewers;
+  std::vector<std::string> pending_osc_clips;
   std::atomic<bool> alive{false};
   std::atomic<bool> stop_requested{false};
+  std::mutex stop_mutex;
   std::thread reader_thread;
 
 #if defined(_WIN32)
@@ -61,13 +63,45 @@ struct HostPtyManager::PtySession {
   pid_t child_pid = -1;
 #endif
 
-  ~PtySession() {
+  void StopAndJoin() {
     stop_requested.store(true);
+    std::thread to_join;
+    {
+      std::lock_guard<std::mutex> lock(stop_mutex);
 #if defined(_WIN32)
-    if (hpc) {
-      ClosePseudoConsole(hpc);
-      hpc = nullptr;
+      // Close the pseudo console and terminate the child first so any blocking
+      // ReadFile() on out_read unblocks cleanly before we join reader_thread.
+      if (hpc) {
+        ClosePseudoConsole(hpc);
+        hpc = nullptr;
+      }
+      if (proc_handle != INVALID_HANDLE_VALUE) {
+        TerminateProcess(proc_handle, 0);
+      }
+#elif defined(CROSSDESK_HAS_POSIX_PTY)
+      if (child_pid > 0) {
+        kill(-child_pid, SIGHUP);
+      }
+#endif
+      if (reader_thread.joinable()) {
+        if (reader_thread.get_id() == std::this_thread::get_id()) {
+          reader_thread.detach();
+        } else {
+          to_join = std::move(reader_thread);
+        }
+      }
     }
+    if (to_join.joinable()) {
+      to_join.join();
+    }
+
+    // Reader thread has exited (or detached); safe to close OS handles and
+    // detach VT callbacks without racing against poll()/read()/ReadFile().
+    std::lock_guard<std::mutex> lock(stop_mutex);
+    if (vt) {
+      vt->SetCallbacks(nullptr, nullptr, nullptr, nullptr);
+    }
+#if defined(_WIN32)
     if (in_write != INVALID_HANDLE_VALUE) {
       CloseHandle(in_write);
       in_write = INVALID_HANDLE_VALUE;
@@ -77,30 +111,26 @@ struct HostPtyManager::PtySession {
       out_read = INVALID_HANDLE_VALUE;
     }
     if (proc_handle != INVALID_HANDLE_VALUE) {
-      TerminateProcess(proc_handle, 0);
       CloseHandle(proc_handle);
       proc_handle = INVALID_HANDLE_VALUE;
     }
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
-    if (child_pid > 0) {
-      kill(-child_pid, SIGHUP);
-    }
     if (master_fd >= 0) {
       close(master_fd);
       master_fd = -1;
     }
-#endif
-    if (reader_thread.joinable()) {
-      reader_thread.join();
-    }
-#if defined(CROSSDESK_HAS_POSIX_PTY)
     if (child_pid > 0) {
       int status = 0;
-      waitpid(child_pid, &status, WNOHANG);
+      if (waitpid(child_pid, &status, WNOHANG) == 0) {
+        kill(-child_pid, SIGKILL);
+        waitpid(child_pid, &status, WNOHANG);
+      }
       child_pid = -1;
     }
 #endif
   }
+
+  ~PtySession() { StopAndJoin(); }
 
   bool WriteInput(const char* data, std::size_t len) {
     if (!data || len == 0 || !alive.load()) return false;
@@ -358,6 +388,12 @@ void HostPtyManager::EmitFrame(const std::string& viewer_id,
   }
 }
 
+void HostPtyManager::EmitFrames(const std::vector<PendingFrame>& frames) {
+  for (const auto& item : frames) {
+    EmitFrame(item.viewer_id, item.frame);
+  }
+}
+
 void HostPtyManager::EmitError(const std::string& viewer_id, uint16_t term_num,
                                const std::string& msg) {
   terminal_wire::Frame f;
@@ -437,62 +473,58 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
     if (active >= kMaxActiveSessions) {
       ack.ok = false;
       ack.error = "Maximum concurrent terminal sessions reached";
-      terminal_wire::Frame resp;
-      resp.opcode = terminal_wire::Opcode::OpenAck;
-      resp.payload = terminal_wire::EncodeOpenAck(ack);
-      EmitFrame(viewer_id, resp);
-      return;
+    } else {
+      session = std::make_shared<PtySession>();
+      const uint16_t num = next_term_num_++;
+      if (next_term_num_ == 0) next_term_num_ = 1;
+      session->summary.term_num = num;
+      session->summary.term_id = "term-" + std::to_string(next_id_seq_++);
+
+      std::string spawn_err;
+      if (!SpawnHostPty(*session, *req, spawn_err)) {
+        session.reset();
+        ack.ok = false;
+        ack.error = spawn_err;
+      } else {
+        ViewerAttachment att;
+        att.viewer_id = viewer_id;
+        att.sent_offset = 0;
+        att.acked_offset = 0;
+        att.window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
+        session->viewers[viewer_id] = att;
+
+        sessions_[num] = session;
+        ack.ok = true;
+        ack.summary = session->summary;
+      }
     }
+  }
 
-    session = std::make_shared<PtySession>();
-    const uint16_t num = next_term_num_++;
-    if (next_term_num_ == 0) next_term_num_ = 1;
-    session->summary.term_num = num;
-    session->summary.term_id = "term-" + std::to_string(next_id_seq_++);
-
-    std::string spawn_err;
-    if (!SpawnHostPty(*session, *req, spawn_err)) {
-      ack.ok = false;
-      ack.error = spawn_err;
-      terminal_wire::Frame resp;
-      resp.opcode = terminal_wire::Opcode::OpenAck;
-      resp.payload = terminal_wire::EncodeOpenAck(ack);
-      EmitFrame(viewer_id, resp);
-      return;
-    }
-
-    ViewerAttachment att;
-    att.viewer_id = viewer_id;
-    att.sent_offset = 0;
-    att.acked_offset = 0;
-    att.window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
-    session->viewers[viewer_id] = att;
-
-    sessions_[num] = session;
-    ack.ok = true;
-    ack.summary = session->summary;
+  if (!ack.ok || !session) {
+    terminal_wire::Frame resp;
+    resp.opcode = terminal_wire::Opcode::OpenAck;
+    resp.payload = terminal_wire::EncodeOpenAck(ack);
+    EmitFrame(viewer_id, resp);
+    return;
   }
 
   // Wire OSC clipboard & title updates from the host-side VT mirror.
+  // vt->Feed() is only ever invoked while holding session->io_mutex inside
+  // ReaderLoop, so these callbacks mutate session state directly without
+  // re-locking io_mutex and capture a non-owning raw pointer to avoid a
+  // shared_ptr reference cycle (session -> vt -> callback -> session).
+  PtySession* raw_session = session.get();
   session->vt->SetCallbacks(
       nullptr,
-      [this, session](std::string_view clip) {
-        std::vector<std::string> targets;
-        uint16_t tnum = 0;
-        {
-          std::lock_guard<std::mutex> lock(session->io_mutex);
-          tnum = session->summary.term_num;
-          for (const auto& [vid, _] : session->viewers) targets.push_back(vid);
+      [raw_session](std::string_view clip) {
+        if (!clip.empty()) {
+          raw_session->pending_osc_clips.emplace_back(clip.data(), clip.size());
         }
-        terminal_wire::Frame f;
-        f.opcode = terminal_wire::Opcode::OscClipboard;
-        f.term_num = tnum;
-        f.payload.assign(clip.data(), clip.size());
-        for (const auto& vid : targets) EmitFrame(vid, f);
       },
-      [session](std::string_view new_title) {
-        std::lock_guard<std::mutex> lock(session->io_mutex);
-        if (!new_title.empty()) session->summary.title.assign(new_title.data(), new_title.size());
+      [raw_session](std::string_view new_title) {
+        if (!new_title.empty()) {
+          raw_session->summary.title.assign(new_title.data(), new_title.size());
+        }
       },
       nullptr);
 
@@ -591,12 +623,16 @@ void HostPtyManager::HandleWindowAck(const std::string& viewer_id,
     session = FindByNumLocked(frame.term_num);
   }
   if (!session) return;
-  std::lock_guard<std::mutex> lock(session->io_mutex);
-  auto it = session->viewers.find(viewer_id);
-  if (it == session->viewers.end()) return;
-  it->second.acked_offset = std::max(it->second.acked_offset, ack->consumed_offset);
-  it->second.window_bytes = std::max<uint32_t>(ack->window_bytes, 16 * 1024);
-  FlushViewerOutputLocked(*session, it->second);
+  std::vector<PendingFrame> out_frames;
+  {
+    std::lock_guard<std::mutex> lock(session->io_mutex);
+    auto it = session->viewers.find(viewer_id);
+    if (it == session->viewers.end()) return;
+    it->second.acked_offset = std::max(it->second.acked_offset, ack->consumed_offset);
+    it->second.window_bytes = std::max<uint32_t>(ack->window_bytes, 16 * 1024);
+    FlushViewerOutputLocked(*session, it->second, out_frames);
+  }
+  EmitFrames(out_frames);
 }
 
 void HostPtyManager::HandleResize(const std::string&, const terminal_wire::Frame& frame) {
@@ -641,8 +677,7 @@ void HostPtyManager::HandleClose(const std::string& viewer_id, uint16_t term_num
     }
   }
   if (removed) {
-    removed->stop_requested.store(true);
-    removed->SendSignal(static_cast<int32_t>(terminal_wire::SignalCode::Hup));
+    removed->StopAndJoin();
   }
   HandleListReq(viewer_id);
 }
@@ -666,7 +701,7 @@ void HostPtyManager::OnViewerDisconnected(const std::string& viewer_id) {
     }
   }
   for (auto& s : non_persistent_to_close) {
-    s->stop_requested.store(true);
+    s->StopAndJoin();
   }
 }
 
@@ -689,11 +724,12 @@ void HostPtyManager::ShutdownAll() {
     all.swap(sessions_);
   }
   for (auto& [_, s] : all) {
-    s->stop_requested.store(true);
+    s->StopAndJoin();
   }
 }
 
-void HostPtyManager::FlushViewerOutputLocked(PtySession& session, ViewerAttachment& att) {
+void HostPtyManager::FlushViewerOutputLocked(PtySession& session, ViewerAttachment& att,
+                                             std::vector<PendingFrame>& out_frames) {
   constexpr std::size_t kMaxChunk = 16 * 1024;
   while (att.sent_offset < session.total_written) {
     const uint64_t in_flight =
@@ -709,7 +745,7 @@ void HostPtyManager::FlushViewerOutputLocked(PtySession& session, ViewerAttachme
       f.term_num = session.summary.term_num;
       f.stream_offset = att.sent_offset;
       f.payload = snap;
-      EmitFrame(att.viewer_id, f);
+      out_frames.push_back(PendingFrame{att.viewer_id, std::move(f)});
       break;
     }
 
@@ -731,7 +767,7 @@ void HostPtyManager::FlushViewerOutputLocked(PtySession& session, ViewerAttachme
     f.term_num = session.summary.term_num;
     f.stream_offset = att.sent_offset;
     f.payload = std::move(payload);
-    EmitFrame(att.viewer_id, f);
+    out_frames.push_back(PendingFrame{att.viewer_id, std::move(f)});
   }
 }
 
@@ -787,21 +823,40 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
 #endif
 
     if (n > 0) {
-      std::lock_guard<std::mutex> lock(session->io_mutex);
-      if (session->vt) {
-        session->vt->Feed(std::string_view(buf, static_cast<std::size_t>(n)));
+      std::vector<PendingFrame> out_frames;
+      {
+        std::lock_guard<std::mutex> lock(session->io_mutex);
+        if (session->vt) {
+          session->vt->Feed(std::string_view(buf, static_cast<std::size_t>(n)));
+        }
+        if (!session->pending_osc_clips.empty()) {
+          const uint16_t tnum = session->summary.term_num;
+          for (const auto& clip : session->pending_osc_clips) {
+            for (const auto& [vid, _] : session->viewers) {
+              terminal_wire::Frame f;
+              f.opcode = terminal_wire::Opcode::OscClipboard;
+              f.term_num = tnum;
+              f.payload = clip;
+              out_frames.push_back(PendingFrame{vid, std::move(f)});
+            }
+          }
+          session->pending_osc_clips.clear();
+        }
+        session->delta_ring.insert(session->delta_ring.end(), buf, buf + n);
+        session->total_written += static_cast<uint64_t>(n);
+        session->summary.stream_offset = session->total_written;
+        while (session->delta_ring.size() > kDeltaRingCapacity) {
+          const std::size_t drop = session->delta_ring.size() - kDeltaRingCapacity;
+          session->delta_ring.erase(session->delta_ring.begin(),
+                                    session->delta_ring.begin() + static_cast<std::ptrdiff_t>(drop));
+          session->ring_base_offset += drop;
+        }
+        for (auto& [_, att] : session->viewers) {
+          FlushViewerOutputLocked(*session, att, out_frames);
+        }
       }
-      session->delta_ring.insert(session->delta_ring.end(), buf, buf + n);
-      session->total_written += static_cast<uint64_t>(n);
-      session->summary.stream_offset = session->total_written;
-      while (session->delta_ring.size() > kDeltaRingCapacity) {
-        const std::size_t drop = session->delta_ring.size() - kDeltaRingCapacity;
-        session->delta_ring.erase(session->delta_ring.begin(),
-                                  session->delta_ring.begin() + static_cast<std::ptrdiff_t>(drop));
-        session->ring_base_offset += drop;
-      }
-      for (auto& [_, att] : session->viewers) {
-        FlushViewerOutputLocked(*session, att);
+      if (!session->stop_requested.load()) {
+        EmitFrames(out_frames);
       }
     }
   }
@@ -816,27 +871,43 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
     tnum = session->summary.term_num;
     for (const auto& [vid, _] : session->viewers) notify_viewers.push_back(vid);
   }
-  terminal_wire::Frame ex;
-  ex.opcode = terminal_wire::Opcode::Exited;
-  ex.term_num = tnum;
-  ex.payload = terminal_wire::EncodeExited(exit_code, exit_reason);
-  for (const auto& vid : notify_viewers) {
-    EmitFrame(vid, ex);
-  }
+  if (!session->stop_requested.load()) {
+    terminal_wire::Frame ex;
+    ex.opcode = terminal_wire::Opcode::Exited;
+    ex.term_num = tnum;
+    ex.payload = terminal_wire::EncodeExited(exit_code, exit_reason);
+    for (const auto& vid : notify_viewers) {
+      EmitFrame(vid, ex);
+    }
 
-  std::lock_guard<std::mutex> lock(mutex_);
-  PruneTombstonesLocked();
+    std::vector<std::shared_ptr<PtySession>> pruned;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      pruned = PruneTombstonesLocked();
+    }
+    for (auto& old : pruned) {
+      if (old.get() != session.get()) {
+        old->StopAndJoin();
+      }
+    }
+  }
 }
 
-void HostPtyManager::PruneTombstonesLocked() {
+std::vector<std::shared_ptr<HostPtyManager::PtySession>> HostPtyManager::PruneTombstonesLocked() {
   std::vector<uint16_t> exited_nums;
   for (const auto& [num, s] : sessions_) {
     if (!s->alive.load()) exited_nums.push_back(num);
   }
+  std::vector<std::shared_ptr<PtySession>> pruned;
   while (exited_nums.size() > kMaxExitedTombstones) {
-    sessions_.erase(exited_nums.front());
+    auto it = sessions_.find(exited_nums.front());
+    if (it != sessions_.end()) {
+      pruned.push_back(std::move(it->second));
+      sessions_.erase(it);
+    }
     exited_nums.erase(exited_nums.begin());
   }
+  return pruned;
 }
 
 std::shared_ptr<HostPtyManager::PtySession> HostPtyManager::FindByNumLocked(

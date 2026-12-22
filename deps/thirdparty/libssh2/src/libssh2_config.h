@@ -11,7 +11,6 @@
 #if defined(_WIN32)
 #define HAVE_SELECT 1
 #define HAVE_SNPRINTF 1
-#define HAVE_FIONBIO 1
 #if defined(_MSC_VER)
 #define HAVE_INTTYPES_H 1
 #define HAVE_STRTOLL 1

@@ -349,6 +349,8 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
       std::function<void(const TerminalTabInfo&)> updated_cb;
       std::function<void(int32_t)> dirty_cb;
       int32_t tid = 0;
+      const bool should_reset_vt = ack->ok && ack->hydrate_mode == "vt_snapshot";
+      const bool should_feed_vt = ack->ok && !ack->data.empty();
       {
         std::lock_guard<std::mutex> lock(mutex_);
         tid = tab->info.tab_id;
@@ -360,12 +362,6 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
                                                              : TerminalTabState::Connected;
           tab->info.exit_code = ack->summary.exit_code;
           if (!ack->summary.title.empty()) tab->info.title = ack->summary.title;
-          if (ack->hydrate_mode == "vt_snapshot") {
-            tab->vt->Reset();
-          }
-          if (!ack->data.empty()) {
-            tab->vt->Feed(ack->data);
-          }
         } else {
           tab->info.state = TerminalTabState::Disconnected;
           tab->info.last_error = ack->error;
@@ -373,6 +369,14 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
         snap = tab->info;
         updated_cb = callbacks_.on_tab_updated;
         dirty_cb = callbacks_.on_grid_dirty;
+      }
+      // Feed VT outside mutex_ so OSC title/clipboard/DSR callbacks can safely
+      // acquire mutex_ without re-entrant deadlocking.
+      if (should_reset_vt) {
+        tab->vt->Reset();
+      }
+      if (should_feed_vt) {
+        tab->vt->Feed(ack->data);
       }
       if (dirty_cb && ack->ok) dirty_cb(tid);
       if (updated_cb) updated_cb(snap);

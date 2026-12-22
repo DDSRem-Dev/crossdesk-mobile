@@ -210,7 +210,16 @@ void TestP2pPersistentPtyLoopback() {
   }
 
   // Open real host PTY tab
-  const int32_t tab1 = client.OpenP2pTab("TestShell", "/bin/sh", "", 80, 24, true);
+#if defined(_WIN32)
+  const std::string test_shell = "cmd.exe";
+  const std::string test_cmd = "echo HELLO_CROSSDESK_PTY\r\n";
+  const int pty_timeout_ms = 5000;
+#else
+  const std::string test_shell = "/bin/sh";
+  const std::string test_cmd = "echo HELLO_CROSSDESK_PTY\n";
+  const int pty_timeout_ms = 3000;
+#endif
+  const int32_t tab1 = client.OpenP2pTab("TestShell", test_shell, "", 80, 24, true);
   Check(tab1 > 0, "OpenP2pTab returns valid tab_id");
 
   auto wait_for_text = [&](int32_t tid, const std::string& needle, int timeout_ms) {
@@ -223,8 +232,9 @@ void TestP2pPersistentPtyLoopback() {
     return false;
   };
 
-  client.SendText(tab1, "echo HELLO_CROSSDESK_PTY\n");
-  Check(wait_for_text(tab1, "HELLO_CROSSDESK_PTY", 3000), "Live P2P PTY echoes command output");
+  client.SendText(tab1, test_cmd);
+  Check(wait_for_text(tab1, "HELLO_CROSSDESK_PTY", pty_timeout_ms),
+        "Live P2P PTY echoes command output");
 
   const auto info1 = client.GetTabInfo(tab1);
   Check(info1.has_value() && info1->state == TerminalTabState::Connected && info1->remote_term_num > 0,

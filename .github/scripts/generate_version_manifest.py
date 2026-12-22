@@ -136,6 +136,29 @@ def read_mobile_versions(repo_root: Path) -> dict[str, str | int]:
     return parsed
 
 
+def format_release_notes_for_desktop(raw_markdown: str) -> str:
+    """Format CHANGELOG markdown so Slint's release_notes_text renders headings cleanly.
+
+    Desktop's release_notes_text::Parse() strips ATX '#...' heading lines because
+    the update dialog already shows the release title. Converting subheadings
+    ('### Added', '#### ...') to bold lines ('**Added**') preserves clear section
+    headers across both existing and new desktop installs.
+    """
+    lines: list[str] = []
+    for raw_line in raw_markdown.splitlines():
+        line = raw_line.rstrip()
+        m = re.match(r"^#{2,6}\s+(.*)$", line)
+        if m:
+            heading = m.group(1).strip()
+            if heading:
+                if lines and lines[-1] != "":
+                    lines.append("")
+                lines.append(f"**{heading}**")
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
 def read_changelog_release_notes(repo_root: Path, tag: str, base_version: str) -> str:
     """Extract release notes for the given tag/version from CHANGELOG.md."""
     changelog_path = repo_root / "CHANGELOG.md"
@@ -155,7 +178,7 @@ def read_changelog_release_notes(repo_root: Path, tag: str, base_version: str) -
         )
         match = pattern.search(text)
         if match:
-            body = match.group(1).strip()
+            body = format_release_notes_for_desktop(match.group(1).strip())
             if body:
                 return body
     return ""
@@ -352,6 +375,8 @@ def run_self_test() -> None:
         (art_dir / "crossdesk-mobile-android-arm64-v1.7.13-2-20261218.apk").write_bytes(b"android-apk")
         (art_dir / "crossdesk-mobile-ios-arm64-unsigned-v1.7.13-2-20261218.ipa").write_bytes(b"ios-ipa")
 
+        formatted = format_release_notes_for_desktop("### Added\n- Synced upstream improvements\n- Fixed update dialog layout")
+        assert formatted.startswith("**Added**\n- Synced upstream improvements")
         manifest = build_manifest(
             artifacts_dir=art_dir,
             tag="v1.7.13.2",
@@ -362,11 +387,12 @@ def run_self_test() -> None:
             version_name="1.7.13",
             android_version_code=16,
             ios_build=17,
-            release_notes="- Synced upstream improvements\n- Fixed update dialog layout",
+            release_notes=formatted,
         )
         assert manifest["latest_version"] == "1.7.13-2-20261218"
         assert manifest["patch"] == 2
         assert manifest["releaseDate"] == "2026-12-18"
+        assert "**Added**" in manifest["releaseNotes"]
         assert "Fixed update dialog layout" in manifest["releaseNotes"]
         assert set(manifest["downloads"].keys()) == {
             "macos-arm64",

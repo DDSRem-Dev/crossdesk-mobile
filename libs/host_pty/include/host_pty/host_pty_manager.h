@@ -59,6 +59,10 @@ class HostPtyManager {
 
  private:
   struct PtySession;
+  struct PendingFrame {
+    std::string viewer_id;
+    terminal_wire::Frame frame;
+  };
   struct ViewerAttachment {
     std::string viewer_id;
     uint64_t sent_offset = 0;
@@ -79,10 +83,12 @@ class HostPtyManager {
   void HandleClose(const std::string& viewer_id, uint16_t term_num);
 
   void EmitFrame(const std::string& viewer_id, const terminal_wire::Frame& frame);
+  void EmitFrames(const std::vector<PendingFrame>& frames);
   void EmitError(const std::string& viewer_id, uint16_t term_num, const std::string& msg);
   void ReaderLoop(std::shared_ptr<PtySession> session);
-  void FlushViewerOutputLocked(PtySession& session, ViewerAttachment& att);
-  void PruneTombstonesLocked();
+  void FlushViewerOutputLocked(PtySession& session, ViewerAttachment& att,
+                               std::vector<PendingFrame>& out_frames);
+  std::vector<std::shared_ptr<PtySession>> PruneTombstonesLocked();
   std::shared_ptr<PtySession> FindByNumLocked(uint16_t term_num) const;
   std::shared_ptr<PtySession> FindByIdLocked(const std::string& term_id) const;
 
