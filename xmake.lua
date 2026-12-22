@@ -74,6 +74,18 @@ end
 
 local wire_dir = path.join(source_dir, "libs/wire")
 local uu_dir = path.join(source_dir, "libs/uu_session")
+local ssh_term_dir = path.join(source_dir, "libs/ssh_terminal")
+local host_pty_dir = path.join(source_dir, "libs/host_pty")
+
+-- Always make pure-C99 libvterm available across all platforms (desktop, iOS, tests).
+includes(path.join(source_dir, "deps/thirdparty/libvterm"))
+
+-- Desktop (options.lua) and iOS (below) already pin openssl3 3.3.2; standalone host
+-- C++ unit-test builds resolve system/xrepo openssl3 for libssh2 without rebuilding desktop deps.
+if not build_desktop and not is_plat("iphoneos") then
+    add_requires("openssl3")
+end
+includes(path.join(source_dir, "deps/thirdparty/libssh2"))
 
 target("crossdesk_wire")
     set_kind("static")
@@ -94,6 +106,49 @@ target("uu_session")
     add_headerfiles(path.join(uu_dir, "include/(uu_session/*.h)"))
     add_includedirs(path.join(uu_dir, "include"), {public = true})
 target_end()
+
+target("crossdesk_ssh_terminal")
+    set_kind("static")
+    set_languages("c++17")
+    add_deps("crossdesk_wire", "crossdesk_vterm", "crossdesk_ssh2")
+    add_packages("nlohmann_json", "openssl3", {public = true})
+    if is_plat("windows") then
+        add_defines("_CRT_SECURE_NO_WARNINGS", "WIN32_LEAN_AND_MEAN", "NOMINMAX")
+        add_cxflags("/wd4267", "/wd4244", "/wd4100", "/wd4996")
+    else
+        add_cxflags("-fPIC")
+    end
+    add_files(path.join(ssh_term_dir, "src/*.cpp"))
+    add_headerfiles(path.join(ssh_term_dir, "include/(ssh_terminal/*.h)"))
+    add_includedirs(path.join(ssh_term_dir, "include"), {public = true})
+target_end()
+
+target("crossdesk_host_pty")
+    set_kind("static")
+    set_languages("c++17")
+    add_deps("crossdesk_wire", "crossdesk_ssh_terminal")
+    if is_plat("linux") then
+        add_syslinks("util", {public = true})
+    end
+    if is_plat("windows") then
+        add_defines("_CRT_SECURE_NO_WARNINGS", "WIN32_LEAN_AND_MEAN", "NOMINMAX")
+        add_cxflags("/wd4267", "/wd4244", "/wd4100", "/wd4996")
+    else
+        add_cxflags("-fPIC")
+    end
+    add_files(path.join(host_pty_dir, "src/*.cpp"))
+    add_headerfiles(path.join(host_pty_dir, "include/(host_pty/*.h)"))
+    add_includedirs(path.join(host_pty_dir, "include"), {public = true})
+target_end()
+
+if os.isdir(path.join(ssh_term_dir, "tests")) then
+    target("ssh_terminal_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_ssh_terminal", "crossdesk_host_pty")
+        add_files(path.join(ssh_term_dir, "tests/ssh_terminal_test.cpp"))
+    target_end()
+end
 
 if os.isdir(path.join(uu_dir, "tests")) then
     target("uu_session_test")

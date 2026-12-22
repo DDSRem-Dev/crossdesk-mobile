@@ -173,6 +173,10 @@ typedef struct {
     didReceiveExtendedHostCapabilities:(BOOL)supportsFileBrowser
                          preciseWheel:(BOOL)supportsPreciseWheel;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveRemoteTerminalSupported:(BOOL)supported;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveTerminalFrame:(NSData *)frame;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveFileBrowserEvent:(NSData *)eventJSON;
 @end
 
@@ -287,6 +291,8 @@ typedef struct {
                       lock:(BOOL)lock
            blockLocalInput:(BOOL)blockLocalInput
                  requestID:(uint32_t)requestID;
+- (void)sendTerminalFrame:(NSData *)frame;
+- (void)sendTerminalOobSignal:(int32_t)signalCode termNum:(uint16_t)termNum;
 
 @end
 

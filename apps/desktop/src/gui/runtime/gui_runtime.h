@@ -40,6 +40,7 @@ namespace crossdesk::unlock { struct HostExchange; }
 #include "runtime/peer_transport.h"
 #include "runtime/roughtime.h"
 #include "runtime/privacy_session_policy.h"
+#include "runtime/terminal_runtime.h"
 #include "runtime/trusted_devices.h"
 #ifdef __APPLE__
 #include "platform/macos/gui/runtime/mac_permission_migration.h"
@@ -547,6 +548,7 @@ class GuiRuntime : protected gui_detail::GuiState {
   RemoteDisplaySettingsStore remote_display_settings_;
   KeyboardController keyboard_;
   RemoteInputDispatcher remote_input_;
+  TerminalRuntime terminal_runtime_;
   std::shared_ptr<PeerEventHandler> peer_events_;
   // Wakes the UI thread so a decoded frame is presented immediately instead of
   // waiting for the next fallback timer tick. Set once by the application shell

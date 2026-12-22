@@ -20,6 +20,7 @@ struct UuNavAndControlCenterOverlay: View {
     let onOpenVkPlanLibrary: () -> Void
     let onOpenVkCanvasEditor: () -> Void
     let onOpenFileTransfer: () -> Void
+    let onOpenRemoteTerminal: () -> Void
     let onOpenOnboardingGuide: () -> Void
     let onOpenManualClipboard: () -> Void
 
@@ -414,6 +415,15 @@ struct UuNavAndControlCenterOverlay: View {
                     quickTile(title: "仅观看", icon: "uu_ic_view_only", tint: .white, active: session.viewOnly) {
                         session.viewOnly.toggle()
                         controller.syncSettingsFromPrefs()
+                    }
+                    quickTile(
+                        title: session.supportsRemoteTerminal ? "远程终端" : "SSH 终端",
+                        icon: "uu_ic_system_ops",
+                        tint: session.supportsRemoteTerminal ? LGColors.emerald : LGColors.cyan,
+                        active: !UuTerminalController.shared.tabs.isEmpty
+                    ) {
+                        closeControlCenter()
+                        onOpenRemoteTerminal()
                     }
                     quickTile(
                         title: "小窗模式",
@@ -952,6 +962,15 @@ struct UuNavAndControlCenterOverlay: View {
                 navRow(icon: "uu_ic_file_transfer", title: "文件传输", detail: "双向收发 · 下载") {
                     closeControlCenter()
                     onOpenFileTransfer()
+                }
+                Divider().overlay(UuColors.dividerDark)
+                navRow(
+                    icon: "uu_ic_system_ops",
+                    title: "远程终端",
+                    detail: session.supportsRemoteTerminal ? "免 SSH P2P 持久化" : "SSH 备用回退"
+                ) {
+                    closeControlCenter()
+                    onOpenRemoteTerminal()
                 }
                 Divider().overlay(UuColors.dividerDark)
                 navRow(icon: "uu_ic_network", title: "网络状态", detail: RemoteNetworkSnapshot.latency(session.networkSnapshot.rttMilliseconds)) {

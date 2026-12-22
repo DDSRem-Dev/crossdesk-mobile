@@ -99,7 +99,8 @@ final class NativeSession implements AutoCloseable {
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
-    private volatile boolean supportsFileBrowser, supportsPrivacyScreen, supportsVideoSettings, supportsHighFrameRate, supportsPreciseWheel;
+    private volatile boolean supportsFileBrowser, supportsPrivacyScreen, supportsVideoSettings, supportsHighFrameRate, supportsPreciseWheel, supportsRemoteTerminal;
+    private volatile java.util.function.Consumer<byte[]> terminalFrameListener;
     private volatile boolean prefersImeKeys;
     private volatile String hostPlatformName = "unknown";
     private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
@@ -494,6 +495,14 @@ final class NativeSession implements AutoCloseable {
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
     @SuppressWarnings("unused") private void onNativeEvent(int type, byte[] bytes) {
         execute(() -> {
+            if (type == 17) {
+                java.util.function.Consumer<byte[]> cb = terminalFrameListener;
+                if (cb != null && bytes != null && bytes.length > 0) {
+                    byte[] copy = java.util.Arrays.copyOf(bytes, bytes.length);
+                    ui(() -> cb.accept(copy));
+                }
+                return;
+            }
             if (type == 14) {
                 if (connected) nFileBrowser(handle, bytes, true, supportsFileBrowser && !viewOnly);
                 return;
@@ -604,6 +613,7 @@ final class NativeSession implements AutoCloseable {
                         supportsVideoSettings = info.optBoolean("supports_video_settings", false);
                         supportsHighFrameRate = info.optBoolean("supports_high_frame_rate", false);
                         supportsPreciseWheel = info.optBoolean("supports_precise_wheel", true);
+                        supportsRemoteTerminal = info.optBoolean("supports_remote_terminal", false);
                         hostPlatformName = platform != null && !platform.isEmpty() ? platform : "unknown";
                         if ("linux".equals(platform)) {
                             // Linux hosts predating the backend hint use the X11 wheel convention here.
@@ -758,6 +768,23 @@ final class NativeSession implements AutoCloseable {
     public boolean supportsVideoSettings() { return supportsVideoSettings; }
     public boolean supportsHighFrameRate() { return supportsHighFrameRate; }
     public boolean supportsPreciseWheel() { return supportsPreciseWheel; }
+    public boolean supportsRemoteTerminal() { return supportsRemoteTerminal; }
+    public void setTerminalFrameListener(java.util.function.Consumer<byte[]> listener) {
+        this.terminalFrameListener = listener;
+    }
+    public void sendTerminalFrame(byte[] frame) {
+        if (viewOnly || closed || !connected || frame == null || frame.length == 0) return;
+        byte[] owned = java.util.Arrays.copyOf(frame, frame.length);
+        execute(() -> {
+            if (connected && !viewOnly && handle != 0) nSendTerminalFrame(handle, owned);
+        });
+    }
+    public void sendTerminalOobSignal(int termNum, int signalCode) {
+        if (viewOnly || closed || !connected) return;
+        execute(() -> {
+            if (connected && !viewOnly && handle != 0) nSendTerminalOobSignal(handle, termNum, signalCode);
+        });
+    }
     public String hostPlatformName() { return hostPlatformName; }
     public boolean isConnected() { return connected && !closed; }
     public boolean supportsMicrophoneSharing() { return supportsMicrophone; }
@@ -1010,5 +1037,7 @@ final class NativeSession implements AutoCloseable {
     private static native boolean nRefreshWaitingVideo(long handle);
     private static native void nSurface(long handle, Surface surface);
     private static native void nVerifySignaling(long handle, boolean afterBackground);
+    private static native boolean nSendTerminalFrame(long handle, byte[] frame);
+    private static native boolean nSendTerminalOobSignal(long handle, int termNum, int signalCode);
     private static native void nDestroy(long handle);
 }

@@ -1330,6 +1330,7 @@ export component StreamWindow inherits Window {
     callback toggle-clipboard;
     callback toggle-microphone;
     callback select-file;
+    callback open-terminal;
     callback close-file-transfer;
     callback toggle-stats;
     callback toggle-fullscreen;
@@ -2108,7 +2109,7 @@ export component StreamWindow inherits Window {
                         : max(self.height, root.immersive-control-pos-y), parent.height - self.height)
                     : min(max(0px, root.control-pos-y), parent.height - self.height);
                 width: root.control-visual-expanded
-                    ? min(80px + 7 * root.control-button-step + root.control-shortcut-width
+                    ? min(80px + 8 * root.control-button-step + root.control-shortcut-width
                         + root.control-privacy-width + root.control-game-width + root.control-microphone-width + root.control-minimize-width
                         + root.control-disconnect-gap, parent.width)
                     : root.control-toolbar-height;
@@ -2232,12 +2233,22 @@ export component StreamWindow inherits Window {
                     icon: FontAwesomeIcons.folder-open; tooltip: StreamStrings.select-file;
                     clicked => { root.close-control-menus(); root.select-file(); }
                 }
+                terminal-button := ControlBarButton {
+                    reveal-progress: root.control-content-progress;
+                    visible: root.control-content-visible;
+                    action-enabled: root.control-expanded && !root.view-only;
+                    muted: root.view-only;
+                    x: file-button.x + root.control-button-step;
+                    y: (parent.height - self.height) / 2;
+                    icon: "\u{f120}"; tooltip: "远程终端 (P2P / SSH)";
+                    clicked => { root.close-control-menus(); root.open-terminal(); }
+                }
                 clipboard-button := ControlBarButton {
                     reveal-progress: root.control-content-progress;
                     visible: root.control-content-visible;
                     action-enabled: root.control-expanded && !root.view-only && root.clipboard-globally-enabled;
                     muted: root.view-only || !root.clipboard-globally-enabled;
-                    x: file-button.x + root.control-button-step;
+                    x: terminal-button.x + root.control-button-step;
                     y: (parent.height - self.height) / 2;
                     icon: FontAwesomeIcons.clipboard; slashed: !root.clipboard-globally-enabled || !root.clipboard-enabled;
                     danger: root.clipboard-save-error != "";

@@ -179,6 +179,35 @@ def build_manifest(
     release_url = f"https://github.com/{repo}/releases/tag/{tag}"
     download_base = f"https://github.com/{repo}/releases/download/{tag}"
 
+    def make_signed_desktop_entry(platform: str, name: str, url: str, size: int, digest: str) -> dict:
+        entry: dict = {
+            "version": clean_version,
+            "tag": tag,
+            "filename": name,
+            "url": url,
+            "size": size,
+            "sha256": digest,
+        }
+        if private_key_hex:
+            payload = json.dumps(
+                {
+                    "schema": 1,
+                    "platform": platform,
+                    "version": clean_version,
+                    "filename": name,
+                    "url": url,
+                    "size": size,
+                    "sha256": digest,
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            sig = sign_ed25519(payload, private_key_hex)
+            if public_key_hex and not verify_ed25519(payload, sig, public_key_hex):
+                raise RuntimeError(f"Generated Ed25519 signature failed verification for {platform}")
+            entry["update"] = {"payload": payload, "signature": sig}
+        return entry
+
     downloads: dict[str, dict] = {}
     for path in sorted(p for p in artifacts_dir.iterdir() if p.is_file()):
         name = path.name
@@ -188,37 +217,11 @@ def build_manifest(
         url = f"{download_base}/{name}"
 
         if "macos-arm64" in lower and lower.endswith(".pkg"):
-            platform = "macos-arm64"
-            entry: dict = {
-                "version": clean_version,
-                "tag": tag,
-                "filename": name,
-                "url": url,
-                "size": size,
-                "sha256": digest,
-            }
-            if private_key_hex:
-                payload = json.dumps(
-                    {
-                        "schema": 1,
-                        "platform": platform,
-                        "version": clean_version,
-                        "filename": name,
-                        "url": url,
-                        "size": size,
-                        "sha256": digest,
-                    },
-                    separators=(",", ":"),
-                    sort_keys=True,
-                )
-                sig = sign_ed25519(payload, private_key_hex)
-                if public_key_hex and not verify_ed25519(payload, sig, public_key_hex):
-                    raise RuntimeError(f"Generated Ed25519 signature failed verification for {platform}")
-                entry["update"] = {"payload": payload, "signature": sig}
-            downloads[platform] = entry
+            downloads["macos-arm64"] = make_signed_desktop_entry("macos-arm64", name, url, size, digest)
         elif "macos-x64" in lower and lower.endswith(".pkg"):
-            platform = "macos-x64"
-            entry = {
+            downloads["macos-x64"] = make_signed_desktop_entry("macos-x64", name, url, size, digest)
+        elif "win-x64-portable" in lower and lower.endswith(".zip"):
+            downloads["windows-x64-portable"] = {
                 "version": clean_version,
                 "tag": tag,
                 "filename": name,
@@ -226,25 +229,41 @@ def build_manifest(
                 "size": size,
                 "sha256": digest,
             }
-            if private_key_hex:
-                payload = json.dumps(
-                    {
-                        "schema": 1,
-                        "platform": platform,
-                        "version": clean_version,
-                        "filename": name,
-                        "url": url,
-                        "size": size,
-                        "sha256": digest,
-                    },
-                    separators=(",", ":"),
-                    sort_keys=True,
-                )
-                sig = sign_ed25519(payload, private_key_hex)
-                if public_key_hex and not verify_ed25519(payload, sig, public_key_hex):
-                    raise RuntimeError(f"Generated Ed25519 signature failed verification for {platform}")
-                entry["update"] = {"payload": payload, "signature": sig}
-            downloads[platform] = entry
+        elif "win-x86-portable" in lower and lower.endswith(".zip"):
+            downloads["windows-x86-portable"] = {
+                "version": clean_version,
+                "tag": tag,
+                "filename": name,
+                "url": url,
+                "size": size,
+                "sha256": digest,
+            }
+        elif "win-x64" in lower and lower.endswith(".exe"):
+            downloads["windows-x64"] = make_signed_desktop_entry("windows-x64", name, url, size, digest)
+        elif "win-x86" in lower and lower.endswith(".exe"):
+            downloads["windows-x86"] = make_signed_desktop_entry("windows-x86", name, url, size, digest)
+        elif "virtual-desktop-xfce-linux-amd64" in lower and lower.endswith(".deb"):
+            downloads["linux-amd64-virtual-desktop-xfce"] = {
+                "version": clean_version,
+                "tag": tag,
+                "filename": name,
+                "url": url,
+                "size": size,
+                "sha256": digest,
+            }
+        elif "virtual-desktop-xfce-linux-arm64" in lower and lower.endswith(".deb"):
+            downloads["linux-arm64-virtual-desktop-xfce"] = {
+                "version": clean_version,
+                "tag": tag,
+                "filename": name,
+                "url": url,
+                "size": size,
+                "sha256": digest,
+            }
+        elif "linux-amd64" in lower and lower.endswith(".deb"):
+            downloads["linux-amd64"] = make_signed_desktop_entry("linux-amd64", name, url, size, digest)
+        elif "linux-arm64" in lower and lower.endswith(".deb"):
+            downloads["linux-arm64"] = make_signed_desktop_entry("linux-arm64", name, url, size, digest)
         elif "android" in lower and lower.endswith(".apk") and "debug" not in lower:
             entry = {
                 "version": clean_version,
@@ -332,6 +351,12 @@ def run_self_test() -> None:
         art_dir.mkdir()
         (art_dir / "crossdesk-macos-arm64-v1.7.13-2-20261218.pkg").write_bytes(b"macos-arm64-pkg")
         (art_dir / "crossdesk-macos-x64-v1.7.13-2-20261218.pkg").write_bytes(b"macos-x64-pkg")
+        (art_dir / "crossdesk-win-x64-v1.7.13-2-20261218.exe").write_bytes(b"win-x64-exe")
+        (art_dir / "crossdesk-win-x64-portable-v1.7.13-2-20261218.zip").write_bytes(b"win-x64-zip")
+        (art_dir / "crossdesk-linux-amd64-v1.7.13-2-20261218.deb").write_bytes(b"linux-amd64-deb")
+        (art_dir / "crossdesk-linux-arm64-v1.7.13-2-20261218.deb").write_bytes(b"linux-arm64-deb")
+        (art_dir / "crossdesk-virtual-desktop-xfce-linux-amd64-v1.7.13-2-20261218.deb").write_bytes(b"linux-xfce-amd64")
+        (art_dir / "crossdesk-virtual-desktop-xfce-linux-arm64-v1.7.13-2-20261218.deb").write_bytes(b"linux-xfce-arm64")
         (art_dir / "crossdesk-mobile-android-arm64-v1.7.13-2-20261218.apk").write_bytes(b"android-apk")
         (art_dir / "crossdesk-mobile-ios-arm64-unsigned-v1.7.13-2-20261218.ipa").write_bytes(b"ios-ipa")
 
@@ -351,9 +376,21 @@ def run_self_test() -> None:
         assert manifest["patch"] == 2
         assert manifest["releaseDate"] == "2026-12-18"
         assert "Fixed update dialog layout" in manifest["releaseNotes"]
-        assert set(manifest["downloads"].keys()) == {"macos-arm64", "macos-x64", "android-arm64", "ios-arm64"}
-        mac_update = manifest["downloads"]["macos-arm64"]["update"]
-        assert verify_ed25519(mac_update["payload"], mac_update["signature"], pub_hex)
+        assert set(manifest["downloads"].keys()) == {
+            "macos-arm64",
+            "macos-x64",
+            "windows-x64",
+            "windows-x64-portable",
+            "linux-amd64",
+            "linux-arm64",
+            "linux-amd64-virtual-desktop-xfce",
+            "linux-arm64-virtual-desktop-xfce",
+            "android-arm64",
+            "ios-arm64",
+        }
+        for signed_plat in ("macos-arm64", "macos-x64", "windows-x64", "linux-amd64", "linux-arm64"):
+            upd = manifest["downloads"][signed_plat]["update"]
+            assert verify_ed25519(upd["payload"], upd["signature"], pub_hex)
         assert manifest["downloads"]["android-arm64"]["version_code"] == 16
         assert manifest["downloads"]["ios-arm64"]["build"] == 17
     print("generate_version_manifest.py self-test: PASS")

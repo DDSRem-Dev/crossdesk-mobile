@@ -52,6 +52,8 @@ enum HomeTab: String, CaseIterable, Identifiable, Hashable {
 
 enum DeviceFilter: Hashable {
     case all
+    case desktop
+    case ssh
     case online
     case favorites
     case ungrouped
@@ -71,6 +73,7 @@ struct ContentView: View {
     @AppStorage(ThemeMode.preference) private var themeMode = ThemeMode.system
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var session: RemoteSessionModel
+    @ObservedObject private var terminalController = UuTerminalController.shared
     @State private var navigationPath = NavigationPath()
 
     var body: some View {
@@ -137,7 +140,16 @@ struct ContentView: View {
             Text(session.connectionFailureMessage ?? "")
         }
         .preferredColorScheme(themeMode.scheme)
+        .fullScreenCover(isPresented: $terminalController.isPresented) {
+            UuTerminalSessionView(
+                controller: terminalController,
+                p2pAvailable: session.isConnected && session.supportsRemoteTerminal && !session.viewOnly,
+                remoteDeviceName: session.currentHostDisplayName,
+                onDismiss: { terminalController.isPresented = false }
+            )
+        }
         .onAppear {
+            terminalController.attachToRemoteSession(session)
             if !session.sessionVisible {
                 AppOrientation.endSession()
             }
@@ -290,6 +302,9 @@ private struct MainHomeShellView: View {
     @State private var renamingDevice: RecentConnection?
     @State private var renameDraft = ""
     @State private var groupToDelete: (name: String, history: ConnectionHistory)?
+    @State private var showingSshEditor = false
+    @State private var editingSshHost: SshHostRecord?
+    @State private var fallbackEditorDevice: RecentConnection?
 
     private var recentGroups: [String] {
         Set(session.recentConnections.flatMap(\.groups)).sorted()
@@ -381,6 +396,16 @@ private struct MainHomeShellView: View {
                 session.editRecentPassword(edit.id, in: edit.history, lock: edit.lock, password: password, blank: blank)
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showingSshEditor) {
+            SshHostEditorSheet(existing: editingSshHost)
+        }
+        .sheet(item: $fallbackEditorDevice) { device in
+            SshHostEditorSheet(
+                existing: SshHostStore.shared.fallbackConfig(forDeviceID: device.remoteID),
+                linkedDeviceID: device.remoteID,
+                linkedDeviceName: device.displayName
+            )
         }
         .alert(NSLocalizedString("修改名称", comment: ""), isPresented: Binding(
             get: { renamingDevice != nil },
@@ -476,6 +501,27 @@ private struct MainHomeShellView: View {
                 },
                 openDeviceSettings: { device in
                     navigate(.controlsSettings(deviceID: device.id))
+                },
+                openDeviceTerminal: { device in
+                    if let fallback = SshHostStore.shared.fallbackConfig(forDeviceID: device.remoteID) {
+                        UuTerminalController.shared.openSshHost(fallback)
+                    } else {
+                        fallbackEditorDevice = device
+                    }
+                },
+                configureDeviceSshFallback: { device in
+                    fallbackEditorDevice = device
+                },
+                addSshHost: {
+                    editingSshHost = nil
+                    showingSshEditor = true
+                },
+                editSshHost: { host in
+                    editingSshHost = host
+                    showingSshEditor = true
+                },
+                connectSshHost: { host in
+                    UuTerminalController.shared.openSshHost(host)
                 },
                 deleteDevice: { device in
                     session.removeRecentConnection(device)
@@ -780,6 +826,8 @@ private struct TabletGlassSidebar: View {
 
 private struct DevicesTabView: View {
     @ObservedObject var session: RemoteSessionModel
+    @ObservedObject private var sshStore = SshHostStore.shared
+    @ObservedObject private var terminalController = UuTerminalController.shared
     @Binding var searchQuery: String
     @Binding var activeFilter: DeviceFilter
     @Binding var deviceViewCards: Bool
@@ -794,6 +842,11 @@ private struct DevicesTabView: View {
     let editGroups: (RecentConnection) -> Void
     let editPassword: (RecentConnection, Bool) -> Void
     let openDeviceSettings: (RecentConnection) -> Void
+    let openDeviceTerminal: (RecentConnection) -> Void
+    let configureDeviceSshFallback: (RecentConnection) -> Void
+    let addSshHost: () -> Void
+    let editSshHost: (SshHostRecord) -> Void
+    let connectSshHost: (SshHostRecord) -> Void
     let deleteDevice: (RecentConnection) -> Void
     let requestDeleteGroup: (String) -> Void
 
@@ -814,15 +867,35 @@ private struct DevicesTabView: View {
 
     private var favoriteCount: Int {
         session.recentConnections.filter(\.favorite).count
+            + sshStore.standaloneHosts.filter(\.favorite).count
+    }
+
+    private var filteredSshHosts: [SshHostRecord] {
+        switch activeFilter {
+        case .desktop, .online, .ungrouped, .group:
+            return []
+        case .all, .ssh, .favorites:
+            break
+        }
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return sshStore.standaloneHosts.filter { host in
+            if activeFilter == .favorites && !host.favorite { return false }
+            if query.isEmpty { return true }
+            return host.displayName.lowercased().contains(query)
+                || host.host.lowercased().contains(query)
+                || host.username.lowercased().contains(query)
+        }
     }
 
     private var filteredConnections: [RecentConnection] {
+        if activeFilter == .ssh { return [] }
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return session.recentConnections.enumerated()
             .filter { entry in
                 let item = entry.element
                 switch activeFilter {
-                case .all: break
+                case .all, .desktop: break
+                case .ssh: return false
                 case .online:
                     if !session.isRecentConnectionOnline(item) { return false }
                 case .favorites:
@@ -863,8 +936,10 @@ private struct DevicesTabView: View {
 
     var body: some View {
         let connections = filteredConnections
+        let sshHosts = filteredSshHosts
+        let totalInventoryCount = session.recentConnections.count + sshStore.standaloneHosts.count
         VStack(spacing: 0) {
-            // Minimal Top Header: Title + Signal Status Pill | ONLY Bell Badge on right
+            // Minimal Top Header: Title + Signal Status Pill | Active Terminal Pill (if open) + Bell Badge
             HStack(spacing: 10) {
                 Text(NSLocalizedString("设备", comment: ""))
                     .font(LGFonts.display(28))
@@ -888,6 +963,25 @@ private struct DevicesTabView: View {
 
                 Spacer(minLength: 8)
 
+                if !terminalController.tabs.isEmpty {
+                    Button {
+                        terminalController.isPresented = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "terminal.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("\(terminalController.tabs.count)")
+                                .font(LGFonts.mono(11, bold: true))
+                        }
+                        .foregroundStyle(LGColors.emerald)
+                        .padding(.horizontal, 9)
+                        .frame(height: 30)
+                        .background(LGColors.emerald.opacity(0.16), in: Capsule(style: .continuous))
+                        .overlay(Capsule(style: .continuous).strokeBorder(LGColors.emerald.opacity(0.4), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button(action: openAnnouncements) {
                     AnnouncementBadge(inbox: session.announcements)
                 }
@@ -898,16 +992,16 @@ private struct DevicesTabView: View {
             .padding(.top, 10)
             .padding(.bottom, 12)
 
-            // Search Bar + Single Compact List / Card Grid Toggle Icon
-            HStack(spacing: 10) {
+            // Search Bar + +SSH + View Toggle
+            HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(LGColors.inkTertiary)
                     TextField(
-                        NSLocalizedString("搜索设备名称、ID 或 IP", comment: ""),
+                        NSLocalizedString("搜索设备、SSH 主机或 IP", comment: ""),
                         text: $searchQuery,
-                        prompt: Text(NSLocalizedString("搜索设备名称、ID 或 IP", comment: "")).foregroundColor(MobileTheme.placeholder)
+                        prompt: Text(NSLocalizedString("搜索设备、SSH 主机或 IP", comment: "")).foregroundColor(MobileTheme.placeholder)
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -933,6 +1027,19 @@ private struct DevicesTabView: View {
 
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    addSshHost()
+                } label: {
+                    Image(systemName: "terminal.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(LGColors.blue)
+                        .frame(width: 42, height: 42)
+                        .lgInsetSurface(cornerRadius: LGRadius.md)
+                }
+                .buttonStyle(LGTactileScaleButtonStyle(scale: 0.94))
+                .accessibilityLabel(NSLocalizedString("添加 SSH 主机", comment: ""))
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
                         deviceViewCards.toggle()
                     }
@@ -949,13 +1056,22 @@ private struct DevicesTabView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
 
-            // Horizontal Filter Pills Strip (All / Online / Favorites / Custom Groups)
-            if !session.recentConnections.isEmpty {
+            // Horizontal Filter Pills Strip (All / Desktop / SSH / Online / Favorites / Custom Groups)
+            if totalInventoryCount > 0 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         filterPill(
-                            title: "\(NSLocalizedString("全部", comment: "")) \(session.recentConnections.count)",
+                            title: "\(NSLocalizedString("全部", comment: "")) \(totalInventoryCount)",
                             filter: .all
+                        )
+                        filterPill(
+                            title: "\(NSLocalizedString("桌面", comment: "")) \(session.recentConnections.count)",
+                            filter: .desktop
+                        )
+                        filterPill(
+                            title: "SSH \(sshStore.standaloneHosts.count)",
+                            filter: .ssh,
+                            dotColor: LGColors.cyan
                         )
                         filterPill(
                             title: "\(NSLocalizedString("在线", comment: "")) \(onlineCount)",
@@ -985,29 +1101,38 @@ private struct DevicesTabView: View {
                 .padding(.bottom, 10)
             }
 
-            // Main Device Content (Empty / Compact List / 2-Column Cards)
-            if session.recentConnections.isEmpty {
+            // Main Device + SSH Host Content
+            if totalInventoryCount == 0 {
                 ScrollView {
                     VStack(spacing: 14) {
                         Image(systemName: "desktopcomputer")
                             .font(.system(size: 36, weight: .light))
                             .foregroundStyle(LGColors.blue.opacity(0.75))
-                        Text(NSLocalizedString("还没有设备记录", comment: ""))
+                        Text(NSLocalizedString("还没有设备或 SSH 主机", comment: ""))
                             .font(LGFonts.headline(17.5, bold: true))
                             .tracking(-0.2)
                             .foregroundStyle(LGColors.inkPrimary)
-                        Text(NSLocalizedString("连接过的远程电脑会自动保存在这里，支持一键直连、收藏与分组管理。", comment: ""))
+                        Text(NSLocalizedString("远程桌面与 SSH 主机统一保存在这里，支持一键直连、跳板机与持久化终端。", comment: ""))
                             .font(.system(size: 13))
                             .foregroundStyle(LGColors.inkSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
-                        Button(action: openQuickConnect) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "bolt.fill")
-                                Text(NSLocalizedString("发起首次连接", comment: ""))
+                        HStack(spacing: 10) {
+                            Button(action: openQuickConnect) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "bolt.fill")
+                                    Text(NSLocalizedString("远程连接", comment: ""))
+                                }
                             }
+                            .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
+                            Button(action: addSshHost) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "terminal.fill")
+                                    Text(NSLocalizedString("添加 SSH", comment: ""))
+                                }
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle(compact: true, accent: LGColors.blue))
                         }
-                        .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
                         .padding(.top, 4)
                     }
                     .padding(.vertical, 42)
@@ -1018,22 +1143,30 @@ private struct DevicesTabView: View {
                     .padding(.top, 28)
                     .padding(.bottom, bottomInset)
                 }
-            } else if connections.isEmpty {
+            } else if connections.isEmpty && sshHosts.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 28, weight: .light))
                         .foregroundStyle(LGColors.inkTertiary)
-                    Text(NSLocalizedString("没有匹配的设备", comment: ""))
+                    Text(NSLocalizedString("没有匹配的设备或 SSH 主机", comment: ""))
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(LGColors.inkSecondary)
-                    Button {
-                        searchQuery = ""
-                        activeFilter = .all
-                    } label: {
-                        Text(NSLocalizedString("重置筛选", comment: ""))
+                    HStack(spacing: 10) {
+                        Button {
+                            searchQuery = ""
+                            activeFilter = .all
+                        } label: {
+                            Text(NSLocalizedString("重置筛选", comment: ""))
+                        }
+                        .buttonStyle(LGSecondaryGlassButtonStyle(compact: true))
+                        if activeFilter == .ssh {
+                            Button(action: addSshHost) {
+                                Text(NSLocalizedString("添加 SSH 主机", comment: ""))
+                            }
+                            .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
+                        }
                     }
-                    .buttonStyle(LGSecondaryGlassButtonStyle(compact: true))
                     Spacer()
                 }
                 .padding(.bottom, bottomInset)
@@ -1045,14 +1178,26 @@ private struct DevicesTabView: View {
                                 connection: connection,
                                 thumbnail: session.thumbnailImage(for: connection),
                                 online: session.isRecentConnectionOnline(connection),
+                                hasSshFallback: sshStore.fallbackConfig(forDeviceID: connection.remoteID) != nil,
                                 connect: { connect(connection, session.connectViewOnly) },
                                 watch: { connect(connection, true) },
+                                openTerminal: { openDeviceTerminal(connection) },
+                                editSshFallback: { configureDeviceSshFallback(connection) },
                                 toggleFavorite: { toggleFavorite(connection) },
                                 rename: { rename(connection) },
                                 editGroups: { editGroups(connection) },
                                 editPassword: { editPassword(connection, $0) },
                                 openDeviceSettings: { openDeviceSettings(connection) },
                                 delete: { deleteDevice(connection) }
+                            )
+                        }
+                        ForEach(sshHosts) { host in
+                            SshHostCard(
+                                host: host,
+                                connect: { connectSshHost(host) },
+                                edit: { editSshHost(host) },
+                                toggleFavorite: { sshStore.toggleFavorite(host.id) },
+                                delete: { sshStore.deleteHost(host.id) }
                             )
                         }
                     }
@@ -1068,8 +1213,11 @@ private struct DevicesTabView: View {
                             connection: connection,
                             thumbnail: session.thumbnailImage(for: connection),
                             online: session.isRecentConnectionOnline(connection),
+                            hasSshFallback: sshStore.fallbackConfig(forDeviceID: connection.remoteID) != nil,
                             connect: { connect(connection, session.connectViewOnly) },
                             watch: { connect(connection, true) },
+                            openTerminal: { openDeviceTerminal(connection) },
+                            editSshFallback: { configureDeviceSshFallback(connection) },
                             toggleFavorite: { toggleFavorite(connection) },
                             rename: { rename(connection) },
                             editGroups: { editGroups(connection) },
@@ -1087,9 +1235,40 @@ private struct DevicesTabView: View {
                                 Label(NSLocalizedString("删除", comment: ""), systemImage: "trash")
                             }
                             Button {
+                                openDeviceTerminal(connection)
+                            } label: {
+                                Label(NSLocalizedString("终端", comment: ""), systemImage: "terminal")
+                            }
+                            .tint(LGColors.emerald)
+                            Button {
                                 connect(connection, true)
                             } label: {
                                 Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye")
+                            }
+                            .tint(LGColors.blue)
+                        }
+                    }
+                    ForEach(sshHosts) { host in
+                        CompactSshHostRow(
+                            host: host,
+                            connect: { connectSshHost(host) },
+                            edit: { editSshHost(host) },
+                            toggleFavorite: { sshStore.toggleFavorite(host.id) },
+                            delete: { sshStore.deleteHost(host.id) }
+                        )
+                        .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                sshStore.deleteHost(host.id)
+                            } label: {
+                                Label(NSLocalizedString("删除", comment: ""), systemImage: "trash")
+                            }
+                            Button {
+                                editSshHost(host)
+                            } label: {
+                                Label(NSLocalizedString("编辑", comment: ""), systemImage: "pencil")
                             }
                             .tint(LGColors.blue)
                         }
@@ -1155,8 +1334,11 @@ private struct CompactDeviceRow: View {
     let connection: RecentConnection
     let thumbnail: UIImage?
     let online: Bool
+    let hasSshFallback: Bool
     let connect: () -> Void
     let watch: () -> Void
+    let openTerminal: () -> Void
+    let editSshFallback: () -> Void
     let toggleFavorite: () -> Void
     let rename: () -> Void
     let editGroups: () -> Void
@@ -1309,6 +1491,15 @@ private struct CompactDeviceRow: View {
         Button(action: watch) {
             Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye")
         }
+        Button(action: openTerminal) {
+            Label(
+                hasSshFallback ? NSLocalizedString("打开 SSH 终端", comment: "") : NSLocalizedString("配置并打开终端", comment: ""),
+                systemImage: "terminal"
+            )
+        }
+        Button(action: editSshFallback) {
+            Label(NSLocalizedString("SSH 备用配置", comment: ""), systemImage: "key.horizontal")
+        }
         Button(action: toggleFavorite) {
             Label(
                 connection.favorite ? NSLocalizedString("取消收藏", comment: "") : NSLocalizedString("收藏设备", comment: ""),
@@ -1340,7 +1531,174 @@ private struct CompactDeviceRow: View {
     }
 }
 
-// MARK: - Tab 2: 连接 (Pure Quick Connect)
+// MARK: - Standalone SSH Host Row & Card (Tab 1)
+
+private struct CompactSshHostRow: View {
+    let host: SshHostRecord
+    let connect: () -> Void
+    let edit: () -> Void
+    let toggleFavorite: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: connect) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        LinearGradient(
+                            colors: [Color(red: 0.04, green: 0.25, blue: 0.36), Color(red: 0.03, green: 0.12, blue: 0.20)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        Text(">_")
+                            .font(LGFonts.mono(15, bold: true))
+                            .foregroundStyle(LGColors.cyan)
+                    }
+                    .frame(width: 76, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(LGColors.cyan.opacity(0.32), lineWidth: 0.65)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(host.displayName)
+                                .font(LGFonts.headline(15))
+                                .tracking(-0.15)
+                                .foregroundStyle(LGColors.inkPrimary)
+                                .lineLimit(1)
+                            if host.favorite {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(LGColors.amber)
+                            }
+                        }
+                        HStack(spacing: 5) {
+                            Text(host.endpointSummary)
+                                .font(LGFonts.mono(11.5))
+                                .monospacedDigit()
+                                .foregroundStyle(LGColors.inkSecondary)
+                                .lineLimit(1)
+                            if host.authKind == .privateKey {
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(LGColors.emerald)
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    LGMicroBadge(
+                        text: host.jumpHostId != nil ? "跳板" : "SSH",
+                        active: true,
+                        accent: host.jumpHostId != nil ? LGColors.violet : LGColors.cyan
+                    )
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                menuActions
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(LGColors.inkSecondary)
+                    .frame(width: 32, height: 36)
+                    .contentShape(Rectangle())
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .lgInsetSurface(cornerRadius: LGRadius.lg)
+        .contextMenu { menuActions }
+    }
+
+    @ViewBuilder
+    private var menuActions: some View {
+        Button(action: connect) { Label("立即连接 SSH", systemImage: "terminal") }
+        Button(action: toggleFavorite) {
+            Label(host.favorite ? "取消收藏" : "收藏主机", systemImage: host.favorite ? "star.slash" : "star")
+        }
+        Button(action: edit) { Label("编辑配置", systemImage: "pencil") }
+        Divider()
+        Button(role: .destructive, action: delete) { Label("删除 SSH 主机", systemImage: "trash") }
+    }
+}
+
+private struct SshHostCard: View {
+    let host: SshHostRecord
+    let connect: () -> Void
+    let edit: () -> Void
+    let toggleFavorite: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        Button(action: connect) {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(red: 0.04, green: 0.25, blue: 0.36), Color(red: 0.03, green: 0.12, blue: 0.20)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    VStack(spacing: 4) {
+                        Text(">_")
+                            .font(LGFonts.mono(22, bold: true))
+                            .foregroundStyle(LGColors.cyan)
+                        Text(host.jumpHostId != nil ? "ProxyJump SSH" : "SSH Terminal")
+                            .font(LGFonts.micro(10))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay(alignment: .topLeading) {
+                    LGMicroBadge(text: host.jumpHostId != nil ? "跳板" : "SSH", active: true, accent: LGColors.cyan)
+                        .padding(8)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Text(host.displayName)
+                            .font(LGFonts.headline(12.5))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if host.favorite {
+                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(LGColors.amber)
+                        }
+                    }
+                    Text(host.endpointSummary)
+                        .font(LGFonts.mono(10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(10)
+            }
+            .lgInsetSurface(cornerRadius: LGRadius.lg)
+            .clipShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
+        }
+        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.985))
+        .contextMenu {
+            Button(action: connect) { Label("立即连接 SSH", systemImage: "terminal") }
+            Button(action: edit) { Label("编辑配置", systemImage: "pencil") }
+            Button(action: toggleFavorite) { Label(host.favorite ? "取消收藏" : "收藏", systemImage: host.favorite ? "star.slash" : "star") }
+            Divider()
+            Button(role: .destructive, action: delete) { Label("删除", systemImage: "trash") }
+        }
+    }
+}
+
+// MARK: - Tab 2: 连接 (Pure Quick Connect: 远程控制 | 仅观看 | SSH)
+
+private enum QuickConnectMode: String {
+    case control
+    case viewOnly
+    case ssh
+}
 
 private struct QuickConnectTabView: View {
     @ObservedObject var session: RemoteSessionModel
@@ -1348,15 +1706,25 @@ private struct QuickConnectTabView: View {
     let signalTint: Color
     let submitConnect: (String, String?, Bool, Bool) -> Void
 
+    @State private var connectMode: QuickConnectMode = .control
     @State private var inlinePassword = ""
     @State private var passwordVisible = false
     @State private var rememberPassword = true
     @State private var inlineValidationError: String?
+
+    // Quick SSH state
+    @State private var sshRawTarget = ""
+    @State private var sshAuthKind: SshAuthKind = .password
+    @State private var sshPassword = ""
+    @State private var sshPrivateKey = ""
+    @State private var sshPassphrase = ""
+    @State private var saveSshHost = true
+
     @FocusState private var focusedField: ConnectField?
     @Environment(\.colorScheme) private var colorScheme
 
     private enum ConnectField: Hashable {
-        case target, password
+        case target, password, sshTarget, sshSecret
     }
 
     private var trimmedTarget: String {
@@ -1378,7 +1746,6 @@ private struct QuickConnectTabView: View {
     var body: some View {
         let isDark = (colorScheme == .dark)
         VStack(spacing: 0) {
-            // Minimal Top Header: Title + Signal Status Pill | EMPTY Right Side
             HStack(spacing: 10) {
                 Text(NSLocalizedString("连接", comment: ""))
                     .font(LGFonts.display(28))
@@ -1408,150 +1775,32 @@ private struct QuickConnectTabView: View {
             ScrollView(.vertical) {
                 VStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 18) {
-                        // Mode Segmented Control: 远程控制 | 仅观看
+                        // Mode Segmented Control: 远程控制 | 仅观看 | SSH
                         HStack(spacing: 4) {
-                            modeSegment(title: NSLocalizedString("远程控制", comment: ""), isViewOnly: false, isDark: isDark)
-                            modeSegment(title: NSLocalizedString("仅观看", comment: ""), isViewOnly: true, isDark: isDark)
+                            modeSegment(title: NSLocalizedString("远程控制", comment: ""), mode: .control, isDark: isDark)
+                            modeSegment(title: NSLocalizedString("仅观看", comment: ""), mode: .viewOnly, isDark: isDark)
+                            modeSegment(title: "SSH", mode: .ssh, isDark: isDark)
                         }
                         .padding(4)
                         .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
 
-                        // Target Input + Inline Paste Button
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(NSLocalizedString("设备 ID、IP 或域名", comment: ""))
-                                .font(LGFonts.micro(12))
-                                .tracking(0.35)
-                                .foregroundStyle(LGColors.inkSecondary)
-
-                            HStack(spacing: 8) {
-                                TextField(
-                                    "123 456 789",
-                                    text: groupedRemoteID,
-                                    prompt: Text("123 456 789").foregroundColor(MobileTheme.placeholder)
-                                )
-                                .keyboardType(.asciiCapable)
-                                .textContentType(.username)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(LGFonts.mono(18, bold: true))
-                                .tracking(0.5)
-                                .monospacedDigit()
-                                .foregroundStyle(LGColors.inkPrimary)
-                                .focused($focusedField, equals: .target)
-                                .submitLabel(.next)
-                                .onSubmit { focusedField = .password }
-
-                                Button {
-                                    if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        let compact = pasted.allSatisfy({ $0.isNumber || $0 == " " })
-                                            ? pasted.replacingOccurrences(of: " ", with: "")
-                                            : pasted
-                                        session.remoteID = compact
-                                        inlineValidationError = nil
-                                    }
-                                } label: {
-                                    Text(NSLocalizedString("粘贴", comment: ""))
-                                        .font(LGFonts.micro(12))
-                                        .tracking(0.2)
-                                        .foregroundStyle(LGColors.blue)
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 30)
-                                        .background(LGColors.blue.opacity(isDark ? 0.16 : 0.10), in: Capsule(style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.leading, 14)
-                            .padding(.trailing, 8)
-                            .frame(height: 52)
-                            .lgInputFieldSurface(focused: focusedField == .target, cornerRadius: LGRadius.md)
+                        if connectMode == .ssh {
+                            quickSshForm(isDark: isDark)
+                        } else {
+                            desktopConnectForm(isDark: isDark)
                         }
-
-                        // Optional Inline Password
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(NSLocalizedString("访问密码（选填）", comment: ""))
-                                .font(LGFonts.micro(12))
-                                .tracking(0.35)
-                                .foregroundStyle(LGColors.inkSecondary)
-
-                            HStack(spacing: 8) {
-                                Group {
-                                    if passwordVisible {
-                                        TextField(
-                                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
-                                            text: $inlinePassword,
-                                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
-                                        )
-                                    } else {
-                                        SecureField(
-                                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
-                                            text: $inlinePassword,
-                                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
-                                        )
-                                    }
-                                }
-                                .keyboardType(.asciiCapable)
-                                .textContentType(.password)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 15))
-                                .foregroundStyle(LGColors.inkPrimary)
-                                .focused($focusedField, equals: .password)
-                                .submitLabel(.go)
-                                .onSubmit { performConnect() }
-                                .onValueChange(of: inlinePassword) { _ in inlineValidationError = nil }
-
-                                Button { passwordVisible.toggle() } label: {
-                                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                                        .font(.system(size: 15))
-                                        .foregroundStyle(LGColors.inkSecondary)
-                                        .frame(width: 34, height: 34)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
-                            }
-                            .padding(.leading, 14)
-                            .padding(.trailing, 8)
-                            .frame(height: 48)
-                            .lgInputFieldSurface(focused: focusedField == .password, cornerRadius: LGRadius.md)
-                        }
-
-                        // Save Password Toggle
-                        Toggle(isOn: $rememberPassword) {
-                            Text(NSLocalizedString("保存密码到本机", comment: ""))
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(LGColors.inkPrimary)
-                        }
-                        .tint(LGColors.blue)
-                        .padding(.horizontal, 2)
-
-                        if let inlineValidationError {
-                            Text(inlineValidationError)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(LGColors.coral)
-                        }
-
-                        // Full-Width Primary CTA
-                        Button(action: performConnect) {
-                            HStack(spacing: 8) {
-                                Text(NSLocalizedString("立即连接", comment: ""))
-                                    .font(LGFonts.headline(15.5, bold: true))
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 14, weight: .bold))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(LGPrimaryGlassButtonStyle())
-                        .frame(height: 50)
-                        .disabled(trimmedTarget.isEmpty || session.isConnecting)
                     }
                     .padding(20)
-                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: LGColors.blue))
+                    .background(LGRoundedGlassBackground(cornerRadius: LGRadius.xxl, feather: .heroCard, accentGlow: connectMode == .ssh ? LGColors.cyan : LGColors.blue))
 
-                    Text(NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: ""))
-                        .font(.system(size: 12))
-                        .foregroundStyle(LGColors.inkTertiary)
-                        .multilineTextAlignment(.center)
+                    Text(
+                        connectMode == .ssh
+                            ? NSLocalizedString("支持 user@host:port 或直接粘贴完整 ssh 命令，首次连接自动校验 SHA-256 指纹", comment: "")
+                            : NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: "")
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(LGColors.inkTertiary)
+                    .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
@@ -1563,15 +1812,282 @@ private struct QuickConnectTabView: View {
         }
         .frame(maxWidth: MobileLayout.homeMaximumWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear {
+            if connectMode != .ssh {
+                connectMode = session.connectViewOnly ? .viewOnly : .control
+            }
+        }
     }
 
-    private func modeSegment(title: String, isViewOnly: Bool, isDark: Bool) -> some View {
-        let selected = (session.connectViewOnly == isViewOnly)
+    @ViewBuilder
+    private func desktopConnectForm(isDark: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(NSLocalizedString("设备 ID、IP 或域名", comment: ""))
+                .font(LGFonts.micro(12))
+                .tracking(0.35)
+                .foregroundStyle(LGColors.inkSecondary)
+
+            HStack(spacing: 8) {
+                TextField(
+                    "123 456 789",
+                    text: groupedRemoteID,
+                    prompt: Text("123 456 789").foregroundColor(MobileTheme.placeholder)
+                )
+                .keyboardType(.asciiCapable)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(LGFonts.mono(18, bold: true))
+                .tracking(0.5)
+                .monospacedDigit()
+                .foregroundStyle(LGColors.inkPrimary)
+                .focused($focusedField, equals: .target)
+                .submitLabel(.next)
+                .onSubmit { focusedField = .password }
+
+                Button {
+                    if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        let compact = pasted.allSatisfy({ $0.isNumber || $0 == " " })
+                            ? pasted.replacingOccurrences(of: " ", with: "")
+                            : pasted
+                        session.remoteID = compact
+                        inlineValidationError = nil
+                    }
+                } label: {
+                    Text(NSLocalizedString("粘贴", comment: ""))
+                        .font(LGFonts.micro(12))
+                        .tracking(0.2)
+                        .foregroundStyle(LGColors.blue)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(LGColors.blue.opacity(isDark ? 0.16 : 0.10), in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .frame(height: 52)
+            .lgInputFieldSurface(focused: focusedField == .target, cornerRadius: LGRadius.md)
+        }
+
+        VStack(alignment: .leading, spacing: 7) {
+            Text(NSLocalizedString("访问密码（选填）", comment: ""))
+                .font(LGFonts.micro(12))
+                .tracking(0.35)
+                .foregroundStyle(LGColors.inkSecondary)
+
+            HStack(spacing: 8) {
+                Group {
+                    if passwordVisible {
+                        TextField(
+                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
+                            text: $inlinePassword,
+                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
+                        )
+                    } else {
+                        SecureField(
+                            NSLocalizedString("留空将自动使用已保存密码或连接时输入", comment: ""),
+                            text: $inlinePassword,
+                            prompt: Text(NSLocalizedString("留空将使用已保存密码或连接时提示", comment: "")).foregroundColor(MobileTheme.placeholder)
+                        )
+                    }
+                }
+                .keyboardType(.asciiCapable)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(size: 15))
+                .foregroundStyle(LGColors.inkPrimary)
+                .focused($focusedField, equals: .password)
+                .submitLabel(.go)
+                .onSubmit { performConnect() }
+                .onValueChange(of: inlinePassword) { _ in inlineValidationError = nil }
+
+                Button { passwordVisible.toggle() } label: {
+                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                        .font(.system(size: 15))
+                        .foregroundStyle(LGColors.inkSecondary)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .frame(height: 48)
+            .lgInputFieldSurface(focused: focusedField == .password, cornerRadius: LGRadius.md)
+        }
+
+        Toggle(isOn: $rememberPassword) {
+            Text(NSLocalizedString("保存密码到本机", comment: ""))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(LGColors.inkPrimary)
+        }
+        .tint(LGColors.blue)
+        .padding(.horizontal, 2)
+
+        if let inlineValidationError {
+            Text(inlineValidationError)
+                .font(.system(size: 12.5))
+                .foregroundStyle(LGColors.coral)
+        }
+
+        Button(action: performConnect) {
+            HStack(spacing: 8) {
+                Text(NSLocalizedString("立即连接", comment: ""))
+                    .font(LGFonts.headline(15.5, bold: true))
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 14, weight: .bold))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(LGPrimaryGlassButtonStyle())
+        .frame(height: 50)
+        .disabled(trimmedTarget.isEmpty || session.isConnecting)
+    }
+
+    @ViewBuilder
+    private func quickSshForm(isDark: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("SSH 目标地址 (user@host:port)")
+                .font(LGFonts.micro(12))
+                .tracking(0.35)
+                .foregroundStyle(LGColors.inkSecondary)
+
+            HStack(spacing: 8) {
+                TextField(
+                    "root@192.168.1.10:22",
+                    text: $sshRawTarget,
+                    prompt: Text("root@192.168.1.10:22").foregroundColor(MobileTheme.placeholder)
+                )
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(LGFonts.mono(15.5, bold: true))
+                .foregroundStyle(LGColors.inkPrimary)
+                .focused($focusedField, equals: .sshTarget)
+                .onValueChange(of: sshRawTarget) { _ in inlineValidationError = nil }
+
+                Button {
+                    if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty {
+                        sshRawTarget = pasted
+                        inlineValidationError = nil
+                    }
+                } label: {
+                    Text(NSLocalizedString("粘贴", comment: ""))
+                        .font(LGFonts.micro(12))
+                        .foregroundStyle(LGColors.cyan)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(LGColors.cyan.opacity(isDark ? 0.16 : 0.10), in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .frame(height: 52)
+            .lgInputFieldSurface(focused: focusedField == .sshTarget, cornerRadius: LGRadius.md)
+        }
+
+        Picker("认证方式", selection: $sshAuthKind) {
+            Text("密码").tag(SshAuthKind.password)
+            Text("私钥 PEM").tag(SshAuthKind.privateKey)
+        }
+        .pickerStyle(.segmented)
+
+        if sshAuthKind == .privateKey {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("私钥 PEM 内容")
+                    .font(LGFonts.micro(12))
+                    .foregroundStyle(LGColors.inkSecondary)
+                TextEditor(text: $sshPrivateKey)
+                    .font(LGFonts.mono(11))
+                    .frame(height: 88)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(6)
+                    .lgInputFieldSurface(focused: focusedField == .sshSecret, cornerRadius: LGRadius.md)
+                SecureField("私钥口令（可选）", text: $sshPassphrase)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .lgInputFieldSurface(focused: false, cornerRadius: LGRadius.md)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("SSH 密码")
+                    .font(LGFonts.micro(12))
+                    .foregroundStyle(LGColors.inkSecondary)
+                HStack(spacing: 8) {
+                    Group {
+                        if passwordVisible {
+                            TextField("输入 SSH 登录密码", text: $sshPassword)
+                        } else {
+                            SecureField("输入 SSH 登录密码", text: $sshPassword)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 15))
+                    .foregroundStyle(LGColors.inkPrimary)
+                    .focused($focusedField, equals: .sshSecret)
+                    .submitLabel(.go)
+                    .onSubmit { performQuickSshConnect() }
+
+                    Button { passwordVisible.toggle() } label: {
+                        Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
+                .frame(height: 48)
+                .lgInputFieldSurface(focused: focusedField == .sshSecret, cornerRadius: LGRadius.md)
+            }
+        }
+
+        Toggle(isOn: $saveSshHost) {
+            Text("保存为主机并加密存储凭据")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(LGColors.inkPrimary)
+        }
+        .tint(LGColors.blue)
+        .padding(.horizontal, 2)
+
+        if let inlineValidationError {
+            Text(inlineValidationError)
+                .font(.system(size: 12.5))
+                .foregroundStyle(LGColors.coral)
+        }
+
+        Button(action: performQuickSshConnect) {
+            HStack(spacing: 8) {
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: 14, weight: .bold))
+                Text("连接 SSH 终端")
+                    .font(LGFonts.headline(15.5, bold: true))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(LGPrimaryGlassButtonStyle())
+        .frame(height: 50)
+        .disabled(sshRawTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func modeSegment(title: String, mode: QuickConnectMode, isDark: Bool) -> some View {
+        let selected = (connectMode == mode)
         return Button {
-            guard session.connectViewOnly != isViewOnly else { return }
+            guard connectMode != mode else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.easeOut(duration: 0.16)) {
-                session.connectViewOnly = isViewOnly
+                connectMode = mode
+                inlineValidationError = nil
+                if mode == .control { session.connectViewOnly = false }
+                else if mode == .viewOnly { session.connectViewOnly = true }
             }
         } label: {
             Text(title)
@@ -1589,6 +2105,32 @@ private struct QuickConnectTabView: View {
         }
         .buttonStyle(.plain)
         .disabled(session.isConnecting)
+    }
+
+    private func performQuickSshConnect() {
+        focusedField = nil
+        let json = UuSshBridge.parseQuickTargetJSON(sshRawTarget)
+        guard let data = json.data(using: .utf8),
+              let parsed = try? JSONDecoder().decode(ParsedSshTarget.self, from: data),
+              parsed.ok, let host = parsed.host, !host.isEmpty else {
+            inlineValidationError = "请输入正确的 SSH 地址，例如 root@10.0.0.5:22 或 ssh -p 2222 user@host"
+            return
+        }
+        let user = (parsed.username?.isEmpty == false) ? parsed.username! : "root"
+        let port = (parsed.port ?? 22) > 0 ? (parsed.port ?? 22) : 22
+        inlineValidationError = nil
+        UuTerminalController.shared.openQuickSsh(
+            host: host,
+            port: port,
+            username: user,
+            authKind: sshAuthKind,
+            password: sshPassword,
+            privateKeyPem: sshPrivateKey,
+            passphrase: sshPassphrase,
+            saveAsHost: saveSshHost
+        )
+        sshPassword = ""
+        sshPassphrase = ""
     }
 
     private func performConnect() {
@@ -1912,8 +2454,11 @@ private struct RecentConnectionCard: View {
     let connection: RecentConnection
     let thumbnail: UIImage?
     let online: Bool
+    let hasSshFallback: Bool
     let connect: () -> Void
     let watch: () -> Void
+    let openTerminal: () -> Void
+    let editSshFallback: () -> Void
     let toggleFavorite: () -> Void
     let rename: () -> Void
     let editGroups: () -> Void
@@ -2073,6 +2618,15 @@ private struct RecentConnectionCard: View {
 
     @ViewBuilder private var actions: some View {
         Button(action: watch) { Label(NSLocalizedString("仅观看", comment: ""), systemImage: "eye") }
+        Button(action: openTerminal) {
+            Label(
+                hasSshFallback ? NSLocalizedString("打开 SSH 终端", comment: "") : NSLocalizedString("配置并打开终端", comment: ""),
+                systemImage: "terminal"
+            )
+        }
+        Button(action: editSshFallback) {
+            Label(NSLocalizedString("SSH 备用配置", comment: ""), systemImage: "key.horizontal")
+        }
         Button(action: toggleFavorite) {
             Label(
                 connection.favorite ? NSLocalizedString("取消收藏", comment: "") : NSLocalizedString("收藏设备", comment: ""),

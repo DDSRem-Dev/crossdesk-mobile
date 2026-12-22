@@ -150,6 +150,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_clipboard_images = false;
   info.file_clipboard_version = 0;
   info.supports_cursor_image = false;
+  info.supports_remote_terminal = false;
 }
 
 void CopyHostName(HostInfo& info, const std::string& host_name) {
@@ -498,6 +499,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_clipboard_images", action.i.supports_clipboard_images},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      if (action.i.supports_remote_terminal)
+        object["host_info"]["supports_remote_terminal"] = true;
       if (action.prefers_ime_keys.has_value())
         object["host_info"]["prefers_ime_keys"] = *action.prefers_ime_keys;
       if (action.lock_on_disconnect.has_value()) {
@@ -512,6 +515,13 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
       if (!action.preferred_display_resolutions.empty())
         object["host_info"]["preferred_display_resolutions"] =
             DisplayResolutionPreferencesJson(action.preferred_display_resolutions);
+      break;
+    }
+    case ControlType::terminal_signal: {
+      object["terminal_signal"] = {
+          {"term_num", action.terminal_signal.term_num},
+          {"signal_code", action.terminal_signal.signal_code},
+      };
       break;
     }
     case ControlType::invalid:
@@ -937,6 +947,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_clipboard_folders = host_info_object.value("supports_clipboard_folders", false);
         output.i.supports_clipboard_images = host_info_object.value("supports_clipboard_images", false);
         output.i.supports_cursor_image = host_info_object.value("supports_cursor_image", false);
+        output.i.supports_remote_terminal = host_info_object.value("supports_remote_terminal", false);
         const std::string host_name =
             host_info_object.at("host_name").get<std::string>();
         CopyHostName(output.i, host_name);
@@ -967,6 +978,16 @@ bool RemoteAction::FromJson(const std::string& json_string,
           output.i.right[index] = displays[index].at("right").get<int>();
           output.i.bottom[index] = displays[index].at("bottom").get<int>();
         }
+        break;
+      }
+      case ControlType::terminal_signal: {
+        const auto& sig = object.at("terminal_signal");
+        int64_t term_num = 0;
+        int64_t sig_code = 0;
+        if (!ReadInteger(sig, "term_num", 0, UINT16_MAX, term_num) ||
+            !ReadInteger(sig, "signal_code", 1, 64, sig_code)) return false;
+        output.terminal_signal.term_num = static_cast<uint16_t>(term_num);
+        output.terminal_signal.signal_code = static_cast<int32_t>(sig_code);
         break;
       }
       default:

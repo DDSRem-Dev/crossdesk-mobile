@@ -151,6 +151,7 @@ int ConfigCenter::Load(LoadMode mode) {
       // An unreadable existing configuration must not silently disable access
       // restrictions or overwrite the user's settings with default values.
       trusted_devices_only_.store(true);
+      allow_remote_terminal_.store(false);
       ip_direct_only_.store(true);
       clipboard_sync_enabled_.store(false);
       LOG_ERROR("Cannot read existing configuration; disabling ID connections and clipboard sync and restricting LAN access");
@@ -366,6 +367,8 @@ int ConfigCenter::Load(LoadMode mode) {
   trusted_devices_only_.store(
       ini_->GetValue(section_, "trusted_devices_only", nullptr) != nullptr &&
       ini_->GetBoolValue(section_, "trusted_devices_only", true));
+  allow_remote_terminal_.store(
+      ini_->GetBoolValue(section_, "allow_remote_terminal", true));
   save_remote_previews_.store(
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
@@ -549,6 +552,7 @@ int ConfigCenter::Save() {
   ini_->SetValue(section_, "keep_awake", KeepAwakeName(GetKeepAwakeMode()));
   ini_->SetBoolValue(section_, "enable_roughtime", IsRoughtimeEnabled());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
+  ini_->SetBoolValue(section_, "allow_remote_terminal", allow_remote_terminal_.load());
   ini_->SetBoolValue(section_, "save_remote_previews",
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
@@ -1209,6 +1213,14 @@ int ConfigCenter::SetTrustedDevicesOnly(bool enabled) {
   return 0;
 }
 bool ConfigCenter::IsTrustedDevicesOnly() const { return trusted_devices_only_.load(); }
+
+int ConfigCenter::SetAllowRemoteTerminal(bool enabled) {
+  if (allow_remote_terminal_.load() == enabled) return 0;
+  if (StoreValues({{"allow_remote_terminal", enabled ? "true" : "false"}}) != 0) return -1;
+  allow_remote_terminal_.store(enabled);
+  return 0;
+}
+bool ConfigCenter::IsAllowRemoteTerminal() const { return allow_remote_terminal_.load(); }
 
 int ConfigCenter::SetMuteLocalAudio(bool enabled) {
   if (mute_local_audio_.load() == enabled) return 0;

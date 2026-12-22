@@ -1482,6 +1482,36 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   });
 }
 
+- (void)sendTerminalFrame:(NSData *)frame {
+  if (self.viewOnly || frame.length == 0 || frame.length > crossdesk::kMaxTerminalFrameBytes) return;
+  NSData *owned = [frame copy];
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer ||
+        self.viewOnly) return;
+    MiniRtcSendReliableDataFrame(self->_state->controller_peer,
+                                 static_cast<const char *>(owned.bytes),
+                                 owned.length,
+                                 crossdesk::kTerminalStream);
+  });
+}
+
+- (void)sendTerminalOobSignal:(int32_t)signalCode termNum:(uint16_t)termNum {
+  if (self.viewOnly) return;
+  const uint64_t generation = _activeControllerGeneration.load();
+  dispatch_async(_rtcQueue, ^{
+    if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer ||
+        self.viewOnly) return;
+    RemoteAction action{};
+    action.type = ControlType::terminal_signal;
+    action.terminal_signal.term_num = termNum;
+    action.terminal_signal.signal_code = signalCode;
+    const auto message = action.to_json();
+    MiniRtcSendReliableDataFrame(self->_state->controller_peer, message.data(),
+                                 message.size(), kControlStream);
+  });
+}
+
 - (void)sendSecureAttentionSequence {
   const uint64_t generation = _activeControllerGeneration.load();
   dispatch_async(_rtcQueue, ^{
@@ -1716,6 +1746,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   MiniRtcAddDataStream(_state->controller_peer, kFileStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kFileFeedbackStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kClipboardStream, true);
+  MiniRtcAddDataStream(_state->controller_peer, crossdesk::kTerminalStream, true);
 
   if (direct) {
     __weak CrossDeskRTCBridge *owner = self;
@@ -2039,6 +2070,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       action.i.supports_privacy_screen = true;
       action.i.supports_video_codec_status = true;
       action.i.supports_cursor_image = true;
+      action.i.supports_remote_terminal = true;
       CopyCString(action.i.host_name, sizeof(action.i.host_name),
                   controller_name);
       action.i.host_name_size = std::strlen(action.i.host_name);
@@ -2463,6 +2495,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
     const BOOL supports_file_browser = action.i.supports_file_browser;
     const BOOL supports_precise_wheel = action.i.supports_precise_wheel;
+    const BOOL supports_remote_terminal = action.i.supports_remote_terminal;
     const auto host_platform = action.i.platform;
     const bool wayland_pointer = action.i.uses_wayland_pointer;
     const bool file_browser = action.i.supports_file_browser;
@@ -2531,6 +2564,22 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         [delegate rtcBridge:self
             didReceiveExtendedHostCapabilities:supports_file_browser
                                   preciseWheel:supports_precise_wheel];
+      }
+      if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveRemoteTerminalSupported:)]) {
+        [delegate rtcBridge:self didReceiveRemoteTerminalSupported:supports_remote_terminal];
+      }
+    });
+    return;
+  }
+
+  if (source == crossdesk::kTerminalStream) {
+    if (size == 0 || size > crossdesk::kMaxTerminalFrameBytes) return;
+    NSData *frame = [NSData dataWithBytes:data length:size];
+    DispatchMain(^{
+      if (![self isControllerGenerationActive:generation]) return;
+      id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
+      if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveTerminalFrame:)]) {
+        [delegate rtcBridge:self didReceiveTerminalFrame:frame];
       }
     });
     return;

@@ -157,6 +157,7 @@ class ConfigCenter {
   int SetLockOnDisconnect(bool enabled);
   int SetKeepAwakeMode(KeepAwakeMode mode);
   int SetTrustedDevicesOnly(bool enabled);
+  int SetAllowRemoteTerminal(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
   int SetUseRemoteCursor(bool enabled);
@@ -226,6 +227,7 @@ class ConfigCenter {
   bool IsLockOnDisconnect() const;
   KeepAwakeMode GetKeepAwakeMode() const { return keep_awake_.load(); }
   bool IsTrustedDevicesOnly() const;
+  bool IsAllowRemoteTerminal() const;
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
   bool UseRemoteCursor() const { return use_remote_cursor_.load(); }
@@ -309,6 +311,7 @@ class ConfigCenter {
   std::atomic<KeepAwakeMode> keep_awake_{KeepAwakeMode::off};
   std::atomic<bool> roughtime_enabled_{false};
   std::atomic<bool> trusted_devices_only_{false};
+  std::atomic<bool> allow_remote_terminal_{true};
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> use_remote_cursor_{true};

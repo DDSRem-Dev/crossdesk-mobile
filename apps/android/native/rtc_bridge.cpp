@@ -310,8 +310,13 @@ void Network(const char* id, size_t size, MiniRtcTraversalMode mode,
 void Data(const char* data, size_t size, const char* sender, size_t sender_size,
           const char* stream, size_t stream_size, void* user) {
   auto* ctx = static_cast<CallbackContext*>(user);
-  if (!ctx->controller || !data || !stream || size > kMaxClipboardBytes) return;
+  if (!ctx->controller || !data || !stream || size == 0) return;
   const std::string name(stream, stream_size);
+  if (name == kTerminalStream) {
+    if (size <= kMaxTerminalFrameBytes) ctx->owner->Event(17, data, size);
+    return;
+  }
+  if (size > kMaxClipboardBytes) return;
   if (name == kFileStream) { ctx->owner->files.Receive(data, size); return; }
   if (name == kFileFeedbackStream) { ctx->owner->files.Ack(data, size); return; }
   if (name == kMouseStream || name == kCursorImageStream) {
@@ -645,7 +650,8 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   MiniRtcAddAudioStream(s->controller, kMicrophoneStream);
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
-                          kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
+                          kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream,
+                          kTerminalStream}) MiniRtcAddDataStream(s->controller, name, true);
   if (s->remote.find(':') != std::string::npos) {
     return s->direct.Start(s->controller, s->remote, String(env, password),
         String(env, expectedKey), saved, [s](MiniRtcConnectionStatus status, const std::string& detail) {
@@ -675,6 +681,7 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong 
   auto action = MakeHostInformation("CrossDesk Android", {}, true, String(env, version), HostPlatform::Android);
   action.i.supports_video_codec_status = true;
   action.i.supports_cursor_image = true;
+  action.i.supports_remote_terminal = true;
   if (preferences && env->GetArrayLength(preferences) <= 65536) {
     std::string bytes(env->GetArrayLength(preferences), '\0');
     env->GetByteArrayRegion(preferences, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
@@ -997,6 +1004,30 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nVerifySignaling)(JNIEnv*, jclass, 
   if (session->identity) verify(session->identity);
   if (session->controller && session->remote.find(':') == std::string::npos)
     verify(session->controller);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSendTerminalFrame)(
+    JNIEnv* env, jclass, jlong handle, jbyteArray data) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping || !data) return false;
+  const auto size = env->GetArrayLength(data);
+  if (size <= 0 || static_cast<size_t>(size) > kMaxTerminalFrameBytes) return false;
+  std::string bytes(static_cast<size_t>(size), '\0');
+  env->GetByteArrayRegion(data, 0, size, reinterpret_cast<jbyte*>(bytes.data()));
+  if (env->ExceptionCheck()) return false;
+  return MiniRtcSendReliableDataFrame(s->controller, bytes.data(), bytes.size(), kTerminalStream) == 0;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nSendTerminalOobSignal)(
+    JNIEnv*, jclass, jlong handle, jint term_num, jint signal_code) {
+  auto* s = From(handle);
+  if (!s || !s->controller || s->stopping) return false;
+  RemoteAction action{};
+  action.type = ControlType::terminal_signal;
+  action.terminal_signal.term_num = static_cast<uint16_t>(term_num);
+  action.terminal_signal.signal_code = signal_code;
+  const auto payload = action.to_json();
+  return MiniRtcSendReliableDataFrame(s->controller, payload.data(), payload.size(), kControlStream) == 0;
 }
 
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nDestroy)(JNIEnv*, jclass, jlong handle) { delete From(handle); }

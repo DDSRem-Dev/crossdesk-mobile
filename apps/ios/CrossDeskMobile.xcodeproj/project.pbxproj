@@ -45,6 +45,13 @@
 		100000000000000000000032 /* RemoteShortcutPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000032 /* RemoteShortcutPanel.swift */; };
 		100000000000000000000034 /* RemotePhysicalKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000034 /* RemotePhysicalKeyboard.swift */; };
 		100000000000000000000101 /* UuSessionBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000101 /* UuSessionBridge.mm */; };
+		100000000000000000000102 /* UuSshBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000103 /* UuSshBridge.mm */; };
+		100000000000000000000130 /* SshModelsAndVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000130 /* SshModelsAndVault.swift */; };
+		100000000000000000000131 /* UuTerminalController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000131 /* UuTerminalController.swift */; };
+		100000000000000000000132 /* UuTerminalCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000132 /* UuTerminalCanvasView.swift */; };
+		100000000000000000000133 /* UuTerminalExtraKeyBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000133 /* UuTerminalExtraKeyBar.swift */; };
+		100000000000000000000134 /* SshHostEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000134 /* SshHostEditorSheet.swift */; };
+		100000000000000000000135 /* UuTerminalSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000135 /* UuTerminalSessionView.swift */; };
 		100000000000000000000110 /* UuThemeAndPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000110 /* UuThemeAndPrefs.swift */; };
 		100000000000000000000111 /* UuViewportAndMouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000111 /* UuViewportAndMouseView.swift */; };
 		100000000000000000000112 /* UuNavAndControlCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000112 /* UuNavAndControlCenterView.swift */; };
@@ -126,6 +133,14 @@
 		200000000000000000000040 /* MicrophoneInput.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MicrophoneInput.h; sourceTree = "<group>"; };
 		200000000000000000000100 /* UuSessionBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UuSessionBridge.h; sourceTree = "<group>"; };
 		200000000000000000000101 /* UuSessionBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = UuSessionBridge.mm; sourceTree = "<group>"; };
+		200000000000000000000102 /* UuSshBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UuSshBridge.h; sourceTree = "<group>"; };
+		200000000000000000000103 /* UuSshBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = UuSshBridge.mm; sourceTree = "<group>"; };
+		200000000000000000000130 /* SshModelsAndVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SshModelsAndVault.swift; sourceTree = "<group>"; };
+		200000000000000000000131 /* UuTerminalController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuTerminalController.swift; sourceTree = "<group>"; };
+		200000000000000000000132 /* UuTerminalCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuTerminalCanvasView.swift; sourceTree = "<group>"; };
+		200000000000000000000133 /* UuTerminalExtraKeyBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuTerminalExtraKeyBar.swift; sourceTree = "<group>"; };
+		200000000000000000000134 /* SshHostEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SshHostEditorSheet.swift; sourceTree = "<group>"; };
+		200000000000000000000135 /* UuTerminalSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuTerminalSessionView.swift; sourceTree = "<group>"; };
 		200000000000000000000110 /* UuThemeAndPrefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuThemeAndPrefs.swift; sourceTree = "<group>"; };
 		200000000000000000000111 /* UuViewportAndMouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuViewportAndMouseView.swift; sourceTree = "<group>"; };
 		200000000000000000000112 /* UuNavAndControlCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UuNavAndControlCenterView.swift; sourceTree = "<group>"; };
@@ -213,6 +228,7 @@
 				400000000000000000000004 /* Rendering */,
 				400000000000000000000005 /* Input */,
 				400000000000000000000100 /* UuSession */,
+				400000000000000000000130 /* Terminal */,
 				20000000000000000000000D /* Assets.xcassets */,
 				200000000000000000000007 /* CrossDeskMobile-Bridging-Header.h */,
 				200000000000000000000008 /* Info.plist */,
@@ -227,6 +243,8 @@
 				200000000000000000000006 /* CrossDeskRTCBridge.mm */,
 				200000000000000000000100 /* UuSessionBridge.h */,
 				200000000000000000000101 /* UuSessionBridge.mm */,
+				200000000000000000000102 /* UuSshBridge.h */,
+				200000000000000000000103 /* UuSshBridge.mm */,
 				200000000000000000000040 /* MicrophoneInput.h */,
 			);
 			path = Bridge;
@@ -283,6 +301,19 @@
 				200000000000000000000116 /* UuRemoteSessionView.swift */,
 			);
 			path = UuSession;
+			sourceTree = "<group>";
+		};
+		400000000000000000000130 /* Terminal */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000130 /* SshModelsAndVault.swift */,
+				200000000000000000000131 /* UuTerminalController.swift */,
+				200000000000000000000132 /* UuTerminalCanvasView.swift */,
+				200000000000000000000133 /* UuTerminalExtraKeyBar.swift */,
+				200000000000000000000134 /* SshHostEditorSheet.swift */,
+				200000000000000000000135 /* UuTerminalSessionView.swift */,
+			);
+			path = Terminal;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -445,6 +476,13 @@
 				100000000000000000000ABA /* GamePadView.swift in Sources */,
 				100000000000000000000005 /* CrossDeskRTCBridge.mm in Sources */,
 				100000000000000000000101 /* UuSessionBridge.mm in Sources */,
+				100000000000000000000102 /* UuSshBridge.mm in Sources */,
+				100000000000000000000130 /* SshModelsAndVault.swift in Sources */,
+				100000000000000000000131 /* UuTerminalController.swift in Sources */,
+				100000000000000000000132 /* UuTerminalCanvasView.swift in Sources */,
+				100000000000000000000133 /* UuTerminalExtraKeyBar.swift in Sources */,
+				100000000000000000000134 /* SshHostEditorSheet.swift in Sources */,
+				100000000000000000000135 /* UuTerminalSessionView.swift in Sources */,
 				100000000000000000000110 /* UuThemeAndPrefs.swift in Sources */,
 				100000000000000000000111 /* UuViewportAndMouseView.swift in Sources */,
 				100000000000000000000112 /* UuNavAndControlCenterView.swift in Sources */,
@@ -630,6 +668,7 @@
 					"$(PROJECT_DIR)/../../deps/submodules/minirtc/src/api",
 					"$(PROJECT_DIR)/../../libs/wire/include",
 					"$(PROJECT_DIR)/../../libs/uu_session/include",
+					"$(PROJECT_DIR)/../../libs/ssh_terminal/include",
 				);
 				INFOPLIST_FILE = CrossDeskMobile/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
@@ -687,6 +726,7 @@
 					"$(PROJECT_DIR)/../../deps/submodules/minirtc/src/api",
 					"$(PROJECT_DIR)/../../libs/wire/include",
 					"$(PROJECT_DIR)/../../libs/uu_session/include",
+					"$(PROJECT_DIR)/../../libs/ssh_terminal/include",
 				);
 				INFOPLIST_FILE = CrossDeskMobile/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";

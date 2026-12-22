@@ -46,6 +46,12 @@ enum ControlType {
   display_windows = 21,
   disconnect_lock_request = 22,
   disconnect_lock_result = 23,
+  terminal_signal = 24,
+};
+
+struct TerminalSignal {
+  uint16_t term_num = 0;
+  int32_t signal_code = 2;  // 2=SIGINT, 15=SIGTERM, 1=SIGHUP, 9=SIGKILL
 };
 
 enum class MicrophoneState { off, ready, busy, unavailable };
@@ -270,6 +276,7 @@ struct HostInfo {
   int file_clipboard_version;
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
+  bool supports_remote_terminal;
   bool wayland_share_ended;  // The host needs a new portal session to resume capture.
 };
 
@@ -377,6 +384,7 @@ struct RemoteAction {
   DisplayResolutionChange resolution_change;
   // Controller preferences sent with its initial host information.
   std::vector<DisplayResolutionPreference> preferred_display_resolutions;
+  TerminalSignal terminal_signal{};
 
   std::string to_json() const;
   bool from_json(const std::string& json_string);

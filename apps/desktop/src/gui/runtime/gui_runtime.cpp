@@ -71,9 +71,17 @@ GuiRuntime::GuiRuntime()
 #endif
             return devices_.ReleaseRemoteMouseButtons(id, mask)
                        ? InputOutcome::applied : InputOutcome::failed;
-          }) {}
+          }) {
+  terminal_runtime_.Initialize([this](const std::string& remote_id,
+                                      const std::vector<char>& frame) {
+    if (!frame.empty()) {
+      SendControllerData(remote_id, frame.data(), frame.size(), kTerminalStream);
+    }
+  });
+}
 
 GuiRuntime::~GuiRuntime() {
+  terminal_runtime_.Shutdown();
   {
     std::lock_guard lock(automation_mutex_);
     automation_closing_ = true;

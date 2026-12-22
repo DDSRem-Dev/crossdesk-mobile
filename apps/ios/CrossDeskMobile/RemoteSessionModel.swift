@@ -640,6 +640,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var prefersImeKeys = false
     @Published private(set) var supportsFileBrowser = false
     @Published private(set) var supportsPreciseWheel = false
+    @Published private(set) var supportsRemoteTerminal = false
+    var currentRemoteID: String { activeRemoteID.isEmpty ? remoteID : activeRemoteID }
+    var onReceiveTerminalFrame: ((Data) -> Void)?
     @Published private(set) var latestFileBrowserEvent: Data?
     @Published private(set) var fileBrowserEventRevision: UInt64 = 0
     @Published private(set) var fileTransferRecords: [UuFileTransferRecord] = []
@@ -1233,6 +1236,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         prefersImeKeys = false
         supportsFileBrowser = false
         supportsPreciseWheel = false
+        supportsRemoteTerminal = false
         keyboardInputStatus = ""
         remoteHostInfoReceived = false
         remoteUpdateMessage = nil
@@ -2555,6 +2559,25 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    preciseWheel supportsPreciseWheel: Bool) {
         self.supportsFileBrowser = supportsFileBrowser
         self.supportsPreciseWheel = supportsPreciseWheel
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveRemoteTerminalSupported supported: Bool) {
+        self.supportsRemoteTerminal = supported
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveTerminalFrame frame: Data) {
+        guard hasNetworkConsent, isConnected else { return }
+        onReceiveTerminalFrame?(frame)
+    }
+
+    func sendTerminalFrame(_ data: Data) {
+        guard hasNetworkConsent, isConnected, !viewOnly, !data.isEmpty else { return }
+        bridge.sendTerminalFrame(data)
+    }
+
+    func sendTerminalOobSignal(termNum: UInt16, signalCode: Int32) {
+        guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        bridge.sendTerminalOobSignal(signalCode, termNum: termNum)
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileBrowserEvent eventJSON: Data) {

@@ -1112,6 +1112,7 @@ export component MainWindow inherits Window {
     in property <bool> lock-on-disconnect-available: false;
     in-out property <bool> lock-on-disconnect-enabled: false;
     in-out property <bool> trusted-devices-only: false;
+    in-out property <bool> allow-remote-terminal: true;
     in-out property <bool> trusted-devices-open: false;
     in property <[TrustedDeviceEntry]> trusted-devices;
     in property <[TrustedDeviceEntry]> trust-candidates;
@@ -1158,6 +1159,9 @@ export component MainWindow inherits Window {
     callback recent-connect(string);
     callback recent-view-only(string);
     callback recent-disconnect(string);
+    callback open-ssh-terminal();
+    callback recent-open-terminal(string, string);
+    callback recent-ssh-fallback(string, string);
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
     callback save-settings() -> bool;
@@ -1604,7 +1608,7 @@ export component MainWindow inherits Window {
         }
         controlled-button := WorkbenchButton {
             visible: !root.gallery-mode && root.controllers.length > 0;
-            x: menu-button.x - self.width - 8px;
+            x: ssh-terminal-button.x - self.width - 8px;
             y: menu-button.y + (menu-button.height - self.height) / 2;
             z: 8;
             width: badge-content.preferred-width; height: 26px;
@@ -1633,6 +1637,18 @@ export component MainWindow inherits Window {
                     color: controlled-button.text-color; vertical-alignment: center; accessible-role: none;
                 }
             }
+        }
+        ssh-terminal-button := WorkbenchButton {
+            visible: !root.gallery-mode;
+            x: menu-button.x - 50px; y: open-gallery-button.y;
+            width: 44px; height: 28px;
+            label-padding: 6px;
+            text-size: 12px;
+            normal-background: UiTheme.surface;
+            text: "SSH";
+            tooltip: "SSH / 远程终端";
+            z: 8;
+            clicked => { root.open-ssh-terminal(); }
         }
         menu-button := WorkbenchButton {
             visible: !root.gallery-mode;
@@ -2333,13 +2349,16 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
+                                    {label: "打开远程终端", enabled: true},
+                                    {label: "SSH 备用配置", enabled: true},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
                                 item-icons: [FontAwesomeIcons.pen,
                                     connection.incoming ? FontAwesomeIcons.trash-can : FontAwesomeIcons.tags,
-                                    FontAwesomeIcons.key, FontAwesomeIcons.lock, FontAwesomeIcons.trash-can];
-                                destructive-index: connection.incoming ? 1 : 4;
+                                    FontAwesomeIcons.key, FontAwesomeIcons.lock,
+                                    FontAwesomeIcons.display, FontAwesomeIcons.key, FontAwesomeIcons.trash-can];
+                                destructive-index: connection.incoming ? 1 : 6;
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
                                 selected(action) => {
                                     root.copy-feedback = CopyFeedback.idle;
@@ -2356,6 +2375,10 @@ export component MainWindow inherits Window {
                                         root.edit-windows-lock = action == 3 && connection.platform == "windows";
                                         root.password-device-name = connection.display-name;
                                         root.password-device-id = connection.remote-id;
+                                    } else if action == 4 && !connection.incoming {
+                                        root.recent-open-terminal(connection.remote-id, connection.display-name);
+                                    } else if action == 5 && !connection.incoming {
+                                        root.recent-ssh-fallback(connection.remote-id, connection.display-name);
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
                                     }
@@ -4050,6 +4073,7 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
+                            SettingsToggleRow { label: "允许免 SSH 远程终端"; checked <=> root.allow-remote-terminal; }
                             SettingsRow {
                                 label: TrustStrings.title; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
                                 SettingsButton {

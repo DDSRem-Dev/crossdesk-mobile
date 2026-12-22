@@ -76,6 +76,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         void setClipboardSyncEnabled(boolean enabled);
         void onOpenManualClipboard();
         void onOpenFileTransferPage();
+        default void onOpenRemoteTerminal() {}
         void onOpenOnboardingGuide();
         void onEnhancementsUpdated();
         default void onVkSettingsUpdated() {}
@@ -783,6 +784,14 @@ final class UuNavAndControlCenter extends FrameLayout {
                     actions.onToggleViewOnly();
                     renderDrawerContent();
                 }));
+        strip.addView(makeQuickTile(ctx,
+                session.supportsRemoteTerminal() ? "远程终端" : "SSH 终端",
+                R.drawable.uu_ic_system_ops,
+                session.supportsRemoteTerminal() ? LiquidGlass.ACCENT_EMERALD : LiquidGlass.ACCENT_CYAN,
+                false, () -> {
+                    closeControlCenter();
+                    actions.onOpenRemoteTerminal();
+                }));
         strip.addView(makeQuickTile(ctx, "小窗模式", R.drawable.uu_ic_pip, Color.WHITE, false, () -> {
             closeControlCenter();
             actions.onEnterPictureInPicture();
@@ -1147,6 +1156,12 @@ final class UuNavAndControlCenter extends FrameLayout {
             closeControlCenter();
             actions.onOpenFileTransferPage();
         });
+        mainList.addView(UuTheme.divider(ctx, true));
+        addNavRow(ctx, mainList, R.drawable.uu_ic_system_ops, "远程终端",
+                session.supportsRemoteTerminal() ? "免 SSH P2P 持久化" : "SSH 备用回退", () -> {
+                    closeControlCenter();
+                    actions.onOpenRemoteTerminal();
+                });
         mainList.addView(UuTheme.divider(ctx, true));
         String rttDetail = latestStats != null ? RemoteNetworkStatistics.latency(latestStats.rtt) : "查看详情";
         liveMoreRttText = addNavRow(ctx, mainList, R.drawable.uu_ic_network, "网络状态", rttDetail,

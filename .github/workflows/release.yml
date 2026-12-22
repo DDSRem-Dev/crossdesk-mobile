@@ -1,4 +1,4 @@
-name: Release (macOS / Android / iOS)
+name: Release (macOS / Windows / Linux / Android / iOS)
 
 on:
   push:
@@ -239,14 +239,15 @@ jobs:
           actions-cache-folder: .xmake-toolchain-cache
           actions-cache-key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-core-xmake${{ env.XMAKE_MIN_VERSION }}
 
-      - name: Build and run uu_session_test & crossdesk_wire_test
+      - name: Build and run uu_session_test, crossdesk_wire_test & ssh_terminal_test
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zlib1g-dev
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libssl-dev
           xmake f -m debug --CROSSDESK_BUILD_DESKTOP=false --CROSSDESK_BUILD_CLI=false -y
-          xmake b uu_session_test crossdesk_wire_test
+          xmake b uu_session_test crossdesk_wire_test ssh_terminal_test
           xmake run uu_session_test
           xmake run crossdesk_wire_test
+          xmake run ssh_terminal_test
           python3 .github/scripts/generate_release_notes.py --self-test
           python3 .github/scripts/generate_version_manifest.py --self-test
 
@@ -361,10 +362,11 @@ jobs:
           path: ~/.xmake/packages
           key: "${{ runner.os }}-xmake-deps-${{ matrix.cache_key }}-sdk${{ steps.xcode.outputs.sdk }}-${{ github.run_id }}-${{ github.run_attempt }}"
 
-      - name: Test Show Desktop & build CrossDesk macOS
+      - name: Test Show Desktop, SSH Terminal & build CrossDesk macOS
         run: |
-          xmake b macos_keyboard_capturer_test
+          xmake b macos_keyboard_capturer_test ssh_terminal_test
           xmake run macos_keyboard_capturer_test
+          xmake run ssh_terminal_test
           xmake b -vy crossdesk
 
       - name: Import Developer ID certificates & notarization profile
@@ -445,6 +447,218 @@ jobs:
         run: |
           security delete-keychain "${RUNNER_TEMP}/crossdesk-macos-signing/signing.keychain-db" 2>/dev/null || true
           rm -rf "${RUNNER_TEMP:?}/crossdesk-macos-signing"
+
+  # ---------------------------------------------------------------------------
+  # 2b. Build Windows Desktop (x64 NSIS Installer + Portable ZIP)
+  # ---------------------------------------------------------------------------
+  build-windows:
+    name: Build Windows (${{ matrix.arch }})
+    needs: prepare
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            cuda: "false"
+    env:
+      VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
+      WINDOWS_ARCH: ${{ matrix.arch }}
+      USE_CUDA: ${{ matrix.cuda }}
+      AMD_AMF_SDK_DIR: ${{ github.workspace }}/build/amf-sdk
+      XMAKE_GLOBALDIR: D:\xmake_global
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Ensure minimum Xmake version
+        uses: ./.github/actions/ensure-xmake
+        with:
+          minimum-version: ${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Restore xmake dependencies cache
+        id: xmake-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: D:\xmake_global\.xmake\packages
+          key: windows-2022-${{ matrix.arch }}-xmake-deps-${{ hashFiles('xmake.lua', 'apps/desktop/xmake/options.lua', 'deps/thirdparty/**', 'deps/submodules/minirtc/xmake.lua') }}
+          restore-keys: windows-2022-${{ matrix.arch }}-xmake-deps-
+
+      - name: Checkout AMD AMF SDK headers
+        if: matrix.arch == 'x64'
+        uses: actions/checkout@v5
+        with:
+          repository: GPUOpen-LibrariesAndSDKs/AMF
+          ref: ba07d1b3c7c7ee0d846125cffc1d6d78a020c45a
+          path: build/amf-sdk
+          sparse-checkout: amf/public/include
+          persist-credentials: false
+
+      - name: Configure Windows installer build
+        shell: pwsh
+        run: |
+          xmake repo -u
+          $extraArgs = @("--CROSSDESK_BUILD_DESKTOP=true", "--CROSSDESK_VERSION=$env:VERSION_NUM", "--CROSSDESK_PORTABLE=false", "--USE_CUDA=$env:USE_CUDA")
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $extraArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          if ($env:CROSSDESK_UPDATE_PUBLIC_KEY) {
+            $extraArgs += "--CROSSDESK_UPDATE_PUBLIC_KEY=$env:CROSSDESK_UPDATE_PUBLIC_KEY"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release @extraArgs -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Save xmake dependencies cache
+        if: always() && steps.xmake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: D:\xmake_global\.xmake\packages
+          key: ${{ steps.xmake-cache.outputs.cache-primary-key }}
+
+      - name: Test SSH/ConPTY & build Windows installer
+        shell: pwsh
+        run: |
+          xmake b ssh_terminal_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake run ssh_terminal_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b -vy crossdesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH
+
+      - name: Build and package Windows portable ZIP
+        shell: pwsh
+        run: |
+          $extraArgs = @("--CROSSDESK_BUILD_DESKTOP=true", "--CROSSDESK_VERSION=$env:VERSION_NUM", "--CROSSDESK_PORTABLE=true", "--USE_CUDA=$env:USE_CUDA")
+          if ($env:WINDOWS_ARCH -eq 'x64') {
+            $extraArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
+          }
+          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release @extraArgs -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b -vy crossdesk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH -Portable
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
+          if-no-files-found: error
+
+      - name: Upload Windows portable artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2c. Build Linux Desktop (amd64 + arm64 standard & Xfce virtual-desktop .deb)
+  # ---------------------------------------------------------------------------
+  build-linux:
+    name: Build Linux (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      VERSION_NUM: ${{ needs.prepare.outputs.artifact_version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            package_script: ./apps/desktop/scripts/linux/pkg_amd64.sh
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            package_script: ./apps/desktop/scripts/linux/pkg_arm64.sh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Linux desktop build & packaging dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config nasm autoconf automake libtool \
+            libdbus-1-dev libsystemd-dev libfribidi-dev libdrm-dev libfuse-dev libfuse3-dev \
+            libwayland-dev libxkbcommon-dev libatspi2.0-dev libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxrender-dev libxft-dev libxtst-dev libxi-dev \
+            libxrandr-dev libxfixes-dev libxcursor-dev libasound2-dev libpulse-dev \
+            libgl-dev libegl-dev libfontconfig-dev libgtk-3-dev libayatana-appindicator3-dev \
+            zlib1g-dev xvfb xfce4 dbus
+
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_MIN_VERSION }}
+          actions-cache-folder: .xmake-toolchain-cache
+          actions-cache-key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-linux-desktop-xmake${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Restore xmake dependencies cache
+        id: xmake-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.xmake/packages
+          key: linux-${{ matrix.arch }}-ubuntu24.04-xmake-deps-${{ hashFiles('xmake.lua', 'apps/desktop/xmake/options.lua', 'deps/thirdparty/**', 'deps/submodules/minirtc/xmake.lua') }}
+          restore-keys: linux-${{ matrix.arch }}-ubuntu24.04-xmake-deps-
+
+      - name: Configure Linux desktop build
+        shell: bash
+        run: |
+          xmake repo -u
+          xmake f -v -m release --CROSSDESK_BUILD_DESKTOP=true \
+            --CROSSDESK_VERSION=${VERSION_NUM} \
+            ${CROSSDESK_UPDATE_PUBLIC_KEY:+--CROSSDESK_UPDATE_PUBLIC_KEY=${CROSSDESK_UPDATE_PUBLIC_KEY}} \
+            --USE_CUDA=false --USE_WAYLAND=true -y
+
+      - name: Save xmake dependencies cache
+        if: always() && steps.xmake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.xmake/packages
+          key: ${{ steps.xmake-cache.outputs.cache-primary-key }}
+
+      - name: Test SSH/PTY & build CrossDesk Linux
+        run: |
+          xmake b ssh_terminal_test
+          xmake run ssh_terminal_test
+          xmake b -vy crossdesk
+
+      - name: Package Linux .deb installers
+        shell: bash
+        run: |
+          chmod +x ${{ matrix.package_script }}
+          ${{ matrix.package_script }} "${VERSION_NUM}"
+          mkdir -p linux-artifacts
+          for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+            FILE="${PACKAGE}-linux-${{ matrix.arch }}-${VERSION_NUM}.deb"
+            if [[ ! -s "${FILE}" ]]; then
+              echo "::error::Missing or empty Linux package: ${FILE}"
+              exit 1
+            fi
+            cp "${FILE}" linux-artifacts/
+          done
+
+      - name: Upload Linux .deb artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: crossdesk-linux-${{ matrix.arch }}-${{ env.VERSION_NUM }}
+          path: linux-artifacts/
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # 3. Build Android (arm64-v8a)
@@ -537,8 +751,8 @@ jobs:
         id: native-cache-key
         env:
           CACHE_ENVIRONMENT: ${{ runner.os }}-${{ runner.arch }}-android-arm64-native-v2-ndk28.2.13676358-api26-xmake${{ env.XMAKE_MIN_VERSION }}-python${{ steps.python.outputs.python-version }}
-          RECIPE_HASH: ${{ hashFiles('apps/android/scripts/build_native.py', 'deps/submodules/minirtc/thirdparty/**') }}
-          DEPENDENCY_HASH: ${{ hashFiles('apps/android/native/xmake.lua', 'deps/submodules/minirtc/xmake.lua') }}
+          RECIPE_HASH: ${{ hashFiles('apps/android/scripts/build_native.py', 'deps/submodules/minirtc/thirdparty/**', 'deps/thirdparty/libvterm/**', 'deps/thirdparty/libssh2/**') }}
+          DEPENDENCY_HASH: ${{ hashFiles('apps/android/native/xmake.lua', 'deps/submodules/minirtc/xmake.lua', 'libs/ssh_terminal/**') }}
         run: |
           prefix="${CACHE_ENVIRONMENT}-image${ImageVersion:?Missing ImageVersion}-${RECIPE_HASH}-"
           printf 'prefix=%s\nkey=%s%s\n' "$prefix" "$prefix" "$DEPENDENCY_HASH" >> "$GITHUB_OUTPUT"
@@ -813,8 +1027,8 @@ jobs:
         shell: bash
         env:
           CACHE_ENVIRONMENT: ${{ runner.os }}-${{ runner.arch }}-ios-arm64-source-v3-sdk${{ steps.xcode.outputs.sdk }}-min16-xmake${{ env.XMAKE_MIN_VERSION }}-python${{ steps.python.outputs.python-version }}
-          RECIPE_HASH: ${{ hashFiles('apps/ios/scripts/build_minirtc_ios.sh', 'deps/submodules/minirtc/thirdparty/**') }}
-          DEPENDENCY_HASH: ${{ hashFiles('xmake.lua', 'deps/submodules/minirtc/xmake.lua') }}
+          RECIPE_HASH: ${{ hashFiles('apps/ios/scripts/build_minirtc_ios.sh', 'deps/submodules/minirtc/thirdparty/**', 'deps/thirdparty/libvterm/**', 'deps/thirdparty/libssh2/**') }}
+          DEPENDENCY_HASH: ${{ hashFiles('xmake.lua', 'deps/submodules/minirtc/xmake.lua', 'libs/ssh_terminal/**') }}
         run: |
           image="${ImageVersion:?Missing ImageVersion}"
           prefix="${CACHE_ENVIRONMENT}-image${image}-${RECIPE_HASH}-"
@@ -972,15 +1186,17 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 6. Collect Tri-Platform Binaries, Generate ChangeLog & Publish GitHub Release
+  # 6. Collect 5-Platform Binaries, Generate ChangeLog & Publish GitHub Release
   # ---------------------------------------------------------------------------
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build-macos, build-android, sign-android, build-ios]
+    needs: [prepare, build-macos, build-windows, build-linux, build-android, sign-android, build-ios]
     if: >-
       !cancelled() &&
       needs.prepare.outputs.should_publish == 'true' &&
       needs.build-macos.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-linux.result == 'success' &&
       needs.build-android.result == 'success' &&
       needs.sign-android.result == 'success' &&
       needs.build-ios.result == 'success'
@@ -1007,13 +1223,21 @@ jobs:
         with:
           path: artifacts
 
-      - name: Assemble tri-platform release directory
+      - name: Assemble 5-platform release directory
         shell: bash
         run: |
           mkdir -p release
           # macOS Desktop (.pkg arm64 & x64)
           cp "artifacts/crossdesk-macos-arm64-${VERSION_NUM}"/*.pkg release/
           cp "artifacts/crossdesk-macos-x64-${VERSION_NUM}"/*.pkg release/
+
+          # Windows Desktop (x64 NSIS .exe & portable .zip)
+          cp "artifacts/crossdesk-win-x64-${VERSION_NUM}"/*.exe release/
+          cp "artifacts/crossdesk-win-x64-portable-${VERSION_NUM}"/*.zip release/
+
+          # Linux Desktop (amd64 & arm64 standard + Xfce virtual-desktop .deb)
+          cp "artifacts/crossdesk-linux-amd64-${VERSION_NUM}"/*.deb release/
+          cp "artifacts/crossdesk-linux-arm64-${VERSION_NUM}"/*.deb release/
 
           # Android (.apk: always signed Release APK; no unsigned/debug assets in Release)
           cp "artifacts/crossdesk-mobile-android-arm64-${VERSION_NUM}"/*.apk release/
@@ -1071,7 +1295,7 @@ jobs:
       - name: Summarize Release
         run: |
           {
-            echo "Published [${TAG_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}) with macOS (arm64/x64), Android (arm64), and iOS (arm64) binaries."
+            echo "Published [${TAG_NAME}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}) with macOS (arm64/x64), Windows (x64 installer/portable), Linux (amd64/arm64 .deb), Android (arm64), and iOS (arm64) binaries."
             echo ""
             cat release/SHA256SUMS.txt
           } >> "${GITHUB_STEP_SUMMARY}"

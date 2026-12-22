@@ -169,7 +169,7 @@ def describe_artifact(
     if lower == "sha256sums.txt":
         return "SHA-256 校验文件 / Checksums"
     if lower == "version.json":
-        return "三端内置更新清单（含 Ed25519 签名）/ Update Manifest"
+        return "五端内置更新清单（含 Ed25519 签名）/ Update Manifest"
     mac_mode = macos_signing_mode.lower()
     if mac_mode == "developer_id" or (not mac_mode and macos_signed):
         mac_sign_label = "Developer ID 已签名公证"
@@ -181,6 +181,22 @@ def describe_artifact(
         return f"macOS 桌面端 — Apple Silicon（{mac_sign_label}）"
     if "macos-x64" in lower and lower.endswith(".pkg"):
         return f"macOS 桌面端 — Intel x64（{mac_sign_label}）"
+    if "win-x64-portable" in lower and lower.endswith(".zip"):
+        return "Windows 桌面端 (`x64`) — 绿色便携版（解压即用）"
+    if "win-x86-portable" in lower and lower.endswith(".zip"):
+        return "Windows 桌面端 (`x86`) — 绿色便携版（解压即用）"
+    if "win-x64" in lower and lower.endswith(".exe"):
+        return "Windows 桌面端 (`x64`) — NSIS 标准安装包（含系统服务与驱动支持）"
+    if "win-x86" in lower and lower.endswith(".exe"):
+        return "Windows 桌面端 (`x86`) — NSIS 标准安装包"
+    if "virtual-desktop-xfce-linux-amd64" in lower and lower.endswith(".deb"):
+        return "Linux 桌面端 (`amd64`) — 虚拟桌面增强版 `.deb`（含 Xfce/Xvfb 无头支持）"
+    if "virtual-desktop-xfce-linux-arm64" in lower and lower.endswith(".deb"):
+        return "Linux 桌面端 (`arm64`) — 虚拟桌面增强版 `.deb`（含 Xfce/Xvfb 无头支持）"
+    if "linux-amd64" in lower and lower.endswith(".deb"):
+        return "Linux 桌面端 (`amd64`) — 标准 `.deb` 安装包（推荐用于现有桌面环境）"
+    if "linux-arm64" in lower and lower.endswith(".deb"):
+        return "Linux 桌面端 (`arm64`) — 标准 `.deb` 安装包（推荐用于现有桌面环境）"
     if "android" in lower and "debug" in lower and lower.endswith(".apk"):
         return "Android (`arm64-v8a`) — Debug 测试包（调试签名）"
     if "android" in lower and "unsigned" in lower and lower.endswith(".apk"):
@@ -344,6 +360,8 @@ def build_release_notes(
         "## 🔧 安装与源码说明 / Installation & Source",
         "",
         f"- **macOS**：{mac_note}",
+        "- **Windows**：标准版 `.exe` 支持系统服务、无人值守与免 SSH 远程终端（ConPTY）；便携版 `.zip` 解压即用。",
+        "- **Linux**：`amd64` / `arm64` 均提供标准 `.deb` 与含 Xfce/Xvfb 的虚拟桌面 `.deb`；安装命令 `sudo apt install ./crossdesk-linux-*.deb`。",
         f"- **Android**：{android_note}",
         "- **iOS / iPadOS**：IPA 为未签名包，请使用个人或团队 Apple 证书重签安装，或参考源码自行通过 Xcode 构建。",
         f"- **对应源码**：[{ref}]({repo_link}/tree/{sha or ref})（克隆请附带 `--recurse-submodules`）。",
@@ -384,6 +402,10 @@ def run_self_test() -> None:
     assert "未签名" not in describe_artifact("crossdesk-mobile-android-arm64-v1.7.12-20261216.apk", True, False, "ephemeral")
     assert "持久化自签名证书" in describe_artifact("crossdesk-macos-arm64-v1.7.13-1-20261218.pkg", True, False, "keystore", "self_signed")
     assert "Developer ID" in describe_artifact("crossdesk-macos-arm64-v1.7.13-1-20261218.pkg", True, True, "keystore", "developer_id")
+    assert "NSIS" in describe_artifact("crossdesk-win-x64-v1.7.13-4-20261222.exe", True, False)
+    assert "便携版" in describe_artifact("crossdesk-win-x64-portable-v1.7.13-4-20261222.zip", True, False)
+    assert "Linux 桌面端 (`amd64`)" in describe_artifact("crossdesk-linux-amd64-v1.7.13-4-20261222.deb", True, False)
+    assert "虚拟桌面增强版" in describe_artifact("crossdesk-virtual-desktop-xfce-linux-arm64-v1.7.13-4-20261222.deb", True, False)
     print("generate_release_notes.py self-test: PASS")
 
 

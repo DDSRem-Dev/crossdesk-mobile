@@ -47,6 +47,7 @@
 #include "features/file_transfer/transfer_notification_layout.h"
 #include "features/file_transfer/transfer_notification_state.h"
 #include "features/file_transfer/file_browser_window.h"
+#include "features/terminal/terminal_window_controller.h"
 #include "features/gallery/gallery_fullscreen_transition.h"
 #include "features/gallery/gallery_window_state.h"
 #include "features/gallery/gallery_workspace.h"
@@ -1666,6 +1667,7 @@ struct GuiApplication::SlintUi {
   uint64_t clipboard_notification_id = 0;
   SDL_DisplayID clipboard_notification_display = 0;
   std::map<std::string, std::unique_ptr<FileBrowserWindow>> file_browsers;
+  std::unique_ptr<terminal_ui::TerminalWindowController> terminal_window;
   SDL_DisplayID transfer_display = 0;
   std::shared_ptr<slint::VectorModel<ui::ControllerEntry>> controller_model =
       std::make_shared<slint::VectorModel<ui::ControllerEntry>>();
@@ -2366,6 +2368,9 @@ void GuiApplication::InitializeUi() {
     LOG_WARN("Could not restore DeskHub window state");
   }
   ui_->connection_window.BeginRestore();
+  terminal_runtime_.SetEnabled(config_center_->IsAllowRemoteTerminal());
+  ui_->terminal_window = std::make_unique<terminal_ui::TerminalWindowController>(
+      std::filesystem::path(cache_path_));
   ResetSettingsUi();
   ResetSettingsUi(true);
   ui_->main->set_controllers(ui_->controller_model);
@@ -2585,6 +2590,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
+  main->set_allow_remote_terminal(config_center_->IsAllowRemoteTerminal());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   main->set_privacy_setting_available(true);
   main->set_lock_on_disconnect_available(true);
@@ -2997,6 +3003,52 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         !props->closing_) {
       DisconnectSession(props->remote_id_);
       SyncMainWindow();
+    }
+  });
+  main->on_open_ssh_terminal([this] {
+    if (ui_ && ui_->terminal_window) ui_->terminal_window->Show(true);
+  });
+  main->on_recent_open_terminal([this](slint::SharedString id, slint::SharedString name) {
+    if (!ui_ || !ui_->terminal_window) return;
+    const std::string remote_id(id);
+    const std::string display_name(name);
+    auto session = FindRemoteSession(remote_id);
+    if (session && session->connection_status_ == MiniRtcConnectionConnected &&
+        !session->closing_ && !session->view_only_) {
+      std::weak_ptr<RemoteSession> weak = session;
+      ui_->terminal_window->BindP2pSession(
+          session, display_name.empty() ? SessionDisplayName(session->remote_id_) : display_name,
+          [weak](const std::vector<char>& frame) {
+            auto s = weak.lock();
+            if (!s || !s->peer_ || s->closing_ ||
+                s->connection_status_ != MiniRtcConnectionConnected) return;
+            MiniRtcSendReliableDataFrame(s->peer_, frame.data(), frame.size(), kTerminalStream);
+          },
+          [weak](uint16_t term_num, int32_t signal_code) {
+            auto s = weak.lock();
+            if (!s || !s->peer_ || s->closing_ ||
+                s->connection_status_ != MiniRtcConnectionConnected) return;
+            RemoteAction action{};
+            action.type = ControlType::terminal_signal;
+            action.terminal_signal = {term_num, signal_code};
+            const auto msg = action.to_json();
+            MiniRtcSendReliableDataFrame(s->peer_, msg.data(), msg.size(),
+                                         s->control_data_label_.c_str());
+          });
+      {
+        std::lock_guard lock(session->terminal_callback_mutex_);
+        session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+          if (ui_ && ui_->terminal_window) {
+            ui_->terminal_window->HandleInboundP2pFrame(data, len);
+          }
+        };
+      }
+    }
+    ui_->terminal_window->OpenForDevice(remote_id, display_name, session);
+  });
+  main->on_recent_ssh_fallback([this](slint::SharedString id, slint::SharedString name) {
+    if (ui_ && ui_->terminal_window) {
+      ui_->terminal_window->EditFallbackForDevice(std::string(id), std::string(name));
     }
   });
   main->on_recent_edit_alias(
@@ -3852,6 +3904,42 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   stream->on_select_file([this, &view] {
     OpenFileManager(view.session->remote_id_);
   });
+  {
+    std::lock_guard lock(view.session->terminal_callback_mutex_);
+    view.session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+      if (ui_ && ui_->terminal_window) {
+        ui_->terminal_window->HandleInboundP2pFrame(data, len);
+      }
+    };
+  }
+  stream->on_open_terminal([this, &view] {
+    if (!ui_ || !ui_->terminal_window) return;
+    const auto session = view.session;
+    const std::string display_name = SessionDisplayName(session->remote_id_);
+    if (session && !session->closing_ && !session->view_only_) {
+      std::weak_ptr<RemoteSession> weak = session;
+      ui_->terminal_window->BindP2pSession(
+          session, display_name,
+          [weak](const std::vector<char>& frame) {
+            auto s = weak.lock();
+            if (!s || !s->peer_ || s->closing_ ||
+                s->connection_status_ != MiniRtcConnectionConnected) return;
+            MiniRtcSendReliableDataFrame(s->peer_, frame.data(), frame.size(), kTerminalStream);
+          },
+          [weak](uint16_t term_num, int32_t signal_code) {
+            auto s = weak.lock();
+            if (!s || !s->peer_ || s->closing_ ||
+                s->connection_status_ != MiniRtcConnectionConnected) return;
+            RemoteAction action{};
+            action.type = ControlType::terminal_signal;
+            action.terminal_signal = {term_num, signal_code};
+            const auto msg = action.to_json();
+            MiniRtcSendReliableDataFrame(s->peer_, msg.data(), msg.size(),
+                                         s->control_data_label_.c_str());
+          });
+    }
+    ui_->terminal_window->OpenForDevice(session->DeviceRecordId(), display_name, session);
+  });
 #ifndef __OHOS__
   struct DropBatch {
     int x, y;
@@ -4040,6 +4128,7 @@ void GuiApplication::UpdateTickInterval() {
     return window->window().is_visible() && !window->window().is_minimized();
   };
   const bool active = exit_ || visible(ui_->main) || visible(ui_->wall) ||
+      (ui_->terminal_window && ui_->terminal_window->Visible()) ||
       !ui_->streams.empty() || !ui_->file_browsers.empty() ||
       !ui_->batch_operations.empty() || show_connection_status_window_ ||
       !session_cleanup_tasks_.empty() || !controller_cleanup_tasks_.empty() ||
@@ -4087,6 +4176,7 @@ void GuiApplication::Tick() {
   TickLan();
   TickControllerTrust();
   TickMicrophone();
+  if (ui_ && ui_->terminal_window) ui_->terminal_window->Tick();
   auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
   if (LanAvailable()) {
     const auto address = lan_->identity().settings().value("address", "");
@@ -8700,6 +8790,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         "无法保存可信设备设置，请重试。", localization_language_index_)));
     return false;
   }
+  const bool allow_remote_terminal = main->get_allow_remote_terminal();
+  const bool remote_terminal_changed =
+      allow_remote_terminal != config_center_->IsAllowRemoteTerminal();
+  if (config_center_->SetAllowRemoteTerminal(allow_remote_terminal) != 0) {
+    main->set_settings_save_error(UiText(localization::Literal(
+        "保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  terminal_runtime_.SetEnabled(allow_remote_terminal);
+  ui_->Window(!gallery_window)->set_allow_remote_terminal(allow_remote_terminal);
+  if (remote_terminal_changed) {
+    RefreshHostCapabilities();
+  }
   TickControllerTrust();
   if (!SaveNetworkAccess(main->get_ip_direct_enabled_draft(), ip_only)) {
     main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
@@ -9111,6 +9214,13 @@ void GuiApplication::DisconnectSession(const std::string& id) {
   else if (!gallery_group_control_id_.empty())
     ReleasePressedInput();
   keyboard_.ReleaseRemotePressedKeys(remote_id, "stream_window_closed");
+  {
+    std::lock_guard lock(props->terminal_callback_mutex_);
+    props->on_terminal_frame_ = nullptr;
+  }
+  if (ui_ && ui_->terminal_window) {
+    ui_->terminal_window->ClearP2pSessionIfMatches(props.get());
+  }
   CloseRemoteSession(props);
   ResetRemoteSessionResources(props);
   {
@@ -11670,6 +11780,10 @@ void GuiApplication::Cleanup() {
   SetGalleryWindowFullscreen(false);
 #endif
   ui_->wall->hide();
+  if (ui_->terminal_window) {
+    ui_->terminal_window->Shutdown();
+    ui_->terminal_window.reset();
+  }
   if (ui_->transfer_window) (*ui_->transfer_window)->hide();
   ui_->transfer_window.reset();
   ui_->transfer_notifications.clear();

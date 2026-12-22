@@ -1,0 +1,118 @@
+#ifndef CROSSDESK_SSH_TERMINAL_C_API_H_
+#define CROSSDESK_SSH_TERMINAL_C_API_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct CdTermHandle CdTermHandle;
+
+// Packed binary cell format for 60/120fps native rendering on iOS CoreText / Android Canvas / Slint.
+// Zero JSON parsing per frame!
+typedef struct CdTermGridHeader {
+  int32_t cols;
+  int32_t rows;
+  int32_t cursor_row;
+  int32_t cursor_col;
+  int32_t cursor_visible;
+  int32_t cursor_shape;
+  int32_t alt_screen;
+  int32_t bracketed_paste;
+  int32_t scrollback_lines;
+  int32_t scroll_offset;
+  uint64_t revision;
+} CdTermGridHeader;
+
+typedef struct CdTermPackedCell {
+  uint32_t codepoint;
+  uint32_t fg_argb;
+  uint32_t bg_argb;
+  uint16_t attrs;
+  uint8_t width;
+  uint8_t reserved;
+} CdTermPackedCell;
+
+typedef void (*CdTermGridDirtyCb)(void* user, int32_t tab_id);
+typedef void (*CdTermTabUpdatedCb)(void* user, const char* tab_json);
+typedef void (*CdTermClipboardCb)(void* user, int32_t tab_id, const char* utf8_text);
+typedef void (*CdTermBellCb)(void* user, int32_t tab_id);
+typedef void (*CdTermSendP2pFrameCb)(void* user, const char* data, size_t len);
+typedef void (*CdTermSendP2pSignalCb)(void* user, uint16_t term_num, int32_t signal_code);
+
+CdTermHandle* cd_term_create(void);
+void cd_term_destroy(CdTermHandle* h);
+
+void cd_term_set_callbacks(CdTermHandle* h, void* user,
+                           CdTermGridDirtyCb on_dirty,
+                           CdTermTabUpdatedCb on_tab_updated,
+                           CdTermClipboardCb on_clipboard,
+                           CdTermBellCb on_bell,
+                           CdTermSendP2pFrameCb on_send_p2p_frame,
+                           CdTermSendP2pSignalCb on_send_p2p_signal);
+
+// JSON config for SSH tab (host, port, username, authKind, password, privateKeyPem, passphrase,
+// expectedFingerprint, acceptFingerprint, startupCommand, cols, rows, jumpHops[], portForwards[]).
+int32_t cd_term_open_ssh_json(CdTermHandle* h, const char* title, const char* config_json);
+int cd_term_reconnect_ssh(CdTermHandle* h, int32_t tab_id, const char* accept_fingerprint);
+
+// Track B: Zero-SSH P2P terminal
+int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
+                         const char* cwd, int32_t cols, int32_t rows, int persistent);
+int32_t cd_term_attach_p2p(CdTermHandle* h, const char* remote_term_id, uint16_t remote_term_num,
+                           const char* title, uint64_t known_offset, int32_t cols, int32_t rows);
+void cd_term_request_p2p_list(CdTermHandle* h);
+void cd_term_handle_p2p_frame(CdTermHandle* h, const char* data, size_t len);
+char* cd_term_copy_p2p_sessions_json(CdTermHandle* h);
+
+void cd_term_close_tab(CdTermHandle* h, int32_t tab_id, int terminate_remote);
+char* cd_term_copy_tabs_json(CdTermHandle* h);
+
+// Input & VT
+void cd_term_send_text(CdTermHandle* h, int32_t tab_id, const char* utf8, uint32_t mods);
+void cd_term_send_raw(CdTermHandle* h, int32_t tab_id, const char* data, size_t len);
+void cd_term_send_special_key(CdTermHandle* h, int32_t tab_id, int32_t special_key, uint32_t mods);
+void cd_term_paste_text(CdTermHandle* h, int32_t tab_id, const char* utf8);
+void cd_term_send_signal(CdTermHandle* h, int32_t tab_id, int32_t signal_code);
+void cd_term_resize(CdTermHandle* h, int32_t tab_id, int32_t cols, int32_t rows);
+void cd_term_clear(CdTermHandle* h, int32_t tab_id);
+
+// High-speed packed grid copy: writes header + (rows*cols) CdTermPackedCell into caller buffer.
+// Pass cells_out=NULL to query required cell count. Returns cell count written, or 0 if tab missing.
+int32_t cd_term_copy_packed_grid(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
+                                 CdTermGridHeader* header_out,
+                                 CdTermPackedCell* cells_out, int32_t max_cells);
+char* cd_term_extract_text(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
+                           int32_t start_row, int32_t start_col,
+                           int32_t end_row, int32_t end_col);
+
+// Live Local (-L) Port Forwarding
+char* cd_term_add_port_forward_json(CdTermHandle* h, int32_t tab_id, const char* rule_json);
+int cd_term_remove_port_forward(CdTermHandle* h, int32_t tab_id, const char* rule_id);
+char* cd_term_copy_port_forwards_json(CdTermHandle* h, int32_t tab_id);
+
+// SFTP operations (returns newly allocated JSON result string; free with cd_term_free_string)
+char* cd_term_sftp_list_json(CdTermHandle* h, int32_t tab_id, const char* remote_path);
+char* cd_term_sftp_download_json(CdTermHandle* h, int32_t tab_id,
+                                 const char* remote_path, const char* local_path);
+char* cd_term_sftp_upload_json(CdTermHandle* h, int32_t tab_id,
+                               const char* local_path, const char* remote_path);
+char* cd_term_sftp_mkdir_json(CdTermHandle* h, int32_t tab_id, const char* remote_path);
+char* cd_term_sftp_rename_json(CdTermHandle* h, int32_t tab_id,
+                               const char* old_path, const char* new_path);
+char* cd_term_sftp_remove_json(CdTermHandle* h, int32_t tab_id,
+                               const char* remote_path, int is_dir);
+
+// Standalone SSH Test Connection & Smart Target Parser
+char* cd_term_test_ssh_json(const char* config_json);
+char* cd_term_parse_quick_target_json(const char* raw_input);
+
+void cd_term_free_string(char* str);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // CROSSDESK_SSH_TERMINAL_C_API_H_

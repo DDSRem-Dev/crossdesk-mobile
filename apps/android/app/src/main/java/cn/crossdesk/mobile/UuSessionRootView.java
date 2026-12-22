@@ -68,6 +68,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         void onPickPhotosAndVideos();
         void onPickAnyFile();
         void onSaveReceivedFile(File file);
+        default void onOpenRemoteTerminal() {}
         void onToast(String message);
         void onViewportLayoutChanged();
         void onOverlayStateChanged();
@@ -348,6 +349,12 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 fileTransferLayer.openPage();
                 syncLayerVisibility();
                 hostCallbacks.onOverlayStateChanged();
+            }
+
+            @Override
+            public void onOpenRemoteTerminal() {
+                keyboardLayer.hidePanel();
+                hostCallbacks.onOpenRemoteTerminal();
             }
 
             @Override

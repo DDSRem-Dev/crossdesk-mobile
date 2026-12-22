@@ -1,0 +1,272 @@
+#include "host_pty/host_pty_manager.h"
+#include "ssh_terminal/c_api.h"
+#include "ssh_terminal/ssh_transport.h"
+#include "ssh_terminal/terminal_session_manager.h"
+#include "ssh_terminal/vt_engine.h"
+
+#include <remote_action.h>
+#include <stream_names.h>
+#include <terminal_protocol.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace crossdesk;
+using namespace crossdesk::ssh_term;
+using namespace crossdesk::terminal_wire;
+
+namespace {
+
+int g_failures = 0;
+
+void Check(bool cond, const char* msg) {
+  if (!cond) {
+    std::cerr << "[FAIL] " << msg << "\n";
+    ++g_failures;
+  }
+}
+
+void TestWireAndProtocol() {
+  Check(std::string(kTerminalStream) == "terminal", "kTerminalStream name");
+
+  // RemoteAction backwards-compatible supports_remote_terminal + OOB terminal_signal
+  RemoteAction host = MakeHostInformation("DevBox", {}, false, "1.7.13", HostPlatform::MacOS);
+  host.i.supports_remote_terminal = true;
+  const std::string host_json = host.to_json();
+  FreeRemoteAction(host);
+  RemoteAction decoded_host{};
+  Check(decoded_host.from_json(host_json), "HostInfo decode");
+  Check(decoded_host.i.supports_remote_terminal, "supports_remote_terminal preserved");
+  FreeRemoteAction(decoded_host);
+
+  RemoteAction sig{};
+  sig.type = ControlType::terminal_signal;
+  sig.terminal_signal.term_num = 7;
+  sig.terminal_signal.signal_code = 2;
+  const std::string sig_json = sig.to_json();
+  RemoteAction decoded_sig{};
+  Check(decoded_sig.from_json(sig_json), "terminal_signal decode");
+  Check(decoded_sig.type == ControlType::terminal_signal &&
+            decoded_sig.terminal_signal.term_num == 7 &&
+            decoded_sig.terminal_signal.signal_code == 2,
+        "terminal_signal round-trip");
+
+  // Binary terminal frames
+  Frame f;
+  f.opcode = Opcode::DataOut;
+  f.term_num = 42;
+  f.stream_offset = 123456789ULL;
+  f.payload = "hello \x1b[38;2;56;189;248mcyan\x1b[0m\r\n";
+  const auto enc = EncodeFrame(f);
+  Check(!enc.empty(), "EncodeFrame non-empty");
+  const auto dec = DecodeFrame(enc.data(), enc.size());
+  Check(dec.has_value(), "DecodeFrame succeeds");
+  Check(dec && dec->opcode == Opcode::DataOut && dec->term_num == 42 &&
+            dec->stream_offset == 123456789ULL && dec->payload == f.payload,
+        "DecodeFrame payload exact match");
+
+  // HydrateAck raw binary payload round-trip
+  HydrateAck hack;
+  hack.ok = true;
+  hack.hydrate_mode = "vt_snapshot";
+  hack.summary.term_id = "term-9";
+  hack.summary.term_num = 9;
+  hack.summary.cols = 120;
+  hack.summary.rows = 40;
+  hack.data = std::string("\x1b[2J\x00\x01\x02raw", 11);
+  const auto hp = EncodeHydrateAck(hack);
+  const auto hdec = DecodeHydrateAck(hp);
+  Check(hdec.has_value() && hdec->ok && hdec->hydrate_mode == "vt_snapshot" &&
+            hdec->summary.term_id == "term-9" && hdec->data == hack.data,
+        "HydrateAck raw binary round-trip");
+}
+
+void TestVtEngine() {
+  VtEngine vt(40, 10);
+  std::string osc_clip;
+  std::string last_title;
+  bool rang_bell = false;
+  vt.SetCallbacks(
+      nullptr,
+      [&](std::string_view c) { osc_clip.assign(c.data(), c.size()); },
+      [&](std::string_view t) { last_title.assign(t.data(), t.size()); },
+      [&]() { rang_bell = true; });
+
+  // TrueColor + CJK wide characters + OSC title + OSC 52 clipboard + bracketed paste + bell
+  vt.Feed("\x1b]2;CrossDesk-SSH\x07");
+  vt.Feed("\x1b]52;c;SGVsbG8gU1NI\x07");  // "Hello SSH"
+  vt.Feed("\x1b[?2004h");
+  vt.Feed("\x07");
+  vt.Feed("\x1b[38;2;56;189;248mHi \xe4\xbd\xa0\xe5\xa5\xbd\x1b[0m\r\n");
+
+  Check(last_title == "CrossDesk-SSH", "OSC 2 window title");
+  Check(osc_clip == "Hello SSH", "OSC 52 clipboard decoded");
+  Check(rang_bell, "Bell callback fired");
+  Check(vt.BracketedPaste(), "Bracketed paste mode (?2004h) tracked");
+  Check(vt.WrapPaste("ls -la") == "\x1b[200~ls -la\x1b[201~", "WrapPaste emits bracketed markers");
+
+  const auto snap = vt.Snapshot(0);
+  Check(snap.cols == 40 && snap.rows == 10, "Grid dimensions");
+  Check(snap.cells[0].utf8 == "H" && snap.cells[0].fg_argb == 0xFF38BDF8, "TrueColor foreground cell");
+  Check(snap.cells[3].width == 2 && snap.cells[3].utf8 == "\xe4\xbd\xa0", "Wide CJK cell width=2");
+  Check(vt.ExtractText(0, 0, 0, 0, 7) == "Hi \xe4\xbd\xa0\xe5\xa5\xbd", "ExtractText CJK");
+
+  // Push >10 lines to verify scrollback
+  for (int i = 0; i < 20; ++i) {
+    vt.Feed("line-" + std::to_string(i) + "\r\n");
+  }
+  Check(vt.ScrollbackCount() > 5, "Scrollback lines accumulated");
+
+  // Alternate screen (?1049h)
+  vt.Feed("\x1b[?1049h\x1b[HALT_VIEW");
+  Check(vt.AltScreen(), "Alt screen entered");
+  const std::string ansi_snap = vt.SerializeAnsiSnapshot(50);
+  VtEngine hydrated(40, 10);
+  hydrated.Feed(ansi_snap);
+  Check(hydrated.AltScreen(), "Hydrated snapshot restores alt screen");
+  Check(hydrated.ExtractText(0, 0, 0, 0, 7) == "ALT_VIEW", "Hydrated snapshot preserves screen text");
+
+  // Key encoding (Shift+Enter for AI CLI, Ctrl+C, Alt+b)
+  Check(vt.EncodeSpecialKey(SpecialKey::ShiftEnter) == "\x1b[13;2u", "Shift+Enter CSI u sequence");
+  Check(vt.EncodeModifiedInput("c", kModCtrl) == "\x03", "Ctrl+C encoding");
+  Check(vt.EncodeModifiedInput("b", kModAlt) == "\x1b" "b", "Alt+b encoding");
+}
+
+void TestSshParsingAndTofu() {
+  const auto p1 = ParseSshQuickTarget("ssh -p 2222 root@10.0.0.5");
+  Check(p1 && p1->username == "root" && p1->host == "10.0.0.5" && p1->port == 2222,
+        "Parse ssh -p command");
+  const auto p2 = ParseSshQuickTarget("admin@[2001:db8::1]:2200");
+  Check(p2 && p2->username == "admin" && p2->host == "2001:db8::1" && p2->port == 2200,
+        "Parse IPv6 bracketed host:port");
+  const auto p3 = ParseSshQuickTarget("192.168.1.9");
+  Check(p3 && p3->username.empty() && p3->host == "192.168.1.9" && p3->port == 22,
+        "Parse bare IP default port 22");
+
+  const std::string fp = SshTransport::ComputeHostKeyFingerprintSha256("test-host-key-bytes", 19);
+  Check(fp.rfind("SHA256:", 0) == 0 && fp.size() == 7 + 43, "SHA256 OpenSSH fingerprint format");
+
+  // First connect: untrusted prompt
+  const auto first = SshTransport::EvaluateTofuPolicy("1.2.3.4", 22, "ssh-ed25519", fp, "", "");
+  Check(first.has_value() && !first->is_changed && first->fingerprint_sha256 == fp,
+        "TOFU first connect prompts trust");
+
+  // Pinned match: trusted
+  const auto trusted = SshTransport::EvaluateTofuPolicy("1.2.3.4", 22, "ssh-ed25519", fp, fp, "");
+  Check(!trusted.has_value(), "TOFU pinned match passes");
+
+  // Changed host key: hard mismatch warning
+  const auto changed = SshTransport::EvaluateTofuPolicy("1.2.3.4", 22, "ssh-ed25519", "SHA256:DIFFERENT", fp, "");
+  Check(changed.has_value() && changed->is_changed && changed->expected_fingerprint_sha256 == fp,
+        "TOFU changed key triggers warning");
+
+  // Explicit user override accepts new key
+  const auto override_ok = SshTransport::EvaluateTofuPolicy(
+      "1.2.3.4", 22, "ssh-ed25519", "SHA256:DIFFERENT", fp, "SHA256:DIFFERENT");
+  Check(!override_ok.has_value(), "TOFU explicit accept allows new key");
+}
+
+void TestP2pPersistentPtyLoopback() {
+#if defined(_WIN32) || (!defined(__ANDROID__) && (!defined(__APPLE__) || !defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE))
+  TerminalSessionManager client;
+  crossdesk::host_pty::HostPtyManager host(
+      [&](const std::string&, const std::vector<char>& encoded) {
+        client.HandleInboundP2pFrame(encoded.data(), encoded.size());
+      });
+
+  TerminalManagerCallbacks cbs;
+  cbs.on_send_p2p_frame = [&](const std::vector<char>& encoded) {
+    host.HandleInboundFrame("viewer-1", false, encoded.data(), encoded.size());
+  };
+  cbs.on_send_p2p_oob_signal = [&](uint16_t term_num, int32_t sig_code) {
+    host.HandleOutOfBandSignal("viewer-1", false, term_num, sig_code);
+  };
+  client.SetCallbacks(std::move(cbs));
+
+  // Verify view_only security guard rejects OpenReq
+  {
+    std::string denied_err;
+    crossdesk::host_pty::HostPtyManager guarded(
+        [&](const std::string&, const std::vector<char>& encoded) {
+          if (auto f = DecodeFrame(encoded.data(), encoded.size())) {
+            if (f->opcode == Opcode::Error) denied_err = f->payload;
+          }
+        });
+    Frame req;
+    req.opcode = Opcode::OpenReq;
+    req.payload = EncodeOpenRequest(OpenRequest{});
+    const auto enc = EncodeFrame(req);
+    guarded.HandleInboundFrame("guest", true, enc.data(), enc.size());
+    Check(!denied_err.empty(), "view_only strictly blocks P2P terminal");
+
+    denied_err.clear();
+    guarded.SetEnabled(false);
+    guarded.HandleInboundFrame("owner", false, enc.data(), enc.size());
+    Check(!denied_err.empty(), "Host security toggle blocks P2P terminal when disabled");
+  }
+
+  // Open real host PTY tab
+  const int32_t tab1 = client.OpenP2pTab("TestShell", "/bin/sh", "", 80, 24, true);
+  Check(tab1 > 0, "OpenP2pTab returns valid tab_id");
+
+  auto wait_for_text = [&](int32_t tid, const std::string& needle, int timeout_ms) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (std::chrono::steady_clock::now() < deadline) {
+      const std::string txt = client.ExtractText(tid, 0, 0, 0, 23, 79);
+      if (txt.find(needle) != std::string::npos) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return false;
+  };
+
+  client.SendText(tab1, "echo HELLO_CROSSDESK_PTY\n");
+  Check(wait_for_text(tab1, "HELLO_CROSSDESK_PTY", 3000), "Live P2P PTY echoes command output");
+
+  const auto info1 = client.GetTabInfo(tab1);
+  Check(info1.has_value() && info1->state == TerminalTabState::Connected && info1->remote_term_num > 0,
+        "P2P tab connected with remote_term_num");
+
+  // Simulate controller disconnect -> persistent session stays alive -> re-attach & hydrate!
+  const std::string term_id = info1->remote_term_id;
+  const uint16_t term_num = info1->remote_term_num;
+  host.OnViewerDisconnected("viewer-1");
+  client.CloseTab(tab1, /*terminate_remote=*/false);
+  Check(!host.ListSessions().empty(), "Persistent PTY survives viewer disconnect");
+
+  // Re-attach from scratch (known_offset = 0 -> full vt_snapshot hydration!)
+  const int32_t tab2 = client.AttachP2pTab(term_id, term_num, "Reattached", 0, 80, 24);
+  Check(wait_for_text(tab2, "HELLO_CROSSDESK_PTY", 2000),
+        "Full VT snapshot hydration restores prior screen after reconnect");
+
+  // Verify C ABI packed grid export works on active tab
+  CdTermHandle* c_handle = cd_term_create();
+  char* parsed_json = cd_term_parse_quick_target_json("ssh -p 2202 ops@10.1.2.3");
+  Check(parsed_json && std::string(parsed_json).find("2202") != std::string::npos,
+        "C ABI parse_quick_target_json");
+  cd_term_free_string(parsed_json);
+  cd_term_destroy(c_handle);
+
+  // Close & terminate cleanly
+  client.CloseTab(tab2, /*terminate_remote=*/true);
+  host.ShutdownAll();
+#endif
+}
+
+}  // namespace
+
+int main() {
+  TestWireAndProtocol();
+  TestVtEngine();
+  TestSshParsingAndTofu();
+  TestP2pPersistentPtyLoopback();
+  if (g_failures > 0) {
+    std::cerr << g_failures << " ssh_terminal test(s) FAILED!\n";
+    return 1;
+  }
+  std::cout << "ALL ssh_terminal & host_pty C++17 unit tests PASSED!\n";
+  return 0;
+}

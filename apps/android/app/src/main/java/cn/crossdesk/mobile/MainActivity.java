@@ -50,7 +50,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private int homeTab = 0; // 0 = 设备, 1 = 连接, 2 = 我的
     private boolean homeDeviceViewCards;
     private String homeSearchQuery = "";
-    private String homeFilterMode = "all"; // all | online | favorites | ungrouped | group:<name>
+    private String homeFilterMode = "all"; // all | desktop | ssh | online | favorites | ungrouped | group:<name>
+    private int connectModeIndex = 0; // 0=远程控制, 1=仅观看, 2=SSH
+    private UuTerminalOverlayView terminalOverlay;
+    private static final int REQUEST_SFTP_UPLOAD = 2901;
+    private String pendingSftpUploadDir = "";
+    private int pendingSftpUploadTabId = 0;
+    private Runnable pendingSftpUploadDone = null;
     private boolean controlsReturnToDevices;
     private FrameLayout homeTabContainer;
     private LinearLayout devicesFilterRow;
@@ -862,7 +868,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         searchBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
         searchBox.addView(ui.icon("search", ui.mutedIcon), ui.size(16, 16));
         devicesSearchInput = new EditText(this);
-        devicesSearchInput.setHint(L10n.tr("搜索设备名称、ID 或 IP"));
+        devicesSearchInput.setHint(L10n.tr("搜索设备、SSH 主机或 IP"));
         devicesSearchInput.setSingleLine(true);
         devicesSearchInput.setTextSize(14);
         devicesSearchInput.setTextColor(ui.ink);
@@ -891,6 +897,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, dp(42), 1));
+
+        FrameLayout addSshBtn = new FrameLayout(this);
+        ui.card(addSshBtn, LiquidGlass.R_MD);
+        addSshBtn.addView(ui.icon("terminal", LiquidGlass.ACCENT_BLUE), new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        addSshBtn.setContentDescription(L10n.tr("添加 SSH 主机"));
+        addSshBtn.setClickable(true);
+        addSshBtn.setFocusable(true);
+        LiquidGlass.attachPressFeedback(addSshBtn, true);
+        addSshBtn.setOnClickListener(v -> new SshHostEditorDialog(this, null, "", "", record -> renderRecentConnections()).show());
+        LinearLayout.LayoutParams sshBtnLp = ui.size(42, 42);
+        sshBtnLp.setMarginStart(dp(8));
+        searchRow.addView(addSshBtn, sshBtnLp);
 
         FrameLayout viewToggleBtn = new FrameLayout(this);
         ui.card(viewToggleBtn, LiquidGlass.R_MD);
@@ -967,20 +985,122 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout card = column();
         card.setPadding(dp(20), dp(20), dp(20), dp(20));
 
-        // Mode Segmented Control: 远程控制 | 仅观看
+        // Mode Segmented Control: 远程控制 | 仅观看 | SSH
+        LinearLayout desktopFormBox = column();
+        LinearLayout sshFormBox = column();
+        sshFormBox.setVisibility(connectModeIndex == 2 ? View.VISIBLE : View.GONE);
+        desktopFormBox.setVisibility(connectModeIndex == 2 ? View.GONE : View.VISIBLE);
+
         SegmentedControl modeSegments = segments(
-                new String[]{L10n.tr("远程控制"), L10n.tr("仅观看")},
-                connectViewOnly ? 1 : 0, true,
-                index -> connectViewOnly = (index == 1));
+                new String[]{L10n.tr("远程控制"), L10n.tr("仅观看"), "SSH"},
+                connectModeIndex, true,
+                index -> {
+                    connectModeIndex = index;
+                    if (index == 0) connectViewOnly = false;
+                    else if (index == 1) connectViewOnly = true;
+                    desktopFormBox.setVisibility(index == 2 ? View.GONE : View.VISIBLE);
+                    sshFormBox.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+                });
         card.addView(modeSegments, ui.size(-1, -2));
         ui.gap(card, 18);
+
+        // --- Quick SSH Form (Mode == SSH) ---
+        TextView sshTargetLbl = text("SSH 目标地址 (user@host:port)", 12, true);
+        LiquidGlass.applyMicro(sshTargetLbl, 12f, false);
+        sshTargetLbl.setTextColor(ui.secondary);
+        sshFormBox.addView(sshTargetLbl);
+        ui.gap(sshFormBox, 7);
+
+        EditText sshTargetInput = new EditText(this);
+        sshTargetInput.setHint("root@192.168.1.10:22");
+        sshTargetInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        sshTargetInput.setSingleLine(true);
+        sshTargetInput.setTextColor(ui.ink);
+        sshTargetInput.setHintTextColor(ui.mutedIcon);
+        sshTargetInput.setPadding(dp(14), 0, dp(14), 0);
+        sshTargetInput.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+        LiquidGlass.applyMono(sshTargetInput, 15f, true);
+        sshFormBox.addView(sshTargetInput, ui.size(-1, 50));
+        ui.gap(sshFormBox, 12);
+
+        final String[] quickSshAuth = {"password"};
+        EditText sshPwdInput = new EditText(this);
+        sshPwdInput.setHint("SSH 登录密码");
+        sshPwdInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        sshPwdInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        sshPwdInput.setSingleLine(true);
+        sshPwdInput.setTextColor(ui.ink);
+        sshPwdInput.setHintTextColor(ui.mutedIcon);
+        sshPwdInput.setPadding(dp(14), 0, dp(14), 0);
+        sshPwdInput.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+
+        EditText sshPemInput = new EditText(this);
+        sshPemInput.setHint("-----BEGIN OPENSSH PRIVATE KEY-----");
+        sshPemInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        sshPemInput.setSingleLine(false);
+        sshPemInput.setMinLines(3);
+        sshPemInput.setMaxLines(6);
+        sshPemInput.setTextColor(ui.ink);
+        sshPemInput.setHintTextColor(ui.mutedIcon);
+        sshPemInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        sshPemInput.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
+        LiquidGlass.applyMono(sshPemInput, 11.5f, false);
+        sshPemInput.setVisibility(View.GONE);
+
+        SegmentedControl sshAuthSeg = segments(new String[]{"密码", "私钥 PEM"}, 0, true, idx -> {
+            quickSshAuth[0] = idx == 1 ? "private_key" : "password";
+            sshPwdInput.setVisibility(idx == 1 ? View.GONE : View.VISIBLE);
+            sshPemInput.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        });
+        sshFormBox.addView(sshAuthSeg, ui.size(-1, -2));
+        ui.gap(sshFormBox, 12);
+        sshFormBox.addView(sshPwdInput, ui.size(-1, 48));
+        sshFormBox.addView(sshPemInput, ui.size(-1, -2));
+        ui.gap(sshFormBox, 12);
+
+        LinearLayout sshSaveRow = row();
+        sshSaveRow.addView(text("保存为主机并加密存储凭据", 14, false), new LinearLayout.LayoutParams(0, -2, 1));
+        LiquidGlass.GlassSwitch sshSaveSw = new LiquidGlass.GlassSwitch(this);
+        sshSaveSw.setChecked(true, false, false);
+        sshSaveRow.addView(sshSaveSw);
+        sshFormBox.addView(sshSaveRow);
+        ui.gap(sshFormBox, 14);
+
+        TextView sshConnectBtn = ui.primary("连接 SSH 终端 →", () -> {
+            String raw = sshTargetInput.getText().toString().trim();
+            if (raw.isEmpty()) { toast("请输入 SSH 地址"); return; }
+            try {
+                JSONObject parsed = new JSONObject(UuSshNative.parseQuickTarget(raw));
+                if (!parsed.optBoolean("ok") || parsed.optString("host").isEmpty()) {
+                    toast("格式无效，请使用 user@host:port 或 ssh -p 22 user@host");
+                    return;
+                }
+                String h = parsed.optString("host");
+                String u = parsed.optString("username", "root");
+                if (u.isEmpty()) u = "root";
+                int p = parsed.optInt("port", 22);
+                if (p <= 0) p = 22;
+                hideKeyboard();
+                ensureTerminalOverlay().openQuickSsh(
+                        h, p, u, quickSshAuth[0],
+                        sshPwdInput.getText().toString(),
+                        sshPemInput.getText().toString(),
+                        "", sshSaveSw.isChecked());
+                sshPwdInput.setText("");
+            } catch (Exception e) {
+                toast("SSH 目标解析失败");
+            }
+        });
+        sshFormBox.addView(sshConnectBtn, ui.size(-1, 48));
+        card.addView(sshFormBox);
+        card.addView(desktopFormBox);
 
         // Target Input + Inline Paste Button
         TextView targetLabel = text(L10n.tr("设备 ID、IP 或域名"), 12, true);
         LiquidGlass.applyMicro(targetLabel, 12f, false);
         targetLabel.setTextColor(ui.secondary);
-        card.addView(targetLabel);
-        ui.gap(card, 7);
+        desktopFormBox.addView(targetLabel);
+        ui.gap(desktopFormBox, 7);
 
         LinearLayout targetBox = row();
         targetBox.setPadding(dp(14), 0, dp(8), 0);
@@ -1023,15 +1143,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         targetBox.addView(pasteBtn, ui.size(-2, 30));
-        card.addView(targetBox, ui.size(-1, 52));
-        ui.gap(card, 16);
+        desktopFormBox.addView(targetBox, ui.size(-1, 52));
+        ui.gap(desktopFormBox, 16);
 
         // Optional Inline Password + Eye Toggle
         TextView pwdLabel = text(L10n.tr("访问密码（选填）"), 12, true);
         LiquidGlass.applyMicro(pwdLabel, 12f, false);
         pwdLabel.setTextColor(ui.secondary);
-        card.addView(pwdLabel);
-        ui.gap(card, 7);
+        desktopFormBox.addView(pwdLabel);
+        ui.gap(desktopFormBox, 7);
 
         LinearLayout pwdBox = row();
         pwdBox.setPadding(dp(14), 0, dp(6), 0);
@@ -1062,8 +1182,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             connectPasswordField.setSelection(connectPasswordField.length());
         });
         pwdBox.addView(eyeBtn, ui.size(38, 38));
-        card.addView(pwdBox, ui.size(-1, 48));
-        ui.gap(card, 14);
+        desktopFormBox.addView(pwdBox, ui.size(-1, 48));
+        ui.gap(desktopFormBox, 14);
 
         // Save Password Toggle
         LinearLayout saveRow = row();
@@ -1073,18 +1193,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         connectRememberSwitch.setContentDescription(L10n.tr("保存密码到本机"));
         connectRememberSwitch.setChecked(true, false, false);
         saveRow.addView(connectRememberSwitch);
-        card.addView(saveRow);
+        desktopFormBox.addView(saveRow);
 
         connectErrorText = text("", 12, false);
         connectErrorText.setTextColor(ui.red);
         connectErrorText.setPadding(dp(2), dp(6), dp(2), 0);
         connectErrorText.setVisibility(View.GONE);
-        card.addView(connectErrorText);
-        ui.gap(card, 16);
+        desktopFormBox.addView(connectErrorText);
+        ui.gap(desktopFormBox, 16);
 
         TextView connectBtn = ui.primary(L10n.tr("立即连接 →"), this::submitQuickConnect);
         connectBtn.setContentDescription(L10n.tr("立即连接"));
-        card.addView(connectBtn, ui.size(-1, 48));
+        desktopFormBox.addView(connectBtn, ui.size(-1, 48));
 
         Runnable updateEnabled = () -> {
             boolean empty = id().isEmpty();
@@ -1385,15 +1505,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return target.matches("[0-9]{1,9}") ? target.replaceAll("(.{3})(?=.)", "$1 ") : value;
     }
 
-    private void renderFilterPills(JSONArray all, int onlineCount, int favoriteCount, Set<String> groups) {
+    private void renderFilterPills(JSONArray all, int sshCount, int onlineCount, int favoriteCount, Set<String> groups) {
         if (devicesFilterRow == null) return;
         devicesFilterRow.removeAllViews();
-        if (all.length() == 0) {
+        int totalCount = all.length() + sshCount;
+        if (totalCount == 0) {
             devicesFilterRow.setVisibility(View.GONE);
             return;
         }
         devicesFilterRow.setVisibility(View.VISIBLE);
-        addFilterPill(L10n.tr("全部") + " " + all.length(), "all", 0, null);
+        addFilterPill(L10n.tr("全部") + " " + totalCount, "all", 0, null);
+        addFilterPill(L10n.tr("桌面") + " " + all.length(), "desktop", 0, null);
+        addFilterPill("SSH " + sshCount, "ssh", LiquidGlass.ACCENT_CYAN, null);
         addFilterPill(L10n.tr("在线") + " " + onlineCount, "online", LiquidGlass.ACCENT_EMERALD, null);
         addFilterPill(favoriteCount > 0 ? "★ " + L10n.tr("收藏") + " " + favoriteCount : "★ " + L10n.tr("收藏"), "favorites", 0, null);
         boolean hasUngrouped = false;
@@ -1462,11 +1585,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (recentGrid == null) return;
         long now = android.os.SystemClock.elapsedRealtime();
         JSONArray all = history.list(serverKey());
+        List<SshHostStore.HostRecord> allSsh = SshHostStore.get(this).standaloneHosts();
         Set<String> availableGroups = RecentConnections.availableGroups(all);
         if (homeFilterMode.startsWith("group:") && !availableGroups.contains(homeFilterMode.substring(6))) {
             homeFilterMode = "all";
         }
         int onlineCount = 0, favoriteCount = 0;
+        for (SshHostStore.HostRecord h : allSsh) { if (h.favorite) favoriteCount++; }
         List<JSONObject> favOnline = new ArrayList<>(), favOffline = new ArrayList<>(),
                 normOnline = new ArrayList<>(), normOffline = new ArrayList<>();
         for (int i = 0; i < all.length(); i++) {
@@ -1482,7 +1607,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             else if (online) normOnline.add(item);
             else normOffline.add(item);
         }
-        renderFilterPills(all, onlineCount, favoriteCount, availableGroups);
+        renderFilterPills(all, allSsh.size(), onlineCount, favoriteCount, availableGroups);
 
         List<JSONObject> ordered = new ArrayList<>(all.length());
         ordered.addAll(favOnline);
@@ -1493,62 +1618,86 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String q = homeSearchQuery == null ? "" : homeSearchQuery.trim().toLowerCase(java.util.Locale.ROOT);
         String compactQ = q.replace(" ", "");
         List<JSONObject> filtered = new ArrayList<>();
-        for (JSONObject item : ordered) {
-            String id = item.optString("id");
-            boolean online = recentPresence.isOnline(id, now);
-            boolean fav = RecentConnections.isFavorite(item);
-            Set<String> groups = RecentConnections.groups(item);
-            if ("online".equals(homeFilterMode) && !online) continue;
-            if ("favorites".equals(homeFilterMode) && !fav) continue;
-            if ("ungrouped".equals(homeFilterMode) && !groups.isEmpty()) continue;
-            if (homeFilterMode.startsWith("group:") && !groups.contains(homeFilterMode.substring(6))) continue;
-            if (!q.isEmpty()) {
-                String name = RecentConnections.displayName(item).toLowerCase(java.util.Locale.ROOT);
-                String rawName = item.optString("name").toLowerCase(java.util.Locale.ROOT);
-                String idLower = id.toLowerCase(java.util.Locale.ROOT);
-                boolean groupMatch = false;
-                for (String g : groups) {
-                    if (g.toLowerCase(java.util.Locale.ROOT).contains(q)) { groupMatch = true; break; }
+        if (!"ssh".equals(homeFilterMode)) {
+            for (JSONObject item : ordered) {
+                String id = item.optString("id");
+                boolean online = recentPresence.isOnline(id, now);
+                boolean fav = RecentConnections.isFavorite(item);
+                Set<String> groups = RecentConnections.groups(item);
+                if ("online".equals(homeFilterMode) && !online) continue;
+                if ("favorites".equals(homeFilterMode) && !fav) continue;
+                if ("ungrouped".equals(homeFilterMode) && !groups.isEmpty()) continue;
+                if (homeFilterMode.startsWith("group:") && !groups.contains(homeFilterMode.substring(6))) continue;
+                if (!q.isEmpty()) {
+                    String name = RecentConnections.displayName(item).toLowerCase(java.util.Locale.ROOT);
+                    String rawName = item.optString("name").toLowerCase(java.util.Locale.ROOT);
+                    String idLower = id.toLowerCase(java.util.Locale.ROOT);
+                    boolean groupMatch = false;
+                    for (String g : groups) {
+                        if (g.toLowerCase(java.util.Locale.ROOT).contains(q)) { groupMatch = true; break; }
+                    }
+                    if (!name.contains(q) && !rawName.contains(q) && !idLower.contains(compactQ) && !groupMatch) continue;
                 }
-                if (!name.contains(q) && !rawName.contains(q) && !idLower.contains(compactQ) && !groupMatch) continue;
+                filtered.add(item);
             }
-            filtered.add(item);
+        }
+
+        List<SshHostStore.HostRecord> filteredSsh = new ArrayList<>();
+        if ("all".equals(homeFilterMode) || "ssh".equals(homeFilterMode) || "favorites".equals(homeFilterMode)) {
+            for (SshHostStore.HostRecord h : allSsh) {
+                if ("favorites".equals(homeFilterMode) && !h.favorite) continue;
+                if (!q.isEmpty()) {
+                    String dn = h.displayName().toLowerCase(java.util.Locale.ROOT);
+                    String hn = h.host.toLowerCase(java.util.Locale.ROOT);
+                    String un = h.username.toLowerCase(java.util.Locale.ROOT);
+                    if (!dn.contains(q) && !hn.contains(q) && !un.contains(q)) continue;
+                }
+                filteredSsh.add(h);
+            }
         }
 
         recentGrid.removeAllViews();
         previewCards.clear();
 
-        if (all.length() == 0) {
+        if (all.length() == 0 && allSsh.isEmpty()) {
             LinearLayout empty = column();
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
             empty.setPadding(dp(24), dp(36), dp(24), dp(36));
             ui.card(empty, LiquidGlass.R_XL);
             empty.addView(ui.icon("display", LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.78f)), ui.size(38, 38));
             ui.gap(empty, 12);
-            TextView emptyTitle = text(L10n.tr("还没有设备记录"), 17, true);
+            TextView emptyTitle = text(L10n.tr("还没有设备或 SSH 主机"), 17, true);
             emptyTitle.setGravity(Gravity.CENTER);
             empty.addView(emptyTitle);
             ui.gap(empty, 6);
-            TextView hint = text(L10n.tr("连接过的远程电脑会自动保存在这里，支持一键直连、收藏与分组管理。"), 13, false);
+            TextView hint = text(L10n.tr("远程桌面与 SSH 主机统一保存在这里，支持一键直连、跳板机与持久化终端。"), 13, false);
             hint.setTextColor(ui.secondary);
             hint.setGravity(Gravity.CENTER);
             empty.addView(hint);
             ui.gap(empty, 16);
-            TextView cta = LiquidGlass.primaryButton(this, L10n.tr("发起首次连接"), true, () -> selectHomeTab(1));
-            empty.addView(cta, ui.size(160, LiquidGlass.H_MD));
+            LinearLayout btnRow = row();
+            btnRow.setGravity(Gravity.CENTER);
+            TextView cta = LiquidGlass.primaryButton(this, L10n.tr("远程连接"), true, () -> selectHomeTab(1));
+            btnRow.addView(cta, ui.size(126, LiquidGlass.H_MD));
+            TextView addSshCta = LiquidGlass.secondaryButton(this, L10n.tr("+ SSH 主机"), true,
+                    () -> new SshHostEditorDialog(this, null, "", "", rec -> renderRecentConnections()).show());
+            LinearLayout.LayoutParams sLp = ui.size(126, LiquidGlass.H_MD);
+            sLp.setMarginStart(dp(10));
+            btnRow.addView(addSshCta, sLp);
+            empty.addView(btnRow);
             LinearLayout.LayoutParams ep = ui.size(-1, -2);
             ep.topMargin = dp(20);
             recentGrid.addView(empty, ep);
             return;
         }
 
-        if (filtered.isEmpty()) {
+        if (filtered.isEmpty() && filteredSsh.isEmpty()) {
             LinearLayout empty = column();
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
             empty.setPadding(dp(20), dp(40), dp(20), dp(40));
             empty.addView(ui.icon("search", ui.mutedIcon), ui.size(28, 28));
             ui.gap(empty, 10);
-            TextView msg = text(L10n.tr("没有匹配的设备"), 14, false);
+            TextView msg = text(L10n.tr("没有匹配的设备或 SSH 主机"), 14, false);
             msg.setTextColor(ui.secondary);
             empty.addView(msg);
             ui.gap(empty, 12);
@@ -1564,12 +1713,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
 
         if (homeDeviceViewCards) {
-            for (int i = 0; i < filtered.size(); i += recentColumns) {
+            List<View> cards = new ArrayList<>();
+            for (JSONObject item : filtered) cards.add(recentCard(item));
+            for (SshHostStore.HostRecord h : filteredSsh) cards.add(sshHostCard(h));
+            for (int i = 0; i < cards.size(); i += recentColumns) {
                 LinearLayout line = row();
                 line.setGravity(Gravity.TOP);
                 recentGrid.addView(line);
                 for (int j = i; j < i + recentColumns; j++) {
-                    View card = j < filtered.size() ? recentCard(filtered.get(j)) : new View(this);
+                    View card = j < cards.size() ? cards.get(j) : new View(this);
                     LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
                     if (j > i) cell.setMarginStart(dp(12));
                     line.addView(card, cell);
@@ -1579,6 +1731,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         } else {
             for (JSONObject item : filtered) {
                 recentGrid.addView(compactDeviceRow(item, now));
+                ui.gap(recentGrid, 10);
+            }
+            for (SshHostStore.HostRecord h : filteredSsh) {
+                recentGrid.addView(compactSshHostRow(h));
                 ui.gap(recentGrid, 10);
             }
         }
@@ -1871,11 +2027,161 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
     }
+    private UuTerminalOverlayView ensureTerminalOverlay() {
+        if (terminalOverlay == null) {
+            terminalOverlay = new UuTerminalOverlayView(this, new UuTerminalOverlayView.HostCallbacks() {
+                public boolean isP2pAvailable() {
+                    return ready && session != null && session.supportsRemoteTerminal() && !session.isViewOnly();
+                }
+                public String getRemoteDeviceName() {
+                    return !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
+                }
+                public void onRequestUploadFile(String remoteDir, int tabId, Runnable onUploaded) {
+                    pendingSftpUploadDir = remoteDir;
+                    pendingSftpUploadTabId = tabId;
+                    pendingSftpUploadDone = onUploaded;
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    try { startActivityForResult(intent, REQUEST_SFTP_UPLOAD); }
+                    catch (Exception e) { toast("无法打开文件选择器"); }
+                }
+                public void onShareDownloadedFile(java.io.File localFile) {
+                    saveSpecificReceivedFile(localFile);
+                }
+                public void onDismissed() {
+                    renderRecentConnections();
+                }
+            });
+        }
+        return terminalOverlay;
+    }
+
+    private void openSessionRemoteTerminal() {
+        UuTerminalOverlayView term = ensureTerminalOverlay();
+        if (ready && session != null && session.supportsRemoteTerminal() && !session.isViewOnly()) {
+            term.openP2pTerminal(!connectedHostName.isEmpty() ? connectedHostName : connectedRemote);
+            return;
+        }
+        SshHostStore.HostRecord fallback = SshHostStore.get(this).fallbackForDevice(connectedRemote);
+        if (fallback != null) {
+            term.openSshHost(fallback);
+        } else {
+            new SshHostEditorDialog(this, null, connectedRemote,
+                    !connectedHostName.isEmpty() ? connectedHostName : connectedRemote,
+                    term::openSshHost).show();
+        }
+    }
+
+    private View compactSshHostRow(SshHostStore.HostRecord host) {
+        LinearLayout rowBox = row();
+        rowBox.setPadding(dp(10), dp(10), dp(6), dp(10));
+        ui.card(rowBox, LiquidGlass.R_LG);
+        LiquidGlass.attachPressFeedback(rowBox, false);
+
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0A405C, 0xFF081F33});
+        bg.setCornerRadius(dp(9));
+        badge.setBackground(bg);
+        TextView promptTv = text(">_", 15, true);
+        LiquidGlass.applyMono(promptTv, 15f, true);
+        promptTv.setTextColor(LiquidGlass.ACCENT_CYAN);
+        badge.addView(promptTv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        rowBox.addView(badge, ui.size(76, 44));
+
+        LinearLayout info = column();
+        info.setPadding(dp(12), 0, dp(8), 0);
+        TextView nameTv = text(host.displayName() + (host.favorite ? " ★" : ""), 15, true);
+        nameTv.setSingleLine();
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(nameTv);
+        ui.gap(info, 3);
+        TextView subTv = text(host.endpointSummary(), 11, false);
+        LiquidGlass.applyMono(subTv, 11.5f, false);
+        subTv.setTextColor(ui.secondary);
+        subTv.setSingleLine();
+        info.addView(subTv);
+        rowBox.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+
+        boolean hasJump = host.jumpHostId != null && !host.jumpHostId.isEmpty();
+        int accent = hasJump ? LiquidGlass.ACCENT_VIOLET : LiquidGlass.ACCENT_CYAN;
+        TextView pill = LiquidGlass.microBadge(this, hasJump ? "跳板" : "SSH",
+                LiquidGlass.withAlpha(accent, LiquidGlass.isLightTheme() ? 0.14f : 0.28f),
+                LiquidGlass.withAlpha(accent, 0.50f),
+                LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY);
+        rowBox.addView(pill, ui.size(-2, -2));
+
+        ImageButton more = new ImageButton(this);
+        more.setImageResource(R.drawable.ic_more_horizontal);
+        more.setScaleType(ImageView.ScaleType.CENTER);
+        more.setBackgroundColor(Color.TRANSPARENT);
+        more.setColorFilter(ui.secondary);
+        more.setOnClickListener(v -> showSshHostActions(host));
+        rowBox.addView(more, ui.size(34, 38));
+
+        rowBox.setClickable(true);
+        rowBox.setOnClickListener(v -> ensureTerminalOverlay().openSshHost(host));
+        rowBox.setOnLongClickListener(v -> { showSshHostActions(host); return true; });
+        return rowBox;
+    }
+
+    private View sshHostCard(SshHostStore.HostRecord host) {
+        LinearLayout card = column();
+        ui.card(card, LiquidGlass.R_LG);
+        LiquidGlass.attachPressFeedback(card, false);
+        FrameLayout banner = new FrameLayout(this) {
+            @Override protected void onMeasure(int w, int h) {
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) * 9 / 16, MeasureSpec.EXACTLY));
+            }
+        };
+        banner.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0A405C, 0xFF081F33}));
+        TextView pTv = text(">_", 22, true);
+        LiquidGlass.applyMono(pTv, 22f, true);
+        pTv.setTextColor(LiquidGlass.ACCENT_CYAN);
+        banner.addView(pTv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        card.addView(banner, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout meta = column();
+        meta.setPadding(dp(10), dp(8), dp(10), dp(10));
+        TextView n = text(host.displayName(), 13, true);
+        n.setSingleLine();
+        meta.addView(n);
+        TextView sub = text(host.endpointSummary(), 11, false);
+        LiquidGlass.applyMono(sub, 10.5f, false);
+        sub.setTextColor(ui.secondary);
+        sub.setSingleLine();
+        meta.addView(sub);
+        card.addView(meta);
+
+        card.setOnClickListener(v -> ensureTerminalOverlay().openSshHost(host));
+        card.setOnLongClickListener(v -> { showSshHostActions(host); return true; });
+        return card;
+    }
+
+    private void showSshHostActions(SshHostStore.HostRecord host) {
+        String[] labels = {"立即连接 SSH", host.favorite ? "取消收藏" : "收藏主机", "编辑配置", "删除主机"};
+        new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
+                .setTitle(host.displayName())
+                .setItems(labels, (d, idx) -> {
+                    d.dismiss();
+                    switch (idx) {
+                        case 0 -> ensureTerminalOverlay().openSshHost(host);
+                        case 1 -> { SshHostStore.get(this).toggleFavorite(host.id); renderRecentConnections(); }
+                        case 2 -> new SshHostEditorDialog(this, host, "", "", rec -> renderRecentConnections()).show();
+                        case 3 -> { SshHostStore.get(this).deleteHost(host.id); renderRecentConnections(); }
+                    }
+                })
+                .setNegative(L10n.tr("取消"), null)
+                .show();
+    }
+
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
         boolean fav = RecentConnections.isFavorite(item);
         String favAction = fav ? "取消收藏" : "收藏设备";
-        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", favAction, "修改名称", "修改分组", "修改连接密码"));
+        List<String> actions = new ArrayList<>(Arrays.asList("仅观看", "打开远程终端", "SSH 备用配置", favAction, "修改名称", "修改分组", "修改连接密码"));
         if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
         actions.add("设备专属设置");
         actions.add("删除记录");
@@ -1886,6 +2192,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     dialog.dismiss();
                     switch (actions.get(index)) {
                         case "仅观看": promptConnection(id, true); break;
+                        case "打开远程终端": {
+                            SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(id);
+                            if (fb != null) ensureTerminalOverlay().openSshHost(fb);
+                            else new SshHostEditorDialog(this, null, id, RecentConnections.displayName(item),
+                                    rec -> ensureTerminalOverlay().openSshHost(rec)).show();
+                            break;
+                        }
+                        case "SSH 备用配置": {
+                            SshHostStore.HostRecord fb = SshHostStore.get(this).fallbackForDevice(id);
+                            new SshHostEditorDialog(this, fb, id, RecentConnections.displayName(item),
+                                    rec -> renderRecentConnections()).show();
+                            break;
+                        }
                         case "收藏设备": history.setFavorite(server, id, true); renderRecentConnections(); break;
                         case "取消收藏": history.setFavorite(server, id, false); renderRecentConnections(); break;
                         case "修改名称": editRecentDevice(server, item, false); break;
@@ -2142,6 +2461,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         new UuPrefs(this).syncFromHostPreferences(sessionDefaults, preferences);
         installRoot("session",true);
         applySessionOrientation();
+        UuSshNative.shared().bindRemoteSession(session);
         String initialTitle = !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
         uuSession = new UuSessionRootView(this, session, initialTitle, hostPlatform, new UuSessionRootView.HostCallbacks() {
             @Override public void onRequestDisconnect() { confirmDisconnect(); }
@@ -2225,6 +2545,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             @Override public void onPickPhotosAndVideos() { choosePhotosAndVideos(); }
             @Override public void onPickAnyFile() { chooseFile(); }
             @Override public void onSaveReceivedFile(java.io.File file) { saveSpecificReceivedFile(file); }
+            @Override public void onOpenRemoteTerminal() { openSessionRemoteTerminal(); }
             @Override public void onToast(String message) { toast(message); }
             @Override public void onViewportLayoutChanged() {
                 if (!pictureInPictureUi && !isInPictureInPictureMode()) updatePictureInPicture();
@@ -2897,6 +3218,48 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(appUpdateInstaller.onActivityResult(request,data))return;
+        if (request == REQUEST_SFTP_UPLOAD) {
+            String dir = pendingSftpUploadDir;
+            int tabId = pendingSftpUploadTabId;
+            Runnable done = pendingSftpUploadDone;
+            pendingSftpUploadDir = "";
+            pendingSftpUploadTabId = 0;
+            pendingSftpUploadDone = null;
+            if (result == RESULT_OK && data != null && isDocumentUri(data.getData()) && tabId > 0) {
+                Uri uri = data.getData();
+                java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) return;
+                        String fileName = "upload_" + System.currentTimeMillis();
+                        try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                            if (c != null && c.moveToFirst()) {
+                                int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                                if (idx >= 0) fileName = c.getString(idx);
+                            }
+                        }
+                        java.io.File tmp = new java.io.File(getCacheDir(), fileName);
+                        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        }
+                        String remotePath = dir.endsWith("/") ? (dir + fileName) : (dir + "/" + fileName);
+                        String res = UuSshNative.shared().sftpUpload(tabId, tmp.getAbsolutePath(), remotePath);
+                        tmp.delete();
+                        mainHandler.post(() -> {
+                            try {
+                                JSONObject j = new JSONObject(res);
+                                toast(j.optBoolean("ok") ? "已上传到远端" : ("上传失败: " + j.optString("error")));
+                            } catch (Exception ignored) {}
+                            if (done != null) done.run();
+                        });
+                    } catch (Exception e) {
+                        mainHandler.post(() -> toast("上传失败: " + e.getMessage()));
+                    }
+                });
+            }
+            return;
+        }
         if(documentSession==null||request!=documentRequest)return;
         NativeSession source=documentSession;java.io.File saved=documentToSave;
         documentSession=null;documentToSave=null;mainHandler.removeCallbacks(documentTimeout);

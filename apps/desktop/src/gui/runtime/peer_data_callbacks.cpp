@@ -172,6 +172,24 @@ void PeerEventHandler::OnReceiveDataBuffer(
     runtime->clipboard_.ReceiveFiles(data, size, remote_id, handler);
     return;
   }
+  if (source_id == kTerminalStream) {
+    if (viewer) {
+      std::function<void(const char*, std::size_t)> cb;
+      {
+        std::lock_guard lock(viewer->terminal_callback_mutex_);
+        cb = viewer->on_terminal_frame_;
+      }
+      if (cb) cb(data, size);
+    } else {
+      if (runtime->unattended_host_) return;
+#if defined(__linux__) && !defined(__OHOS__)
+      if (runtime->greeter_) return;
+#endif
+      if (!runtime->IsAuthorizedController(remote_id)) return;
+      runtime->terminal_runtime_.HandleInboundFrame(remote_id, data, size, false);
+    }
+    return;
+  }
   if (source_id == runtime->file_label_) {
     runtime->transfers_.Receive(data, size, handler, remote_id);
     return;
@@ -324,6 +342,18 @@ void PeerEventHandler::OnReceiveDataBuffer(
   }
 #endif
 
+  if (remote_action.type == ControlType::terminal_signal) {
+    if (!viewer && source_id == runtime->control_data_label_ && !runtime->unattended_host_ &&
+        runtime->IsAuthorizedController(remote_id)) {
+#if defined(__linux__) && !defined(__OHOS__)
+      if (runtime->greeter_) return;
+#endif
+      runtime->terminal_runtime_.HandleOobSignal(
+          remote_id, remote_action.terminal_signal.term_num,
+          remote_action.terminal_signal.signal_code, false);
+    }
+    return;
+  }
   if (remote_action.type == ControlType::disconnect_lock_request) {
     if (!viewer && source_id == runtime->control_data_label_)
       runtime->QueueDisconnectLock(remote_id, handler, remote_action.lock_request_id);
@@ -646,6 +676,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
         props->side_buttons_supported_ = remote_action.i.supports_side_buttons;
+        props->remote_terminal_supported_ = remote_action.i.supports_remote_terminal;
         const auto platform = remote_action.i.platform;
         auto layout_mode = KeyboardLayoutMode::Physical;
         if (remote_action.i.supports_text_input) {

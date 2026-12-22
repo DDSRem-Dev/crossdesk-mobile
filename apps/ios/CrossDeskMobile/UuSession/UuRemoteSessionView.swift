@@ -16,6 +16,7 @@ struct UuRemoteSessionView: View {
 
     @State private var vkModalMode: UuVkModalMode = .none
     @State private var fileTransferOpen = false
+    @State private var sshFallbackEditorOpen = false
     @State private var manualClipboardOpen = false
     @State private var manualClipboardDraft = ""
     @State private var disconnectConfirmOpen = false
@@ -122,6 +123,10 @@ struct UuRemoteSessionView: View {
                             onOpenFileTransfer: {
                                 controller.keyboardPanelVisible = false
                                 fileTransferOpen = true
+                            },
+                            onOpenRemoteTerminal: {
+                                controller.keyboardPanelVisible = false
+                                openSessionRemoteTerminal()
                             },
                             onOpenOnboardingGuide: {
                                 openOnboardingGuide()
@@ -299,6 +304,16 @@ struct UuRemoteSessionView: View {
         .sheet(isPresented: $manualClipboardOpen) {
             manualClipboardSheet
         }
+        .sheet(isPresented: $sshFallbackEditorOpen) {
+            let remoteId = session.currentRemoteID
+            SshHostEditorSheet(
+                existing: SshHostStore.shared.fallbackConfig(forDeviceID: remoteId),
+                linkedDeviceID: remoteId.isEmpty ? nil : remoteId,
+                linkedDeviceName: session.currentHostDisplayName.isEmpty ? remoteId : session.currentHostDisplayName
+            ) { saved in
+                UuTerminalController.shared.openSshHost(saved)
+            }
+        }
         .sheet(isPresented: Binding(
             get: { session.windowsUnlockPrompt },
             set: { if !$0 && session.windowsUnlockPrompt { session.cancelWindowsUnlock() } }
@@ -342,6 +357,27 @@ struct UuRemoteSessionView: View {
             remoteSize: session.displayGeometrySize,
             keyboardTopPt: nil
         )
+    }
+
+    private func openSessionRemoteTerminal() {
+        let term = UuTerminalController.shared
+        if session.supportsRemoteTerminal && !session.viewOnly {
+            if let existingP2p = term.tabs.first(where: { $0.isP2p && !$0.isExited && !$0.isError }) {
+                term.activeTabId = existingP2p.tabId
+                term.isPresented = true
+            } else {
+                let title = session.currentHostDisplayName.isEmpty ? "远程终端" : session.currentHostDisplayName
+                term.openP2pTerminal(title: title, persistent: true)
+            }
+            return
+        }
+        if let fallback = SshHostStore.shared.fallbackConfig(forDeviceID: session.currentRemoteID) {
+            term.openSshHost(fallback)
+        } else if !term.tabs.isEmpty {
+            term.isPresented = true
+        } else {
+            sshFallbackEditorOpen = true
+        }
     }
 
     // MARK: - Top Status, Privacy & Clipboard Auto-Sync Banners

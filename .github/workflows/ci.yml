@@ -19,7 +19,7 @@ env:
 
 jobs:
   verify-core:
-    name: Verify C++ Engine, Versions & Docs
+    name: Verify C++ Core (Linux), Versions & Docs
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -33,8 +33,10 @@ jobs:
           python3 scripts/version.py show client
           python3 scripts/version.py check client
 
-      - name: Self-test release notes generator
-        run: python3 .github/scripts/generate_release_notes.py --self-test
+      - name: Self-test release notes & version manifest generators
+        run: |
+          python3 .github/scripts/generate_release_notes.py --self-test
+          python3 .github/scripts/generate_version_manifest.py --self-test
 
       - name: Validate Markdown links
         shell: python
@@ -72,17 +74,47 @@ jobs:
           actions-cache-folder: .xmake-toolchain-cache
           actions-cache-key: ${{ runner.os }}-${{ runner.arch }}-ubuntu24.04-core-xmake${{ env.XMAKE_MIN_VERSION }}
 
-      - name: Build & run uu_session_test and crossdesk_wire_test
+      - name: Build & run uu_session_test, crossdesk_wire_test & ssh_terminal_test
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zlib1g-dev
+          sudo apt-get install -y --no-install-recommends zlib1g-dev libssl-dev
           xmake f -m debug --CROSSDESK_BUILD_DESKTOP=false --CROSSDESK_BUILD_CLI=false -y
-          xmake b uu_session_test crossdesk_wire_test
+          xmake b uu_session_test crossdesk_wire_test ssh_terminal_test
           xmake run uu_session_test
           xmake run crossdesk_wire_test
+          xmake run ssh_terminal_test
 
-  verify-macos-keyboard:
-    name: Verify macOS Show Desktop Test
+  verify-windows-core:
+    name: Verify C++ Core & ConPTY Terminal (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_MIN_VERSION }}
+          actions-cache-folder: .xmake-toolchain-cache
+          actions-cache-key: ${{ runner.os }}-${{ runner.arch }}-windows2022-core-xmake${{ env.XMAKE_MIN_VERSION }}
+
+      - name: Build & run crossdesk_wire_test & ssh_terminal_test
+        shell: pwsh
+        run: |
+          xmake f -p windows -a x64 -m release --CROSSDESK_BUILD_DESKTOP=false --CROSSDESK_BUILD_CLI=false -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake b crossdesk_wire_test ssh_terminal_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake run crossdesk_wire_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xmake run ssh_terminal_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  verify-macos-desktop:
+    name: Verify macOS Desktop & Terminal Tests
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -97,9 +129,13 @@ jobs:
         with:
           minimum-version: ${{ env.XMAKE_MIN_VERSION }}
 
-      - name: Build & run macos_keyboard_capturer_test
+      - name: Build & run desktop and terminal unit tests
         run: |
           xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=13.0 --USE_CUDA=false -y
-          xmake b macos_keyboard_capturer_test disconnect_lock_policy_test
+          xmake b macos_keyboard_capturer_test disconnect_lock_policy_test ssh_terminal_test version_checker_test update_checker_test slint_ui_smoke_test
           xmake run macos_keyboard_capturer_test
           xmake run disconnect_lock_policy_test
+          xmake run ssh_terminal_test
+          xmake run version_checker_test
+          xmake run update_checker_test
+          xmake run slint_ui_smoke_test
