@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.8] - 2026-12-23
+
+### Fixed — Desktop Zero-SSH P2P Remote Terminal Connection & Headless Mode
+- **Missing `kTerminalStream` on Desktop ID Viewer Peer**: Registered `MiniRtcAddDataStream(props->peer_, kTerminalStream, true)` in `apps/desktop/src/gui/runtime/connection_runtime.cpp`, resolving the issue where Desktop-to-Desktop P2P terminal tabs hung indefinitely on `正在建立终端连接... Zero-SSH · P2P` because outbound `Opcode::OpenReq` frames had no registered terminal data channel.
+- **Prevented Unexpected Remote Desktop Window Popup in Headless Terminal Mode**: Preserved `stream_window_open_ = false` and muted remote audio inside `ConnectTo()` when `mode.terminal_only` is active (including across password prompts and retry reconnects), prevented DeskHub wall mode and video callbacks from hijacking or decoding video for headless terminal sessions, paused the terminal connect timeout while awaiting user password entry, and wired `ShowStreamWindow()` to seamlessly upgrade an existing headless P2P tunnel to full remote desktop when requested later.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.8` (`android_build=22`, `ios_build=23`, base semantic version `1.7.13`, artifact version `v1.7.13-8-<date>`).
+
 ## [1.7.13.7] - 2026-12-22
 
 ### Added — Remote P2P Persistent Session Deletion (All 5 Platforms)
