@@ -6,7 +6,12 @@
 #if defined(__APPLE__)
 #include "platform/window_drag.h"
 #elif defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include "platform/windows/gui/stream_titlebar.h"
+#include "platform/windows/gui/window_icons.h"
 #endif
 
 extern unsigned char fa_solid_900_ttf[];
@@ -117,6 +122,7 @@ void TerminalWindowController::Shutdown() {
 void TerminalWindowController::SetTheme(ThemePreference preference) {
   ui_theme::Apply(window_, preference);
 #if defined(_WIN32)
+  ConfigureWindowsWindowIcons(window_->window().win32_hwnd());
   ConfigureWindowsNativeTitlebar(window_);
 #endif
 }
@@ -126,6 +132,7 @@ void TerminalWindowController::ApplyNativeChrome() {
 #if defined(__APPLE__)
   if (!ConfigureOpaqueWindowChrome(window_->window().appkit_view())) return;
 #elif defined(_WIN32)
+  ConfigureWindowsWindowIcons(window_->window().win32_hwnd());
   ConfigureWindowsNativeTitlebar(window_);
 #endif
   native_chrome_applied_ = true;
