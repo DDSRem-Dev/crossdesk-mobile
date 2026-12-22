@@ -41,6 +41,12 @@ function setup_options_and_dependencies(enable_dependencies)
         set_description("Build CrossDesk as a portable package that stores data beside the executable")
     option_end()
 
+    option("AMD_AMF_SDK_DIR")
+        set_default("")
+        set_showmenu(true)
+        set_description("Enable Windows x64 AMD AMF encoding with this AMF SDK checkout")
+    option_end()
+
     -- Keep options discoverable when switching back from a CLI-only build.
     if enable_dependencies == false then
         return

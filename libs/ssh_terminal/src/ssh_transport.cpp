@@ -91,7 +91,13 @@ SocketFd DialTcp(const std::string& host, uint16_t port, int timeout_sec, std::s
   struct addrinfo* res = nullptr;
   const int gai = getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res);
   if (gai != 0 || !res) {
-    err = std::string("DNS resolution failed for ") + host + ": " + gai_strerror(gai);
+#if defined(_WIN32)
+    const char* gai_msg = gai_strerrorA(gai);
+#else
+    const char* gai_msg = gai_strerror(gai);
+#endif
+    err = std::string("DNS resolution failed for ") + host + ": " +
+          (gai_msg ? gai_msg : "unknown error");
     return kInvalidSock;
   }
 

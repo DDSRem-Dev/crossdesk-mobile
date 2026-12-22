@@ -239,8 +239,6 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
     error_out = "CreatePseudoConsole failed";
     return false;
   }
-  CloseHandle(in_read);
-  CloseHandle(out_write);
 
   SIZE_T attr_size = 0;
   InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_size);
@@ -250,6 +248,8 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
       !UpdateProcThreadAttribute(attr_list, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
                                  hpc, sizeof(HPCON), nullptr, nullptr)) {
     ClosePseudoConsole(hpc);
+    CloseHandle(in_read);
+    CloseHandle(out_write);
     CloseHandle(in_write);
     CloseHandle(out_read);
     error_out = "InitializeProcThreadAttributeList failed";
@@ -258,6 +258,13 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
 
   STARTUPINFOEXW si{};
   si.StartupInfo.cb = sizeof(STARTUPINFOEXW);
+  // Prevent child console processes from inheriting the host's redirected
+  // stdin/stdout/stderr handles (e.g. GUI apps, services, CI runners) instead
+  // of binding strictly to the ConPTY pseudo console.
+  si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  si.StartupInfo.hStdInput = nullptr;
+  si.StartupInfo.hStdOutput = nullptr;
+  si.StartupInfo.hStdError = nullptr;
   si.lpAttributeList = attr_list;
   PROCESS_INFORMATION pi{};
 
@@ -286,6 +293,8 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
       cwd_w.empty() ? nullptr : cwd_w.c_str(),
       &si.StartupInfo, &pi);
   DeleteProcThreadAttributeList(attr_list);
+  CloseHandle(in_read);
+  CloseHandle(out_write);
   if (!ok) {
     ClosePseudoConsole(hpc);
     CloseHandle(in_write);
