@@ -20,6 +20,10 @@
 		100000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000D /* Assets.xcassets */; };
 		100000000000000000000009 /* ThirdPartyLicensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000E /* ThirdPartyLicensesView.swift */; };
 		10000000000000000000000A /* Resources/ThirdPartyLicenses.json in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000F /* Resources/ThirdPartyLicenses.json */; };
+		100000000000000000000F01 /* Resources/Fonts/PlusJakartaSans-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F01 /* Resources/Fonts/PlusJakartaSans-Bold.ttf */; };
+		100000000000000000000F02 /* Resources/Fonts/PlusJakartaSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F02 /* Resources/Fonts/PlusJakartaSans-SemiBold.ttf */; };
+		100000000000000000000F03 /* Resources/Fonts/JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F03 /* Resources/Fonts/JetBrainsMono-Medium.ttf */; };
+		100000000000000000000F04 /* Resources/Fonts/JetBrainsMono-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F04 /* Resources/Fonts/JetBrainsMono-Bold.ttf */; };
 		10000000000000000000000B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* PrivacyInfo.xcprivacy */; };
 		10000000000000000000000C /* OpenSSL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* OpenSSL.framework */; };
 		10000000000000000000000D /* OpenSSL.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* OpenSSL.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -96,6 +100,10 @@
 		20000000000000000000000D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		20000000000000000000000E /* ThirdPartyLicensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThirdPartyLicensesView.swift; sourceTree = "<group>"; };
 		20000000000000000000000F /* Resources/ThirdPartyLicenses.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/ThirdPartyLicenses.json; sourceTree = "<group>"; };
+		200000000000000000000F01 /* Resources/Fonts/PlusJakartaSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Fonts/PlusJakartaSans-Bold.ttf; sourceTree = "<group>"; };
+		200000000000000000000F02 /* Resources/Fonts/PlusJakartaSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Fonts/PlusJakartaSans-SemiBold.ttf; sourceTree = "<group>"; };
+		200000000000000000000F03 /* Resources/Fonts/JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Fonts/JetBrainsMono-Medium.ttf; sourceTree = "<group>"; };
+		200000000000000000000F04 /* Resources/Fonts/JetBrainsMono-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Fonts/JetBrainsMono-Bold.ttf; sourceTree = "<group>"; };
 		200000000000000000000010 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		200000000000000000000011 /* OpenSSL.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = OpenSSL.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000012 /* PrivacyPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyPreferences.swift; sourceTree = "<group>"; };
@@ -192,6 +200,10 @@
 				200000000000000000000B01 /* MobileTheme.swift */,
 				20000000000000000000000E /* ThirdPartyLicensesView.swift */,
 				20000000000000000000000F /* Resources/ThirdPartyLicenses.json */,
+				200000000000000000000F01 /* Resources/Fonts/PlusJakartaSans-Bold.ttf */,
+				200000000000000000000F02 /* Resources/Fonts/PlusJakartaSans-SemiBold.ttf */,
+				200000000000000000000F03 /* Resources/Fonts/JetBrainsMono-Medium.ttf */,
+				200000000000000000000F04 /* Resources/Fonts/JetBrainsMono-Bold.ttf */,
 				A0A3C0DA09EE562AE21DF986 /* InfoPlist.strings */,
 				5BD6CC3A43B86A2E2267994F /* Localizable.strings */,
 				200000000000000000000010 /* PrivacyInfo.xcprivacy */,
@@ -349,6 +361,10 @@
 			files = (
 				100000000000000000000008 /* Assets.xcassets in Resources */,
 				10000000000000000000000A /* Resources/ThirdPartyLicenses.json in Resources */,
+				100000000000000000000F01 /* Resources/Fonts/PlusJakartaSans-Bold.ttf in Resources */,
+				100000000000000000000F02 /* Resources/Fonts/PlusJakartaSans-SemiBold.ttf in Resources */,
+				100000000000000000000F03 /* Resources/Fonts/JetBrainsMono-Medium.ttf in Resources */,
+				100000000000000000000F04 /* Resources/Fonts/JetBrainsMono-Bold.ttf in Resources */,
 				4870B14C46F4C4B8F10FEF08 /* InfoPlist.strings in Resources */,
 				3C550ED141D4AEA30950BB7A /* Localizable.strings in Resources */,
 				10000000000000000000000B /* PrivacyInfo.xcprivacy in Resources */,

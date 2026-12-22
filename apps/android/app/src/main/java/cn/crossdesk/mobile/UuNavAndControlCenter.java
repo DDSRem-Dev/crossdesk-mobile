@@ -1331,7 +1331,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         topRtt.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
         topRtt.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_network, 0xFF4CDB90, 18));
         TextView rttTv = UuTheme.label(ctx, rttHeader, 14, Color.WHITE, true);
-        rttTv.setFontFeatureSettings("tnum");
+        LiquidGlass.applyMono(rttTv, 14f, true);
         liveNetworkRttHeaderText = rttTv;
         topRtt.addView(rttTv);
         card.addView(topRtt);
@@ -1344,8 +1344,8 @@ final class UuNavAndControlCenter extends FrameLayout {
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(0, UuTheme.dp(ctx, 5), 0, UuTheme.dp(ctx, 5));
             TextView k = UuTheme.label(ctx, rows[i][0], 12f, UuTheme.TEXT_SECONDARY_DARK, false);
-            TextView v = UuTheme.label(ctx, rows[i][1], 12.5f, Color.WHITE, false);
-            v.setFontFeatureSettings("tnum");
+            TextView v = UuTheme.label(ctx, rows[i][1], 12f, Color.WHITE, true);
+            LiquidGlass.applyMono(v, 12f, true);
             v.setGravity(Gravity.END);
             liveNetworkValueViews[i] = v;
             r.addView(k, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 108), ViewGroup.LayoutParams.WRAP_CONTENT));

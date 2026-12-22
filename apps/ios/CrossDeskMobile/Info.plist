@@ -34,6 +34,13 @@
 	<string>开启自动旋转后，CrossDesk 在本机使用加速度计判断手机方向，让远程画面随手机旋转。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>CrossDesk 需要访问本地网络，以连接同一局域网内的电脑，进行远程控制和文件传输。</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>PlusJakartaSans-Bold.ttf</string>
+		<string>PlusJakartaSans-SemiBold.ttf</string>
+		<string>JetBrainsMono-Medium.ttf</string>
+		<string>JetBrainsMono-Bold.ttf</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>

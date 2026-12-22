@@ -384,7 +384,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         } label: {
                             VStack(spacing: 2) {
                                 Text(formatted.isEmpty ? alias : formatted)
-                                    .font(.system(size: 11.5, weight: .bold))
+                                    .font(LGFonts.mono(11.5, bold: true))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
@@ -812,7 +812,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 let text = locked ? "\(labels[i]) 🔒" : labels[i]
 
                 Text(text)
-                    .font(.system(size: 11.5, weight: (latched || locked) ? .bold : .medium))
+                    .font(LGFonts.mono(11.5, bold: latched || locked))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 33)
@@ -1190,7 +1190,7 @@ private struct UuFloatingKeyRowsView: View, Equatable {
                                 onSwitchLayer(item.keyCode)
                             } label: {
                                 Text(item.display.isEmpty ? "主键" : item.display)
-                                    .font(.system(size: 10.5, weight: .bold))
+                                    .font(LGFonts.micro(10.5, bold: true))
                                     .foregroundStyle(UuColors.selectedBorderBlue)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
@@ -1227,7 +1227,7 @@ private struct UuScreenKeyCapView: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 11.5, weight: isSpecial ? .medium : .bold))
+            .font(LGFonts.mono(11.5, bold: !isSpecial))
             .foregroundStyle(.white)
             .lineLimit(1)
             .minimumScaleFactor(0.65)

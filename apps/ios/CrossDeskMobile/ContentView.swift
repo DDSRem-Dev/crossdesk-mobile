@@ -624,7 +624,8 @@ private struct FloatingGlassTabDock: View {
                             }
                         }
                         Text(tab.title)
-                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                            .font(LGFonts.micro(10.5, bold: isSelected))
+                            .tracking(0.25)
                     }
                     .foregroundStyle(isSelected ? LGColors.blue : LGColors.inkSecondary)
                     .frame(maxWidth: .infinity)
@@ -696,7 +697,8 @@ private struct TabletGlassSidebar: View {
                             .foregroundStyle(.white)
                     }
                 Text("CrossDesk")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(LGFonts.display(17.5))
+                    .tracking(-0.3)
                     .foregroundStyle(LGColors.inkPrimary)
             }
             .padding(.horizontal, 18)
@@ -716,7 +718,7 @@ private struct TabletGlassSidebar: View {
                                 .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
                                 .frame(width: 22)
                             Text(tab.title)
-                                .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                                .font(LGFonts.headline(15, bold: isSelected))
                             Spacer()
                             if tab == .profile && hasUpdate {
                                 UpdateDot()
@@ -744,14 +746,20 @@ private struct TabletGlassSidebar: View {
 
             Spacer()
 
-            Button(action: onTapStatus) {
+            if hasNetworkConsent {
                 LGStatusPill(text: signalStatus, dotColor: signalTint, compact: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 20)
+            } else {
+                Button(action: onTapStatus) {
+                    LGStatusPill(text: signalStatus, dotColor: signalTint, compact: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 20)
             }
-            .buttonStyle(.plain)
-            .disabled(hasNetworkConsent)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 20)
         }
         .frame(width: 216)
         .background {
@@ -859,22 +867,24 @@ private struct DevicesTabView: View {
             // Minimal Top Header: Title + Signal Status Pill | ONLY Bell Badge on right
             HStack(spacing: 10) {
                 Text(NSLocalizedString("设备", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.5)
+                    .font(LGFonts.display(28))
+                    .tracking(-0.6)
                     .foregroundStyle(LGColors.inkPrimary)
 
-                Button {
-                    if !session.hasNetworkConsent {
-                        searchFocused = false
-                        session.showPrivacyNotice()
-                    }
-                } label: {
+                if session.hasNetworkConsent {
                     LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
                         .frame(maxWidth: 168, alignment: .leading)
+                } else {
+                    Button {
+                        searchFocused = false
+                        session.showPrivacyNotice()
+                    } label: {
+                        LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
+                            .frame(maxWidth: 168, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(NSLocalizedString("打开隐私政策", comment: ""))
                 }
-                .buttonStyle(.plain)
-                .disabled(session.hasNetworkConsent)
-                .accessibilityHint(session.hasNetworkConsent ? "" : NSLocalizedString("打开隐私政策", comment: ""))
 
                 Spacer(minLength: 8)
 
@@ -983,7 +993,8 @@ private struct DevicesTabView: View {
                             .font(.system(size: 36, weight: .light))
                             .foregroundStyle(LGColors.blue.opacity(0.75))
                         Text(NSLocalizedString("还没有设备记录", comment: ""))
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(LGFonts.headline(17.5, bold: true))
+                            .tracking(-0.2)
                             .foregroundStyle(LGColors.inkPrimary)
                         Text(NSLocalizedString("连接过的远程电脑会自动保存在这里，支持一键直连、收藏与分组管理。", comment: ""))
                             .font(.system(size: 13))
@@ -1114,7 +1125,8 @@ private struct DevicesTabView: View {
                         .frame(width: 6, height: 6)
                 }
                 Text(title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .font(LGFonts.micro(12.5, bold: isSelected))
+                    .tracking(0.2)
                     .lineLimit(1)
             }
             .foregroundStyle(isSelected ? LGColors.onPrimaryGlassButton : LGColors.inkSecondary)
@@ -1235,7 +1247,8 @@ private struct CompactDeviceRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
                             Text(connection.displayName)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(LGFonts.headline(15))
+                                .tracking(-0.15)
                                 .foregroundStyle(LGColors.inkPrimary)
                                 .lineLimit(1)
                             if connection.favorite {
@@ -1248,7 +1261,8 @@ private struct CompactDeviceRow: View {
 
                         HStack(spacing: 5) {
                             Text(subtitleText)
-                                .font(.system(size: 12).monospacedDigit())
+                                .font(LGFonts.mono(11.5))
+                                .monospacedDigit()
                                 .foregroundStyle(LGColors.inkSecondary)
                                 .lineLimit(1)
                             if connection.remembersPassword {
@@ -1367,21 +1381,23 @@ private struct QuickConnectTabView: View {
             // Minimal Top Header: Title + Signal Status Pill | EMPTY Right Side
             HStack(spacing: 10) {
                 Text(NSLocalizedString("连接", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.5)
+                    .font(LGFonts.display(28))
+                    .tracking(-0.6)
                     .foregroundStyle(LGColors.inkPrimary)
 
-                Button {
-                    if !session.hasNetworkConsent {
-                        focusedField = nil
-                        session.showPrivacyNotice()
-                    }
-                } label: {
+                if session.hasNetworkConsent {
                     LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
                         .frame(maxWidth: 168, alignment: .leading)
+                } else {
+                    Button {
+                        focusedField = nil
+                        session.showPrivacyNotice()
+                    } label: {
+                        LGStatusPill(text: session.signalStatus, dotColor: signalTint, compact: true)
+                            .frame(maxWidth: 168, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(session.hasNetworkConsent)
 
                 Spacer()
             }
@@ -1403,7 +1419,8 @@ private struct QuickConnectTabView: View {
                         // Target Input + Inline Paste Button
                         VStack(alignment: .leading, spacing: 7) {
                             Text(NSLocalizedString("设备 ID、IP 或域名", comment: ""))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(LGFonts.micro(12))
+                                .tracking(0.35)
                                 .foregroundStyle(LGColors.inkSecondary)
 
                             HStack(spacing: 8) {
@@ -1416,7 +1433,8 @@ private struct QuickConnectTabView: View {
                                 .textContentType(.username)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(LGFonts.mono(18, bold: true))
+                                .tracking(0.5)
                                 .monospacedDigit()
                                 .foregroundStyle(LGColors.inkPrimary)
                                 .focused($focusedField, equals: .target)
@@ -1434,7 +1452,8 @@ private struct QuickConnectTabView: View {
                                     }
                                 } label: {
                                     Text(NSLocalizedString("粘贴", comment: ""))
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(LGFonts.micro(12))
+                                        .tracking(0.2)
                                         .foregroundStyle(LGColors.blue)
                                         .padding(.horizontal, 10)
                                         .frame(height: 30)
@@ -1451,7 +1470,8 @@ private struct QuickConnectTabView: View {
                         // Optional Inline Password
                         VStack(alignment: .leading, spacing: 7) {
                             Text(NSLocalizedString("访问密码（选填）", comment: ""))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(LGFonts.micro(12))
+                                .tracking(0.35)
                                 .foregroundStyle(LGColors.inkSecondary)
 
                             HStack(spacing: 8) {
@@ -1515,7 +1535,7 @@ private struct QuickConnectTabView: View {
                         Button(action: performConnect) {
                             HStack(spacing: 8) {
                                 Text(NSLocalizedString("立即连接", comment: ""))
-                                    .font(.system(size: 15.5, weight: .semibold))
+                                    .font(LGFonts.headline(15.5, bold: true))
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 14, weight: .bold))
                             }
@@ -1555,7 +1575,7 @@ private struct QuickConnectTabView: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                .font(LGFonts.headline(13.5, bold: selected))
                 .foregroundStyle(selected ? LGColors.inkPrimary : LGColors.inkSecondary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
@@ -1643,8 +1663,8 @@ private struct ProfileSettingsHubView: View {
             // Minimal Top Header: Title ONLY | Empty Right Side
             HStack {
                 Text(NSLocalizedString("我的", comment: ""))
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.5)
+                    .font(LGFonts.display(28))
+                    .tracking(-0.6)
                     .foregroundStyle(LGColors.inkPrimary)
                 Spacer()
             }
@@ -1658,7 +1678,8 @@ private struct ProfileSettingsHubView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(NSLocalizedString("本机设备 ID", comment: ""))
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(LGFonts.micro(12))
+                                .tracking(0.35)
                                 .foregroundStyle(LGColors.inkSecondary)
                             Spacer()
                             LGStatusPill(
@@ -1684,7 +1705,9 @@ private struct ProfileSettingsHubView: View {
                                     .foregroundStyle(LGColors.inkSecondary)
                             } else {
                                 Text(formatGroupedID(session.localIdentity))
-                                    .font(.system(size: 24, weight: .bold, design: .monospaced))
+                                    .font(LGFonts.mono(23, bold: true))
+                                    .tracking(0.9)
+                                    .monospacedDigit()
                                     .foregroundStyle(LGColors.inkPrimary)
                                     .textSelection(.enabled)
                                     .lineLimit(1)
@@ -1706,7 +1729,8 @@ private struct ProfileSettingsHubView: View {
                                         Image(systemName: copiedLocalID ? "checkmark" : "doc.on.doc")
                                             .font(.system(size: 11.5, weight: .semibold))
                                         Text(copiedLocalID ? NSLocalizedString("已复制", comment: "") : NSLocalizedString("复制", comment: ""))
-                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .font(LGFonts.micro(12))
+                                            .tracking(0.2)
                                     }
                                     .foregroundStyle(copiedLocalID ? LGColors.emerald : LGColors.blue)
                                     .padding(.horizontal, 12)
@@ -1734,7 +1758,7 @@ private struct ProfileSettingsHubView: View {
                         HStack(spacing: 10) {
                             iconBadge(symbol: "circle.lefthalf.filled", tint: LGColors.violet, isDark: isDark)
                             Text(NSLocalizedString("外观", comment: ""))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(LGFonts.headline(15))
                                 .foregroundStyle(LGColors.inkPrimary)
                         }
                         Spacer(minLength: 8)
@@ -1827,7 +1851,8 @@ private struct ProfileSettingsHubView: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                .font(LGFonts.micro(12.5, bold: selected))
+                .tracking(0.2)
                 .foregroundStyle(selected ? LGColors.inkPrimary : LGColors.inkSecondary)
                 .padding(.horizontal, 11)
                 .frame(height: 28)
@@ -1856,7 +1881,7 @@ private struct ProfileSettingsHubView: View {
             HStack(spacing: 12) {
                 iconBadge(symbol: symbol, tint: tint, isDark: isDark)
                 Text(title)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(LGFonts.headline(15))
                     .foregroundStyle(LGColors.inkPrimary)
                 Spacer(minLength: 8)
                 if showUpdateDot {
@@ -1864,7 +1889,8 @@ private struct ProfileSettingsHubView: View {
                 }
                 if !summary.isEmpty {
                     Text(summary)
-                        .font(.system(size: 12.5))
+                        .font(summary.hasPrefix("v") ? LGFonts.mono(12) : LGFonts.body(12.5))
+                        .monospacedDigit()
                         .foregroundStyle(showUpdateDot ? LGColors.coral : LGColors.inkSecondary)
                         .lineLimit(1)
                 }
@@ -1969,7 +1995,8 @@ private struct RecentConnectionCard: View {
                             .fill(isAvailable ? statusAccent : Color.white.opacity(0.45))
                             .frame(width: 5.5, height: 5.5)
                         Text(statusLabel)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(LGFonts.micro(10))
+                            .tracking(0.3)
                             .foregroundStyle(.white.opacity(isAvailable ? 0.96 : 0.72))
                     }
                     .padding(.horizontal, 7)
@@ -1985,7 +2012,8 @@ private struct RecentConnectionCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 4) {
                         Text(connection.displayName)
-                            .font(.caption.weight(.semibold))
+                            .font(LGFonts.headline(12.5))
+                            .tracking(-0.1)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         if connection.favorite {
@@ -2003,7 +2031,8 @@ private struct RecentConnectionCard: View {
                     }
                     HStack(spacing: 4) {
                         Text(connection.remoteID.contains(":") ? connection.remoteID : formatGroupedID(connection.remoteID))
-                            .font(.caption2.monospacedDigit())
+                            .font(LGFonts.mono(10.5))
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.80)

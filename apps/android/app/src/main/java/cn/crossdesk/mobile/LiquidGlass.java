@@ -275,6 +275,79 @@ final class LiquidGlass {
         return (color & 0x00FFFFFF) | (a << 24);
     }
 
+    private static Typeface fontDisplayBold;
+    private static Typeface fontDisplaySemiBold;
+    private static Typeface fontMonoMedium;
+    private static Typeface fontMonoBold;
+
+    static Typeface displayBold(Context ctx) {
+        if (fontDisplayBold == null && ctx != null) {
+            try {
+                fontDisplayBold = Typeface.createFromAsset(ctx.getAssets(), "fonts/PlusJakartaSans-Bold.ttf");
+            } catch (Exception ignored) {
+                fontDisplayBold = Typeface.create("sans-serif-medium", Typeface.BOLD);
+            }
+        }
+        return fontDisplayBold != null ? fontDisplayBold : Typeface.create("sans-serif-medium", Typeface.BOLD);
+    }
+
+    static Typeface displaySemiBold(Context ctx) {
+        if (fontDisplaySemiBold == null && ctx != null) {
+            try {
+                fontDisplaySemiBold = Typeface.createFromAsset(ctx.getAssets(), "fonts/PlusJakartaSans-SemiBold.ttf");
+            } catch (Exception ignored) {
+                fontDisplaySemiBold = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            }
+        }
+        return fontDisplaySemiBold != null ? fontDisplaySemiBold : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    }
+
+    static Typeface monoMedium(Context ctx) {
+        if (fontMonoMedium == null && ctx != null) {
+            try {
+                fontMonoMedium = Typeface.createFromAsset(ctx.getAssets(), "fonts/JetBrainsMono-Medium.ttf");
+            } catch (Exception ignored) {
+                fontMonoMedium = Typeface.MONOSPACE;
+            }
+        }
+        return fontMonoMedium != null ? fontMonoMedium : Typeface.MONOSPACE;
+    }
+
+    static Typeface monoBold(Context ctx) {
+        if (fontMonoBold == null && ctx != null) {
+            try {
+                fontMonoBold = Typeface.createFromAsset(ctx.getAssets(), "fonts/JetBrainsMono-Bold.ttf");
+            } catch (Exception ignored) {
+                fontMonoBold = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+            }
+        }
+        return fontMonoBold != null ? fontMonoBold : Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+    }
+
+    static void applyDisplay(TextView tv, float sp) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTypeface(displayBold(tv.getContext()));
+        tv.setLetterSpacing(-0.025f);
+    }
+
+    static void applyHeadline(TextView tv, float sp, boolean bold) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTypeface(bold ? displayBold(tv.getContext()) : displaySemiBold(tv.getContext()));
+        tv.setLetterSpacing(-0.01f);
+    }
+
+    static void applyMono(TextView tv, float sp, boolean bold) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTypeface(bold ? monoBold(tv.getContext()) : monoMedium(tv.getContext()));
+        tv.setFontFeatureSettings("tnum");
+    }
+
+    static void applyMicro(TextView tv, float sp, boolean bold) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTypeface(bold ? displayBold(tv.getContext()) : displaySemiBold(tv.getContext()));
+        tv.setLetterSpacing(0.03f);
+    }
+
     static void setTabular(TextView tv) {
         tv.setFontFeatureSettings("tnum");
     }
@@ -715,7 +788,7 @@ final class LiquidGlass {
         btn.setText("‹  " + label);
         btn.setTextColor(INK_PRIMARY);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setTypeface(displaySemiBold(ctx));
         btn.setGravity(Gravity.CENTER);
         btn.setIncludeFontPadding(false);
         btn.setSingleLine(true);
@@ -901,7 +974,7 @@ final class LiquidGlass {
         btn.setText(label);
         btn.setTextColor(INK_ON_PRIMARY);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 13 : 14);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setTypeface(displayBold(ctx));
         btn.setGravity(Gravity.CENTER);
         btn.setIncludeFontPadding(false);
         btn.setMinHeight(dp(ctx, compact ? H_MD : H_LG));
@@ -926,7 +999,7 @@ final class LiquidGlass {
         btn.setText(label);
         btn.setTextColor(INK_PRIMARY);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 12.5f : 13.5f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setTypeface(displaySemiBold(ctx));
         btn.setGravity(Gravity.CENTER);
         btn.setIncludeFontPadding(false);
         btn.setMinHeight(dp(ctx, compact ? H_MD : H_LG));
@@ -948,7 +1021,7 @@ final class LiquidGlass {
     static TextView destructiveButton(Context ctx, String label, boolean compact, Runnable onClick) {
         TextView btn = secondaryButton(ctx, label, compact, onClick);
         btn.setTextColor(ACCENT_CORAL);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setTypeface(displayBold(ctx));
         btn.setBackground(coralGlassButtonDrawable(ctx, compact ? R_SM : R_LG));
         return btn;
     }
@@ -957,7 +1030,8 @@ final class LiquidGlass {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTypeface(displaySemiBold(ctx));
+        tv.setLetterSpacing(0.03f);
         tv.setTextColor(textColor);
         tv.setGravity(Gravity.CENTER);
         tv.setIncludeFontPadding(false);

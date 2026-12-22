@@ -669,6 +669,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
             // UU parity: top line = key chord (e.g. Ctrl+C), bottom line = alias (e.g. 复制)
             TextView mainTv = UuTheme.label(ctx, formatted.isEmpty() ? alias : formatted, 11.5f, Color.WHITE, true);
+            LiquidGlass.applyMono(mainTv, 11.5f, true);
             mainTv.setMaxLines(1);
             mainTv.setGravity(Gravity.CENTER);
             cap.addView(mainTv);
@@ -1012,6 +1013,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             boolean selected = draftShortcutKeys.contains(key);
             String label = UuNativeEngine.formatChord(key, hostPlatform);
             TextView cap = UuTheme.label(ctx, label, 11f, Color.WHITE, selected);
+            LiquidGlass.applyMono(cap, 11f, selected);
             cap.setGravity(Gravity.CENTER);
             cap.setMaxLines(1);
             cap.setBackground(UuTheme.roundRect(
@@ -1319,6 +1321,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         boolean isSpecial = canonicalKey.length() > 1 && !canonicalKey.startsWith("F");
         int baseBg = isSpecial ? UuTheme.KEYCAP_SPECIAL_BG : UuTheme.KEYCAP_BG;
         TextView btn = UuTheme.label(ctx, label, isLandscape ? 11.5f : 12f, Color.WHITE, !isSpecial);
+        LiquidGlass.applyMono(btn, isLandscape ? 11.5f : 12f, !isSpecial);
         btn.setGravity(Gravity.CENTER);
         btn.setMaxLines(1);
         btn.setBackground(UuTheme.roundRect(baseBg, UuTheme.dpF(ctx, 6), 0, 0));

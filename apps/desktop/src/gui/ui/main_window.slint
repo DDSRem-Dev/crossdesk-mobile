@@ -4657,22 +4657,28 @@ export component MainWindow inherits Window {
                         height: 20px;
                         spacing: 12px;
                         Text {
+                            horizontal-stretch: 0;
                             text: root.latest-version;
                             color: WorkbenchStyle.muted-text;
                             font-size: 13px;
                             vertical-alignment: center;
                         }
-                        Rectangle { horizontal-stretch: 1; }
                         Rectangle {
-                            width: update-website-label.preferred-width;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            clip: true;
                             accessible-role: button;
                             accessible-label: update-website-label.text;
                             accessible-action-default => { root.open-website(); }
                             update-website-label := Text {
-                                text: UiStrings.access-website + "https://github.com/DDSRem-Dev/crossdesk-mobile/releases";
+                                width: parent.width;
+                                height: parent.height;
+                                text: UiStrings.access-website + "GitHub Releases";
                                 color: website-touch.has-hover ? UiTheme.pick(#254cc0, #b3ceff) : WorkbenchStyle.accent;
                                 font-size: 13px;
+                                horizontal-alignment: right;
                                 vertical-alignment: center;
+                                overflow: elide;
                             }
                             website-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open-website(); } }
                         }

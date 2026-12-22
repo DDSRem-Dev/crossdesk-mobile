@@ -1929,15 +1929,15 @@ private struct UuVkCanvasEditorModalView: View {
                                 .fill(Color.white.opacity(0.32))
                                 .frame(width: r * 0.48, height: r * 0.48)
                             VStack {
-                                Text(dU).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Text(dU).font(LGFonts.mono(max(11, r * 0.25), bold: true))
                                 Spacer()
-                                Text(dD).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Text(dD).font(LGFonts.mono(max(11, r * 0.25), bold: true))
                             }
                             .padding(.vertical, r * 0.14)
                             HStack {
-                                Text(dL).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Text(dL).font(LGFonts.mono(max(11, r * 0.25), bold: true))
                                 Spacer()
-                                Text(dR).font(.system(size: max(11, r * 0.25), weight: .bold))
+                                Text(dR).font(LGFonts.mono(max(11, r * 0.25), bold: true))
                             }
                             .padding(.horizontal, r * 0.16)
                         }
@@ -1947,12 +1947,12 @@ private struct UuVkCanvasEditorModalView: View {
                         let badge = uuWidgetBadgeInfo(w)
                         VStack(spacing: 1) {
                             Text(badge.primary.isEmpty ? uuShortWidgetTitle(w) : badge.primary)
-                                .font(.system(size: badge.secondary != nil ? 10.5 : 11.5, weight: .bold))
+                                .font(LGFonts.mono(badge.secondary != nil ? 10.5 : 11.5, bold: true))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.70)
                             if let sub = badge.secondary, !sub.isEmpty {
                                 Text(sub)
-                                    .font(.system(size: 8.5, weight: .medium))
+                                    .font(LGFonts.micro(8.5))
                                     .opacity(0.78)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.70)

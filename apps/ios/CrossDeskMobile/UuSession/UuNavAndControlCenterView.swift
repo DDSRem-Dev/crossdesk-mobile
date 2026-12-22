@@ -253,7 +253,8 @@ struct UuNavAndControlCenterOverlay: View {
             VStack(spacing: 2) {
                 UuIconView(name: icon, size: 17, tint: active ? LGColors.blue : LGColors.inkPrimary)
                 Text(title)
-                    .font(.system(size: 9.5, weight: active ? .bold : .medium))
+                    .font(LGFonts.micro(9.5, bold: active))
+                    .tracking(0.2)
                     .foregroundStyle(active ? LGColors.blue : LGColors.inkPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
@@ -317,7 +318,8 @@ struct UuNavAndControlCenterOverlay: View {
                     .buttonStyle(LGTactileScaleButtonStyle(scale: 0.94))
                 }
                 Text(drawerHeaderTitle)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(LGFonts.display(15.5))
+                    .tracking(-0.2)
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Spacer()
@@ -326,7 +328,8 @@ struct UuNavAndControlCenterOverlay: View {
                         collapseToBall()
                     } label: {
                         Text("收起工具栏")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(LGFonts.micro(11))
+                            .tracking(0.2)
                             .foregroundStyle(UuColors.textSecondaryDark)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -738,7 +741,8 @@ struct UuNavAndControlCenterOverlay: View {
                     } label: {
                         HStack {
                             Text("\(mode.width) × \(mode.height)")
-                                .font(.system(size: 13, weight: isCur ? .bold : .regular).monospacedDigit())
+                                .font(LGFonts.mono(13, bold: isCur))
+                                .monospacedDigit()
                                 .foregroundStyle(isCur ? UuColors.selectedBorderBlue : .white)
                             Spacer()
                             if isCur {
@@ -1013,12 +1017,13 @@ struct UuNavAndControlCenterOverlay: View {
         VStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("基础设置")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(LGFonts.micro(11.5, bold: true))
+                    .tracking(0.4)
                     .foregroundStyle(UuColors.textSecondaryDark)
                 HStack {
-                    Text("键位透明度").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    Text("键位透明度").font(LGFonts.headline(13)).foregroundStyle(.white)
                     Spacer()
-                    Text("\(prefs.vkOpacityPct)%").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(UuColors.selectedBorderBlue)
+                    Text("\(prefs.vkOpacityPct)%").font(LGFonts.mono(12, bold: true)).monospacedDigit().foregroundStyle(UuColors.selectedBorderBlue)
                 }
                 Slider(value: Binding(
                     get: { Double(prefs.vkOpacityPct) },
@@ -1028,9 +1033,9 @@ struct UuNavAndControlCenterOverlay: View {
                 Divider().overlay(UuColors.dividerDark)
 
                 HStack {
-                    Text("按键放大").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    Text("按键放大").font(LGFonts.headline(13)).foregroundStyle(.white)
                     Spacer()
-                    Text(String(format: "%.1fx", prefs.vkDisplayScale)).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(UuColors.selectedBorderBlue)
+                    Text(String(format: "%.1fx", prefs.vkDisplayScale)).font(LGFonts.mono(12, bold: true)).monospacedDigit().foregroundStyle(UuColors.selectedBorderBlue)
                 }
                 Slider(value: Binding(
                     get: { prefs.vkDisplayScale },
@@ -1040,9 +1045,9 @@ struct UuNavAndControlCenterOverlay: View {
                 Divider().overlay(UuColors.dividerDark)
 
                 HStack {
-                    Text("镜头灵敏度").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    Text("镜头灵敏度").font(LGFonts.headline(13)).foregroundStyle(.white)
                     Spacer()
-                    Text("\(prefs.vkCameraSensitivity)%").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(UuColors.selectedBorderBlue)
+                    Text("\(prefs.vkCameraSensitivity)%").font(LGFonts.mono(12, bold: true)).monospacedDigit().foregroundStyle(UuColors.selectedBorderBlue)
                 }
                 Slider(value: Binding(
                     get: { Double(prefs.vkCameraSensitivity) },
@@ -1092,7 +1097,8 @@ struct UuNavAndControlCenterOverlay: View {
                     HStack(spacing: 6) {
                         UuIconView(name: "uu_ic_network", size: 17, tint: LGColors.emerald)
                         Text("网络延时：\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds))")
-                            .font(.system(size: 14, weight: .bold).monospacedDigit())
+                            .font(LGFonts.mono(14, bold: true))
+                            .monospacedDigit()
                             .foregroundStyle(.white)
                     }
                     Divider().overlay(UuColors.dividerDark)
@@ -1226,7 +1232,8 @@ struct UuNavAndControlCenterOverlay: View {
             VStack(spacing: 5) {
                 UuIconView(name: icon, size: 21, tint: tint)
                 Text(title)
-                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                    .font(LGFonts.micro(10.5, bold: active))
+                    .tracking(0.2)
                     .foregroundStyle(tint == UuColors.dangerRed ? UuColors.dangerRed : .white)
                     .lineLimit(1)
             }
@@ -1311,11 +1318,12 @@ struct UuNavAndControlCenterOverlay: View {
     private func statLine(_ key: String, _ val: String) -> some View {
         HStack {
             Text(key)
-                .font(.system(size: 12.5))
+                .font(LGFonts.body(12.5))
                 .foregroundStyle(UuColors.textSecondaryDark)
             Spacer()
             Text(val)
-                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                .font(LGFonts.mono(12, bold: true))
+                .monospacedDigit()
                 .foregroundStyle(.white)
         }
     }

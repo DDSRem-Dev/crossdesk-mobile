@@ -871,6 +871,46 @@ struct LGHairlineDivider: View {
     }
 }
 
+// MARK: - Layer 3.5: Semantic Multi-Font Typography (Plus Jakarta Sans + JetBrains Mono + System CJK)
+
+/// Intentional multi-font hierarchy tailored for Glacier Mist tech-craft readability:
+/// - `display`: Plus Jakarta Sans Bold (tight negative tracking) for page & brand titles
+/// - `headline`: Plus Jakarta Sans SemiBold for card/section titles, device names & CTAs
+/// - `body`: Native SF Pro Text + PingFang SC for effortless long-form CJK legibility
+/// - `mono`: JetBrains Mono Medium/Bold (+ tabular numerals) for IDs, IPs, RTT/FPS HUD, versions & keycaps
+/// - `micro`: Plus Jakarta Sans SemiBold (gentle positive tracking) for status pills, eyebrows & badges
+enum LGFonts {
+    static let displayBoldName = "PlusJakartaSans-Bold"
+    static let displaySemiBoldName = "PlusJakartaSans-SemiBold"
+    static let monoMediumName = "JetBrainsMono-Medium"
+    static let monoBoldName = "JetBrainsMono-Bold"
+
+    static func display(_ size: CGFloat = 28) -> Font {
+        .custom(displayBoldName, size: size)
+    }
+
+    static func headline(_ size: CGFloat = 15, bold: Bool = false) -> Font {
+        .custom(bold ? displayBoldName : displaySemiBoldName, size: size)
+    }
+
+    static func body(_ size: CGFloat = 14.5, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
+    }
+
+    static func mono(_ size: CGFloat = 12, bold: Bool = false) -> Font {
+        .custom(bold ? monoBoldName : monoMediumName, size: size)
+    }
+
+    static func micro(_ size: CGFloat = 11, bold: Bool = false) -> Font {
+        .custom(bold ? displayBoldName : displaySemiBoldName, size: size)
+    }
+
+    static func uiMono(_ size: CGFloat, bold: Bool = false) -> UIFont {
+        UIFont(name: bold ? monoBoldName : monoMediumName, size: size)
+            ?? UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .medium)
+    }
+}
+
 // MARK: - Layer 4: Canonical Glass Buttons, Status Pill, Micro-Badge & Text Shadow
 
 struct LGPrimaryGlassButtonStyle: ButtonStyle {
@@ -890,7 +930,7 @@ struct LGPrimaryGlassButtonStyle: ButtonStyle {
         let tintOpacity: Double = !isEnabled ? 0.34 : (configuration.isPressed ? 0.80 : 0.94)
 
         configuration.label
-            .font(.system(size: compact ? 13 : 14, weight: .semibold))
+            .font(LGFonts.headline(compact ? 13 : 14.5))
             .foregroundStyle(isEnabled ? LGColors.onPrimaryGlassButton : LGColors.onPrimaryGlassButtonDisabled)
             .frame(minHeight: height)
             .padding(.horizontal, compact ? 12 : 16)
@@ -949,7 +989,7 @@ struct LGSecondaryGlassButtonStyle: ButtonStyle {
         let tintOpacity: Double = !isEnabled ? (isDark ? 0.03 : 0.32) : (configuration.isPressed ? pressOpacity : restOpacity)
 
         configuration.label
-            .font(.system(size: compact ? 12.5 : 13.5, weight: .medium))
+            .font(LGFonts.headline(compact ? 12.5 : 13.5))
             .foregroundStyle(
                 isEnabled
                     ? (accent ?? LGColors.inkPrimary)
@@ -1035,7 +1075,8 @@ struct LGStatusPill: View {
                 .frame(width: 6.5, height: 6.5)
                 .shadow(color: dotColor.opacity(isDark || overVideo ? 0.70 : 0.40), radius: 3.5)
             Text(text)
-                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .font(overVideo ? LGFonts.mono(compact ? 11 : 12) : LGFonts.micro(compact ? 11 : 12))
+                .tracking(overVideo ? 0 : 0.25)
                 .monospacedDigit()
                 .foregroundStyle(overVideo ? Color.white.opacity(0.95) : LGColors.inkPrimary)
                 .lineLimit(1)
@@ -1074,7 +1115,8 @@ struct LGMicroBadge: View {
         let isDark = (colorScheme == .dark)
         let shape = Capsule(style: .continuous)
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .font(LGFonts.micro(10))
+            .tracking(0.35)
             .foregroundStyle(active ? (isDark ? LGColors.inkPrimary : accent) : LGColors.inkSecondary)
             .padding(.horizontal, 7)
             .frame(height: LGControlHeight.xs)

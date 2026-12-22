@@ -3227,7 +3227,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const std::string link(url);
     if (link.starts_with("https://")) OpenUrl(link);
   });
-  main->on_open_website([this] { OpenUrl("https://github.com/DDSRem-Dev/crossdesk-mobile"); });
+  main->on_open_website([this] { OpenUrl("https://github.com/DDSRem-Dev/crossdesk-mobile/releases"); });
   main->on_prepare_vb_cable([this] {
 #ifdef _WIN32
     std::lock_guard lock(incoming_microphone_mutex_);

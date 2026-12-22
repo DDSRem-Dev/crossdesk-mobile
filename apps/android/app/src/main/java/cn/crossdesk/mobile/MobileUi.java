@@ -133,9 +133,17 @@ final class MobileUi {
         v.setTextSize(size);
         v.setTextColor(INK);
         v.setIncludeFontPadding(false);
-        if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        else v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        if (size >= 20) v.setLetterSpacing(-0.02f);
+        if (bold) {
+            if (size >= 22) {
+                v.setTypeface(LiquidGlass.displayBold(context));
+                v.setLetterSpacing(-0.025f);
+            } else {
+                v.setTypeface(LiquidGlass.displaySemiBold(context));
+                if (size >= 15) v.setLetterSpacing(-0.01f);
+            }
+        } else {
+            v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        }
         return v;
     }
     TextView action(String title, int color, Runnable click) {

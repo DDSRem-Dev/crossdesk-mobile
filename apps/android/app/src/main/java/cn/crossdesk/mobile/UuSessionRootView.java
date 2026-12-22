@@ -475,7 +475,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         hdLp.rightMargin = UuTheme.dp(context, 6);
         networkHudPill.addView(hudDot, hdLp);
         networkHudText = UuTheme.label(context, "-- ms · -- FPS", 11f, UuTheme.TEXT_PRIMARY_DARK, true);
-        LiquidGlass.setTabular(networkHudText);
+        LiquidGlass.applyMono(networkHudText, 11f, true);
         LiquidGlass.applyGlassTextShadow(context, networkHudText);
         networkHudPill.addView(networkHudText);
         LayoutParams nhLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,

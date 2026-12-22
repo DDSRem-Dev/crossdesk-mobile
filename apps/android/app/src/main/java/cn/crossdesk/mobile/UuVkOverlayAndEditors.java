@@ -517,9 +517,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             arcPaint.setStrokeCap(Paint.Cap.ROUND);
             textPaint.setColor(Color.WHITE);
             textPaint.setTextAlign(Paint.Align.CENTER);
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTypeface(LiquidGlass.monoBold(ctx));
             subTextPaint.setColor(0xCCFFFFFF);
             subTextPaint.setTextAlign(Paint.Align.CENTER);
+            subTextPaint.setTypeface(LiquidGlass.displaySemiBold(ctx));
         }
 
         @Override
@@ -1733,9 +1734,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             this.widgets = widgets;
             textP.setColor(Color.WHITE);
             textP.setTextAlign(Paint.Align.CENTER);
-            textP.setTypeface(Typeface.DEFAULT_BOLD);
+            textP.setTypeface(LiquidGlass.monoBold(ctx));
             subP.setColor(0xCCFFFFFF);
             subP.setTextAlign(Paint.Align.CENTER);
+            subP.setTypeface(LiquidGlass.displaySemiBold(ctx));
         }
 
         @Override
@@ -2164,7 +2166,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                         c.drawCircle(cx, cy, r * 0.24f, fp);
                         tp.setColor(Color.WHITE);
                         tp.setTextAlign(Paint.Align.CENTER);
-                        tp.setTypeface(Typeface.DEFAULT_BOLD);
+                        tp.setTypeface(LiquidGlass.monoBold(ctx));
                         tp.setTextSize(Math.max(UuTheme.dpF(ctx, 11), r * 0.26f));
                         float off = r * 0.65f;
                         float baseShift = (tp.descent() + tp.ascent()) / 2f;

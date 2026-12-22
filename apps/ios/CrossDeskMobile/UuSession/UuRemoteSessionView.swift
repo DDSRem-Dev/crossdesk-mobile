@@ -57,7 +57,8 @@ struct UuRemoteSessionView: View {
                             ProgressView()
                                 .tint(.white)
                             Text(session.videoStatus)
-                                .font(.callout.monospacedDigit())
+                                .font(LGFonts.mono(13.5))
+                                .monospacedDigit()
                                 .foregroundStyle(.white)
                         }
                         .padding(20)

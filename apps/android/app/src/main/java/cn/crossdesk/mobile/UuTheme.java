@@ -147,8 +147,8 @@ final class UuTheme {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTextColor(color);
         tv.setIncludeFontPadding(false);
-        tv.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif",
-                bold ? Typeface.BOLD : Typeface.NORMAL));
+        tv.setTypeface(bold ? LiquidGlass.displaySemiBold(ctx) : Typeface.create("sans-serif", Typeface.NORMAL));
+        if (bold && sp >= 15f) tv.setLetterSpacing(-0.015f);
         return tv;
     }
 

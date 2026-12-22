@@ -136,6 +136,31 @@ def read_mobile_versions(repo_root: Path) -> dict[str, str | int]:
     return parsed
 
 
+def read_changelog_release_notes(repo_root: Path, tag: str, base_version: str) -> str:
+    """Extract release notes for the given tag/version from CHANGELOG.md."""
+    changelog_path = repo_root / "CHANGELOG.md"
+    if not changelog_path.exists():
+        return ""
+    text = changelog_path.read_text(encoding="utf-8")
+    candidates = []
+    exact = tag.lstrip("vV").strip()
+    if exact:
+        candidates.append(exact)
+    if base_version and base_version not in candidates:
+        candidates.append(base_version)
+    for ver in candidates:
+        pattern = re.compile(
+            rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+            re.MULTILINE | re.DOTALL,
+        )
+        match = pattern.search(text)
+        if match:
+            body = match.group(1).strip()
+            if body:
+                return body
+    return ""
+
+
 def build_manifest(
     artifacts_dir: Path,
     tag: str,
@@ -147,6 +172,7 @@ def build_manifest(
     android_version_code: int = 0,
     ios_build: int = 0,
     ios_min_os: str = "16.0",
+    release_notes: str = "",
 ) -> dict:
     clean_version = artifact_version.lstrip("vV")
     display_version = tag.lstrip("vV") if tag else clean_version
@@ -249,7 +275,7 @@ def build_manifest(
             }
             downloads["ios-arm64"] = entry
 
-    return {
+    manifest = {
         "schema": 1,
         "latest_version": clean_version,
         "version": clean_version,
@@ -260,6 +286,9 @@ def build_manifest(
         "releaseUrl": release_url,
         "downloads": downloads,
     }
+    if release_notes.strip():
+        manifest["releaseNotes"] = release_notes.strip()
+    return manifest
 
 
 def run_self_test() -> None:
@@ -316,10 +345,12 @@ def run_self_test() -> None:
             version_name="1.7.13",
             android_version_code=16,
             ios_build=17,
+            release_notes="- Synced upstream improvements\n- Fixed update dialog layout",
         )
         assert manifest["latest_version"] == "1.7.13-2-20261218"
         assert manifest["patch"] == 2
         assert manifest["releaseDate"] == "2026-12-18"
+        assert "Fixed update dialog layout" in manifest["releaseNotes"]
         assert set(manifest["downloads"].keys()) == {"macos-arm64", "macos-x64", "android-arm64", "ios-arm64"}
         mac_update = manifest["downloads"]["macos-arm64"]["update"]
         assert verify_ed25519(mac_update["payload"], mac_update["signature"], pub_hex)
@@ -348,6 +379,8 @@ def main() -> None:
 
     repo_root = Path(__file__).resolve().parents[2]
     versions = read_mobile_versions(repo_root)
+    base_version = str(versions.get("version", ""))
+    release_notes = read_changelog_release_notes(repo_root, args.tag, base_version)
     manifest = build_manifest(
         artifacts_dir=args.artifacts_dir,
         tag=args.tag,
@@ -355,10 +388,11 @@ def main() -> None:
         repo=args.repo,
         private_key_hex=os.environ.get("CROSSDESK_UPDATE_PRIVATE_KEY", ""),
         public_key_hex=os.environ.get("CROSSDESK_UPDATE_PUBLIC_KEY", ""),
-        version_name=str(versions.get("version", "")),
+        version_name=base_version,
         android_version_code=int(versions.get("android_build", 0)),
         ios_build=int(versions.get("ios_build", 0)),
         ios_min_os=args.ios_min_os,
+        release_notes=release_notes,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

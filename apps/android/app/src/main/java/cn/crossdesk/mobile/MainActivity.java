@@ -764,8 +764,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }
                 homeTabIcons[i].setColor(active ? LiquidGlass.ACCENT_BLUE : ui.secondary);
                 homeTabLabels[i].setTextColor(active ? LiquidGlass.ACCENT_BLUE : ui.secondary);
-                homeTabLabels[i].setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif",
-                        active ? Typeface.BOLD : Typeface.NORMAL));
+                homeTabLabels[i].setTypeface(active ? LiquidGlass.displayBold(this) : LiquidGlass.displaySemiBold(this));
+                homeTabLabels[i].setLetterSpacing(0.025f);
             }
         }
 
@@ -803,7 +803,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private TextView createSignalPill() {
-        TextView pill = text("", 12, true);
+        TextView pill = text("", 11, true);
+        LiquidGlass.applyMicro(pill, 11.5f, false);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(11), 0, dp(11), 0);
         pill.setSingleLine(true);
@@ -976,6 +977,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         // Target Input + Inline Paste Button
         TextView targetLabel = text(L10n.tr("设备 ID、IP 或域名"), 12, true);
+        LiquidGlass.applyMicro(targetLabel, 12f, false);
         targetLabel.setTextColor(ui.secondary);
         card.addView(targetLabel);
         ui.gap(card, 7);
@@ -989,12 +991,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         remote.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         remote.setImeOptions(remote.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII);
         remote.setSingleLine(true);
-        remote.setTextSize(17);
         remote.setTextColor(ui.ink);
         remote.setHintTextColor(ui.mutedIcon);
         remote.setBackgroundColor(Color.TRANSPARENT);
-        remote.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        LiquidGlass.setTabular(remote);
+        LiquidGlass.applyMono(remote, 17.5f, true);
+        remote.setLetterSpacing(0.04f);
         remote.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         remote.setOnFocusChangeListener((v, focused) ->
                 targetBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, focused)));
@@ -1027,6 +1028,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         // Optional Inline Password + Eye Toggle
         TextView pwdLabel = text(L10n.tr("访问密码（选填）"), 12, true);
+        LiquidGlass.applyMicro(pwdLabel, 12f, false);
         pwdLabel.setTextColor(ui.secondary);
         card.addView(pwdLabel);
         ui.gap(card, 7);
@@ -1196,9 +1198,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         idCard.setPadding(dp(18), dp(16), dp(18), dp(16));
         LinearLayout idTop = row();
         TextView idCap = text(L10n.tr("本机设备 ID"), 12, true);
+        LiquidGlass.applyMicro(idCap, 12f, false);
         idCap.setTextColor(ui.secondary);
         idTop.addView(idCap, new LinearLayout.LayoutParams(0, -2, 1));
         profileNodeBadge = text("", 11, true);
+        LiquidGlass.applyMicro(profileNodeBadge, 11f, false);
         profileNodeBadge.setGravity(Gravity.CENTER_VERTICAL);
         profileNodeBadge.setPadding(dp(10), 0, dp(10), 0);
         profileNodeBadge.setSingleLine(true);
@@ -1208,7 +1212,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         LinearLayout idMain = row();
         profileLocalIdText = text("", 22, true);
-        profileLocalIdText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        LiquidGlass.applyMono(profileLocalIdText, 22f, true);
+        profileLocalIdText.setLetterSpacing(0.06f);
         profileLocalIdText.setSingleLine(true);
         profileLocalIdText.setEllipsize(TextUtils.TruncateAt.END);
         profileLocalIdText.setOnClickListener(v -> {
@@ -1302,7 +1307,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         item.setFocusable(true);
         LiquidGlass.attachPressFeedback(item, false);
         item.addView(iconBadge(iconName, accentColor), ui.size(32, 32));
-        TextView titleView = text(title, 15, false);
+        TextView titleView = text(title, 15, true);
         titleView.setPadding(dp(12), 0, dp(8), 0);
         item.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1));
         if (isAboutRow) {
@@ -1316,6 +1321,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             item.addView(aboutUpdateLabel);
         }
         TextView detailView = text(summary, 12, false);
+        if (summary.startsWith("v")) {
+            LiquidGlass.applyMono(detailView, 11.5f, false);
+        } else {
+            LiquidGlass.setTabular(detailView);
+        }
         detailView.setTextColor(ui.secondary);
         detailView.setSingleLine(true);
         detailView.setEllipsize(TextUtils.TruncateAt.END);
@@ -1692,11 +1702,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Set<String> groups = RecentConnections.groups(item);
         String subStr = isLan ? id : formatId(id);
         if (!groups.isEmpty()) subStr += " · " + TextUtils.join(" / ", groups);
-        TextView subTv = text(subStr, 12, false);
+        TextView subTv = text(subStr, 11, false);
+        LiquidGlass.applyMono(subTv, 11.5f, false);
         subTv.setTextColor(ui.secondary);
         subTv.setSingleLine();
         subTv.setEllipsize(TextUtils.TruncateAt.END);
-        LiquidGlass.setTabular(subTv);
         subLine.addView(subTv, new LinearLayout.LayoutParams(-2, -2));
         if (item.optBoolean("remember")) {
             View key = ui.icon("key", LiquidGlass.ACCENT_BLUE);
@@ -1812,6 +1822,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         dotLp.setMarginEnd(dp(4));
         statusPill.addView(dot, dotLp);
         TextView statusTxt = text(availability, 10, true);
+        LiquidGlass.applyMicro(statusTxt, 10f, false);
         statusTxt.setTextColor(available ? 0xF5FFFFFF : 0xB8FFFFFF);
         statusPill.addView(statusTxt);
         FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP | Gravity.START);
@@ -1854,7 +1865,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Set<String> groups=RecentConnections.groups(item);
         String detailText = isLan ? id : formatId(id);
         if (!groups.isEmpty()) detailText += " · " + TextUtils.join(" / ", groups);
-        TextView detail=text(detailText,11,false);detail.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));LiquidGlass.setTabular(detail);detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);
+        TextView detail=text(detailText,11,false);LiquidGlass.applyMono(detail,10.5f,false);detail.setTextColor(ui.secondary);detail.setSingleLine();detail.setEllipsize(TextUtils.TruncateAt.END);
         caption.addView(detail);
         card.addView(caption);
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
@@ -2673,7 +2684,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if(isFinishing()||isDestroyed()||!page.equals("privacy-security"))return;
             if(info==null){toast(L10n.tr("安全存储不可用，请解锁设备后重试"));return;}
             TextView fingerprint=text(info.optString("fingerprint").replaceAll("(.{4})(?!$)","$1 "),13,false);
-            fingerprint.setTypeface(android.graphics.Typeface.MONOSPACE);fingerprint.setTextIsSelectable(true);
+            fingerprint.setTypeface(LiquidGlass.monoMedium(this));fingerprint.setTextIsSelectable(true);
             fingerprint.setPadding(dp(14),dp(12),dp(14),dp(12));
             fingerprint.setBackground(LiquidGlass.insetCardDrawable(this,LiquidGlass.R_MD));
             new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
@@ -3085,15 +3096,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(profileLocalIdText!=null){
             if(!consent){
                 profileLocalIdText.setText(L10n.tr("点击完成隐私授权以获取本机 ID"));
-                profileLocalIdText.setTextSize(14);
+                LiquidGlass.applyHeadline(profileLocalIdText, 14f, false);
                 profileLocalIdText.setTextColor(LiquidGlass.ACCENT_BLUE);
             }else if(localIdentity.isEmpty()){
                 profileLocalIdText.setText(!signalError.isEmpty()?signalError:L10n.tr("正在获取本机 ID…"));
-                profileLocalIdText.setTextSize(15);
+                LiquidGlass.applyHeadline(profileLocalIdText, 15f, false);
                 profileLocalIdText.setTextColor(ui.secondary);
             }else{
                 profileLocalIdText.setText(formatId(localIdentity));
-                profileLocalIdText.setTextSize(22);
+                LiquidGlass.applyMono(profileLocalIdText, 22f, true);
+                profileLocalIdText.setLetterSpacing(0.06f);
                 profileLocalIdText.setTextColor(ui.ink);
             }
         }
