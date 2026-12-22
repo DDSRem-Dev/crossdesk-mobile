@@ -17,6 +17,12 @@
 #define HAVE_STRTOLL 1
 #define HAVE_STRTOI64 1
 #else
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #define HAVE_UNISTD_H 1
 #define HAVE_INTTYPES_H 1
 #define HAVE_SYS_TIME_H 1
@@ -24,6 +30,12 @@
 #define HAVE_STRTOLL 1
 #endif
 #else
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #define HAVE_UNISTD_H 1
 #define HAVE_INTTYPES_H 1
 #define HAVE_SYS_SELECT_H 1

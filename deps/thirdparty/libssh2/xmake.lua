@@ -2,15 +2,16 @@ local ssh2_dir = os.scriptdir()
 
 target("crossdesk_ssh2")
     set_kind("static")
-    set_languages("c99")
+    set_languages("c11")
     set_warnings("none")
     add_packages("openssl3", {public = true})
     add_defines("HAVE_CONFIG_H", "LIBSSH2_OPENSSL", "LIBSSH2_LIBRARY")
     if is_plat("windows") then
         add_defines("WIN32_LEAN_AND_MEAN", "_CRT_SECURE_NO_WARNINGS", "_WINSOCK_DEPRECATED_NO_WARNINGS")
-        add_cxflags("/WX-", {force = true})
+        add_cflags("/TC", "/std:c11", "/WX-", {force = true})
         add_syslinks("ws2_32", "crypt32", "bcrypt", {public = true})
     else
+        add_defines("_DEFAULT_SOURCE", "_GNU_SOURCE")
         add_cxflags("-fPIC")
     end
     add_includedirs(path.join(ssh2_dir, "include"), {public = true})

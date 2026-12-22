@@ -2,11 +2,13 @@ local vterm_dir = os.scriptdir()
 
 target("crossdesk_vterm")
     set_kind("static")
-    set_languages("c99")
+    set_languages("c11")
     set_warnings("none")
     if is_plat("windows") then
-        add_cxflags("/WX-", {force = true})
+        add_defines("_CRT_SECURE_NO_WARNINGS")
+        add_cflags("/TC", "/std:c11", "/WX-", {force = true})
     else
+        add_defines("_DEFAULT_SOURCE")
         add_cxflags("-fPIC")
     end
     add_includedirs(path.join(vterm_dir, "include"), {public = true})
