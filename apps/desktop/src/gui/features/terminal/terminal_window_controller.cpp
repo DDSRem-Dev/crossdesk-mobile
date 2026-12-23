@@ -59,6 +59,13 @@ std::string ParentPath(const std::string& p) {
   return s.substr(0, slash);
 }
 
+bool ContainsInsensitive(std::string_view haystack, std::string_view needle) {
+  if (needle.empty()) return true;
+  const std::string h = ssh_term::ToLowerAscii(haystack);
+  const std::string n = ssh_term::ToLowerAscii(needle);
+  return h.find(n) != std::string::npos;
+}
+
 // Per-host editor shell index: 0=inherit(""), 1..10=presets, 11=custom.
 constexpr const char* kEditorShellPresets[] = {
     "", "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish",
@@ -129,6 +136,12 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
   window_->window().window_handle().register_font_from_data(
       fa_solid_900_ttf, fa_solid_900_ttf_len);
   window_->window().set_size(slint::LogicalSize({1080, 700}));
+#if defined(__APPLE__)
+  window_->set_shortcut_mod(S("⌘"));
+#else
+  window_->set_shortcut_mod(S("Ctrl+Shift+"));
+#endif
+  window_->set_active_grid_size(S(std::to_string(last_cols_) + "×" + std::to_string(last_rows_)));
   window_->window().on_close_requested([this] {
     show_pending_ = false;
     window_->hide();
@@ -225,11 +238,13 @@ void TerminalWindowController::PostUiTask(std::function<void()> fn) {
 bool TerminalWindowController::Visible() const { return window_->window().is_visible(); }
 
 void TerminalWindowController::Show(bool focus_hosts) {
+  (void)focus_hosts;
   SyncHostsModel();
   SyncSnippetsModel();
   SyncTabsModel();
-  if (focus_hosts && active_tab_id_ == 0) {
-    window_->set_active_drawer(S("hosts"));
+  // When empty, keep the right drawer collapsed so the centered Quick Launchpad stays clean.
+  if (active_tab_id_ == 0) {
+    window_->set_active_drawer(S(""));
   }
   if (Visible()) {
     window_->window().set_minimized(false);
@@ -246,7 +261,62 @@ void TerminalWindowController::Show(bool focus_hosts) {
 
 void TerminalWindowController::ShowToast(const std::string& msg) {
   window_->set_toast_message(S(msg));
+  window_->set_toast_visible(true);
   toast_clear_at_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(2600);
+}
+
+void TerminalWindowController::ToggleDrawer() {
+  const std::string cur(window_->get_active_drawer());
+  if (!cur.empty()) {
+    last_drawer_ = cur;
+    window_->set_active_drawer(S(""));
+    return;
+  }
+  std::string next = last_drawer_.empty() ? "hosts" : last_drawer_;
+  if ((next == "sftp" || next == "forwards") && !window_->get_active_is_ssh()) {
+    next = "hosts";
+  } else if (next == "p2p" && !window_->get_p2p_available()) {
+    next = "hosts";
+  }
+  window_->set_active_drawer(S(next));
+  if (next == "p2p") mgr_.RequestP2pSessionList();
+}
+
+void TerminalWindowController::RecalculateViewportGrid(bool immediate) {
+  if (last_viewport_w_ < 80 || last_viewport_h_ < 60) return;
+  const double char_w = std::max(6.0, font_size_px_ * 0.61);
+  const double line_h = std::max(14.0, static_cast<double>(font_size_px_ + 5));
+  const int cols = std::clamp(static_cast<int>((last_viewport_w_ - 24) / char_w), 24, 260);
+  const int rows = std::clamp(static_cast<int>((last_viewport_h_ - 24) / line_h), 8, 100);
+  window_->set_active_grid_size(S(std::to_string(cols) + "×" + std::to_string(rows)));
+  if (cols == last_cols_ && rows == last_rows_ && !has_pending_resize_) return;
+  if (immediate || !initial_resize_applied_) {
+    initial_resize_applied_ = true;
+    has_pending_resize_ = false;
+    last_cols_ = cols;
+    last_rows_ = rows;
+    pending_resize_cols_ = cols;
+    pending_resize_rows_ = rows;
+    if (active_tab_id_ > 0) mgr_.ResizeTab(active_tab_id_, cols, rows);
+    return;
+  }
+  // Debounce SIGWINCH so smooth 200ms drawer transitions emit a single resize after settling.
+  pending_resize_cols_ = cols;
+  pending_resize_rows_ = rows;
+  has_pending_resize_ = true;
+  pending_resize_at_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(220);
+}
+
+void TerminalWindowController::FlushPendingResize() {
+  if (!has_pending_resize_) return;
+  has_pending_resize_ = false;
+  if (pending_resize_cols_ == last_cols_ && pending_resize_rows_ == last_rows_) return;
+  last_cols_ = pending_resize_cols_;
+  last_rows_ = pending_resize_rows_;
+  if (active_tab_id_ > 0) {
+    mgr_.ResizeTab(active_tab_id_, last_cols_, last_rows_);
+    RenderActiveGrid(true);
+  }
 }
 
 void TerminalWindowController::SetHeadlessP2pHandlers(StartHeadlessP2pFn start_fn,
@@ -505,21 +575,89 @@ void TerminalWindowController::BindWindowCallbacks() {
 
   window_->on_viewport_resized([this](int w, int h) {
     if (w < 80 || h < 60) return;
-    const double char_w = std::max(6.0, font_size_px_ * 0.61);
-    const double line_h = std::max(14.0, static_cast<double>(font_size_px_ + 5));
-    const int cols = std::clamp(static_cast<int>((w - 24) / char_w), 24, 260);
-    const int rows = std::clamp(static_cast<int>((h - 24) / line_h), 8, 100);
-    if (cols != last_cols_ || rows != last_rows_) {
-      last_cols_ = cols;
-      last_rows_ = rows;
-      if (active_tab_id_ > 0) mgr_.ResizeTab(active_tab_id_, cols, rows);
-    }
+    last_viewport_w_ = w;
+    last_viewport_h_ = h;
+    RecalculateViewportGrid(false);
   });
 
   window_->on_adjust_font_size([this](int delta) {
     font_size_px_ = std::clamp(font_size_px_ + delta, 11, 24);
     window_->set_font_size_px(font_size_px_);
+    RecalculateViewportGrid(true);
     RenderActiveGrid(true);
+  });
+
+  window_->on_reset_font_size([this] {
+    font_size_px_ = 14;
+    window_->set_font_size_px(font_size_px_);
+    RecalculateViewportGrid(true);
+    RenderActiveGrid(true);
+    ShowToast("字号已重置为 14pt");
+  });
+
+  window_->on_send_ctrl_c([this] {
+    if (active_tab_id_ <= 0) return;
+    scroll_offsets_[active_tab_id_] = 0;
+    window_->set_scroll_offset(0);
+    mgr_.SendSignal(active_tab_id_, 2);
+  });
+
+  window_->on_host_search_changed([this](slint::SharedString q) {
+    host_filter_ = ssh_term::TrimShellSpec(std::string(q));
+    SyncHostsModel();
+  });
+
+  window_->on_sftp_search_changed([this](slint::SharedString q) {
+    sftp_filter_ = ssh_term::TrimShellSpec(std::string(q));
+    SyncSftpModel();
+  });
+
+  window_->on_snippet_search_changed([this](slint::SharedString q) {
+    snippet_filter_ = ssh_term::TrimShellSpec(std::string(q));
+    SyncSnippetsModel();
+  });
+
+  window_->on_quick_launch_submit([this](slint::SharedString raw_s) {
+    const std::string raw = ssh_term::TrimShellSpec(std::string(raw_s));
+    if (raw.empty()) {
+      window_->invoke_start_new_host();
+      window_->set_editor_open(true);
+      return;
+    }
+    const auto hosts = store_.StandaloneHosts();
+    const std::string raw_lower = ssh_term::ToLowerAscii(raw);
+    for (const auto& h : hosts) {
+      if (ssh_term::ToLowerAscii(h.DisplayName()) == raw_lower ||
+          ssh_term::ToLowerAscii(h.EndpointSummary()) == raw_lower) {
+        window_->set_quick_launch_input(S(""));
+        OpenSshHostRecord(h);
+        return;
+      }
+    }
+    const auto parsed = ssh_term::ParseSshQuickTarget(raw);
+    if (!parsed || parsed->host.empty()) {
+      ShowToast("无法识别，请输入 user@host:port 或 ssh -p 22 user@host");
+      return;
+    }
+    const uint16_t target_port = parsed->port > 0 ? parsed->port : 22;
+    const std::string target_host_lower = ssh_term::ToLowerAscii(parsed->host);
+    const std::string target_user_lower = ssh_term::ToLowerAscii(parsed->username);
+    for (const auto& h : hosts) {
+      if (ssh_term::ToLowerAscii(h.host) == target_host_lower && h.port == target_port &&
+          (target_user_lower.empty() || ssh_term::ToLowerAscii(h.username) == target_user_lower)) {
+        window_->set_quick_launch_input(S(""));
+        OpenSshHostRecord(h);
+        return;
+      }
+    }
+    window_->set_quick_launch_input(S(""));
+    window_->invoke_start_new_host();
+    window_->set_edit_name(S(parsed->host));
+    window_->set_edit_host(S(parsed->host));
+    window_->set_edit_port(S(std::to_string(target_port)));
+    window_->set_edit_username(S(parsed->username.empty() ? "root" : parsed->username));
+    window_->set_editor_open(true);
+    ShowToast("已解析连接目标，请补充认证凭据后连接");
   });
 
   window_->on_scroll_wheel([this](int lines) {
@@ -579,16 +717,80 @@ void TerminalWindowController::BindWindowCallbacks() {
     SyncTabsModel();
   });
 
-  // Full keyboard routing (Slint key-pressed -> VT / xterm / 0ms OOB SIGINT)
+  // Full keyboard routing (Desktop Shortcuts + VT / xterm / 0ms OOB SIGINT)
   window_->on_key_input([this](slint::SharedString text_s, bool ctrl, bool alt, bool shift, bool meta) {
-    if (active_tab_id_ <= 0) return;
     const std::string t(text_s);
     if (t.empty()) return;
+
+#if defined(__APPLE__)
+    const bool app_mod = meta && !ctrl && !alt;
+    const bool zoom_mod = meta && !ctrl && !alt;
+    const bool tab_num_mod = meta && !ctrl && !alt;
+#else
+    const bool app_mod = ctrl && shift && !alt;
+    const bool zoom_mod = ctrl && !alt;
+    const bool tab_num_mod = (ctrl && shift && !alt) || (alt && !ctrl && !meta);
+#endif
+
+    // Global workbench shortcuts (conflict-free with UNIX Ctrl+C/B/W/K/T)
+    if (app_mod && (t == "t" || t == "T")) {
+#if defined(__APPLE__)
+      if (shift && window_->get_p2p_available()) {
+        window_->invoke_new_p2p_tab();
+        return;
+      }
+#endif
+      window_->invoke_start_new_host();
+      window_->set_editor_open(true);
+      return;
+    }
+    if (app_mod && (t == "b" || t == "B")) {
+      ToggleDrawer();
+      return;
+    }
+    if (app_mod && (t == "w" || t == "W")) {
+      if (active_tab_id_ > 0) window_->invoke_close_tab(active_tab_id_, false);
+      return;
+    }
+    if (app_mod && (t == "k" || t == "K")) {
+      if (active_tab_id_ > 0) window_->invoke_clear_terminal();
+      return;
+    }
+    if (zoom_mod && (t == "=" || t == "+")) {
+      window_->invoke_adjust_font_size(1);
+      return;
+    }
+    if (zoom_mod && (t == "-" || t == "_")) {
+      window_->invoke_adjust_font_size(-1);
+      return;
+    }
+    if (zoom_mod && t == "0") {
+      window_->invoke_reset_font_size();
+      return;
+    }
+    if (tab_num_mod && t.size() == 1 && t[0] >= '1' && t[0] <= '9') {
+      const auto tabs = mgr_.ListTabs();
+      const std::size_t idx = static_cast<std::size_t>(t[0] - '1');
+      if (idx < tabs.size()) {
+        window_->invoke_select_tab(tabs[idx].tab_id);
+      }
+      return;
+    }
+    if ((meta && shift && (t == "c" || t == "C")) || (ctrl && shift && (t == "c" || t == "C"))) {
+      if (active_tab_id_ > 0) window_->invoke_copy_viewport();
+      return;
+    }
+
+    if (active_tab_id_ <= 0) return;
 
     // Platform paste shortcut (Cmd+V on macOS, Ctrl+Shift+V everywhere)
     if ((meta && (t == "v" || t == "V")) || (ctrl && shift && (t == "v" || t == "V"))) {
       if (char* clip = SDL_GetClipboardText()) {
-        if (*clip) mgr_.PasteText(active_tab_id_, clip);
+        if (*clip) {
+          scroll_offsets_[active_tab_id_] = 0;
+          window_->set_scroll_offset(0);
+          mgr_.PasteText(active_tab_id_, clip);
+        }
         SDL_free(clip);
       }
       return;
@@ -847,14 +1049,10 @@ void TerminalWindowController::BindWindowCallbacks() {
           return;
         }
         window_->set_sftp_path(S(path));
-        auto model = std::make_shared<slint::VectorModel<ui::TermSftpItem>>();
-        for (const auto& e : entries) {
-          model->push_back(ui::TermSftpItem{
-              S(e.name), S(e.path), e.is_dir,
-              S(e.is_dir ? "目录" : FormatBytes(e.size)),
-          });
-        }
-        window_->set_sftp_entries(model);
+        all_sftp_entries_ = std::move(entries);
+        sftp_filter_.clear();
+        window_->set_sftp_search(S(""));
+        SyncSftpModel();
       });
     }).detach();
   };
@@ -1029,6 +1227,7 @@ void TerminalWindowController::SyncTabsModel() {
     window_->set_active_is_ssh(false);
     window_->set_active_is_p2p(false);
     window_->set_active_state(0);
+    window_->set_active_status_badge(S("就绪 · 输入目标或选择主机"));
     window_->set_tofu_visible(false);
     return;
   }
@@ -1036,6 +1235,17 @@ void TerminalWindowController::SyncTabsModel() {
   window_->set_active_is_ssh(active_info->track == ssh_term::TerminalTrackKind::Ssh);
   window_->set_active_is_p2p(active_info->track == ssh_term::TerminalTrackKind::P2p);
   window_->set_active_state(static_cast<int>(active_info->state));
+  {
+    const std::string proto = active_info->track == ssh_term::TerminalTrackKind::P2p ? "P2P" : "SSH";
+    const std::string name = active_info->title.empty() ? active_info->subtitle : active_info->title;
+    std::string st_label = "连接中";
+    if (active_info->state == ssh_term::TerminalTabState::Connected) st_label = "已连接";
+    else if (active_info->state == ssh_term::TerminalTabState::HostKeyVerify) st_label = "核对指纹";
+    else if (active_info->state == ssh_term::TerminalTabState::Disconnected) st_label = "已断开";
+    else if (active_info->state == ssh_term::TerminalTabState::Exited) st_label = "已退出";
+    window_->set_active_status_badge(S(proto + " · " + name + " · " + st_label));
+    window_->set_active_grid_size(S(std::to_string(last_cols_) + "×" + std::to_string(last_rows_)));
+  }
   if (active_info->state == ssh_term::TerminalTabState::Connecting) {
     window_->set_active_status_title(S("正在建立终端连接…"));
     window_->set_active_status_detail(S(active_info->subtitle));
@@ -1071,17 +1281,44 @@ void TerminalWindowController::SyncTabsModel() {
 void TerminalWindowController::SyncHostsModel() {
   auto model = std::make_shared<slint::VectorModel<ui::TermHostItem>>();
   for (const auto& h : store_.StandaloneHosts()) {
+    const std::string display = h.DisplayName();
+    const std::string ep = h.EndpointSummary();
+    if (!host_filter_.empty() &&
+        !ContainsInsensitive(display, host_filter_) &&
+        !ContainsInsensitive(ep, host_filter_)) {
+      continue;
+    }
     model->push_back(ui::TermHostItem{
-        S(h.id), S(h.DisplayName()), S(h.EndpointSummary()),
+        S(h.id), S(display), S(ep),
         !h.jump_host_id.empty(), !h.pinned_fingerprint_sha256.empty(),
     });
   }
   window_->set_saved_hosts(model);
 }
 
+void TerminalWindowController::SyncSftpModel() {
+  auto model = std::make_shared<slint::VectorModel<ui::TermSftpItem>>();
+  for (const auto& e : all_sftp_entries_) {
+    if (!sftp_filter_.empty() && !ContainsInsensitive(e.name, sftp_filter_)) {
+      continue;
+    }
+    model->push_back(ui::TermSftpItem{
+        S(e.name), S(e.path), e.is_dir,
+        S(e.is_dir ? "目录" : FormatBytes(e.size)),
+    });
+  }
+  window_->set_sftp_entries(model);
+}
+
 void TerminalWindowController::SyncSnippetsModel() {
   auto model = std::make_shared<slint::VectorModel<ui::TermSnippetItem>>();
   for (const auto& s : store_.AllSnippets()) {
+    if (!snippet_filter_.empty() &&
+        !ContainsInsensitive(s.title, snippet_filter_) &&
+        !ContainsInsensitive(s.command, snippet_filter_) &&
+        !ContainsInsensitive(s.category, snippet_filter_)) {
+      continue;
+    }
     model->push_back(ui::TermSnippetItem{S(s.id), S(s.title), S(s.command), S(s.category), s.builtin});
   }
   window_->set_snippets(model);
@@ -1288,10 +1525,14 @@ void TerminalWindowController::Tick() {
     CompleteHeadlessP2pCloseIfIdle();
   }
 
+  if (has_pending_resize_ && std::chrono::steady_clock::now() >= pending_resize_at_) {
+    FlushPendingResize();
+  }
+
   if (toast_clear_at_ != std::chrono::steady_clock::time_point{} &&
       std::chrono::steady_clock::now() >= toast_clear_at_) {
     toast_clear_at_ = {};
-    window_->set_toast_message(S(""));
+    window_->set_toast_visible(false);
   }
 
   if (!Visible()) return;
