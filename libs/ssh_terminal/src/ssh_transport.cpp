@@ -106,19 +106,26 @@ void ZeroizeConfig(SshConnectConfig& cfg) {
 void ConfigureSocketOptions(SocketFd sock) {
   if (sock == kInvalidSock) return;
   int one = 1;
-  setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
-  setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char*>(&one), sizeof(one));
+  setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one),
+             static_cast<int>(sizeof(one)));
+  setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char*>(&one),
+             static_cast<int>(sizeof(one)));
 #if defined(SO_NOSIGPIPE)
-  setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one), sizeof(one));
+  setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one),
+             static_cast<int>(sizeof(one)));
 #endif
 #if defined(TCP_KEEPIDLE) && defined(TCP_KEEPINTVL) && defined(TCP_KEEPCNT)
   int idle = 30, intvl = 10, cnt = 3;
-  setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
-  setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
-  setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
+  setsockopt(sock, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const char*>(&idle),
+             static_cast<int>(sizeof(idle)));
+  setsockopt(sock, IPPROTO_TCP, TCP_KEEPINTVL, reinterpret_cast<const char*>(&intvl),
+             static_cast<int>(sizeof(intvl)));
+  setsockopt(sock, IPPROTO_TCP, TCP_KEEPCNT, reinterpret_cast<const char*>(&cnt),
+             static_cast<int>(sizeof(cnt)));
 #elif defined(TCP_KEEPALIVE)
   int idle = 30;
-  setsockopt(sock, IPPROTO_TCP, TCP_KEEPALIVE, &idle, sizeof(idle));
+  setsockopt(sock, IPPROTO_TCP, TCP_KEEPALIVE, reinterpret_cast<const char*>(&idle),
+             static_cast<int>(sizeof(idle)));
 #endif
 }
 
@@ -178,7 +185,7 @@ std::string SessionLastError(LIBSSH2_SESSION* session, const std::string& fallba
       return "私钥受口令保护或口令错误，请填写正确的私钥口令";
     }
     if (lower.find("unable to extract public key") != std::string::npos ||
-        lower.find("invalid") != std::string::npos && lower.find("key") != std::string::npos) {
+        (lower.find("invalid") != std::string::npos && lower.find("key") != std::string::npos)) {
       return "私钥格式无效或不受支持（建议使用 OpenSSH Ed25519 / RSA PEM）";
     }
     return fallback + "：" + raw;
@@ -789,7 +796,7 @@ SocketFd EstablishTransportSocket(
         }
         // Read local socket -> channel
         if (!fatal && to_chan.size() < 65536) {
-          ssize_t r = recv(raw->pump_sock, buf, sizeof(buf), 0);
+          ssize_t r = recv(raw->pump_sock, buf, static_cast<int>(sizeof(buf)), 0);
           if (r > 0) {
             to_chan.append(buf, static_cast<std::size_t>(r));
             did_work = true;
@@ -893,7 +900,7 @@ struct SshTransport::Impl {
   void DrainWake() {
     if (wake_rx == kInvalidSock) return;
     char tmp[64];
-    while (recv(wake_rx, tmp, sizeof(tmp), 0) > 0) {}
+    while (recv(wake_rx, tmp, static_cast<int>(sizeof(tmp)), 0) > 0) {}
   }
 
   void CleanupForwardsLocked() {
@@ -1008,7 +1015,7 @@ struct SshTransport::Impl {
           }
         }
         if (!closed && it->to_channel.size() < 65536) {
-          ssize_t r = recv(it->client_sock, buf, sizeof(buf), 0);
+          ssize_t r = recv(it->client_sock, buf, static_cast<int>(sizeof(buf)), 0);
           if (r > 0) {
             it->to_channel.append(buf, static_cast<std::size_t>(r));
             did_work = true;

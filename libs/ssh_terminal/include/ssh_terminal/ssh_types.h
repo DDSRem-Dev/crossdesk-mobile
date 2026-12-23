@@ -266,18 +266,35 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
   return out;
 }
 
+inline std::string ReadEnvVarSafe(const char* name) {
+  if (!name || !*name) return {};
+#if defined(_WIN32)
+  char* buf = nullptr;
+  std::size_t len = 0;
+  if (_dupenv_s(&buf, &len, name) == 0 && buf) {
+    std::string out(buf);
+    std::free(buf);
+    return out;
+  }
+  return {};
+#else
+  const char* val = std::getenv(name);
+  return val ? std::string(val) : std::string{};
+#endif
+}
+
 inline std::string ExpandHomePath(std::string_view path) {
   std::string p = TrimShellSpec(path);
   if (p.size() >= 2 && p.front() == '"' && p.back() == '"') {
     p = p.substr(1, p.size() - 2);
   }
   if (!p.empty() && p[0] == '~' && (p.size() == 1 || p[1] == '/' || p[1] == '\\')) {
-    const char* home = std::getenv("HOME");
+    std::string home = ReadEnvVarSafe("HOME");
 #if defined(_WIN32)
-    if (!home || !*home) home = std::getenv("USERPROFILE");
+    if (home.empty()) home = ReadEnvVarSafe("USERPROFILE");
 #endif
-    if (home && *home) {
-      return std::string(home) + p.substr(1);
+    if (!home.empty()) {
+      return home + p.substr(1);
     }
   }
   return p;

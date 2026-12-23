@@ -28,7 +28,9 @@ extern unsigned int fa_solid_900_ttf_len;
 #include <tinyfiledialogs.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <thread>
@@ -241,8 +243,8 @@ void TerminalWindowController::PersistUiPrefs() {
   p.font_size_px = font_size_px_;
   const auto sz = window_->window().size();
   const float sf = std::max(0.5f, window_->window().scale_factor());
-  const int logical_w = static_cast<int>(std::round(sz.width / sf));
-  const int logical_h = static_cast<int>(std::round(sz.height / sf));
+  const int logical_w = static_cast<int>(std::round(static_cast<float>(sz.width) / sf));
+  const int logical_h = static_cast<int>(std::round(static_cast<float>(sz.height) / sf));
   if (logical_w >= 760 && logical_h >= 480) {
     p.window_width = logical_w;
     p.window_height = logical_h;
@@ -1408,7 +1410,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     const std::string port_str = ssh_term::TrimShellSpec(std::string(window_->get_edit_port()));
     try {
-      size_t consumed = 0;
+      std::size_t consumed = 0;
       const int p = std::stoi(port_str, &consumed);
       if (consumed != port_str.size() || p < 1 || p > 65535) {
         validation_error = "端口必须为 1–65535 之间的整数";
@@ -1819,7 +1821,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     ShowToast("已复制到剪贴板");
   });
 
-  window_->on_open_url([this](slint::SharedString url) {
+  window_->on_open_url([](slint::SharedString url) {
     OpenExternalUrlSafe(std::string(url));
   });
 
