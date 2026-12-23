@@ -2931,6 +2931,73 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             new UuPrefs(this).setLeftAltCapsToTab(checked);
         });
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
+
+        ui.gap(content, 20);
+        SshHostStore sshStore = SshHostStore.get(this);
+        LinearLayout termSection = section(content, L10n.tr("远程终端与 SSH"), MobileUi.SETTINGS_CARD_RADIUS);
+        link(termSection, L10n.tr("默认终端 Shell"),
+                SshHostStore.shellShortLabel(sshStore.getDefaultTerminalShell()),
+                () -> showDefaultTerminalShellDialog(sshStore, () -> controlsSettingsPage(null, returnToDevices)));
+        footer(content, L10n.tr("“自动优选”在连接 Windows 主机时自动优先启动 PowerShell 7 (pwsh)，未安装则回退 Windows PowerShell；Linux/macOS 保持系统默认 Shell。单台 SSH 主机可在编辑页单独覆盖。"));
+    }
+
+    private void showDefaultTerminalShellDialog(SshHostStore sshStore, Runnable onChanged) {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(box);
+        Dialog[] holder = new Dialog[1];
+
+        String current = sshStore.getDefaultTerminalShell();
+        int curIdx = SshHostStore.shellPresetIndex(current);
+
+        for (int i = 0; i < SshHostStore.SHELL_PRESET_VALUES.length; i++) {
+            final int idx = i;
+            String label = (idx == curIdx ? "✓ " : "") + SshHostStore.SHELL_PRESET_LABELS[idx];
+            TextView btn = idx == curIdx
+                    ? LiquidGlass.primaryButton(this, label, true, () -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                    })
+                    : LiquidGlass.secondaryButton(this, label, true, () -> {
+                        sshStore.setDefaultTerminalShell(SshHostStore.SHELL_PRESET_VALUES[idx]);
+                        toast(L10n.tr("默认 Shell 已更新"));
+                        if (holder[0] != null) holder[0].dismiss();
+                        if (onChanged != null) onChanged.run();
+                    });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(38));
+            if (i > 0) lp.topMargin = dp(6);
+            box.addView(btn, lp);
+        }
+
+        EditText customInput = new EditText(this);
+        customInput.setHint("自定义命令（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）");
+        customInput.setTextColor(LiquidGlass.INK_PRIMARY);
+        customInput.setHintTextColor(LiquidGlass.INK_SECONDARY);
+        customInput.setSingleLine(true);
+        customInput.setText(curIdx == SshHostStore.SHELL_CUSTOM_INDEX ? current : "");
+        customInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(LiquidGlass.INSET_CARD);
+        bg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.CARD_STROKE);
+        customInput.setBackground(bg);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(42));
+        ilp.topMargin = dp(10);
+        box.addView(customInput, ilp);
+
+        holder[0] = new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(L10n.tr("默认终端 Shell"))
+                .setView(sv)
+                .setNegative(L10n.tr("取消"), null)
+                .setPositive(L10n.tr("应用自定义"), () -> {
+                    String val = customInput.getText().toString().trim();
+                    if (!val.isEmpty()) {
+                        sshStore.setDefaultTerminalShell(val);
+                        toast(L10n.tr("默认 Shell 已更新"));
+                        if (onChanged != null) onChanged.run();
+                    }
+                })
+                .show();
     }
 
     private void networkSettingsPage() {

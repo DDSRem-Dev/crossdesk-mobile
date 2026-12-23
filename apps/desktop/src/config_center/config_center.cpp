@@ -369,6 +369,11 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "trusted_devices_only", true));
   allow_remote_terminal_.store(
       ini_->GetBoolValue(section_, "allow_remote_terminal", true));
+  {
+    const char* raw_shell = ini_->GetValue(section_, "default_terminal_shell", "auto");
+    std::lock_guard lock(terminal_shell_mutex_);
+    default_terminal_shell_ = (raw_shell && *raw_shell) ? std::string(raw_shell) : std::string("auto");
+  }
   save_remote_previews_.store(
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
@@ -553,6 +558,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "enable_roughtime", IsRoughtimeEnabled());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
   ini_->SetBoolValue(section_, "allow_remote_terminal", allow_remote_terminal_.load());
+  ini_->SetValue(section_, "default_terminal_shell", GetDefaultTerminalShell().c_str());
   ini_->SetBoolValue(section_, "save_remote_previews",
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
@@ -1221,6 +1227,26 @@ int ConfigCenter::SetAllowRemoteTerminal(bool enabled) {
   return 0;
 }
 bool ConfigCenter::IsAllowRemoteTerminal() const { return allow_remote_terminal_.load(); }
+
+int ConfigCenter::SetDefaultTerminalShell(const std::string& shell) {
+  std::string normalized = shell;
+  while (!normalized.empty() && (normalized.front() == ' ' || normalized.front() == '\t'))
+    normalized.erase(normalized.begin());
+  while (!normalized.empty() && (normalized.back() == ' ' || normalized.back() == '\t'))
+    normalized.pop_back();
+  if (normalized.empty()) normalized = "auto";
+  if (GetDefaultTerminalShell() == normalized) return 0;
+  if (StoreValues({{"default_terminal_shell", normalized}}) != 0) return -1;
+  {
+    std::lock_guard lock(terminal_shell_mutex_);
+    default_terminal_shell_ = std::move(normalized);
+  }
+  return 0;
+}
+std::string ConfigCenter::GetDefaultTerminalShell() const {
+  std::lock_guard lock(terminal_shell_mutex_);
+  return default_terminal_shell_;
+}
 
 int ConfigCenter::SetMuteLocalAudio(bool enabled) {
   if (mute_local_audio_.load() == enabled) return 0;

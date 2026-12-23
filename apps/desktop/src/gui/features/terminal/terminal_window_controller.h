@@ -38,6 +38,7 @@ class TerminalWindowController {
                               CloseHeadlessP2pFn close_fn);
 
   void SetTheme(ThemePreference preference);
+  void SetDefaultShell(std::string shell);
   void Show(bool focus_hosts = false);
   bool Visible() const;
 
@@ -69,6 +70,7 @@ class TerminalWindowController {
   void ApplyNativeChrome();
   void ScheduleHeadlessP2pCloseIfIdle(bool wait_for_remote_ack);
   void CompleteHeadlessP2pCloseIfIdle();
+  std::string EffectiveP2pShellForController() const;
   void TickPendingHeadlessP2p();
 
   struct PendingHeadlessP2p {
@@ -112,6 +114,7 @@ class TerminalWindowController {
   int32_t pending_tofu_tab_id_ = 0;
   bool show_pending_ = false;
   bool native_chrome_applied_ = false;
+  std::string default_shell_ = "auto";
   std::optional<std::chrono::steady_clock::time_point> pending_headless_close_at_;
   std::chrono::steady_clock::time_point toast_clear_at_{};
 };

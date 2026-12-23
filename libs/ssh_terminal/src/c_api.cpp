@@ -51,6 +51,7 @@ SshConnectConfig ConfigFromJson(const json& j) {
   cfg.private_key_passphrase = j.value("privateKeyPassphrase", j.value("private_key_passphrase", std::string{}));
   cfg.expected_fingerprint_sha256 = j.value("expectedFingerprint", j.value("expected_fingerprint_sha256", std::string{}));
   cfg.accept_fingerprint_sha256 = j.value("acceptFingerprint", j.value("accept_fingerprint_sha256", std::string{}));
+  cfg.preferred_shell = j.value("preferredShell", j.value("shell", std::string{"auto"}));
   cfg.startup_command = j.value("startupCommand", j.value("startup_command", std::string{}));
   cfg.cols = j.value("cols", 80);
   cfg.rows = j.value("rows", 24);

@@ -25,6 +25,8 @@ struct SshHostEditorSheet: View {
     @State private var privateKeyPem: String
     @State private var passphrase: String
     @State private var jumpHostId: String
+    @State private var shellSelection: String
+    @State private var customShellCommand: String
     @State private var startupCommand: String
     @State private var preferSsh: Bool
     @State private var autoFallback: Bool
@@ -62,6 +64,15 @@ struct SshHostEditorSheet: View {
         _privateKeyPem = State(initialValue: existing != nil ? KeychainSshVault.load(hostId: id, kind: .privateKeyPem) : "")
         _passphrase = State(initialValue: existing != nil ? KeychainSshVault.load(hostId: id, kind: .privateKeyPassphrase) : "")
         _jumpHostId = State(initialValue: existing?.jumpHostId ?? "")
+        let existingShell = existing?.preferredShell.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if existingShell.isEmpty {
+            _shellSelection = State(initialValue: "")
+            _customShellCommand = State(initialValue: "")
+        } else {
+            let parsed = TerminalShellPreset.parse(existingShell)
+            _shellSelection = State(initialValue: parsed.preset.rawValue)
+            _customShellCommand = State(initialValue: parsed.custom)
+        }
         _startupCommand = State(initialValue: existing?.startupCommand ?? "")
         _preferSsh = State(initialValue: existing?.preferSsh ?? false)
         _autoFallback = State(initialValue: existing?.autoFallback ?? true)
@@ -224,8 +235,20 @@ struct SshHostEditorSheet: View {
                 }
                 .listRowBackground(MobileTheme.surface)
 
-                // ProxyJump & Startup command
+                // ProxyJump, Default Shell & Startup command
                 Section("高级路由与启动命令") {
+                    Picker("默认 Shell", selection: $shellSelection) {
+                        Text("跟随全局设置（\(store.defaultShellDisplayTitle)）").tag("")
+                        ForEach(TerminalShellPreset.allCases) { preset in
+                            Text(preset.title).tag(preset.rawValue)
+                        }
+                    }
+                    if shellSelection == TerminalShellPreset.custom.rawValue {
+                        TextField("自定义 Shell（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）", text: $customShellCommand)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(LGFonts.mono(13))
+                    }
                     if !availableJumpHosts.isEmpty {
                         Picker("跳板机 (ProxyJump)", selection: $jumpHostId) {
                             Text("直连（不使用跳板机）").tag("")
@@ -447,6 +470,14 @@ struct SshHostEditorSheet: View {
         newRuleLabel = ""
     }
 
+    private var resolvedEditorShell: String {
+        if shellSelection.isEmpty { return "" }
+        if shellSelection == TerminalShellPreset.custom.rawValue {
+            return customShellCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return shellSelection
+    }
+
     private func buildDraftRecord() -> SshHostRecord {
         SshHostRecord(
             id: recordId,
@@ -459,6 +490,7 @@ struct SshHostEditorSheet: View {
             preferSsh: preferSsh,
             autoFallback: autoFallback,
             pinnedFingerprintSha256: pinnedFingerprint,
+            preferredShell: resolvedEditorShell,
             startupCommand: startupCommand.trimmingCharacters(in: .whitespacesAndNewlines),
             jumpHostId: jumpHostId.isEmpty ? nil : jumpHostId,
             portForwards: portForwards,

@@ -161,7 +161,7 @@ final class UuTerminalOverlayView {
 
     void openP2pTerminal(String title) {
         int tabId = nativeTerm.openP2p(title == null || title.isEmpty() ? "远程终端" : title,
-                "", "", lastCols, lastRows, true);
+                hostStore.effectiveP2pShellForController(), "", lastCols, lastRows, true);
         if (tabId > 0) {
             activeTabId = tabId;
             nativeTerm.requestP2pList();
@@ -674,26 +674,28 @@ final class UuTerminalOverlayView {
         menu.getMenu().add(0, 2, 1, "缩小字号");
         menu.getMenu().add(0, 3, 2, "粘贴剪贴板 (Bracketed)");
         menu.getMenu().add(0, 4, 3, "快捷命令片段");
-        menu.getMenu().add(0, 5, 4, "清屏");
-        menu.getMenu().add(0, 6, 5, "重新连接");
+        menu.getMenu().add(0, 11, 4, "默认 Shell · " + SshHostStore.shellShortLabel(hostStore.getDefaultTerminalShell()));
+        menu.getMenu().add(0, 5, 5, "清屏");
+        menu.getMenu().add(0, 6, 6, "重新连接");
         if (hostCallbacks.isTerminalOnlyP2p()) {
-            menu.getMenu().add(0, 8, 6, "切换到远程桌面画面");
+            menu.getMenu().add(0, 8, 7, "切换到远程桌面画面");
         }
         String rid = hostCallbacks.getRemoteDeviceId();
         SshHostStore.HostRecord linkedSsh = (rid != null && !rid.isEmpty()) ? hostStore.fallbackForDevice(rid) : null;
         if (linkedSsh != null) {
-            menu.getMenu().add(0, 9, 7, "用 SSH 通道打开新标签");
+            menu.getMenu().add(0, 9, 8, "用 SSH 通道打开新标签");
         }
         if (hostCallbacks.isP2pAvailable()) {
-            menu.getMenu().add(0, 10, 8, "用 P2P 免 SSH 打开新标签");
+            menu.getMenu().add(0, 10, 9, "用 P2P 免 SSH 打开新标签");
         }
-        menu.getMenu().add(0, 7, 9, "终止远端 Shell 并关闭标签");
+        menu.getMenu().add(0, 7, 10, "终止远端 Shell 并关闭标签");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1 -> canvasView.updateFontSize(canvasView.getFontSizeSp() + 1f);
                 case 2 -> canvasView.updateFontSize(canvasView.getFontSizeSp() - 1f);
                 case 3 -> pasteFromClipboard();
                 case 4 -> openSnippetsDialog();
+                case 11 -> openDefaultShellDialog();
                 case 5 -> { if (activeTabId > 0) { nativeTerm.clear(activeTabId); canvasView.refreshGrid(); } }
                 case 6 -> reconnectActiveTab();
                 case 8 -> {
@@ -716,6 +718,63 @@ final class UuTerminalOverlayView {
             return true;
         });
         menu.show();
+    }
+
+    private void openDefaultShellDialog() {
+        ScrollView sv = new ScrollView(activity);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(box);
+        Dialog[] holder = new Dialog[1];
+
+        String current = hostStore.getDefaultTerminalShell();
+        int curIdx = SshHostStore.shellPresetIndex(current);
+
+        for (int i = 0; i < SshHostStore.SHELL_PRESET_VALUES.length; i++) {
+            final int idx = i;
+            String label = (idx == curIdx ? "✓ " : "") + SshHostStore.SHELL_PRESET_LABELS[idx];
+            TextView btn = idx == curIdx
+                    ? LiquidGlass.primaryButton(activity, label, true, () -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                    })
+                    : LiquidGlass.secondaryButton(activity, label, true, () -> {
+                        hostStore.setDefaultTerminalShell(SshHostStore.SHELL_PRESET_VALUES[idx]);
+                        toast("默认 Shell 已设为 " + SshHostStore.SHELL_PRESET_SHORT_LABELS[idx] + "（新会话生效）");
+                        if (holder[0] != null) holder[0].dismiss();
+                    });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(38));
+            if (i > 0) lp.topMargin = dp(6);
+            box.addView(btn, lp);
+        }
+
+        EditText customInput = new EditText(activity);
+        customInput.setHint("自定义命令（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）");
+        customInput.setTextColor(LiquidGlass.INK_PRIMARY);
+        customInput.setHintTextColor(LiquidGlass.INK_SECONDARY);
+        customInput.setSingleLine(true);
+        customInput.setText(curIdx == SshHostStore.SHELL_CUSTOM_INDEX ? current : "");
+        customInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(LiquidGlass.INSET_CARD);
+        bg.setStroke(Math.max(1, dp(0.75f)), LiquidGlass.CARD_STROKE);
+        customInput.setBackground(bg);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(42));
+        ilp.topMargin = dp(10);
+        box.addView(customInput, ilp);
+
+        holder[0] = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle("全局默认终端 Shell")
+                .setView(sv)
+                .setNegative("取消", null)
+                .setPositive("应用自定义", () -> {
+                    String val = customInput.getText().toString().trim();
+                    if (!val.isEmpty()) {
+                        hostStore.setDefaultTerminalShell(val);
+                        toast("默认 Shell 已设为 " + val + "（新会话生效）");
+                    }
+                })
+                .show();
     }
 
     // -------------------------------------------------------------------------

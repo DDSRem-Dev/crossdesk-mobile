@@ -30,6 +30,8 @@ class TerminalRuntime {
   void Initialize(SendToControllerFn send_fn);
   void SetEnabled(bool enabled);
   bool IsEnabled() const;
+  void SetDefaultShell(std::string shell);
+  std::string DefaultShell() const;
   void Shutdown();
 
   void HandleInboundFrame(const std::string& viewer_id, const char* data, std::size_t size,

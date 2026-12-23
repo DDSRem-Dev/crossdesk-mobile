@@ -17,6 +17,64 @@ enum SshAuthKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum TerminalShellPreset: String, CaseIterable, Identifiable {
+    case auto = "auto"
+    case system = "system"
+    case pwsh = "pwsh"
+    case powershell = "powershell"
+    case cmd = "cmd"
+    case wsl = "wsl"
+    case gitBash = "git-bash"
+    case zsh = "zsh"
+    case bash = "bash"
+    case fish = "fish"
+    case custom = "__custom__"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return NSLocalizedString("自动优选 (Win 优先 pwsh)", comment: "")
+        case .system: return NSLocalizedString("跟随服务端 / 系统默认", comment: "")
+        case .pwsh: return "PowerShell 7 (pwsh)"
+        case .powershell: return "Windows PowerShell"
+        case .cmd: return NSLocalizedString("命令提示符 (CMD)", comment: "")
+        case .wsl: return "WSL"
+        case .gitBash: return "Git Bash"
+        case .zsh: return "Zsh"
+        case .bash: return "Bash"
+        case .fish: return "Fish"
+        case .custom: return NSLocalizedString("自定义命令…", comment: "")
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .auto: return NSLocalizedString("自动优选", comment: "")
+        case .system: return NSLocalizedString("系统默认", comment: "")
+        case .pwsh: return "pwsh"
+        case .powershell: return "PowerShell"
+        case .cmd: return "CMD"
+        case .wsl: return "WSL"
+        case .gitBash: return "Git Bash"
+        case .zsh: return "Zsh"
+        case .bash: return "Bash"
+        case .fish: return "Fish"
+        case .custom: return NSLocalizedString("自定义", comment: "")
+        }
+    }
+
+    static func parse(_ spec: String) -> (preset: TerminalShellPreset, custom: String) {
+        let trimmed = spec.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return (.auto, "") }
+        let lower = trimmed.lowercased()
+        for preset in Self.allCases where preset != .custom {
+            if lower == preset.rawValue { return (preset, "") }
+        }
+        return (.custom, trimmed)
+    }
+}
+
 struct SshPortForwardConfig: Codable, Identifiable, Equatable, Hashable {
     var id: String = UUID().uuidString
     var label: String = ""
@@ -44,6 +102,8 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
     var preferSsh: Bool = false
     var autoFallback: Bool = true
     var pinnedFingerprintSha256: String = ""
+    /// Empty string means inherit global `SshHostStore.defaultTerminalShell`.
+    var preferredShell: String = ""
     var startupCommand: String = ""
     var jumpHostId: String? = nil
     var portForwards: [SshPortForwardConfig] = []
@@ -53,7 +113,7 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, host, port, username, authKind, linkedDeviceID, preferSsh, autoFallback,
-             pinnedFingerprintSha256, startupCommand, jumpHostId, portForwards, groups, favorite, lastUsedAt
+             pinnedFingerprintSha256, preferredShell, startupCommand, jumpHostId, portForwards, groups, favorite, lastUsedAt
     }
 
     init(id: String = UUID().uuidString,
@@ -66,6 +126,7 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
          preferSsh: Bool = false,
          autoFallback: Bool = true,
          pinnedFingerprintSha256: String = "",
+         preferredShell: String = "",
          startupCommand: String = "",
          jumpHostId: String? = nil,
          portForwards: [SshPortForwardConfig] = [],
@@ -82,6 +143,7 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
         self.preferSsh = preferSsh
         self.autoFallback = autoFallback
         self.pinnedFingerprintSha256 = pinnedFingerprintSha256
+        self.preferredShell = preferredShell
         self.startupCommand = startupCommand
         self.jumpHostId = jumpHostId
         self.portForwards = portForwards
@@ -102,6 +164,7 @@ struct SshHostRecord: Codable, Identifiable, Equatable, Hashable {
         preferSsh = try c.decodeIfPresent(Bool.self, forKey: .preferSsh) ?? false
         autoFallback = try c.decodeIfPresent(Bool.self, forKey: .autoFallback) ?? true
         pinnedFingerprintSha256 = try c.decodeIfPresent(String.self, forKey: .pinnedFingerprintSha256) ?? ""
+        preferredShell = try c.decodeIfPresent(String.self, forKey: .preferredShell) ?? ""
         startupCommand = try c.decodeIfPresent(String.self, forKey: .startupCommand) ?? ""
         jumpHostId = try c.decodeIfPresent(String.self, forKey: .jumpHostId)
         portForwards = try c.decodeIfPresent([SshPortForwardConfig].self, forKey: .portForwards) ?? []
@@ -217,8 +280,43 @@ enum KeychainSshVault {
 final class SshHostStore: ObservableObject {
     static let shared = SshHostStore()
 
+    private static let defaultShellDefaultsKey = "crossdesk.mobile.terminal.default-shell"
+
     @Published private(set) var hosts: [SshHostRecord] = []
     @Published private(set) var customSnippets: [TerminalSnippet] = []
+    @Published var defaultTerminalShell: String = {
+        let saved = UserDefaults.standard.string(forKey: defaultShellDefaultsKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? "auto" : saved
+    }() {
+        didSet {
+            let trimmed = defaultTerminalShell.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalized = trimmed.isEmpty ? "auto" : trimmed
+            if normalized != defaultTerminalShell {
+                defaultTerminalShell = normalized
+                return
+            }
+            UserDefaults.standard.set(normalized, forKey: Self.defaultShellDefaultsKey)
+        }
+    }
+
+    var defaultShellDisplayTitle: String {
+        let parsed = TerminalShellPreset.parse(defaultTerminalShell)
+        return parsed.preset == .custom ? parsed.custom : parsed.preset.shortTitle
+    }
+
+    var effectiveP2pShellForController: String {
+        let lower = defaultTerminalShell.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.isEmpty || lower == "auto" || lower == "system" { return "" }
+        return defaultTerminalShell.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func resolvedShell(for record: SshHostRecord) -> String {
+        let perHost = record.preferredShell.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !perHost.isEmpty { return perHost }
+        let global = defaultTerminalShell.trimmingCharacters(in: .whitespacesAndNewlines)
+        return global.isEmpty ? "auto" : global
+    }
 
     static let builtinSnippets: [TerminalSnippet] = [
         TerminalSnippet(id: "builtin-tmux", title: "恢复 / 新建 tmux", command: "tmux attach -t main || tmux new -s main", category: "会话", autoEnter: true, isBuiltin: true),
@@ -423,6 +521,7 @@ final class SshHostStore: ObservableObject {
             "privateKeyPem": pem,
             "privateKeyPassphrase": passphrase,
             "expectedFingerprint": record.pinnedFingerprintSha256,
+            "preferredShell": resolvedShell(for: record),
             "startupCommand": record.startupCommand,
             "cols": cols,
             "rows": rows,

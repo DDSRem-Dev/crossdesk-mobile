@@ -1668,6 +1668,7 @@ struct GuiApplication::SlintUi {
   SDL_DisplayID clipboard_notification_display = 0;
   std::map<std::string, std::unique_ptr<FileBrowserWindow>> file_browsers;
   std::unique_ptr<terminal_ui::TerminalWindowController> terminal_window;
+  std::vector<host_pty::DetectedHostShell> host_shells;
   SDL_DisplayID transfer_display = 0;
   std::shared_ptr<slint::VectorModel<ui::ControllerEntry>> controller_model =
       std::make_shared<slint::VectorModel<ui::ControllerEntry>>();
@@ -2369,9 +2370,11 @@ void GuiApplication::InitializeUi() {
   }
   ui_->connection_window.BeginRestore();
   terminal_runtime_.SetEnabled(config_center_->IsAllowRemoteTerminal());
+  terminal_runtime_.SetDefaultShell(config_center_->GetDefaultTerminalShell());
   ui_->terminal_window = std::make_unique<terminal_ui::TerminalWindowController>(
       std::filesystem::path(cache_path_));
   ui_->terminal_window->SetTheme(config_center_->GetThemePreference());
+  ui_->terminal_window->SetDefaultShell(config_center_->GetDefaultTerminalShell());
   ui_->terminal_window->SetHeadlessP2pHandlers(
       [this](const std::string& device_id) -> bool {
         if (server_switching_ || device_id.empty()) return false;
@@ -2678,6 +2681,46 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
   main->set_allow_remote_terminal(config_center_->IsAllowRemoteTerminal());
+  {
+    ui_->host_shells = host_pty::HostPtyManager::DetectAvailableHostShells();
+    const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
+    const bool is_zh = (lang == 0 || lang == 3);
+    const bool is_ja = (lang == 4);
+    std::vector<slint::SharedString> shell_labels;
+    shell_labels.reserve(ui_->host_shells.size() + 2);
+    shell_labels.emplace_back(
+        is_zh ? "自动优选（系统默认）"
+              : is_ja ? "自動選択（システム既定）"
+                      : "Auto (System Default)");
+    for (const auto& item : ui_->host_shells) {
+      shell_labels.emplace_back(UiText(item.label));
+    }
+    shell_labels.emplace_back(
+        is_zh ? "自定义命令…"
+              : is_ja ? "カスタムコマンド…"
+                      : "Custom command…");
+    const int custom_idx = static_cast<int>(ui_->host_shells.size()) + 1;
+    main->set_terminal_shell_options(
+        std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(shell_labels)));
+    main->set_terminal_shell_custom_index(custom_idx);
+
+    const std::string saved_shell = config_center_->GetDefaultTerminalShell();
+    const std::string lower = ssh_term::ToLowerAscii(ssh_term::TrimShellSpec(saved_shell));
+    int shell_idx = custom_idx;
+    if (lower.empty() || lower == "auto" || lower == "system") {
+      shell_idx = 0;
+    } else {
+      for (std::size_t i = 0; i < ui_->host_shells.size(); ++i) {
+        if (ui_->host_shells[i].value == saved_shell ||
+            ssh_term::ToLowerAscii(ui_->host_shells[i].value) == lower) {
+          shell_idx = static_cast<int>(i) + 1;
+          break;
+        }
+      }
+    }
+    main->set_terminal_shell_index(shell_idx);
+    main->set_terminal_shell_custom(shell_idx == custom_idx ? UiText(saved_shell) : slint::SharedString{});
+  }
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   main->set_privacy_setting_available(true);
   main->set_lock_on_disconnect_available(true);
@@ -5455,6 +5498,32 @@ void GuiApplication::UpdateLocalization() {
   ui_localization::ApplyStreamWindowStrings(ui_->main, language);
   ui_localization::ApplyMainWindowStrings(ui_->wall, language);
   ui_localization::ApplyStreamWindowStrings(ui_->wall, language);
+  {
+    if (ui_->host_shells.empty()) {
+      ui_->host_shells = host_pty::HostPtyManager::DetectAvailableHostShells();
+    }
+    const bool is_zh = (language == 0 || language == 3);
+    const bool is_ja = (language == 4);
+    const int custom_idx = static_cast<int>(ui_->host_shells.size()) + 1;
+    for (const auto& win : {ui_->main, ui_->wall}) {
+      std::vector<slint::SharedString> shell_labels;
+      shell_labels.reserve(ui_->host_shells.size() + 2);
+      shell_labels.emplace_back(
+          is_zh ? "自动优选（系统默认）"
+                : is_ja ? "自動選択（システム既定）"
+                        : "Auto (System Default)");
+      for (const auto& item : ui_->host_shells) {
+        shell_labels.emplace_back(UiText(item.label));
+      }
+      shell_labels.emplace_back(
+          is_zh ? "自定义命令…"
+                : is_ja ? "カスタムコマンド…"
+                        : "Custom command…");
+      win->set_terminal_shell_options(
+          std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(shell_labels)));
+      win->set_terminal_shell_custom_index(custom_idx);
+    }
+  }
   for (auto& [_, view] : ui_->streams) {
     ui_localization::ApplyStreamWindowStrings(view.window, language);
     for (auto& [slot, display] : view.display_windows) {
@@ -8888,6 +8957,30 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   terminal_runtime_.SetEnabled(allow_remote_terminal);
   ui_->Window(!gallery_window)->set_allow_remote_terminal(allow_remote_terminal);
+  {
+    const int shell_idx = main->get_terminal_shell_index();
+    const int detected_count = static_cast<int>(ui_->host_shells.size());
+    std::string chosen_shell;
+    if (shell_idx <= 0) {
+      chosen_shell = "auto";
+    } else if (shell_idx <= detected_count) {
+      chosen_shell = ui_->host_shells[static_cast<std::size_t>(shell_idx - 1)].value;
+    } else {
+      chosen_shell = ssh_term::TrimShellSpec(std::string(main->get_terminal_shell_custom()));
+      if (chosen_shell.empty()) chosen_shell = "auto";
+    }
+    if (config_center_->SetDefaultTerminalShell(chosen_shell) != 0) {
+      main->set_settings_save_error(UiText(localization::Literal(
+          "保存失败，请重试", localization_language_index_)));
+      return false;
+    }
+    const std::string effective_shell = config_center_->GetDefaultTerminalShell();
+    terminal_runtime_.SetDefaultShell(effective_shell);
+    if (ui_->terminal_window) ui_->terminal_window->SetDefaultShell(effective_shell);
+    auto& other_win = ui_->Window(!gallery_window);
+    other_win->set_terminal_shell_index(shell_idx);
+    other_win->set_terminal_shell_custom(main->get_terminal_shell_custom());
+  }
   if (remote_terminal_changed) {
     RefreshHostCapabilities();
   }

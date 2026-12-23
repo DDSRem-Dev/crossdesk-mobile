@@ -356,9 +356,12 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         if let rid = remoteSession?.currentRemoteID, !rid.isEmpty {
             linkedP2pDeviceID = rid
         }
+        let effectiveShell = shell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? SshHostStore.shared.effectiveP2pShellForController
+            : shell
         let tabId = bridge.openP2pTab(
             withTitle: title,
-            shell: shell,
+            shell: effectiveShell,
             cwd: cwd,
             cols: lastGridCols,
             rows: lastGridRows,

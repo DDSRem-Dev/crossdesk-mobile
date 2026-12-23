@@ -296,6 +296,9 @@ export global UiStrings {
     in-out property <string> system-permissions: "System permissions";
     in-out property <string> manage-system-permissions: "Manage system permissions";
     in-out property <string> allow-remote-terminal-label: "Allow Zero-SSH remote terminal";
+    in-out property <string> default-terminal-shell-label: "Default terminal shell";
+    in-out property <string> custom-terminal-shell-label: "Custom shell command";
+    in-out property <string> custom-terminal-shell-placeholder: "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l";
     in-out property <string> terminal-button: "Terminal";
     in-out property <string> terminal-tooltip: "Remote terminal / SSH";
     in-out property <string> open-host-terminal: "Open host terminal";
@@ -1118,6 +1121,10 @@ export component MainWindow inherits Window {
     in-out property <bool> lock-on-disconnect-enabled: false;
     in-out property <bool> trusted-devices-only: false;
     in-out property <bool> allow-remote-terminal: true;
+    in property <[string]> terminal-shell-options;
+    in property <int> terminal-shell-custom-index: 1;
+    in-out property <int> terminal-shell-index: 0;
+    in-out property <string> terminal-shell-custom: "";
     in-out property <bool> trusted-devices-open: false;
     in property <[TrustedDeviceEntry]> trusted-devices;
     in property <[TrustedDeviceEntry]> trust-candidates;
@@ -4047,7 +4054,9 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 7 + (root.privacy-mode-options.length > 0 ? 1 : 0) + (root.mute-local-audio-available ? 1 : 0)
+                            rows: 8 + (root.terminal-shell-index == root.terminal-shell-custom-index ? 1 : 0)
+                                + (root.privacy-mode-options.length > 0 ? 1 : 0)
+                                + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
                                 + (root.vb-cable-setup-visible ? 1 : 0)
                                 + (root.mac-permission-settings-visible ? 1 : 0)
@@ -4094,6 +4103,26 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
                             SettingsToggleRow { label: UiStrings.allow-remote-terminal-label; checked <=> root.allow-remote-terminal; }
+                            SettingsRow {
+                                label: UiStrings.default-terminal-shell-label;
+                                label-reserve: terminal-shell-select.width + 28px;
+                                terminal-shell-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 228px;
+                                    accessible-label: UiStrings.default-terminal-shell-label;
+                                    model: root.terminal-shell-options;
+                                    current-index <=> root.terminal-shell-index;
+                                }
+                            }
+                            if root.terminal-shell-index == root.terminal-shell-custom-index: SettingsRow {
+                                label: UiStrings.custom-terminal-shell-label;
+                                label-reserve: terminal-shell-input.width + 28px;
+                                terminal-shell-input := RoundedLineEdit {
+                                    x: parent.width - self.width - 12px; y: 3px; width: 228px; height: 30px;
+                                    surrounding-background: UiTheme.panel;
+                                    placeholder-text: UiStrings.custom-terminal-shell-placeholder;
+                                    text <=> root.terminal-shell-custom;
+                                }
+                            }
                             SettingsRow {
                                 label: TrustStrings.title; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
                                 SettingsButton {

@@ -1,7 +1,9 @@
 #ifndef CROSSDESK_SSH_TERMINAL_SSH_TYPES_H_
 #define CROSSDESK_SSH_TERMINAL_SSH_TYPES_H_
 
+#include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <optional>
 #include <string>
@@ -62,6 +64,7 @@ struct SshConnectConfig {
   std::string private_key_passphrase;
   std::string expected_fingerprint_sha256;
   std::string accept_fingerprint_sha256;
+  std::string preferred_shell = "auto";
   std::string startup_command;
   int cols = 80;
   int rows = 24;
@@ -190,6 +193,168 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
 
   if (out.host.empty()) return std::nullopt;
   return out;
+}
+
+inline std::string TrimShellSpec(std::string_view raw) {
+  while (!raw.empty() &&
+         (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '\r' || raw.front() == '\n')) {
+    raw.remove_prefix(1);
+  }
+  while (!raw.empty() &&
+         (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\r' || raw.back() == '\n')) {
+    raw.remove_suffix(1);
+  }
+  return std::string(raw);
+}
+
+inline std::string ToLowerAscii(std::string_view raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (unsigned char c : raw) {
+    out.push_back(static_cast<char>(std::tolower(c)));
+  }
+  return out;
+}
+
+inline bool IsWindowsSshBanner(std::string_view banner) {
+  const std::string lower = ToLowerAscii(banner);
+  return lower.find("windows") != std::string::npos || lower.find("win32") != std::string::npos;
+}
+
+// Splits a shell command line into argv tokens (respecting single & double quotes).
+inline std::vector<std::string> SplitShellCommandArgs(std::string_view raw) {
+  std::vector<std::string> args;
+  std::string cur;
+  bool in_single = false;
+  bool in_double = false;
+  bool has_token = false;
+  for (std::size_t i = 0; i < raw.size(); ++i) {
+    const char c = raw[i];
+    if (c == '\'' && !in_double) {
+      in_single = !in_single;
+      has_token = true;
+    } else if (c == '"' && !in_single) {
+      in_double = !in_double;
+      has_token = true;
+    } else if ((c == ' ' || c == '\t' || c == '\r' || c == '\n') && !in_single && !in_double) {
+      if (has_token) {
+        args.push_back(std::move(cur));
+        cur.clear();
+        has_token = false;
+      }
+    } else {
+      cur.push_back(c);
+      has_token = true;
+    }
+  }
+  if (has_token) {
+    args.push_back(std::move(cur));
+  }
+  return args;
+}
+
+struct ResolvedSshShellPlan {
+  bool use_exec = false;
+  std::string exec_command;
+};
+
+// Resolves a user's preferred shell preset ("auto", "system", "pwsh", "powershell",
+// "cmd", "wsl", "git-bash", "zsh", "bash", "fish", "sh", or custom command/path)
+// into a concrete SSH launch plan (native channel_shell vs interactive channel_exec).
+inline ResolvedSshShellPlan ResolveSshShellPlan(
+    std::string_view preferred_shell, bool remote_is_windows,
+    const std::function<bool(std::string_view)>& probe_exists) {
+  const std::string pref = TrimShellSpec(preferred_shell);
+  const std::string lower = ToLowerAscii(pref);
+
+  auto exists = [&](std::string_view candidate) -> bool {
+    return probe_exists ? probe_exists(candidate) : false;
+  };
+  auto resolve_win_pwsh_or_powershell = [&]() -> ResolvedSshShellPlan {
+    if (exists("pwsh.exe")) return {true, "pwsh.exe -NoLogo"};
+    if (exists("C:\\Program Files\\PowerShell\\7\\pwsh.exe")) {
+      return {true, "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo"};
+    }
+    return {true, "powershell.exe -NoLogo"};
+  };
+  auto resolve_win_git_bash = [&]() -> ResolvedSshShellPlan {
+    if (exists("C:\\Program Files\\Git\\bin\\bash.exe")) {
+      return {true, "\"C:\\Program Files\\Git\\bin\\bash.exe\" --login -i"};
+    }
+    if (exists("C:\\Program Files (x86)\\Git\\bin\\bash.exe")) {
+      return {true, "\"C:\\Program Files (x86)\\Git\\bin\\bash.exe\" --login -i"};
+    }
+    if (exists("bash.exe")) return {true, "bash.exe --login -i"};
+    return resolve_win_pwsh_or_powershell();
+  };
+
+  if (lower == "system") {
+    return {false, {}};
+  }
+  if (lower.empty() || lower == "auto") {
+    if (remote_is_windows) {
+      return resolve_win_pwsh_or_powershell();
+    }
+    return {false, {}};
+  }
+  if (lower == "pwsh") {
+    if (remote_is_windows) {
+      return resolve_win_pwsh_or_powershell();
+    }
+    if (exists("pwsh")) return {true, "pwsh -NoLogo"};
+    return {false, {}};
+  }
+  if (lower == "powershell") {
+    if (remote_is_windows) return {true, "powershell.exe -NoLogo"};
+    return {false, {}};
+  }
+  if (lower == "cmd") {
+    if (remote_is_windows) return {true, "cmd.exe"};
+    return {false, {}};
+  }
+  if (lower == "wsl") {
+    if (remote_is_windows) {
+      if (!probe_exists || exists("wsl.exe")) return {true, "wsl.exe"};
+      return resolve_win_pwsh_or_powershell();
+    }
+    return {false, {}};
+  }
+  if (lower == "git-bash") {
+    if (remote_is_windows) {
+      return resolve_win_git_bash();
+    }
+    return {false, {}};
+  }
+  if (lower == "zsh" || lower == "bash" || lower == "fish" || lower == "sh") {
+    if (!remote_is_windows) {
+      if (!probe_exists || exists(lower)) {
+        return {true, lower == "sh" ? "sh" : (lower + " -l")};
+      }
+      return {false, {}};
+    }
+    if (lower == "bash") {
+      return resolve_win_git_bash();
+    }
+    if (exists(lower + ".exe")) {
+      return {true, lower + ".exe"};
+    }
+    return resolve_win_pwsh_or_powershell();
+  }
+
+  // Cross-OS safety guard for absolute paths inherited from another OS host setting.
+  if (remote_is_windows && !pref.empty() && pref[0] == '/') {
+    return resolve_win_pwsh_or_powershell();
+  }
+  const bool looks_like_windows_path =
+      (pref.size() >= 3 && std::isalpha(static_cast<unsigned char>(pref[0])) && pref[1] == ':' &&
+       (pref[2] == '\\' || pref[2] == '/')) ||
+      lower.find(".exe") != std::string::npos;
+  if (!remote_is_windows && looks_like_windows_path) {
+    return {false, {}};
+  }
+
+  // Custom command / absolute path
+  return {true, pref};
 }
 
 }  // namespace crossdesk::ssh_term

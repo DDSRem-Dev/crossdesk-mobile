@@ -25,6 +25,12 @@ void TerminalRuntime::SetEnabled(bool enabled) { host_pty_.SetEnabled(enabled); 
 
 bool TerminalRuntime::IsEnabled() const { return host_pty_.IsEnabled(); }
 
+void TerminalRuntime::SetDefaultShell(std::string shell) {
+  host_pty_.SetDefaultShell(std::move(shell));
+}
+
+std::string TerminalRuntime::DefaultShell() const { return host_pty_.DefaultShell(); }
+
 void TerminalRuntime::Shutdown() { host_pty_.ShutdownAll(); }
 
 void TerminalRuntime::HandleInboundFrame(const std::string& viewer_id, const char* data,

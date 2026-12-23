@@ -15,6 +15,11 @@
 
 namespace crossdesk::host_pty {
 
+struct DetectedHostShell {
+  std::string value;  // Stored value: preset id or executable path/command
+  std::string label;  // Display label, e.g. "PowerShell 7 (pwsh)" or "zsh (/bin/zsh)"
+};
+
 // Cross-platform host-side persistent PTY multiplexer (macOS/Linux POSIX PTY + Windows ConPTY).
 // Guarantees:
 // 1. Sessions survive controller disconnects/reconnections until process exit or explicit Close.
@@ -38,6 +43,16 @@ class HostPtyManager {
 
   void SetEnabled(bool enabled);
   bool IsEnabled() const;
+
+  // Host-side default shell preference ("auto", "system", "pwsh", "powershell",
+  // "cmd", "wsl", "git-bash", "zsh", "bash", "fish", or a custom command/path).
+  void SetDefaultShell(std::string shell);
+  std::string DefaultShell() const;
+
+  // Scans the local operating system for installed, executable shells.
+  // Returns only shells actually present on this machine (excludes synthetic
+  // "auto" and "custom" UI options).
+  static std::vector<DetectedHostShell> DetectAvailableHostShells();
 
   // Handle an inbound binary frame from |viewer_id| on kTerminalStream.
   // If |view_only| is true, every terminal operation is strictly denied.
@@ -72,6 +87,7 @@ class HostPtyManager {
 
   static bool SpawnHostPty(PtySession& session,
                            const terminal_wire::OpenRequest& req,
+                           const std::string& host_default_shell,
                            std::string& error_out);
   void HandleOpenReq(const std::string& viewer_id, const terminal_wire::Frame& frame);
   void HandleAttachReq(const std::string& viewer_id, const terminal_wire::Frame& frame);
@@ -95,6 +111,7 @@ class HostPtyManager {
   OutboundFrameFn send_frame_;
   mutable std::mutex mutex_;
   bool enabled_ = true;
+  std::string default_shell_ = "auto";
   uint16_t next_term_num_ = 1;
   uint64_t next_id_seq_ = 1;
   std::map<uint16_t, std::shared_ptr<PtySession>> sessions_;

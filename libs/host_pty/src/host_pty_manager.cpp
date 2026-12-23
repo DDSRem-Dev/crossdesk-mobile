@@ -1,5 +1,6 @@
 #include "host_pty/host_pty_manager.h"
 
+#include "ssh_terminal/ssh_types.h"
 #include "ssh_terminal/vt_engine.h"
 
 #include <algorithm>
@@ -9,7 +10,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <fstream>
 #include <thread>
+#include <unordered_set>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -208,8 +211,170 @@ struct HostPtyManager::PtySession {
   }
 };
 
+#if defined(_WIN32)
+namespace {
+
+std::wstring Utf8ToWide(std::string_view utf8) {
+  if (utf8.empty()) return {};
+  int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+  if (wlen <= 0) return {};
+  std::wstring out(static_cast<std::size_t>(wlen), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), wlen);
+  return out;
+}
+
+bool WinFileExists(const wchar_t* path) {
+  const DWORD attrs = GetFileAttributesW(path);
+  return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+bool WinExecutableOnPath(const wchar_t* exe_name) {
+  wchar_t buf[MAX_PATH];
+  return SearchPathW(nullptr, exe_name, nullptr, MAX_PATH, buf, nullptr) > 0;
+}
+
+struct ResolvedWinShell {
+  std::wstring cmdline;
+  std::string label;
+};
+
+ResolvedWinShell ResolveWindowsAutoPowerShell() {
+  if (WinExecutableOnPath(L"pwsh.exe")) {
+    return {L"pwsh.exe -NoLogo", "pwsh"};
+  }
+  const wchar_t* kPwsh7 = L"C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+  if (WinFileExists(kPwsh7)) {
+    return {L"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo", "pwsh"};
+  }
+  return {L"powershell.exe -NoLogo", "powershell.exe"};
+}
+
+ResolvedWinShell ResolveWindowsGitBash() {
+  const wchar_t* candidates[] = {
+      L"C:\\Program Files\\Git\\bin\\bash.exe",
+      L"C:\\Program Files (x86)\\Git\\bin\\bash.exe",
+  };
+  for (const wchar_t* path : candidates) {
+    if (WinFileExists(path)) {
+      return {std::wstring(L"\"") + path + L"\" --login -i", "git-bash"};
+    }
+  }
+  if (WinExecutableOnPath(L"bash.exe")) {
+    return {L"bash.exe --login -i", "bash"};
+  }
+  return ResolveWindowsAutoPowerShell();
+}
+
+ResolvedWinShell ResolveWindowsShellSpec(std::string_view spec) {
+  const std::string trimmed = ssh_term::TrimShellSpec(spec);
+  const std::string lower = ssh_term::ToLowerAscii(trimmed);
+  if (lower.empty() || lower == "auto") {
+    return ResolveWindowsAutoPowerShell();
+  }
+  if (lower == "system" || lower == "powershell") {
+    return {L"powershell.exe -NoLogo", "powershell.exe"};
+  }
+  if (lower == "pwsh") {
+    return ResolveWindowsAutoPowerShell();
+  }
+  if (lower == "cmd") {
+    return {L"cmd.exe", "cmd.exe"};
+  }
+  if (lower == "wsl") {
+    if (WinExecutableOnPath(L"wsl.exe")) return {L"wsl.exe", "wsl"};
+    return ResolveWindowsAutoPowerShell();
+  }
+  if (lower == "git-bash" || lower == "bash") {
+    return ResolveWindowsGitBash();
+  }
+  if (lower == "zsh" || lower == "fish" || lower == "sh") {
+    const std::wstring exe = Utf8ToWide(lower + ".exe");
+    if (!exe.empty() && WinExecutableOnPath(exe.c_str())) {
+      return {exe, lower};
+    }
+    return ResolveWindowsAutoPowerShell();
+  }
+  return {Utf8ToWide(trimmed), trimmed};
+}
+
+}  // namespace
+#elif defined(CROSSDESK_HAS_POSIX_PTY)
+namespace {
+
+std::string FindPosixExecutable(std::string_view name) {
+  if (name.empty()) return {};
+  const std::string s(name);
+  if (s.find('/') != std::string::npos) {
+    return (access(s.c_str(), X_OK) == 0) ? s : std::string{};
+  }
+  const char* path_env = std::getenv("PATH");
+  std::string search_paths = path_env ? path_env : "";
+  if (!search_paths.empty()) search_paths += ":";
+  search_paths += "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+  std::size_t start = 0;
+  while (start <= search_paths.size()) {
+    const auto sep = search_paths.find(':', start);
+    const std::string dir = (sep == std::string::npos)
+                                ? search_paths.substr(start)
+                                : search_paths.substr(start, sep - start);
+    if (!dir.empty()) {
+      const std::string full = dir.back() == '/' ? (dir + s) : (dir + "/" + s);
+      if (access(full.c_str(), X_OK) == 0) return full;
+    }
+    if (sep == std::string::npos) break;
+    start = sep + 1;
+  }
+  return {};
+}
+
+struct ResolvedPosixShell {
+  std::string executable;
+  std::vector<std::string> args;  // excludes argv[0]
+  bool use_login_argv0 = true;
+};
+
+ResolvedPosixShell DefaultPosixShell() {
+  const char* env_shell = std::getenv("SHELL");
+  std::string shell_path = (env_shell && env_shell[0] != '\0') ? env_shell : "/bin/sh";
+  if (access(shell_path.c_str(), X_OK) != 0) shell_path = "/bin/sh";
+  return {shell_path, {}, true};
+}
+
+ResolvedPosixShell ResolvePosixShellSpec(std::string_view spec) {
+  const std::string trimmed = ssh_term::TrimShellSpec(spec);
+  const std::string lower = ssh_term::ToLowerAscii(trimmed);
+  if (lower.empty() || lower == "auto" || lower == "system" ||
+      lower == "powershell" || lower == "cmd" || lower == "wsl" || lower == "git-bash") {
+    return DefaultPosixShell();
+  }
+  if (lower == "pwsh") {
+    if (auto found = FindPosixExecutable("pwsh"); !found.empty()) {
+      return {found, {"-NoLogo"}, false};
+    }
+    return DefaultPosixShell();
+  }
+  if (lower == "zsh" || lower == "bash" || lower == "fish" || lower == "sh") {
+    if (auto found = FindPosixExecutable(lower); !found.empty()) {
+      return {found, {}, true};
+    }
+    return DefaultPosixShell();
+  }
+  const auto tokens = ssh_term::SplitShellCommandArgs(trimmed);
+  if (!tokens.empty()) {
+    if (auto found = FindPosixExecutable(tokens[0]); !found.empty()) {
+      std::vector<std::string> extra(tokens.begin() + 1, tokens.end());
+      return {found, std::move(extra), extra.empty()};
+    }
+  }
+  return DefaultPosixShell();
+}
+
+}  // namespace
+#endif
+
 bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
                                   const terminal_wire::OpenRequest& req,
+                                  const std::string& host_default_shell,
                                   std::string& error_out) {
   const uint16_t cols = std::clamp<uint16_t>(req.cols, 4, 1000);
   const uint16_t rows = std::clamp<uint16_t>(req.rows, 4, 500);
@@ -268,30 +433,26 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
   si.lpAttributeList = attr_list;
   PROCESS_INFORMATION pi{};
 
-  std::wstring cmd = L"powershell.exe";
-  if (!req.shell.empty()) {
-    int wlen = MultiByteToWideChar(CP_UTF8, 0, req.shell.c_str(), -1, nullptr, 0);
-    if (wlen > 1) {
-      cmd.resize(static_cast<std::size_t>(wlen - 1));
-      MultiByteToWideChar(CP_UTF8, 0, req.shell.c_str(), -1, cmd.data(), wlen);
-    }
-  }
-  std::wstring cwd_w;
-  if (!req.cwd.empty()) {
-    int wlen = MultiByteToWideChar(CP_UTF8, 0, req.cwd.c_str(), -1, nullptr, 0);
-    if (wlen > 1) {
-      cwd_w.resize(static_cast<std::size_t>(wlen - 1));
-      MultiByteToWideChar(CP_UTF8, 0, req.cwd.c_str(), -1, cwd_w.data(), wlen);
-    }
-  }
-  std::vector<wchar_t> cmd_mut(cmd.begin(), cmd.end());
-  cmd_mut.push_back(L'\0');
+  const std::string effective_spec =
+      !ssh_term::TrimShellSpec(req.shell).empty() ? req.shell : host_default_shell;
+  ResolvedWinShell resolved = ResolveWindowsShellSpec(effective_spec);
+  std::wstring cwd_w = Utf8ToWide(req.cwd);
 
-  BOOL ok = CreateProcessW(
-      nullptr, cmd_mut.data(), nullptr, nullptr, FALSE,
-      EXTENDED_STARTUPINFO_PRESENT, nullptr,
-      cwd_w.empty() ? nullptr : cwd_w.c_str(),
-      &si.StartupInfo, &pi);
+  auto launch_process = [&](const std::wstring& cmdline) -> BOOL {
+    std::vector<wchar_t> cmd_mut(cmdline.begin(), cmdline.end());
+    cmd_mut.push_back(L'\0');
+    return CreateProcessW(
+        nullptr, cmd_mut.data(), nullptr, nullptr, FALSE,
+        EXTENDED_STARTUPINFO_PRESENT, nullptr,
+        cwd_w.empty() ? nullptr : cwd_w.c_str(),
+        &si.StartupInfo, &pi);
+  };
+
+  BOOL ok = !resolved.cmdline.empty() && launch_process(resolved.cmdline);
+  if (!ok) {
+    resolved = ResolveWindowsAutoPowerShell();
+    ok = launch_process(resolved.cmdline);
+  }
   DeleteProcThreadAttributeList(attr_list);
   CloseHandle(in_read);
   CloseHandle(out_write);
@@ -308,18 +469,17 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
   session.out_read = out_read;
   session.proc_handle = pi.hProcess;
   session.pid = pi.dwProcessId;
-  session.summary.shell = req.shell.empty() ? "powershell.exe" : req.shell;
+  session.summary.shell = resolved.label;
   session.summary.title = req.custom_title.empty() ? session.summary.shell : req.custom_title;
   session.summary.state = "running";
   session.alive.store(true);
   return true;
 
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
-  std::string shell_path = req.shell;
-  if (shell_path.empty()) {
-    const char* env_shell = std::getenv("SHELL");
-    shell_path = (env_shell && env_shell[0] != '\0') ? env_shell : "/bin/sh";
-  }
+  const std::string effective_spec =
+      !ssh_term::TrimShellSpec(req.shell).empty() ? req.shell : host_default_shell;
+  const ResolvedPosixShell resolved = ResolvePosixShellSpec(effective_spec);
+  const std::string& shell_path = resolved.executable;
   std::string cwd = req.cwd;
   if (cwd.empty()) {
     const char* home = std::getenv("HOME");
@@ -342,12 +502,20 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
     if (!cwd.empty()) {
       (void)chdir(cwd.c_str());
     }
-    // Extract basename for argv[0] login shell convention
     std::string argv0 = shell_path;
     const auto slash = argv0.find_last_of('/');
     if (slash != std::string::npos) argv0 = argv0.substr(slash + 1);
-    std::string login_arg0 = "-" + argv0;
-    execlp(shell_path.c_str(), login_arg0.c_str(), static_cast<char*>(nullptr));
+    if (resolved.use_login_argv0) argv0 = "-" + argv0;
+
+    std::vector<char*> argv_ptrs;
+    argv_ptrs.reserve(resolved.args.size() + 2);
+    argv_ptrs.push_back(const_cast<char*>(argv0.c_str()));
+    for (const auto& a : resolved.args) {
+      argv_ptrs.push_back(const_cast<char*>(a.c_str()));
+    }
+    argv_ptrs.push_back(nullptr);
+
+    execv(shell_path.c_str(), argv_ptrs.data());
     execlp("/bin/sh", "-sh", static_cast<char*>(nullptr));
     _exit(127);
   }
@@ -386,6 +554,101 @@ void HostPtyManager::SetEnabled(bool enabled) {
 bool HostPtyManager::IsEnabled() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return enabled_;
+}
+
+void HostPtyManager::SetDefaultShell(std::string shell) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const std::string trimmed = ssh_term::TrimShellSpec(shell);
+  default_shell_ = trimmed.empty() ? "auto" : trimmed;
+}
+
+std::string HostPtyManager::DefaultShell() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return default_shell_;
+}
+
+std::vector<DetectedHostShell> HostPtyManager::DetectAvailableHostShells() {
+  std::vector<DetectedHostShell> out;
+#if defined(_WIN32)
+  if (WinExecutableOnPath(L"pwsh.exe") ||
+      WinFileExists(L"C:\\Program Files\\PowerShell\\7\\pwsh.exe")) {
+    out.push_back({"pwsh", "PowerShell 7 (pwsh)"});
+  }
+  if (WinExecutableOnPath(L"powershell.exe") ||
+      WinFileExists(L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")) {
+    out.push_back({"powershell", "Windows PowerShell"});
+  }
+  if (WinExecutableOnPath(L"cmd.exe") ||
+      WinFileExists(L"C:\\Windows\\System32\\cmd.exe")) {
+    out.push_back({"cmd", "CMD (cmd.exe)"});
+  }
+  if (WinExecutableOnPath(L"wsl.exe") ||
+      WinFileExists(L"C:\\Windows\\System32\\wsl.exe")) {
+    out.push_back({"wsl", "WSL (wsl.exe)"});
+  }
+  if (WinFileExists(L"C:\\Program Files\\Git\\bin\\bash.exe") ||
+      WinFileExists(L"C:\\Program Files (x86)\\Git\\bin\\bash.exe") ||
+      WinFileExists(L"C:\\Program Files\\Git\\usr\\bin\\bash.exe")) {
+    out.push_back({"git-bash", "Git Bash"});
+  }
+  if (WinFileExists(L"C:\\msys64\\usr\\bin\\bash.exe")) {
+    out.push_back({"\"C:\\msys64\\usr\\bin\\bash.exe\" --login -i", "MSYS2 Bash"});
+  }
+  if (WinExecutableOnPath(L"nu.exe")) {
+    out.push_back({"nu.exe", "Nushell (nu)"});
+  }
+#elif defined(CROSSDESK_HAS_POSIX_PTY)
+  std::unordered_set<std::string> seen;
+  auto add_if_exec = [&](std::string_view raw_path) {
+    const std::string path = ssh_term::TrimShellSpec(raw_path);
+    if (path.empty() || path[0] != '/') return;
+    if (access(path.c_str(), X_OK) != 0) return;
+    if (!seen.insert(path).second) return;
+    const auto slash = path.find_last_of('/');
+    const std::string base = (slash != std::string::npos) ? path.substr(slash + 1) : path;
+    out.push_back({path, base + " (" + path + ")"});
+  };
+
+  // Put current login $SHELL first if valid so the user sees it immediately.
+  if (const char* env_shell = std::getenv("SHELL"); env_shell && env_shell[0] != '\0') {
+    add_if_exec(env_shell);
+  }
+
+  // Read system-registered shells from /etc/shells.
+  if (std::ifstream in("/etc/shells"); in.is_open()) {
+    std::string line;
+    while (std::getline(in, line)) {
+      const std::string trimmed = ssh_term::TrimShellSpec(line);
+      if (trimmed.empty() || trimmed[0] == '#') continue;
+      add_if_exec(trimmed);
+    }
+  }
+
+  // Also detect popular user-installed shells that may not be listed in /etc/shells.
+  constexpr const char* kExtraCandidates[] = {
+      "/opt/homebrew/bin/zsh",
+      "/opt/homebrew/bin/bash",
+      "/opt/homebrew/bin/fish",
+      "/opt/homebrew/bin/nu",
+      "/opt/homebrew/bin/pwsh",
+      "/usr/local/bin/zsh",
+      "/usr/local/bin/bash",
+      "/usr/local/bin/fish",
+      "/usr/local/bin/nu",
+      "/usr/local/bin/pwsh",
+      "/usr/bin/zsh",
+      "/usr/bin/bash",
+      "/usr/bin/fish",
+      "/usr/bin/pwsh",
+      "/bin/zsh",
+      "/bin/bash",
+      "/bin/sh",
+  };
+  for (const char* cand : kExtraCandidates) {
+    add_if_exec(cand);
+  }
+#endif
+  return out;
 }
 
 void HostPtyManager::EmitFrame(const std::string& viewer_id,
@@ -490,7 +753,7 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
       session->summary.term_id = "term-" + std::to_string(next_id_seq_++);
 
       std::string spawn_err;
-      if (!SpawnHostPty(*session, *req, spawn_err)) {
+      if (!SpawnHostPty(*session, *req, default_shell_, spawn_err)) {
         session.reset();
         ack.ok = false;
         ack.error = spawn_err;

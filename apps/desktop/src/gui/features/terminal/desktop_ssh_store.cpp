@@ -73,6 +73,7 @@ void DesktopSshStore::Reload() {
         h.prefer_ssh = j.value("preferSsh", false);
         h.auto_fallback = j.value("autoFallback", true);
         h.pinned_fingerprint_sha256 = j.value("pinnedFingerprintSha256", std::string{});
+        h.preferred_shell = j.value("preferredShell", std::string{});
         h.startup_command = j.value("startupCommand", std::string{});
         h.jump_host_id = j.value("jumpHostId", std::string{});
         h.favorite = j.value("favorite", false);
@@ -139,6 +140,7 @@ void DesktopSshStore::Save() {
         {"preferSsh", h.prefer_ssh},
         {"autoFallback", h.auto_fallback},
         {"pinnedFingerprintSha256", h.pinned_fingerprint_sha256},
+        {"preferredShell", h.preferred_shell},
         {"startupCommand", h.startup_command},
         {"jumpHostId", h.jump_host_id},
         {"favorite", h.favorite},
@@ -273,7 +275,8 @@ ssh_term::SshConnectConfig DesktopSshStore::BuildConnectConfig(
     const std::optional<std::string>& pem_override,
     const std::optional<std::string>& passphrase_override,
     const std::string& accept_fingerprint,
-    int cols, int rows) const {
+    int cols, int rows,
+    const std::string& global_default_shell) const {
   ssh_term::SshConnectConfig cfg;
   cfg.host = record.host;
   cfg.port = record.port;
@@ -285,6 +288,9 @@ ssh_term::SshConnectConfig DesktopSshStore::BuildConnectConfig(
       passphrase_override.has_value() ? *passphrase_override : LoadSecret(record.id, "passphrase");
   cfg.expected_fingerprint_sha256 = record.pinned_fingerprint_sha256;
   cfg.accept_fingerprint_sha256 = accept_fingerprint;
+  const std::string host_shell = ssh_term::TrimShellSpec(record.preferred_shell);
+  const std::string fallback_shell = ssh_term::TrimShellSpec(global_default_shell);
+  cfg.preferred_shell = !host_shell.empty() ? host_shell : (fallback_shell.empty() ? "auto" : fallback_shell);
   cfg.startup_command = record.startup_command;
   cfg.cols = cols;
   cfg.rows = rows;

@@ -866,6 +866,61 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     ZeroizeString(cfg.private_key_pem);
     ZeroizeString(cfg.private_key_passphrase);
 
+    // Detect remote Windows OpenSSH server from the SSH protocol banner
+    // (e.g. "SSH-2.0-OpenSSH_for_Windows_9.5") and resolve preferred shell.
+    const char* remote_banner = libssh2_session_banner_get(sess);
+    const bool remote_is_windows = IsWindowsSshBanner(remote_banner ? remote_banner : "");
+
+    auto probe_remote_exec = [&](std::string_view candidate) -> bool {
+      if (candidate.empty()) return false;
+      std::string probe_cmd;
+      if (remote_is_windows) {
+        const auto sep = candidate.find_last_of("\\/");
+        if (sep != std::string_view::npos) {
+          // where.exe /Q "dir:filename" works across cmd.exe, powershell.exe, and pwsh.exe
+          // without shell-specific operators.
+          std::string dir(candidate.substr(0, sep));
+          std::string file(candidate.substr(sep + 1));
+          probe_cmd = "where.exe /Q \"" + dir + ":" + file + "\"";
+        } else {
+          probe_cmd = "where.exe /Q " + std::string(candidate);
+        }
+      } else {
+        // Keep probe strictly POSIX-safe even if the user's login shell is fish/csh/nu.
+        for (char c : candidate) {
+          if (!std::isalnum(static_cast<unsigned char>(c)) &&
+              c != '/' && c != '.' && c != '_' && c != '-' && c != '+') {
+            return false;
+          }
+        }
+        probe_cmd = "sh -c \"command -v " + std::string(candidate) + " >/dev/null 2>&1\"";
+      }
+
+      const long prev_timeout = libssh2_session_get_timeout(sess);
+      libssh2_session_set_timeout(sess, 2500);
+      LIBSSH2_CHANNEL* probe_ch = libssh2_channel_open_session(sess);
+      if (!probe_ch) {
+        libssh2_session_set_timeout(sess, prev_timeout);
+        return false;
+      }
+      bool ok = false;
+      if (libssh2_channel_exec(probe_ch, probe_cmd.c_str()) == 0) {
+        char drain[512];
+        while (libssh2_channel_read(probe_ch, drain, sizeof(drain)) > 0) {}
+        while (libssh2_channel_read_stderr(probe_ch, drain, sizeof(drain)) > 0) {}
+        libssh2_channel_wait_eof(probe_ch);
+        libssh2_channel_close(probe_ch);
+        libssh2_channel_wait_closed(probe_ch);
+        ok = (libssh2_channel_get_exit_status(probe_ch) == 0);
+      }
+      libssh2_channel_free(probe_ch);
+      libssh2_session_set_timeout(sess, prev_timeout);
+      return ok;
+    };
+
+    const ResolvedSshShellPlan shell_plan =
+        ResolveSshShellPlan(cfg.preferred_shell, remote_is_windows, probe_remote_exec);
+
     LIBSSH2_CHANNEL* ch = libssh2_channel_open_session(sess);
     if (!ch) {
       libssh2_session_disconnect(sess, "Cannot open channel");
@@ -877,9 +932,21 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
 
     const int cols = std::clamp(cfg.cols, 4, 1000);
     const int rows = std::clamp(cfg.rows, 4, 500);
-    if (libssh2_channel_request_pty_ex(ch, "xterm-256color", 14, nullptr, 0,
-                                       cols, rows, 0, 0) != 0 ||
-        libssh2_channel_shell(ch) != 0) {
+    const bool pty_ok = (libssh2_channel_request_pty_ex(ch, "xterm-256color", 14, nullptr, 0,
+                                                        cols, rows, 0, 0) == 0);
+    bool launch_ok = false;
+    if (pty_ok) {
+      if (shell_plan.use_exec && !shell_plan.exec_command.empty()) {
+        launch_ok = (libssh2_channel_exec(ch, shell_plan.exec_command.c_str()) == 0);
+        if (!launch_ok) {
+          // Graceful fallback to default interactive shell if exec is disallowed by sshd policy.
+          launch_ok = (libssh2_channel_shell(ch) == 0);
+        }
+      } else {
+        launch_ok = (libssh2_channel_shell(ch) == 0);
+      }
+    }
+    if (!pty_ok || !launch_ok) {
       libssh2_channel_free(ch);
       libssh2_session_disconnect(sess, "PTY/shell failed");
       libssh2_session_free(sess);

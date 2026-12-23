@@ -22,6 +22,7 @@ struct DesktopSshHost {
   bool prefer_ssh = false;
   bool auto_fallback = true;
   std::string pinned_fingerprint_sha256;
+  std::string preferred_shell;  // Empty = inherit global default shell
   std::string startup_command;
   std::string jump_host_id;
   bool favorite = false;
@@ -72,7 +73,8 @@ class DesktopSshStore {
       const std::optional<std::string>& pem_override = std::nullopt,
       const std::optional<std::string>& passphrase_override = std::nullopt,
       const std::string& accept_fingerprint = {},
-      int cols = 100, int rows = 30) const;
+      int cols = 100, int rows = 30,
+      const std::string& global_default_shell = "auto") const;
 
   std::vector<DesktopSnippet> AllSnippets() const;
   void AddCustomSnippet(const std::string& title, const std::string& command,

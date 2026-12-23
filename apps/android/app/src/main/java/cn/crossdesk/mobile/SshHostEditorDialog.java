@@ -50,6 +50,8 @@ final class SshHostEditorDialog {
     private String authKind;
     private String jumpHostId;
     private String pinnedFingerprint;
+    private int selectedShellIndex = 0; // 0 = inherit global, 1..10 = presets, 11 = custom
+    private EditText customShellField;
     private boolean preferSsh;
     private boolean autoFallback;
     private final List<SshHostStore.PortForwardRule> portForwards = new ArrayList<>();
@@ -246,8 +248,42 @@ final class SshHostEditorDialog {
         passwordBox.setVisibility(authIdx == 1 ? View.GONE : View.VISIBLE);
         keyBox.setVisibility(authIdx == 1 ? View.VISIBLE : View.GONE);
 
-        // ProxyJump & Startup Command
-        LinearLayout advCard = sectionCard(form, "跳板机 (ProxyJump) 与启动命令");
+        // ProxyJump, Default Shell & Startup Command
+        LinearLayout advCard = sectionCard(form, "默认 Shell、跳板机与启动命令");
+        List<String> shellLabels = new ArrayList<>();
+        shellLabels.add("跟随全局设置 (" + SshHostStore.shellShortLabel(store.getDefaultTerminalShell()) + ")");
+        for (String lbl : SshHostStore.SHELL_PRESET_LABELS) shellLabels.add(lbl);
+        String existingShell = existing != null && existing.preferredShell != null
+                ? existing.preferredShell.trim() : "";
+        if (existingShell.isEmpty()) {
+            selectedShellIndex = 0;
+        } else {
+            selectedShellIndex = SshHostStore.shellPresetIndex(existingShell) + 1;
+        }
+        Spinner shellSpinner = new Spinner(activity);
+        ArrayAdapter<String> shellAdapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, shellLabels);
+        shellSpinner.setAdapter(shellAdapter);
+        shellSpinner.setSelection(selectedShellIndex);
+        addLabeled(advCard, "默认 Shell", shellSpinner);
+
+        customShellField = inputField("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l", InputType.TYPE_CLASS_TEXT, true);
+        if (selectedShellIndex == SshHostStore.SHELL_CUSTOM_INDEX + 1) {
+            customShellField.setText(existingShell);
+        }
+        LinearLayout customShellWrap = new LinearLayout(activity);
+        customShellWrap.setOrientation(LinearLayout.VERTICAL);
+        addLabeled(customShellWrap, "自定义 Shell", customShellField);
+        customShellWrap.setVisibility(selectedShellIndex == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
+        advCard.addView(customShellWrap, new LinearLayout.LayoutParams(-1, -2));
+
+        shellSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                selectedShellIndex = pos;
+                customShellWrap.setVisibility(pos == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
+            }
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
         List<SshHostStore.HostRecord> jumpCandidates = new ArrayList<>();
         List<String> jumpLabels = new ArrayList<>();
         jumpLabels.add("直连（不使用跳板机）");
@@ -498,6 +534,13 @@ final class SshHostEditorDialog {
         r.preferSsh = preferSsh;
         r.autoFallback = autoFallback;
         r.pinnedFingerprintSha256 = pinnedFingerprint;
+        if (selectedShellIndex <= 0) {
+            r.preferredShell = "";
+        } else if (selectedShellIndex <= SshHostStore.SHELL_PRESET_VALUES.length) {
+            r.preferredShell = SshHostStore.SHELL_PRESET_VALUES[selectedShellIndex - 1];
+        } else {
+            r.preferredShell = customShellField != null ? customShellField.getText().toString().trim() : "";
+        }
         r.startupCommand = cmdField.getText().toString().trim();
         r.jumpHostId = jumpHostId;
         r.favorite = existing != null && existing.favorite;

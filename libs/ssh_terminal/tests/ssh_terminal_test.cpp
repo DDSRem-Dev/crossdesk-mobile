@@ -168,6 +168,47 @@ void TestSshParsingAndTofu() {
   const auto override_ok = SshTransport::EvaluateTofuPolicy(
       "1.2.3.4", 22, "ssh-ed25519", "SHA256:DIFFERENT", fp, "SHA256:DIFFERENT");
   Check(!override_ok.has_value(), "TOFU explicit accept allows new key");
+
+  // Shell detection, preset resolution & cross-OS safety fallback tests
+  Check(IsWindowsSshBanner("SSH-2.0-OpenSSH_for_Windows_9.5"), "Detect Windows OpenSSH banner");
+  Check(!IsWindowsSshBanner("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"), "Detect POSIX OpenSSH banner");
+
+  auto has_pwsh = [](std::string_view exe) { return exe == "pwsh.exe" || exe == "wsl.exe"; };
+  auto no_pwsh = [](std::string_view) { return false; };
+
+  auto sp1 = ResolveSshShellPlan("auto", true, has_pwsh);
+  Check(sp1.use_exec && sp1.exec_command == "pwsh.exe -NoLogo", "Windows auto prefers pwsh when available");
+  auto sp2 = ResolveSshShellPlan("auto", true, no_pwsh);
+  Check(sp2.use_exec && sp2.exec_command == "powershell.exe -NoLogo", "Windows auto falls back to powershell.exe");
+  auto sp3 = ResolveSshShellPlan("auto", false, has_pwsh);
+  Check(!sp3.use_exec, "POSIX auto uses native login shell");
+  auto sp4 = ResolveSshShellPlan("system", true, has_pwsh);
+  Check(!sp4.use_exec, "system preset always uses native channel_shell");
+  auto sp5 = ResolveSshShellPlan("cmd", true, no_pwsh);
+  Check(sp5.use_exec && sp5.exec_command == "cmd.exe", "cmd preset launches cmd.exe on Windows");
+  auto sp6 = ResolveSshShellPlan("cmd", false, no_pwsh);
+  Check(!sp6.use_exec, "Windows-only cmd preset safely falls back on POSIX");
+  auto sp7 = ResolveSshShellPlan("wsl", true, has_pwsh);
+  Check(sp7.use_exec && sp7.exec_command == "wsl.exe", "wsl preset launches wsl.exe on Windows");
+  auto sp8 = ResolveSshShellPlan("zsh", false, [](std::string_view e) { return e == "zsh"; });
+  Check(sp8.use_exec && sp8.exec_command == "zsh -l", "zsh preset launches login zsh on POSIX");
+  auto sp9 = ResolveSshShellPlan("/opt/homebrew/bin/fish -l", false, no_pwsh);
+  Check(sp9.use_exec && sp9.exec_command == "/opt/homebrew/bin/fish -l", "custom shell command preserved");
+  auto sp10 = ResolveSshShellPlan("/bin/zsh", true, no_pwsh);
+  Check(sp10.use_exec && sp10.exec_command == "powershell.exe -NoLogo",
+        "POSIX absolute path safely falls back on Windows SSH");
+  auto sp11 = ResolveSshShellPlan("C:\\Windows\\System32\\cmd.exe", false, no_pwsh);
+  Check(!sp11.use_exec, "Windows path safely falls back on POSIX SSH");
+
+  const auto detected_shells = crossdesk::host_pty::HostPtyManager::DetectAvailableHostShells();
+  Check(!detected_shells.empty(), "DetectAvailableHostShells finds at least one OS shell");
+  for (const auto& s : detected_shells) {
+    Check(!s.value.empty() && !s.label.empty(), "Detected host shell has non-empty value and label");
+  }
+
+  const auto split = SplitShellCommandArgs("\"/opt/my shell/fish\" -l --init 'echo hi'");
+  Check(split.size() == 4 && split[0] == "/opt/my shell/fish" && split[3] == "echo hi",
+        "SplitShellCommandArgs handles quotes");
 }
 
 void TestP2pPersistentPtyLoopback() {

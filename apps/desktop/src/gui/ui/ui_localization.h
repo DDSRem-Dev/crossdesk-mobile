@@ -359,6 +359,18 @@ inline int ApplyMainWindowStrings(
       is_zh ? "允许免 SSH 远程终端"
             : is_ja ? "SSH 不要のリモートターミナルを許可"
                     : "Allow Zero-SSH remote terminal"));
+  strings.set_default_terminal_shell_label(Text(
+      is_zh ? "默认终端 Shell"
+            : is_ja ? "既定のターミナル Shell"
+                    : "Default terminal shell"));
+  strings.set_custom_terminal_shell_label(Text(
+      is_zh ? "自定义 Shell 命令"
+            : is_ja ? "カスタム Shell コマンド"
+                    : "Custom shell command"));
+  strings.set_custom_terminal_shell_placeholder(Text(
+      is_zh ? "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l"
+            : is_ja ? "例: pwsh -NoProfile / /opt/homebrew/bin/fish -l"
+                    : "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l"));
   strings.set_terminal_button(Text(
       is_zh ? "终端" : is_ja ? "ターミナル" : "Terminal"));
   strings.set_terminal_tooltip(Text(

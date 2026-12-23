@@ -273,6 +273,22 @@ struct UuTerminalSessionView: View {
                 Button { controller.pasteFromClipboard() } label: { Label("粘贴剪贴板 (Bracketed)", systemImage: "doc.on.clipboard") }
                 Button { controller.copyEntireViewport() } label: { Label("复制当前屏幕文本", systemImage: "doc.on.doc") }
                 Button { showingSnippets = true } label: { Label("快捷命令片段", systemImage: "text.badge.star") }
+                Menu {
+                    ForEach(TerminalShellPreset.allCases.filter { $0 != .custom }) { preset in
+                        Button {
+                            hostStore.defaultTerminalShell = preset.rawValue
+                            controller.showToast("默认 Shell 已设为 \(preset.shortTitle)（新会话生效）")
+                        } label: {
+                            if TerminalShellPreset.parse(hostStore.defaultTerminalShell).preset == preset {
+                                Label(preset.title, systemImage: "checkmark")
+                            } else {
+                                Text(preset.title)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("默认 Shell · \(hostStore.defaultShellDisplayTitle)", systemImage: "terminal")
+                }
                 Divider()
                 Button { controller.clearActiveTab() } label: { Label("清屏", systemImage: "sparkles") }
                 Button { controller.reconnectActiveTab() } label: { Label("重新连接", systemImage: "arrow.clockwise") }

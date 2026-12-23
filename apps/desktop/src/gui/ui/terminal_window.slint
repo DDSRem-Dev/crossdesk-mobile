@@ -4,7 +4,7 @@ import { FlatSurface, UiSurface, SurfaceSeparator } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { WorkbenchStyle, WorkbenchButton, WorkbenchCard, WorkbenchNotice } from "workbench_controls.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
-import { SettingsButton, SettingsDialog, SettingsGroup, SettingsToggleRow } from "settings_controls.slint";
+import { SettingsButton, SettingsDialog, SettingsGroup, SettingsSelect, SettingsToggleRow } from "settings_controls.slint";
 import { FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
 
 export struct TermTabItem {
@@ -169,6 +169,8 @@ export component TerminalWindow inherits Window {
     in-out property <string> edit-password: "";
     in-out property <string> edit-pem: "";
     in-out property <string> edit-passphrase: "";
+    in-out property <int> edit-shell-index: 0; // 0=inherit global, 1=auto, 2=system, 3=pwsh, 4=powershell, 5=cmd, 6=wsl, 7=git-bash, 8=zsh, 9=bash, 10=fish, 11=custom
+    in-out property <string> edit-shell-custom: "";
     in-out property <string> edit-startup-cmd: "";
     in-out property <string> edit-jump-host-id: "";
     in-out property <string> edit-pinned-fp: "";
@@ -1142,6 +1144,35 @@ export component TerminalWindow inherits Window {
                                 placeholder-text: "私钥口令（选填）";
                                 input-type: password;
                                 text <=> root.edit-passphrase;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            FieldLabel { text: "默认 Shell"; }
+                            SettingsSelect {
+                                height: 32px;
+                                accessible-label: "默认 Shell";
+                                model: [
+                                    "跟随全局设置",
+                                    "自动优选 (Win 优先 pwsh)",
+                                    "跟随服务端默认",
+                                    "PowerShell 7 (pwsh)",
+                                    "Windows PowerShell",
+                                    "命令提示符 (CMD)",
+                                    "WSL",
+                                    "Git Bash",
+                                    "Zsh",
+                                    "Bash",
+                                    "Fish",
+                                    "自定义命令…"
+                                ];
+                                current-index <=> root.edit-shell-index;
+                            }
+                            if root.edit-shell-index == 11: RoundedLineEdit {
+                                height: 32px; surrounding-background: UiTheme.panel;
+                                placeholder-text: "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l";
+                                text <=> root.edit-shell-custom;
                             }
                         }
 

@@ -75,6 +75,7 @@ final class SshHostStore {
         boolean preferSsh = false;    // when true, opening terminal prefers SSH over P2P
         boolean autoFallback = true;
         String pinnedFingerprintSha256 = "";
+        String preferredShell = ""; // empty = inherit global default shell
         String startupCommand = "";
         String jumpHostId = "";
         boolean favorite = false;
@@ -106,6 +107,7 @@ final class SshHostStore {
                 j.put("preferSsh", preferSsh);
                 j.put("autoFallback", autoFallback);
                 j.put("pinnedFingerprintSha256", pinnedFingerprintSha256);
+                j.put("preferredShell", preferredShell != null ? preferredShell : "");
                 j.put("startupCommand", startupCommand);
                 j.put("jumpHostId", jumpHostId);
                 j.put("favorite", favorite);
@@ -129,6 +131,7 @@ final class SshHostStore {
             r.preferSsh = j.optBoolean("preferSsh", false);
             r.autoFallback = j.optBoolean("autoFallback", true);
             r.pinnedFingerprintSha256 = j.optString("pinnedFingerprintSha256", "");
+            r.preferredShell = j.optString("preferredShell", "");
             r.startupCommand = j.optString("startupCommand", "");
             r.jumpHostId = j.optString("jumpHostId", "");
             r.favorite = j.optBoolean("favorite", false);
@@ -359,6 +362,70 @@ final class SshHostStore {
         return chain;
     }
 
+    static final String[] SHELL_PRESET_VALUES = {
+            "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish"
+    };
+    static final String[] SHELL_PRESET_LABELS = {
+            "自动优选 (Win 优先 pwsh)",
+            "跟随服务端 / 系统默认",
+            "PowerShell 7 (pwsh)",
+            "Windows PowerShell",
+            "命令提示符 (CMD)",
+            "WSL",
+            "Git Bash",
+            "Zsh",
+            "Bash",
+            "Fish",
+            "自定义命令…"
+    };
+    static final String[] SHELL_PRESET_SHORT_LABELS = {
+            "自动优选", "系统默认", "pwsh", "PowerShell", "CMD", "WSL", "Git Bash", "Zsh", "Bash", "Fish", "自定义"
+    };
+    static final int SHELL_CUSTOM_INDEX = SHELL_PRESET_VALUES.length;
+
+    static int shellPresetIndex(String spec) {
+        String s = spec == null ? "" : spec.trim();
+        if (s.isEmpty()) return 0;
+        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < SHELL_PRESET_VALUES.length; i++) {
+            if (SHELL_PRESET_VALUES[i].equals(lower)) return i;
+        }
+        return SHELL_CUSTOM_INDEX;
+    }
+
+    static String shellShortLabel(String spec) {
+        int idx = shellPresetIndex(spec);
+        if (idx < SHELL_CUSTOM_INDEX) return SHELL_PRESET_SHORT_LABELS[idx];
+        String trimmed = spec == null ? "" : spec.trim();
+        return trimmed.isEmpty() ? SHELL_PRESET_SHORT_LABELS[0] : trimmed;
+    }
+
+    String getDefaultTerminalShell() {
+        String s = metaPrefs.getString("default_terminal_shell", "auto");
+        if (s == null || s.trim().isEmpty()) return "auto";
+        return s.trim();
+    }
+
+    void setDefaultTerminalShell(String shell) {
+        String s = shell == null ? "" : shell.trim();
+        if (s.isEmpty()) s = "auto";
+        metaPrefs.edit().putString("default_terminal_shell", s).apply();
+    }
+
+    String effectiveP2pShellForController() {
+        String s = getDefaultTerminalShell();
+        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        if (lower.isEmpty() || "auto".equals(lower) || "system".equals(lower)) return "";
+        return s;
+    }
+
+    String resolvedShell(HostRecord record) {
+        if (record != null && record.preferredShell != null && !record.preferredShell.trim().isEmpty()) {
+            return record.preferredShell.trim();
+        }
+        return getDefaultTerminalShell();
+    }
+
     String buildConnectConfigJson(HostRecord record, String passwordOverride, String pemOverride,
                                   String passphraseOverride, String acceptFp, int cols, int rows) {
         JSONObject j = new JSONObject();
@@ -372,6 +439,7 @@ final class SshHostStore {
             j.put("privateKeyPassphrase", passphraseOverride != null ? passphraseOverride : loadSecret(record.id, "passphrase"));
             j.put("expectedFingerprint", record.pinnedFingerprintSha256);
             if (acceptFp != null && !acceptFp.isEmpty()) j.put("acceptFingerprint", acceptFp);
+            j.put("preferredShell", resolvedShell(record));
             j.put("startupCommand", record.startupCommand);
             j.put("cols", cols);
             j.put("rows", rows);

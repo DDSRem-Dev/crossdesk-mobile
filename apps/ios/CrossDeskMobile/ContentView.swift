@@ -3122,8 +3122,10 @@ private struct PencilShortcutSettings: View {
 private struct ControlsAndDisplaySettingsView: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject private var pictureInPicture: RemotePictureInPicture
+    @ObservedObject private var sshStore = SshHostStore.shared
     @State private var profileDeviceID: String
     @State private var toggleHelp: String?
+    @State private var customShellDraft: String = ""
 
     private let qualityTitles = [NSLocalizedString("低", comment: ""),
                                  NSLocalizedString("中", comment: ""),
@@ -3268,6 +3270,45 @@ private struct ControlsAndDisplaySettingsView: View {
             }
 
             if profileKey == nil {
+                Section {
+                    let parsedShell = TerminalShellPreset.parse(sshStore.defaultTerminalShell)
+                    Picker(NSLocalizedString("默认终端 Shell", comment: ""), selection: Binding(
+                        get: { parsedShell.preset },
+                        set: { preset in
+                            if preset == .custom {
+                                if customShellDraft.isEmpty {
+                                    customShellDraft = parsedShell.custom.isEmpty ? "pwsh -NoProfile" : parsedShell.custom
+                                }
+                                sshStore.defaultTerminalShell = customShellDraft
+                            } else {
+                                sshStore.defaultTerminalShell = preset.rawValue
+                            }
+                        }
+                    )) {
+                        ForEach(TerminalShellPreset.allCases) { preset in
+                            Text(preset.title).tag(preset)
+                        }
+                    }
+                    if parsedShell.preset == .custom {
+                        TextField(NSLocalizedString("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l", comment: ""), text: Binding(
+                            get: { customShellDraft.isEmpty ? parsedShell.custom : customShellDraft },
+                            set: { val in
+                                customShellDraft = val
+                                let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !trimmed.isEmpty { sshStore.defaultTerminalShell = trimmed }
+                            }
+                        ))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(LGFonts.mono(13))
+                    }
+                } header: {
+                    Text(NSLocalizedString("远程终端与 SSH", comment: ""))
+                } footer: {
+                    Text(NSLocalizedString("“自动优选”在连接 Windows 主机时自动优先启动 PowerShell 7 (pwsh)，未安装则回退 Windows PowerShell；Linux/macOS 保持系统默认 Shell。单台 SSH 主机可在编辑页单独覆盖。", comment: ""))
+                }
+                .listRowBackground(MobileTheme.surface)
+
                 if UIDevice.current.userInterfaceIdiom == .pad {
                     PencilShortcutSettings()
                 }

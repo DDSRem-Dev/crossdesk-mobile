@@ -59,6 +59,39 @@ std::string ParentPath(const std::string& p) {
   return s.substr(0, slash);
 }
 
+// Per-host editor shell index: 0=inherit(""), 1..10=presets, 11=custom.
+constexpr const char* kEditorShellPresets[] = {
+    "", "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish",
+};
+constexpr int kEditorShellCustomIndex = 11;
+
+void ApplyShellSpecToEditor(const slint::ComponentHandle<ui::TerminalWindow>& window,
+                            const std::string& spec) {
+  const std::string trimmed = ssh_term::TrimShellSpec(spec);
+  if (trimmed.empty()) {
+    window->set_edit_shell_index(0);
+    window->set_edit_shell_custom(S(""));
+    return;
+  }
+  const std::string lower = ssh_term::ToLowerAscii(trimmed);
+  for (int i = 1; i < kEditorShellCustomIndex; ++i) {
+    if (lower == kEditorShellPresets[i]) {
+      window->set_edit_shell_index(i);
+      window->set_edit_shell_custom(S(""));
+      return;
+    }
+  }
+  window->set_edit_shell_index(kEditorShellCustomIndex);
+  window->set_edit_shell_custom(S(trimmed));
+}
+
+std::string ReadShellSpecFromEditor(const slint::ComponentHandle<ui::TerminalWindow>& window) {
+  const int idx = window->get_edit_shell_index();
+  if (idx <= 0) return {};
+  if (idx < kEditorShellCustomIndex) return kEditorShellPresets[idx];
+  return ssh_term::TrimShellSpec(std::string(window->get_edit_shell_custom()));
+}
+
 }  // namespace
 
 TerminalWindowController::TerminalWindowController(std::filesystem::path config_dir)
@@ -125,6 +158,17 @@ void TerminalWindowController::SetTheme(ThemePreference preference) {
   ConfigureWindowsWindowIcons(window_->window().win32_hwnd());
   ConfigureWindowsNativeTitlebar(window_);
 #endif
+}
+
+void TerminalWindowController::SetDefaultShell(std::string shell) {
+  const std::string trimmed = ssh_term::TrimShellSpec(shell);
+  default_shell_ = trimmed.empty() ? "auto" : trimmed;
+}
+
+std::string TerminalWindowController::EffectiveP2pShellForController() const {
+  // Always let the remote controlled host apply its own OS-detected default
+  // terminal shell setting rather than pushing this desktop's local host path.
+  return {};
 }
 
 void TerminalWindowController::ApplyNativeChrome() {
@@ -274,7 +318,8 @@ void TerminalWindowController::OpenForDevice(
       active_session->connection_status_ == MiniRtcConnectionConnected) {
     if (active_session->remote_terminal_supported_.load()) {
       const std::string title = device_name.empty() ? device_id : device_name;
-      active_tab_id_ = mgr_.OpenP2pTab(title, "", "", last_cols_, last_rows_, true);
+      active_tab_id_ = mgr_.OpenP2pTab(title, EffectiveP2pShellForController(), "",
+                                       last_cols_, last_rows_, true);
       window_->set_active_drawer(S(""));
       Show(false);
       mgr_.RequestP2pSessionList();
@@ -323,6 +368,7 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
     window_->set_edit_password(S(store_.LoadSecret(fb->id, "password")));
     window_->set_edit_pem(S(store_.LoadSecret(fb->id, "pem")));
     window_->set_edit_passphrase(S(store_.LoadSecret(fb->id, "passphrase")));
+    ApplyShellSpecToEditor(window_, fb->preferred_shell);
     window_->set_edit_startup_cmd(S(fb->startup_command));
     window_->set_edit_jump_host_id(S(fb->jump_host_id));
     window_->set_edit_pinned_fp(S(fb->pinned_fingerprint_sha256));
@@ -338,6 +384,7 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
     window_->set_edit_password(S(""));
     window_->set_edit_pem(S(""));
     window_->set_edit_passphrase(S(""));
+    ApplyShellSpecToEditor(window_, "");
     window_->set_edit_startup_cmd(S(""));
     window_->set_edit_jump_host_id(S(""));
     window_->set_edit_pinned_fp(S(""));
@@ -353,7 +400,7 @@ void TerminalWindowController::EditFallbackForDevice(const std::string& device_i
 
 void TerminalWindowController::OpenSshHostRecord(const DesktopSshHost& record) {
   const auto cfg = store_.BuildConnectConfig(record, std::nullopt, std::nullopt, std::nullopt, "",
-                                             last_cols_, last_rows_);
+                                             last_cols_, last_rows_, default_shell_);
   const int32_t tab_id = mgr_.OpenSshTab(record.DisplayName(), cfg);
   if (tab_id > 0) {
     tab_host_ids_[tab_id] = record.id;
@@ -390,7 +437,8 @@ void TerminalWindowController::BindWindowCallbacks() {
       std::lock_guard lock(p2p_mutex_);
       title = bound_device_name_.empty() ? "P2P 终端" : bound_device_name_;
     }
-    const int32_t id = mgr_.OpenP2pTab(title, "", "", last_cols_, last_rows_, true);
+    const int32_t id = mgr_.OpenP2pTab(title, EffectiveP2pShellForController(), "",
+                                       last_cols_, last_rows_, true);
     if (id > 0) {
       active_tab_id_ = id;
       window_->set_active_drawer(S(""));
@@ -608,6 +656,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     window_->set_edit_password(S(""));
     window_->set_edit_pem(S(""));
     window_->set_edit_passphrase(S(""));
+    ApplyShellSpecToEditor(window_, "");
     window_->set_edit_startup_cmd(S(""));
     window_->set_edit_jump_host_id(S(""));
     window_->set_edit_pinned_fp(S(""));
@@ -628,6 +677,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     window_->set_edit_password(S(store_.LoadSecret(h->id, "password")));
     window_->set_edit_pem(S(store_.LoadSecret(h->id, "pem")));
     window_->set_edit_passphrase(S(store_.LoadSecret(h->id, "passphrase")));
+    ApplyShellSpecToEditor(window_, h->preferred_shell);
     window_->set_edit_startup_cmd(S(h->startup_command));
     window_->set_edit_jump_host_id(S(h->jump_host_id));
     window_->set_edit_pinned_fp(S(h->pinned_fingerprint_sha256));
@@ -685,6 +735,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     h.auth_kind = ak == 1 ? ssh_term::SshAuthKind::PrivateKey
                           : (ak == 2 ? ssh_term::SshAuthKind::KeyboardInteractive
                                      : ssh_term::SshAuthKind::Password);
+    h.preferred_shell = ReadShellSpecFromEditor(window_);
     h.startup_command = std::string(window_->get_edit_startup_cmd());
     h.jump_host_id = std::string(window_->get_edit_jump_host_id());
     h.pinned_fingerprint_sha256 = std::string(window_->get_edit_pinned_fp());
@@ -702,7 +753,8 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     const auto cfg = store_.BuildConnectConfig(
         draft, std::string(window_->get_edit_password()), std::string(window_->get_edit_pem()),
-        std::string(window_->get_edit_passphrase()), draft.pinned_fingerprint_sha256, 80, 24);
+        std::string(window_->get_edit_passphrase()), draft.pinned_fingerprint_sha256, 80, 24,
+        default_shell_);
     window_->set_edit_testing(true);
     window_->set_edit_test_result(S("正在测试 SSH 握手与认证…"));
     std::thread([this, cfg] {
@@ -1194,7 +1246,8 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
   if (st == MiniRtcConnectionConnected) {
     if (session->remote_terminal_supported_.load()) {
       pending_headless_.reset();
-      active_tab_id_ = mgr_.OpenP2pTab(pending.device_name, "", "", last_cols_, last_rows_, true);
+      active_tab_id_ = mgr_.OpenP2pTab(pending.device_name, EffectiveP2pShellForController(), "",
+                                       last_cols_, last_rows_, true);
       window_->set_active_drawer(S(""));
       Show(false);
       mgr_.RequestP2pSessionList();
