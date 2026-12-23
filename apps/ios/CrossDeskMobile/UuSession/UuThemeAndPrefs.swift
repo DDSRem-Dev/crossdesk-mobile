@@ -39,7 +39,13 @@ struct UuIconView: View {
     var tint: Color = .white
 
     var body: some View {
-        if UIImage(named: name) != nil {
+        if name.hasPrefix("sf:") {
+            Image(systemName: String(name.dropFirst(3)))
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+        } else if UIImage(named: name) != nil {
             Image(name)
                 .renderingMode(.template)
                 .resizable()

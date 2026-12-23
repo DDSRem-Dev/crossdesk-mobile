@@ -127,6 +127,59 @@ void CbSendP2pSignal(void* user, uint16_t term_num, int32_t signal_code) {
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
 }
 
+jint CopyPackedGridImpl(JNIEnv* env, jlong ptr, jint tab_id, jint scroll_offset,
+                        jboolean light_theme, jintArray out_header, jintArray out_cells) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle || !out_header) return 0;
+  CdTermGridHeader hdr{};
+  const int32_t count = cd_term_copy_packed_grid_ex(ctx->handle, tab_id, scroll_offset,
+                                                    light_theme ? 1 : 0, &hdr, nullptr, 0);
+  if (count <= 0) return 0;
+
+  jint hbuf[13] = {
+      hdr.cols,
+      hdr.rows,
+      hdr.cursor_row,
+      hdr.cursor_col,
+      hdr.cursor_visible,
+      hdr.cursor_shape,
+      hdr.alt_screen,
+      hdr.bracketed_paste,
+      hdr.scrollback_lines,
+      hdr.scroll_offset,
+      static_cast<jint>(hdr.revision & 0xFFFFFFFFu),
+      static_cast<jint>((hdr.revision >> 32) & 0xFFFFFFFFu),
+      hdr.mouse_mode,
+  };
+  const jsize hlen = env->GetArrayLength(out_header);
+  if (hlen >= 13) {
+    env->SetIntArrayRegion(out_header, 0, 13, hbuf);
+  } else if (hlen >= 12) {
+    env->SetIntArrayRegion(out_header, 0, 12, hbuf);
+  }
+  if (!out_cells) return count;
+
+  const int32_t cap = env->GetArrayLength(out_cells) / 4;
+  if (cap < count) return -count;
+
+  std::vector<CdTermPackedCell> cells(static_cast<size_t>(count));
+  const int32_t written = cd_term_copy_packed_grid_ex(
+      ctx->handle, tab_id, scroll_offset, light_theme ? 1 : 0, &hdr, cells.data(), count);
+  if (written <= 0) return 0;
+
+  std::vector<jint> packed(static_cast<size_t>(written) * 4);
+  for (int32_t i = 0; i < written; ++i) {
+    const auto& c = cells[static_cast<size_t>(i)];
+    packed[static_cast<size_t>(i) * 4 + 0] = static_cast<jint>(c.codepoint);
+    packed[static_cast<size_t>(i) * 4 + 1] = static_cast<jint>(c.fg_argb);
+    packed[static_cast<size_t>(i) * 4 + 2] = static_cast<jint>(c.bg_argb);
+    packed[static_cast<size_t>(i) * 4 + 3] =
+        static_cast<jint>(static_cast<uint32_t>(c.attrs) | (static_cast<uint32_t>(c.width) << 16));
+  }
+  env->SetIntArrayRegion(out_cells, 0, written * 4, packed.data());
+  return written;
+}
+
 }  // namespace
 
 #define SSH_JNI(name) Java_cn_crossdesk_mobile_UuSshNative_##name
@@ -182,6 +235,22 @@ JNIEXPORT jboolean JNICALL SSH_JNI(nReconnectSsh)(JNIEnv* env, jclass, jlong ptr
   return cd_term_reconnect_ssh(ctx->handle, tab_id, JStr(env, accept_fp).c_str()) != 0
              ? JNI_TRUE
              : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL SSH_JNI(nSubmitAuthChallenge)(JNIEnv* env, jclass, jlong ptr,
+                                                         jint tab_id, jstring answers_json) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return JNI_FALSE;
+  return cd_term_submit_auth_challenge_json(ctx->handle, tab_id,
+                                            JStr(env, answers_json).c_str()) != 0
+             ? JNI_TRUE
+             : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL SSH_JNI(nCancelAuthChallenge)(JNIEnv*, jclass, jlong ptr, jint tab_id) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return JNI_FALSE;
+  return cd_term_cancel_auth_challenge(ctx->handle, tab_id) != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL SSH_JNI(nOpenP2p)(JNIEnv* env, jclass, jlong ptr, jstring title,
@@ -292,57 +361,34 @@ JNIEXPORT void JNICALL SSH_JNI(nClear)(JNIEnv*, jclass, jlong ptr, jint tab_id) 
   if (auto* ctx = Ctx(ptr); ctx && ctx->handle) cd_term_clear(ctx->handle, tab_id);
 }
 
-// High-FPS packed grid transfer:
-// out_header (len >= 12): [cols, rows, cursorRow, cursorCol, cursorVis, cursorShape,
-//                          altScreen, bracketedPaste, scrollbackLines, scrollOffset, revLo, revHi]
-// out_cells (len >= cols*rows*4): per cell [codepoint, fgArgb, bgArgb, attrs | (width << 16)]
+JNIEXPORT jboolean JNICALL SSH_JNI(nSendMouseEvent)(JNIEnv*, jclass, jlong ptr, jint tab_id,
+                                                    jint row, jint col, jint button,
+                                                    jboolean pressed, jint mods) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return JNI_FALSE;
+  return cd_term_send_mouse_event(ctx->handle, tab_id, row, col, button, pressed ? 1 : 0,
+                                  static_cast<uint32_t>(mods)) != 0
+             ? JNI_TRUE
+             : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL SSH_JNI(nSendFocus)(JNIEnv*, jclass, jlong ptr, jint tab_id,
+                                               jboolean focused) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return JNI_FALSE;
+  return cd_term_send_focus(ctx->handle, tab_id, focused ? 1 : 0) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL SSH_JNI(nCopyPackedGrid)(JNIEnv* env, jclass, jlong ptr, jint tab_id,
                                                 jint scroll_offset, jintArray out_header,
                                                 jintArray out_cells) {
-  auto* ctx = Ctx(ptr);
-  if (!ctx || !ctx->handle || !out_header) return 0;
-  CdTermGridHeader hdr{};
-  const int32_t count = cd_term_copy_packed_grid(ctx->handle, tab_id, scroll_offset, &hdr, nullptr, 0);
-  if (count <= 0) return 0;
+  return CopyPackedGridImpl(env, ptr, tab_id, scroll_offset, JNI_FALSE, out_header, out_cells);
+}
 
-  jint hbuf[12] = {
-      hdr.cols,
-      hdr.rows,
-      hdr.cursor_row,
-      hdr.cursor_col,
-      hdr.cursor_visible,
-      hdr.cursor_shape,
-      hdr.alt_screen,
-      hdr.bracketed_paste,
-      hdr.scrollback_lines,
-      hdr.scroll_offset,
-      static_cast<jint>(hdr.revision & 0xFFFFFFFFu),
-      static_cast<jint>((hdr.revision >> 32) & 0xFFFFFFFFu),
-  };
-  if (env->GetArrayLength(out_header) >= 12) {
-    env->SetIntArrayRegion(out_header, 0, 12, hbuf);
-  }
-  if (!out_cells) return count;
-
-  const int32_t cap = env->GetArrayLength(out_cells) / 4;
-  if (cap < count) return -count;  // Signal caller to grow cell buffer
-
-  std::vector<CdTermPackedCell> cells(static_cast<size_t>(count));
-  const int32_t written =
-      cd_term_copy_packed_grid(ctx->handle, tab_id, scroll_offset, &hdr, cells.data(), count);
-  if (written <= 0) return 0;
-
-  std::vector<jint> packed(static_cast<size_t>(written) * 4);
-  for (int32_t i = 0; i < written; ++i) {
-    const auto& c = cells[static_cast<size_t>(i)];
-    packed[static_cast<size_t>(i) * 4 + 0] = static_cast<jint>(c.codepoint);
-    packed[static_cast<size_t>(i) * 4 + 1] = static_cast<jint>(c.fg_argb);
-    packed[static_cast<size_t>(i) * 4 + 2] = static_cast<jint>(c.bg_argb);
-    packed[static_cast<size_t>(i) * 4 + 3] =
-        static_cast<jint>(static_cast<uint32_t>(c.attrs) | (static_cast<uint32_t>(c.width) << 16));
-  }
-  env->SetIntArrayRegion(out_cells, 0, written * 4, packed.data());
-  return written;
+JNIEXPORT jint JNICALL SSH_JNI(nCopyPackedGridEx)(JNIEnv* env, jclass, jlong ptr, jint tab_id,
+                                                  jint scroll_offset, jboolean light_theme,
+                                                  jintArray out_header, jintArray out_cells) {
+  return CopyPackedGridImpl(env, ptr, tab_id, scroll_offset, light_theme, out_header, out_cells);
 }
 
 JNIEXPORT jstring JNICALL SSH_JNI(nExtractText)(JNIEnv* env, jclass, jlong ptr, jint tab_id,
@@ -386,7 +432,7 @@ JNIEXPORT jstring JNICALL SSH_JNI(nSftpList)(JNIEnv* env, jclass, jlong ptr, jin
   return ctx && ctx->handle
              ? ConsumeCString(env, cd_term_sftp_list_json(ctx->handle, tab_id,
                                                           JStr(env, remote_path).c_str()))
-             : env->NewStringUTF("{\"ok\":false,\"entries\":[]}");
+             : env->NewStringUTF("{\"ok\":false,\"resolvedPath\":\"\",\"entries\":[]}");
 }
 
 JNIEXPORT jstring JNICALL SSH_JNI(nSftpDownload)(JNIEnv* env, jclass, jlong ptr, jint tab_id,
@@ -407,6 +453,51 @@ JNIEXPORT jstring JNICALL SSH_JNI(nSftpUpload)(JNIEnv* env, jclass, jlong ptr, j
                                                             JStr(env, local_path).c_str(),
                                                             JStr(env, remote_path).c_str()))
              : env->NewStringUTF("{\"ok\":false}");
+}
+
+JNIEXPORT jint JNICALL SSH_JNI(nSftpBeginTransfer)(JNIEnv*, jclass, jlong ptr) {
+  auto* ctx = Ctx(ptr);
+  return ctx && ctx->handle ? cd_term_sftp_begin_transfer(ctx->handle) : 0;
+}
+
+JNIEXPORT jstring JNICALL SSH_JNI(nSftpDownloadTracked)(JNIEnv* env, jclass, jlong ptr,
+                                                        jint tab_id, jint transfer_id,
+                                                        jstring remote_path, jstring local_path) {
+  auto* ctx = Ctx(ptr);
+  return ctx && ctx->handle
+             ? ConsumeCString(env, cd_term_sftp_download_tracked_json(
+                                       ctx->handle, tab_id, transfer_id,
+                                       JStr(env, remote_path).c_str(),
+                                       JStr(env, local_path).c_str()))
+             : env->NewStringUTF("{\"ok\":false}");
+}
+
+JNIEXPORT jstring JNICALL SSH_JNI(nSftpUploadTracked)(JNIEnv* env, jclass, jlong ptr,
+                                                      jint tab_id, jint transfer_id,
+                                                      jstring local_path, jstring remote_path) {
+  auto* ctx = Ctx(ptr);
+  return ctx && ctx->handle
+             ? ConsumeCString(env, cd_term_sftp_upload_tracked_json(
+                                       ctx->handle, tab_id, transfer_id,
+                                       JStr(env, local_path).c_str(),
+                                       JStr(env, remote_path).c_str()))
+             : env->NewStringUTF("{\"ok\":false}");
+}
+
+JNIEXPORT jstring JNICALL SSH_JNI(nSftpTransferProgress)(JNIEnv* env, jclass, jlong ptr,
+                                                         jint transfer_id) {
+  auto* ctx = Ctx(ptr);
+  return ctx && ctx->handle
+             ? ConsumeCString(env, cd_term_sftp_transfer_progress_json(ctx->handle, transfer_id))
+             : env->NewStringUTF("{\"active\":false,\"transferred\":0,\"total\":0}");
+}
+
+JNIEXPORT jboolean JNICALL SSH_JNI(nSftpCancelTransfer)(JNIEnv*, jclass, jlong ptr,
+                                                        jint transfer_id) {
+  auto* ctx = Ctx(ptr);
+  return (ctx && ctx->handle && cd_term_sftp_cancel_transfer(ctx->handle, transfer_id) != 0)
+             ? JNI_TRUE
+             : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL SSH_JNI(nSftpMkdir)(JNIEnv* env, jclass, jlong ptr, jint tab_id,

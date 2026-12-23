@@ -7,6 +7,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <unordered_map>
 
 namespace crossdesk::terminal_ui {
 
@@ -24,6 +25,7 @@ std::string AuthToString(ssh_term::SshAuthKind k) {
   switch (k) {
     case ssh_term::SshAuthKind::PrivateKey: return "private_key";
     case ssh_term::SshAuthKind::KeyboardInteractive: return "keyboard_interactive";
+    case ssh_term::SshAuthKind::Agent: return "agent";
     default: return "password";
   }
 }
@@ -31,6 +33,7 @@ std::string AuthToString(ssh_term::SshAuthKind k) {
 ssh_term::SshAuthKind AuthFromString(const std::string& s) {
   if (s == "private_key") return ssh_term::SshAuthKind::PrivateKey;
   if (s == "keyboard_interactive") return ssh_term::SshAuthKind::KeyboardInteractive;
+  if (s == "agent") return ssh_term::SshAuthKind::Agent;
   return ssh_term::SshAuthKind::Password;
 }
 
@@ -55,10 +58,18 @@ DesktopSshStore::DesktopSshStore(std::filesystem::path config_dir)
 void DesktopSshStore::Reload() {
   hosts_.clear();
   custom_snippets_.clear();
+  prefs_ = TerminalUiPrefs{};
   std::ifstream in(file_path_);
   if (!in.is_open()) return;
   try {
     json root = json::parse(in);
+    if (root.contains("uiPrefs") && root["uiPrefs"].is_object()) {
+      const auto& p = root["uiPrefs"];
+      prefs_.canvas_light = p.value("canvasLight", false);
+      prefs_.font_size_px = std::clamp(p.value("fontSizePx", 14), 11, 24);
+      prefs_.window_width = std::clamp(p.value("windowWidth", 1080), 760, 3840);
+      prefs_.window_height = std::clamp(p.value("windowHeight", 700), 480, 2160);
+    }
     if (root.contains("hosts") && root["hosts"].is_array()) {
       for (const auto& j : root["hosts"]) {
         if (!j.is_object()) continue;
@@ -69,6 +80,7 @@ void DesktopSshStore::Reload() {
         h.port = static_cast<uint16_t>(j.value("port", 22));
         h.username = j.value("username", std::string{"root"});
         h.auth_kind = AuthFromString(j.value("authKind", std::string{"password"}));
+        h.private_key_path = j.value("privateKeyPath", std::string{});
         h.linked_device_id = j.value("linkedDeviceId", std::string{});
         h.prefer_ssh = j.value("preferSsh", false);
         h.auto_fallback = j.value("autoFallback", true);
@@ -115,6 +127,12 @@ void DesktopSshStore::Save() {
   std::error_code ec;
   std::filesystem::create_directories(file_path_.parent_path(), ec);
   json root;
+  root["uiPrefs"] = {
+      {"canvasLight", prefs_.canvas_light},
+      {"fontSizePx", prefs_.font_size_px},
+      {"windowWidth", prefs_.window_width},
+      {"windowHeight", prefs_.window_height},
+  };
   json arr = json::array();
   for (const auto& h : hosts_) {
     json pfs = json::array();
@@ -136,6 +154,7 @@ void DesktopSshStore::Save() {
         {"port", h.port},
         {"username", h.username},
         {"authKind", AuthToString(h.auth_kind)},
+        {"privateKeyPath", h.private_key_path},
         {"linkedDeviceId", h.linked_device_id},
         {"preferSsh", h.prefer_ssh},
         {"autoFallback", h.auto_fallback},
@@ -164,6 +183,14 @@ void DesktopSshStore::Save() {
   if (out.is_open()) out << root.dump(2);
 }
 
+void DesktopSshStore::SaveUiPrefs(const TerminalUiPrefs& prefs) {
+  prefs_.canvas_light = prefs.canvas_light;
+  prefs_.font_size_px = std::clamp(prefs.font_size_px, 11, 24);
+  prefs_.window_width = std::clamp(prefs.window_width, 760, 3840);
+  prefs_.window_height = std::clamp(prefs.window_height, 480, 2160);
+  Save();
+}
+
 std::vector<DesktopSshHost> DesktopSshStore::StandaloneHosts() const {
   std::vector<DesktopSshHost> out;
   for (const auto& h : hosts_) {
@@ -175,6 +202,15 @@ std::vector<DesktopSshHost> DesktopSshStore::StandaloneHosts() const {
 std::optional<DesktopSshHost> DesktopSshStore::FindById(const std::string& id) const {
   for (const auto& h : hosts_) {
     if (h.id == id) return h;
+  }
+  return std::nullopt;
+}
+
+std::optional<DesktopSshHost> DesktopSshStore::FindByEndpoint(
+    const std::string& host, uint16_t port) const {
+  const std::string target = ssh_term::ToLowerAscii(host);
+  for (const auto& h : hosts_) {
+    if (ssh_term::ToLowerAscii(h.host) == target && h.port == port) return h;
   }
   return std::nullopt;
 }
@@ -254,6 +290,69 @@ void DesktopSshStore::PinFingerprint(const std::string& id, const std::string& s
   }
 }
 
+int DesktopSshStore::ImportFromOpenSshConfig() {
+  const auto parsed = ssh_term::LoadUserOpenSshConfig();
+  if (parsed.empty()) return 0;
+
+  std::unordered_map<std::string, std::string> alias_to_id;
+  for (const auto& existing : hosts_) {
+    if (existing.IsStandalone()) {
+      alias_to_id[ssh_term::ToLowerAscii(existing.name)] = existing.id;
+    }
+  }
+
+  int added = 0;
+  std::vector<std::pair<std::string, std::string>> pending_jumps;
+  for (const auto& item : parsed) {
+    if (item.hostname.empty()) continue;
+    const std::string alias_key = ssh_term::ToLowerAscii(item.alias);
+    bool dup = alias_to_id.count(alias_key) > 0;
+    if (!dup) {
+      for (const auto& existing : hosts_) {
+        if (existing.IsStandalone() &&
+            ssh_term::ToLowerAscii(existing.host) == ssh_term::ToLowerAscii(item.hostname) &&
+            existing.port == item.port &&
+            ssh_term::ToLowerAscii(existing.username) ==
+                ssh_term::ToLowerAscii(item.user.empty() ? "root" : item.user)) {
+          dup = true;
+          alias_to_id[alias_key] = existing.id;
+          break;
+        }
+      }
+    }
+    if (dup) continue;
+
+    DesktopSshHost h;
+    h.id = MakeId("ssh");
+    h.name = item.alias;
+    h.host = item.hostname;
+    h.port = item.port;
+    h.username = item.user.empty() ? "root" : item.user;
+    h.auth_kind = ssh_term::SshAuthKind::Agent;
+    h.private_key_path = item.identity_file;
+    alias_to_id[alias_key] = h.id;
+    if (!item.proxy_jump.empty()) {
+      pending_jumps.emplace_back(h.id, ssh_term::ToLowerAscii(item.proxy_jump));
+    }
+    hosts_.push_back(std::move(h));
+    ++added;
+  }
+
+  // Resolve ProxyJump aliases inside the imported set
+  for (const auto& [hid, jump_alias] : pending_jumps) {
+    auto jit = alias_to_id.find(jump_alias);
+    if (jit == alias_to_id.end() || jit->second == hid) continue;
+    for (auto& h : hosts_) {
+      if (h.id == hid) {
+        h.jump_host_id = jit->second;
+        break;
+      }
+    }
+  }
+  if (added > 0) Save();
+  return added;
+}
+
 std::vector<DesktopSshHost> DesktopSshStore::ResolveJumpChain(const DesktopSshHost& record) const {
   std::vector<DesktopSshHost> chain;
   std::set<std::string> visited{record.id};
@@ -284,6 +383,7 @@ ssh_term::SshConnectConfig DesktopSshStore::BuildConnectConfig(
   cfg.auth_kind = record.auth_kind;
   cfg.password = password_override.has_value() ? *password_override : LoadSecret(record.id, "password");
   cfg.private_key_pem = pem_override.has_value() ? *pem_override : LoadSecret(record.id, "pem");
+  cfg.private_key_path = record.private_key_path;
   cfg.private_key_passphrase =
       passphrase_override.has_value() ? *passphrase_override : LoadSecret(record.id, "passphrase");
   cfg.expected_fingerprint_sha256 = record.pinned_fingerprint_sha256;
@@ -304,6 +404,7 @@ ssh_term::SshConnectConfig DesktopSshStore::BuildConnectConfig(
     jh.auth_kind = hop.auth_kind;
     jh.password = LoadSecret(hop.id, "password");
     jh.private_key_pem = LoadSecret(hop.id, "pem");
+    jh.private_key_path = hop.private_key_path;
     jh.private_key_passphrase = LoadSecret(hop.id, "passphrase");
     jh.expected_fingerprint_sha256 = hop.pinned_fingerprint_sha256;
     jh.accept_fingerprint_sha256 = hop.pinned_fingerprint_sha256;
@@ -332,6 +433,20 @@ void DesktopSshStore::AddCustomSnippet(const std::string& title, const std::stri
   custom_snippets_.insert(custom_snippets_.begin(),
                           {MakeId("snip"), title, command, "自定义", auto_enter, false});
   Save();
+}
+
+void DesktopSshStore::UpdateCustomSnippet(const std::string& id, const std::string& title,
+                                          const std::string& command, bool auto_enter) {
+  if (id.empty() || title.empty() || command.empty()) return;
+  for (auto& s : custom_snippets_) {
+    if (s.id == id) {
+      s.title = title;
+      s.command = command;
+      s.auto_enter = auto_enter;
+      Save();
+      return;
+    }
+  }
 }
 
 void DesktopSshStore::DeleteCustomSnippet(const std::string& id) {

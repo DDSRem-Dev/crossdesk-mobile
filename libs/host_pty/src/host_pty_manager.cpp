@@ -103,6 +103,7 @@ struct HostPtyManager::PtySession {
     std::lock_guard<std::mutex> lock(stop_mutex);
     if (vt) {
       vt->SetCallbacks(nullptr, nullptr, nullptr, nullptr);
+      vt->SetCwdCallback(nullptr);
     }
 #if defined(_WIN32)
     if (in_write != INVALID_HANDLE_VALUE) {
@@ -139,8 +140,16 @@ struct HostPtyManager::PtySession {
     if (!data || len == 0 || !alive.load()) return false;
 #if defined(_WIN32)
     if (in_write == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    return WriteFile(in_write, data, static_cast<DWORD>(len), &written, nullptr) != 0;
+    std::size_t total = 0;
+    while (total < len) {
+      DWORD written = 0;
+      const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(len - total, 65536));
+      if (!WriteFile(in_write, data + total, chunk, &written, nullptr) || written == 0) {
+        return false;
+      }
+      total += written;
+    }
+    return true;
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
     if (master_fd < 0) return false;
     std::size_t total = 0;
@@ -253,6 +262,7 @@ ResolvedWinShell ResolveWindowsGitBash() {
   const wchar_t* candidates[] = {
       L"C:\\Program Files\\Git\\bin\\bash.exe",
       L"C:\\Program Files (x86)\\Git\\bin\\bash.exe",
+      L"C:\\Program Files\\Git\\usr\\bin\\bash.exe",
   };
   for (const wchar_t* path : candidates) {
     if (WinFileExists(path)) {
@@ -263,6 +273,45 @@ ResolvedWinShell ResolveWindowsGitBash() {
     return {L"bash.exe --login -i", "bash"};
   }
   return ResolveWindowsAutoPowerShell();
+}
+
+std::string WideToUtf8(std::wstring_view ws) {
+  if (ws.empty()) return {};
+  int len = WideCharToMultiByte(CP_UTF8, 0, ws.data(), static_cast<int>(ws.size()),
+                                nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return {};
+  std::string out(static_cast<std::size_t>(len), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, ws.data(), static_cast<int>(ws.size()),
+                      out.data(), len, nullptr, nullptr);
+  return out;
+}
+
+std::vector<wchar_t> BuildWindowsConPtyEnvBlock(const std::string& session_id) {
+  std::map<std::wstring, std::wstring> env_map;
+  if (wchar_t* env_block = GetEnvironmentStringsW()) {
+    const wchar_t* p = env_block;
+    while (*p != L'\0') {
+      std::wstring entry(p);
+      p += entry.size() + 1;
+      const auto eq = entry.find(L'=', 1);  // skip drive-letter entries like =C:=...
+      if (eq != std::wstring::npos) {
+        env_map[entry.substr(0, eq)] = entry.substr(eq + 1);
+      }
+    }
+    FreeEnvironmentStringsW(env_block);
+  }
+  env_map[L"TERM"] = L"xterm-256color";
+  env_map[L"COLORTERM"] = L"truecolor";
+  env_map[L"WT_SESSION"] = Utf8ToWide(session_id.empty() ? "crossdesk-pty" : session_id);
+  std::vector<wchar_t> out;
+  for (const auto& [k, v] : env_map) {
+    out.insert(out.end(), k.begin(), k.end());
+    out.push_back(L'=');
+    out.insert(out.end(), v.begin(), v.end());
+    out.push_back(L'\0');
+  }
+  out.push_back(L'\0');
+  return out;
 }
 
 ResolvedWinShell ResolveWindowsShellSpec(std::string_view spec) {
@@ -308,9 +357,13 @@ std::string FindPosixExecutable(std::string_view name) {
     return (access(s.c_str(), X_OK) == 0) ? s : std::string{};
   }
   const char* path_env = std::getenv("PATH");
-  std::string search_paths = path_env ? path_env : "";
-  if (!search_paths.empty()) search_paths += ":";
-  search_paths += "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+  // Prefer user-installed Homebrew / local shells over ancient system /bin versions.
+  std::string search_paths = "/opt/homebrew/bin:/usr/local/bin";
+  if (path_env && path_env[0] != '\0') {
+    search_paths += ":";
+    search_paths += path_env;
+  }
+  search_paths += ":/usr/bin:/bin";
   std::size_t start = 0;
   while (start <= search_paths.size()) {
     const auto sep = search_paths.find(':', start);
@@ -437,13 +490,24 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
       !ssh_term::TrimShellSpec(req.shell).empty() ? req.shell : host_default_shell;
   ResolvedWinShell resolved = ResolveWindowsShellSpec(effective_spec);
   std::wstring cwd_w = Utf8ToWide(req.cwd);
+  std::string initial_cwd = req.cwd;
+  if (cwd_w.empty()) {
+    wchar_t profile_buf[MAX_PATH];
+    DWORD plen = GetEnvironmentVariableW(L"USERPROFILE", profile_buf, MAX_PATH);
+    if (plen > 0 && plen < MAX_PATH) {
+      cwd_w.assign(profile_buf, plen);
+      initial_cwd = WideToUtf8(cwd_w);
+    }
+  }
+  std::vector<wchar_t> env_block = BuildWindowsConPtyEnvBlock(session.summary.term_id);
 
   auto launch_process = [&](const std::wstring& cmdline) -> BOOL {
     std::vector<wchar_t> cmd_mut(cmdline.begin(), cmdline.end());
     cmd_mut.push_back(L'\0');
     return CreateProcessW(
         nullptr, cmd_mut.data(), nullptr, nullptr, FALSE,
-        EXTENDED_STARTUPINFO_PRESENT, nullptr,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+        env_block.empty() ? nullptr : env_block.data(),
         cwd_w.empty() ? nullptr : cwd_w.c_str(),
         &si.StartupInfo, &pi);
   };
@@ -470,6 +534,7 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
   session.proc_handle = pi.hProcess;
   session.pid = pi.dwProcessId;
   session.summary.shell = resolved.label;
+  session.summary.cwd = initial_cwd;
   session.summary.title = req.custom_title.empty() ? session.summary.shell : req.custom_title;
   session.summary.state = "running";
   session.alive.store(true);
@@ -486,6 +551,29 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
     if (home && home[0] != '\0') cwd = home;
   }
 
+  // Pre-build argv and child environment BEFORE forkpty() so the forked child
+  // performs zero heap allocations (async-signal-safe in a multithreaded host).
+  std::string argv0 = shell_path;
+  const auto pre_slash = argv0.find_last_of('/');
+  if (pre_slash != std::string::npos) argv0 = argv0.substr(pre_slash + 1);
+  if (resolved.use_login_argv0) argv0 = "-" + argv0;
+
+  std::vector<char*> argv_ptrs;
+  argv_ptrs.reserve(resolved.args.size() + 2);
+  argv_ptrs.push_back(const_cast<char*>(argv0.c_str()));
+  for (const auto& a : resolved.args) {
+    argv_ptrs.push_back(const_cast<char*>(a.c_str()));
+  }
+  argv_ptrs.push_back(nullptr);
+
+  const char* cur_lang = std::getenv("LANG");
+  const char* cur_lc_ctype = std::getenv("LC_CTYPE");
+  const bool need_lang = (!cur_lang || cur_lang[0] == '\0');
+  const bool need_lc_ctype = (!cur_lc_ctype || cur_lc_ctype[0] == '\0');
+  const char* cwd_cstr = cwd.empty() ? nullptr : cwd.c_str();
+  const char* shell_cstr = shell_path.c_str();
+  const long max_fd = std::clamp<long>(sysconf(_SC_OPEN_MAX), 64, 4096);
+
   struct winsize ws{};
   ws.ws_col = cols;
   ws.ws_row = rows;
@@ -496,32 +584,29 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
     return false;
   }
   if (pid == 0) {
-    // Child process inside fresh PTY session.
+    // Child process inside fresh PTY session: avoid C++ heap allocations.
+    for (int fd = 3; fd < static_cast<int>(max_fd); ++fd) {
+      close(fd);
+    }
     setenv("TERM", "xterm-256color", 1);
     setenv("COLORTERM", "truecolor", 1);
-    if (!cwd.empty()) {
-      (void)chdir(cwd.c_str());
+    if (need_lang) setenv("LANG", "en_US.UTF-8", 1);
+#if defined(__APPLE__)
+    if (need_lc_ctype) setenv("LC_CTYPE", "UTF-8", 1);
+#else
+    if (need_lc_ctype) setenv("LC_CTYPE", "en_US.UTF-8", 1);
+#endif
+    if (cwd_cstr) {
+      (void)chdir(cwd_cstr);
     }
-    std::string argv0 = shell_path;
-    const auto slash = argv0.find_last_of('/');
-    if (slash != std::string::npos) argv0 = argv0.substr(slash + 1);
-    if (resolved.use_login_argv0) argv0 = "-" + argv0;
-
-    std::vector<char*> argv_ptrs;
-    argv_ptrs.reserve(resolved.args.size() + 2);
-    argv_ptrs.push_back(const_cast<char*>(argv0.c_str()));
-    for (const auto& a : resolved.args) {
-      argv_ptrs.push_back(const_cast<char*>(a.c_str()));
-    }
-    argv_ptrs.push_back(nullptr);
-
-    execv(shell_path.c_str(), argv_ptrs.data());
+    execv(shell_cstr, argv_ptrs.data());
     execlp("/bin/sh", "-sh", static_cast<char*>(nullptr));
     _exit(127);
   }
 
   int flags = fcntl(master_fd, F_GETFL, 0);
   if (flags >= 0) fcntl(master_fd, F_SETFL, flags | O_NONBLOCK);
+  fcntl(master_fd, F_SETFD, FD_CLOEXEC);
 
   session.master_fd = master_fd;
   session.child_pid = pid;
@@ -736,6 +821,7 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
 
   std::shared_ptr<PtySession> session;
   terminal_wire::OpenAck ack;
+  ack.request_id = req->request_id;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     std::size_t active = 0;
@@ -780,14 +866,15 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
     return;
   }
 
-  // Wire OSC clipboard & title updates from the host-side VT mirror.
-  // vt->Feed() is only ever invoked while holding session->io_mutex inside
-  // ReaderLoop, so these callbacks mutate session state directly without
-  // re-locking io_mutex and capture a non-owning raw pointer to avoid a
-  // shared_ptr reference cycle (session -> vt -> callback -> session).
+  // Wire OSC clipboard, dynamic title, CWD (OSC 7), and host-side DSR replies
+  // (answers ConPTY ESC[6n] when detached so Windows PowerShell never stalls).
   PtySession* raw_session = session.get();
   session->vt->SetCallbacks(
-      nullptr,
+      [raw_session](std::string_view reply) {
+        if (!reply.empty()) {
+          raw_session->WriteInput(reply.data(), reply.size());
+        }
+      },
       [raw_session](std::string_view clip) {
         if (!clip.empty()) {
           raw_session->pending_osc_clips.emplace_back(clip.data(), clip.size());
@@ -795,10 +882,15 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
       },
       [raw_session](std::string_view new_title) {
         if (!new_title.empty()) {
-          raw_session->summary.title.assign(new_title.data(), new_title.size());
+          raw_session->summary.dynamic_title.assign(new_title.data(), new_title.size());
         }
       },
       nullptr);
+  session->vt->SetCwdCallback([raw_session](std::string_view new_cwd) {
+    if (!new_cwd.empty()) {
+      raw_session->summary.cwd.assign(new_cwd.data(), new_cwd.size());
+    }
+  });
 
   terminal_wire::Frame resp;
   resp.opcode = terminal_wire::Opcode::OpenAck;
@@ -837,13 +929,23 @@ void HostPtyManager::HandleAttachReq(const std::string& viewer_id,
 
   {
     std::lock_guard<std::mutex> lock(session->io_mutex);
+    // Reconcile PTY geometry when re-attaching with explicit cols×rows and no
+    // other viewer is actively using a different size.
+    if (req->cols >= 4 && req->rows >= 2 &&
+        (session->viewers.empty() ||
+         (session->viewers.size() == 1 && session->viewers.count(viewer_id) == 1))) {
+      if (req->cols != session->summary.cols || req->rows != session->summary.rows) {
+        session->ResizePty(req->cols, req->rows);
+      }
+    }
     ack.ok = true;
     ack.summary = session->summary;
     ack.summary.stream_offset = session->total_written;
 
     // Dual-track zero-garble hydration:
     // 1. Fast delta replay if client's known_offset is still inside the 256 KiB ring.
-    // 2. Full VT ANSI snapshot reconstruction otherwise (new device / heavy burst).
+    // 2. Full VT ANSI snapshot reconstruction otherwise (bounded strictly under kMaxTerminalFrameBytes).
+    constexpr std::size_t kSafeHydrateCap = kMaxTerminalFrameBytes - 8192;
     if (req->known_offset > 0 && req->known_offset >= session->ring_base_offset &&
         req->known_offset <= session->total_written) {
       ack.hydrate_mode = "delta";
@@ -855,7 +957,21 @@ void HostPtyManager::HandleAttachReq(const std::string& viewer_id,
       }
     } else {
       ack.hydrate_mode = "vt_snapshot";
-      ack.data = session->vt ? session->vt->SerializeAnsiSnapshot(120) : std::string{};
+      if (session->vt) {
+        ack.data = session->vt->SerializeAnsiSnapshot(500);
+        if (ack.data.size() > kSafeHydrateCap) {
+          ack.data = session->vt->SerializeAnsiSnapshot(200);
+        }
+        if (ack.data.size() > kSafeHydrateCap) {
+          ack.data = session->vt->SerializeAnsiSnapshot(60);
+        }
+        if (ack.data.size() > kSafeHydrateCap) {
+          ack.data = session->vt->SerializeAnsiSnapshot(0);
+        }
+        if (ack.data.size() > kSafeHydrateCap) {
+          ack.data.resize(kSafeHydrateCap);
+        }
+      }
     }
 
     ViewerAttachment att;
@@ -1009,14 +1125,21 @@ void HostPtyManager::FlushViewerOutputLocked(PtySession& session, ViewerAttachme
     if (in_flight >= att.window_bytes) break;
 
     if (att.sent_offset < session.ring_base_offset) {
-      // Viewer fell behind the 256 KiB ring; resync with a fresh VT snapshot.
-      const std::string snap = session.vt ? session.vt->SerializeAnsiSnapshot(80) : std::string{};
+      // Viewer fell behind the 256 KiB ring; resync with a bounded VT snapshot
+      // and advance acked_offset so in_flight does not permanently deadlock the stream.
+      constexpr std::size_t kSafeSnapCap = kMaxTerminalFrameBytes - 8192;
+      std::string snap = session.vt ? session.vt->SerializeAnsiSnapshot(60) : std::string{};
+      if (snap.size() > kSafeSnapCap && session.vt) {
+        snap = session.vt->SerializeAnsiSnapshot(0);
+      }
+      if (snap.size() > kSafeSnapCap) snap.resize(kSafeSnapCap);
       att.sent_offset = session.total_written;
+      att.acked_offset = session.total_written;
       terminal_wire::Frame f;
       f.opcode = terminal_wire::Opcode::DataOut;
       f.term_num = session.summary.term_num;
       f.stream_offset = att.sent_offset;
-      f.payload = snap;
+      f.payload = std::move(snap);
       out_frames.push_back(PendingFrame{att.viewer_id, std::move(f)});
       break;
     }
@@ -1053,9 +1176,12 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
 #if defined(_WIN32)
     DWORD bytes_read = 0;
     if (!ReadFile(session->out_read, buf, sizeof(buf), &bytes_read, nullptr) || bytes_read == 0) {
-      DWORD code = 0;
-      if (GetExitCodeProcess(session->proc_handle, &code)) {
-        exit_code = static_cast<int32_t>(code);
+      if (session->proc_handle != INVALID_HANDLE_VALUE) {
+        WaitForSingleObject(session->proc_handle, 500);
+        DWORD code = 0;
+        if (GetExitCodeProcess(session->proc_handle, &code) && code != STILL_ACTIVE) {
+          exit_code = static_cast<int32_t>(code);
+        }
       }
       break;
     }
@@ -1068,27 +1194,38 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
     if (pr == 0) {
       int status = 0;
       if (session->child_pid > 0 && waitpid(session->child_pid, &status, WNOHANG) == session->child_pid) {
-        if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
-        else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
+        if (WIFEXITED(status)) {
+          exit_code = WEXITSTATUS(status);
+        } else if (WIFSIGNALED(status)) {
+          exit_code = 128 + WTERMSIG(status);
+          exit_reason = "Terminated by signal " + std::to_string(WTERMSIG(status));
+        }
         session->child_pid = -1;
-        break;
+        // Drain any remaining buffered output in master_fd before exiting.
+        n = read(session->master_fd, buf, sizeof(buf));
+        if (n <= 0) break;
+      } else {
+        continue;
       }
-      continue;
-    }
-    if (pr < 0) {
+    } else if (pr < 0) {
       if (errno == EINTR) continue;
       break;
-    }
-    n = read(session->master_fd, buf, sizeof(buf));
-    if (n <= 0) {
-      if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-      int status = 0;
-      if (session->child_pid > 0 && waitpid(session->child_pid, &status, 0) == session->child_pid) {
-        if (WIFEXITED(status)) exit_code = WEXITSTATUS(status);
-        else if (WIFSIGNALED(status)) exit_code = 128 + WTERMSIG(status);
-        session->child_pid = -1;
+    } else {
+      n = read(session->master_fd, buf, sizeof(buf));
+      if (n <= 0) {
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+        int status = 0;
+        if (session->child_pid > 0 && waitpid(session->child_pid, &status, 0) == session->child_pid) {
+          if (WIFEXITED(status)) {
+            exit_code = WEXITSTATUS(status);
+          } else if (WIFSIGNALED(status)) {
+            exit_code = 128 + WTERMSIG(status);
+            exit_reason = "Terminated by signal " + std::to_string(WTERMSIG(status));
+          }
+          session->child_pid = -1;
+        }
+        break;
       }
-      break;
     }
 #else
     break;

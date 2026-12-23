@@ -666,6 +666,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
     private var pendingCaptures: [String: UUID] = [:]
+    private let thumbnailCache = NSCache<NSString, UIImage>()
+    private var thumbnailMissingFiles = Set<String>()
     @Published private(set) var recentConnectionPresence: [String: Bool] = [:]
     @Published private(set) var deviceOfflineAlertVisible = false
     @Published private(set) var connectionFailureMessage: String?
@@ -907,6 +909,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         thumbnailGeneration = UUID()
         shouldCaptureThumbnail = false
         pendingCaptures.removeAll()
+        thumbnailCache.removeAllObjects()
+        thumbnailMissingFiles.removeAll()
         ConnectionHistory.clearThumbnailReferences()
         recentConnections = history.load()
         thumbnailCleanupInProgress = true
@@ -1026,6 +1030,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         terminalOnlyProbeTask?.cancel()
         terminalOnlyProbeTask = nil
         sessionVisible = true
+        privacyClock = ProcessInfo.processInfo.systemUptime
         if !hasVideoFrame { scheduleVideoRecovery() }
         pictureInPicture.beginSession()
         if videoSettings.requestID == 0 { updateVideoSettings() }
@@ -1484,7 +1489,19 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
               fileName == history.thumbnailName(for: connection.id) else {
             return nil
         }
-        return UIImage(contentsOfFile: RecentConnectionStore.thumbnailURL(fileName: fileName).path)
+        let key = fileName as NSString
+        if let cached = thumbnailCache.object(forKey: key) {
+            return cached
+        }
+        if thumbnailMissingFiles.contains(fileName) {
+            return nil
+        }
+        guard let loaded = UIImage(contentsOfFile: RecentConnectionStore.thumbnailURL(fileName: fileName).path) else {
+            thumbnailMissingFiles.insert(fileName)
+            return nil
+        }
+        thumbnailCache.setObject(loaded, forKey: key)
+        return loaded
     }
 
     func isRecentConnectionOnline(_ connection: RecentConnection) -> Bool {
@@ -1543,7 +1560,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                 updated.removeValue(forKey: identifier)
                 presenceUpdatedAt.removeValue(forKey: identifier)
             }
+            if recentConnectionPresence != updated {
             recentConnectionPresence = updated
+        }
         }
         if lastPresenceRefreshAt.map({ $0.duration(to: now) >= Self.presenceRefreshInterval }) ?? true {
             refreshRecentConnectionPresence()
@@ -1714,7 +1733,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         UserDefaults.standard.removeObject(forKey: history.microphoneKey(for: connection.id))
         pendingCaptures.removeValue(forKey: history.account(for: connection.id))
         if activeRemoteID == connection.id { shouldCaptureThumbnail = false }
-        RecentConnectionStore.removeThumbnail(named: history.thumbnailName(for: connection.id))
+        let thumbName = history.thumbnailName(for: connection.id)
+        thumbnailCache.removeObject(forKey: thumbName as NSString)
+        thumbnailMissingFiles.remove(thumbName)
+        RecentConnectionStore.removeThumbnail(named: thumbName)
         refreshRecentConnectionPresence()
     }
 
@@ -1771,7 +1793,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard let index = recentConnections.firstIndex(where: {
             $0.remoteID == activeRemoteID
         }) else { return }
-        recentConnections[index].updateHostInfo(name: trimmed, platform: remotePlatform)
+        var updated = recentConnections[index]
+        updated.updateHostInfo(name: trimmed, platform: remotePlatform)
+        guard updated != recentConnections[index] else { return }
+        recentConnections[index] = updated
         history.save(recentConnections)
     }
 
@@ -1787,6 +1812,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             guard let self, self.pendingCaptures[account] == token else { return }
             self.pendingCaptures.removeValue(forKey: account)
             guard let name, self.savesConnectionThumbnails else { return }
+            self.thumbnailCache.removeObject(forKey: name as NSString)
+            self.thumbnailMissingFiles.remove(name)
             var records = scope.load()
             guard let index = records.firstIndex(where: { $0.id == identifier }) else { return }
             records[index].thumbnailFileName = name
@@ -2175,7 +2202,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func startPrivacyMonitoring() {
         guard privacyTimer == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
+            guard let self, self.sessionVisible else { return }
+            let terminalOpen = MainActor.assumeIsolated { UuTerminalController.shared.isPresented }
+            guard !terminalOpen else { return }
             self.privacyClock = ProcessInfo.processInfo.systemUptime
             self.privacyScreen.tick(at: self.privacyClock)
         }
@@ -2196,6 +2225,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceivePrivacyStatus data: Data) {
         guard isConnected || isConnecting else { return }
+        // Privacy status is only displayed on the remote desktop screen.
+        // Skip periodic 1Hz status publishes when headless (terminalOnly) or covered by full-screen terminal!
+        let terminalOpen = Thread.isMainThread ? MainActor.assumeIsolated { UuTerminalController.shared.isPresented } : false
+        guard sessionVisible, !terminalOpen else { return }
         privacyClock = ProcessInfo.processInfo.systemUptime
         privacyScreen.receive(data, at: privacyClock)
     }
@@ -2487,7 +2520,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             updated[remoteID] = online.boolValue
             presenceUpdatedAt[remoteID] = now
         }
-        recentConnectionPresence = updated
+        if recentConnectionPresence != updated {
+            recentConnectionPresence = updated
+        }
 
         guard let pendingRemoteID = pendingPresenceRemoteID,
               let online = presence[pendingRemoteID]?.boolValue else {
@@ -2508,6 +2543,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    height: Int,
                    captureUptime: TimeInterval) {
         guard hasNetworkConsent, isConnected else { return }
+        // In headless terminal-only P2P mode, skip 60fps RemoteVideoFrame publishing so
+        // no unnecessary SwiftUI/video work runs while the user is in the terminal.
+        if terminalOnly && !sessionVisible {
+            captureRecentThumbnailIfNeeded(pixelBuffer)
+            return
+        }
         if videoWasBackgrounded {
             // Feed PiP directly, without publishing background SwiftUI updates.
             if pictureInPicture.display(pixelBuffer) {
@@ -2539,15 +2580,20 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    supportsRelativeMouse: Bool, supportsPreciseWheel: Bool, supportsNativeTouch: Bool,
                    supportsNativePen: Bool, supportsMicrophone: Bool, lockOnDisconnect: NSNumber?,
                    otherControllersConnected: Bool) {
-        self.lockOnDisconnect = lockOnDisconnect?.boolValue
-        self.otherControllersConnected = otherControllersConnected
-        self.supportsMicrophone = supportsMicrophone
+        let nextLock = lockOnDisconnect?.boolValue
+        if self.lockOnDisconnect != nextLock { self.lockOnDisconnect = nextLock }
+        if self.otherControllersConnected != otherControllersConnected {
+            self.otherControllersConnected = otherControllersConnected
+        }
+        if self.supportsMicrophone != supportsMicrophone {
+            self.supportsMicrophone = supportsMicrophone
+        }
         if !supportsMicrophone && microphoneRequest != 0 { stopMicrophone() }
-        self.supportsNativePen = supportsNativePen
-        self.supportsNativeTouch = supportsNativeTouch
-        self.supportsRelativeMouse = supportsRelativeMouse
-        self.supportsPreciseWheel = supportsPreciseWheel
-        self.supportsTextInput = supportsTextInput
+        if self.supportsNativePen != supportsNativePen { self.supportsNativePen = supportsNativePen }
+        if self.supportsNativeTouch != supportsNativeTouch { self.supportsNativeTouch = supportsNativeTouch }
+        if self.supportsRelativeMouse != supportsRelativeMouse { self.supportsRelativeMouse = supportsRelativeMouse }
+        if self.supportsPreciseWheel != supportsPreciseWheel { self.supportsPreciseWheel = supportsPreciseWheel }
+        if self.supportsTextInput != supportsTextInput { self.supportsTextInput = supportsTextInput }
         let previouslySupported = videoSettings.supported
         videoSettings.setSupported(supportsVideoSettings, highFrameRate: supportsHighFrameRate)
         if !supportsVideoSettings {
@@ -2560,12 +2606,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         remoteHostInfoReceived = true
         // The initial audio request can precede host admission.
         updateAudioPlayback()
-        remoteAppVersion = appVersion
-        remotePlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
+        if remoteAppVersion != appVersion { remoteAppVersion = appVersion }
+        let nextPlatform = RemoteHostPlatform(rawValue: platform) ?? .unknown
+        if remotePlatform != nextPlatform { remotePlatform = nextPlatform }
         restoreMicrophoneIfReady()
         reloadKeyboardMapping()
-        self.prefersImeKeys = remotePlatform == .windows ||
+        let nextPrefersIme = remotePlatform == .windows ||
             (remotePlatform == .macos && (prefersImeKeys?.boolValue ?? true))
+        if self.prefersImeKeys != nextPrefersIme { self.prefersImeKeys = nextPrefersIme }
         checkRemoteVersionIfNeeded()
         updateActiveConnectionHostInfo(hostName)
         let names = remoteDisplayNames.enumerated().map { index, displayName in
@@ -2594,22 +2642,26 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    visualOffsetX: Float,
                    visualOffsetY: Float,
                    display displayIndex: Int) {
+        // Remote cursor state is only rendered by the desktop session viewport.
+        // Never trigger SwiftUI objectWillChange storms behind full-screen terminal or headless P2P mode!
+        let terminalOpen = Thread.isMainThread ? MainActor.assumeIsolated { UuTerminalController.shared.isPresented } : false
+        guard sessionVisible, !terminalOpen else { return }
         if remoteCursorShape != shape { remoteCursorShape = shape }
         if remoteCursorBitmap?.image !== bitmap {
             remoteCursorBitmap = bitmap.map { RemoteCursorBitmap(image: $0, hotspot: hotspot) }
         }
-        remoteCursorVisualOffset = CGPoint(x: CGFloat(visualOffsetX),
-                                           y: CGFloat(visualOffsetY))
+        let nextOffset = CGPoint(x: CGFloat(visualOffsetX), y: CGFloat(visualOffsetY))
+        if remoteCursorVisualOffset != nextOffset {
+            remoteCursorVisualOffset = nextOffset
+        }
         if positionUpdate {
-            if positionValid, displayIndex == selectedDisplay {
-                remoteCursorPosition = CGPoint(
-                    x: CGFloat(min(max(x, 0), 1)),
-                    y: CGFloat(min(max(y, 0), 1))
-                )
-            } else {
-                remoteCursorPosition = nil
+            let nextPosition: CGPoint? = (positionValid && displayIndex == selectedDisplay)
+                ? CGPoint(x: CGFloat(min(max(x, 0), 1)), y: CGFloat(min(max(y, 0), 1)))
+                : nil
+            if remoteCursorPosition != nextPosition {
+                remoteCursorPosition = nextPosition
+                remoteCursorPositionRevision &+= 1
             }
-            remoteCursorPositionRevision &+= 1
         }
     }
 
@@ -2628,12 +2680,18 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func rtcBridge(_ bridge: CrossDeskRTCBridge,
                    didReceiveExtendedHostCapabilities supportsFileBrowser: Bool,
                    preciseWheel supportsPreciseWheel: Bool) {
-        self.supportsFileBrowser = supportsFileBrowser
-        self.supportsPreciseWheel = supportsPreciseWheel
+        if self.supportsFileBrowser != supportsFileBrowser {
+            self.supportsFileBrowser = supportsFileBrowser
+        }
+        if self.supportsPreciseWheel != supportsPreciseWheel {
+            self.supportsPreciseWheel = supportsPreciseWheel
+        }
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveRemoteTerminalSupported supported: Bool) {
-        self.supportsRemoteTerminal = supported
+        if self.supportsRemoteTerminal != supported {
+            self.supportsRemoteTerminal = supported
+        }
         guard terminalOnly, isConnected, !terminalOnlyDelivered else { return }
         terminalOnlyProbeTask?.cancel()
         terminalOnlyProbeTask = nil
@@ -2681,7 +2739,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveServiceAvailable available: Bool,
                    interactiveStage stage: String) {
         guard hasNetworkConsent, isConnecting || isConnected else { return }
-        remoteServiceAvailable = available
+        if remoteServiceAvailable != available {
+            remoteServiceAvailable = available
+        }
+        let terminalOpen = Thread.isMainThread ? MainActor.assumeIsolated { UuTerminalController.shared.isPresented } : false
+        guard sessionVisible, !terminalOpen else { return }
         privacyScreen.setInteractiveStage(stage)
     }
 

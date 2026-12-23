@@ -58,6 +58,7 @@ json SummaryToJson(const SessionSummary& s) {
       {"term_id", s.term_id},
       {"term_num", s.term_num},
       {"title", s.title},
+      {"dynamic_title", s.dynamic_title},
       {"cwd", s.cwd},
       {"shell", s.shell},
       {"cols", s.cols},
@@ -77,6 +78,7 @@ SessionSummary SummaryFromJson(const json& j) {
   s.term_id = j.value("term_id", std::string{});
   s.term_num = static_cast<uint16_t>(j.value("term_num", 0));
   s.title = j.value("title", std::string{});
+  s.dynamic_title = j.value("dynamic_title", std::string{});
   s.cwd = j.value("cwd", std::string{});
   s.shell = j.value("shell", std::string{});
   s.cols = ClampDim(static_cast<uint16_t>(j.value("cols", 80)), 80);
@@ -134,6 +136,7 @@ std::optional<Frame> DecodeFrame(const char* data, std::size_t size) {
 
 std::string EncodeOpenRequest(const OpenRequest& req) {
   return json{
+      {"request_id", req.request_id},
       {"custom_title", req.custom_title},
       {"shell", req.shell},
       {"cwd", req.cwd},
@@ -148,6 +151,7 @@ std::optional<OpenRequest> DecodeOpenRequest(std::string_view payload) {
     const auto j = json::parse(payload.begin(), payload.end());
     if (!j.is_object()) return std::nullopt;
     OpenRequest r;
+    r.request_id = j.value("request_id", uint32_t{0});
     r.custom_title = j.value("custom_title", std::string{});
     r.shell = j.value("shell", std::string{});
     r.cwd = j.value("cwd", std::string{});
@@ -162,6 +166,7 @@ std::optional<OpenRequest> DecodeOpenRequest(std::string_view payload) {
 
 std::string EncodeOpenAck(const OpenAck& ack) {
   return json{
+      {"request_id", ack.request_id},
       {"ok", ack.ok},
       {"error", ack.error},
       {"summary", SummaryToJson(ack.summary)},
@@ -173,6 +178,7 @@ std::optional<OpenAck> DecodeOpenAck(std::string_view payload) {
     const auto j = json::parse(payload.begin(), payload.end());
     if (!j.is_object()) return std::nullopt;
     OpenAck ack;
+    ack.request_id = j.value("request_id", uint32_t{0});
     ack.ok = j.value("ok", false);
     ack.error = j.value("error", std::string{});
     if (j.contains("summary") && j["summary"].is_object()) {
@@ -189,6 +195,8 @@ std::string EncodeAttachRequest(const AttachRequest& req) {
       {"term_id", req.term_id},
       {"known_offset", req.known_offset},
       {"window_bytes", req.window_bytes},
+      {"cols", req.cols},
+      {"rows", req.rows},
   }.dump();
 }
 
@@ -200,6 +208,8 @@ std::optional<AttachRequest> DecodeAttachRequest(std::string_view payload) {
     req.term_id = j.value("term_id", std::string{});
     req.known_offset = j.value("known_offset", uint64_t{0});
     req.window_bytes = j.value("window_bytes", static_cast<uint32_t>(kTerminalWindowBytes));
+    req.cols = static_cast<uint16_t>(j.value("cols", 0));
+    req.rows = static_cast<uint16_t>(j.value("rows", 0));
     return req;
   } catch (...) {
     return std::nullopt;

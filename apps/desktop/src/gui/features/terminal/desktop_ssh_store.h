@@ -18,11 +18,12 @@ struct DesktopSshHost {
   uint16_t port = 22;
   std::string username = "root";
   ssh_term::SshAuthKind auth_kind = ssh_term::SshAuthKind::Password;
+  std::string private_key_path;  // Optional ~/.ssh/id_* path (e.g. from ~/.ssh/config)
   std::string linked_device_id;  // Non-empty when bound as SSH terminal channel for a CrossDesk device
   bool prefer_ssh = false;
   bool auto_fallback = true;
   std::string pinned_fingerprint_sha256;
-  std::string preferred_shell;  // Empty = inherit global default shell
+  std::string preferred_shell;  // Empty = inherit global default SSH shell
   std::string startup_command;
   std::string jump_host_id;
   bool favorite = false;
@@ -42,7 +43,14 @@ struct DesktopSnippet {
   bool builtin = false;
 };
 
-// Persists SSH host metadata & snippets under config_dir/ssh_hosts.json.
+struct TerminalUiPrefs {
+  bool canvas_light = false;
+  int font_size_px = 14;
+  int window_width = 1080;
+  int window_height = 700;
+};
+
+// Persists SSH host metadata, snippets, and terminal UI prefs under config_dir/ssh_hosts.json.
 // All secrets (passwords, private key PEMs, passphrases) are stored exclusively
 // in the OS encrypted credential_store (Keychain / Windows CredMan+DPAPI / Linux libsecret).
 class DesktopSshStore {
@@ -52,8 +60,12 @@ class DesktopSshStore {
   void Reload();
   void Save();
 
+  TerminalUiPrefs UiPrefs() const { return prefs_; }
+  void SaveUiPrefs(const TerminalUiPrefs& prefs);
+
   std::vector<DesktopSshHost> StandaloneHosts() const;
   std::optional<DesktopSshHost> FindById(const std::string& id) const;
+  std::optional<DesktopSshHost> FindByEndpoint(const std::string& host, uint16_t port) const;
   std::optional<DesktopSshHost> FindFallbackForDevice(const std::string& device_id) const;
 
   void UpsertHost(const DesktopSshHost& record,
@@ -62,6 +74,9 @@ class DesktopSshStore {
                   const std::optional<std::string>& passphrase);
   void DeleteHost(const std::string& id);
   void PinFingerprint(const std::string& id, const std::string& sha256);
+
+  // Imports non-duplicate entries from ~/.ssh/config using SSH Agent / IdentityFile.
+  int ImportFromOpenSshConfig();
 
   std::string LoadSecret(const std::string& host_id, const std::string& kind) const;
   void SaveSecret(const std::string& host_id, const std::string& kind,
@@ -79,6 +94,8 @@ class DesktopSshStore {
   std::vector<DesktopSnippet> AllSnippets() const;
   void AddCustomSnippet(const std::string& title, const std::string& command,
                         bool auto_enter = true);
+  void UpdateCustomSnippet(const std::string& id, const std::string& title,
+                           const std::string& command, bool auto_enter);
   void DeleteCustomSnippet(const std::string& id);
 
  private:
@@ -88,6 +105,7 @@ class DesktopSshStore {
   std::filesystem::path file_path_;
   std::vector<DesktopSshHost> hosts_;
   std::vector<DesktopSnippet> custom_snippets_;
+  TerminalUiPrefs prefs_;
 };
 
 }  // namespace crossdesk::terminal_ui

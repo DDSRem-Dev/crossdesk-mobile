@@ -24,6 +24,7 @@ typedef struct CdTermGridHeader {
   int32_t scrollback_lines;
   int32_t scroll_offset;
   uint64_t revision;
+  int32_t mouse_mode;
 } CdTermGridHeader;
 
 typedef struct CdTermPackedCell {
@@ -57,6 +58,8 @@ void cd_term_set_callbacks(CdTermHandle* h, void* user,
 // expectedFingerprint, acceptFingerprint, startupCommand, cols, rows, jumpHops[], portForwards[]).
 int32_t cd_term_open_ssh_json(CdTermHandle* h, const char* title, const char* config_json);
 int cd_term_reconnect_ssh(CdTermHandle* h, int32_t tab_id, const char* accept_fingerprint);
+int cd_term_submit_auth_challenge_json(CdTermHandle* h, int32_t tab_id, const char* answers_json);
+int cd_term_cancel_auth_challenge(CdTermHandle* h, int32_t tab_id);
 
 // Track B: Zero-SSH P2P terminal
 int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
@@ -79,12 +82,19 @@ void cd_term_paste_text(CdTermHandle* h, int32_t tab_id, const char* utf8);
 void cd_term_send_signal(CdTermHandle* h, int32_t tab_id, int32_t signal_code);
 void cd_term_resize(CdTermHandle* h, int32_t tab_id, int32_t cols, int32_t rows);
 void cd_term_clear(CdTermHandle* h, int32_t tab_id);
+int cd_term_send_mouse_event(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
+                             int32_t button, int pressed, uint32_t mods);
+int cd_term_send_focus(CdTermHandle* h, int32_t tab_id, int focused);
 
 // High-speed packed grid copy: writes header + (rows*cols) CdTermPackedCell into caller buffer.
 // Pass cells_out=NULL to query required cell count. Returns cell count written, or 0 if tab missing.
 int32_t cd_term_copy_packed_grid(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
                                  CdTermGridHeader* header_out,
                                  CdTermPackedCell* cells_out, int32_t max_cells);
+int32_t cd_term_copy_packed_grid_ex(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
+                                    int light_theme,
+                                    CdTermGridHeader* header_out,
+                                    CdTermPackedCell* cells_out, int32_t max_cells);
 char* cd_term_extract_text(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
                            int32_t start_row, int32_t start_col,
                            int32_t end_row, int32_t end_col);
@@ -100,6 +110,13 @@ char* cd_term_sftp_download_json(CdTermHandle* h, int32_t tab_id,
                                  const char* remote_path, const char* local_path);
 char* cd_term_sftp_upload_json(CdTermHandle* h, int32_t tab_id,
                                const char* local_path, const char* remote_path);
+int32_t cd_term_sftp_begin_transfer(CdTermHandle* h);
+char* cd_term_sftp_download_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
+                                         const char* remote_path, const char* local_path);
+char* cd_term_sftp_upload_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
+                                       const char* local_path, const char* remote_path);
+char* cd_term_sftp_transfer_progress_json(CdTermHandle* h, int32_t transfer_id);
+int cd_term_sftp_cancel_transfer(CdTermHandle* h, int32_t transfer_id);
 char* cd_term_sftp_mkdir_json(CdTermHandle* h, int32_t tab_id, const char* remote_path);
 char* cd_term_sftp_rename_json(CdTermHandle* h, int32_t tab_id,
                                const char* old_path, const char* new_path);

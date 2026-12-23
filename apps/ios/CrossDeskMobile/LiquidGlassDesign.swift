@@ -187,6 +187,13 @@ enum LGColors {
         light: UIColor(red: 0.988, green: 0.994, blue: 1.000, alpha: 0.96)
     )
     static let insetCardSolid = Color(uiColor: insetCardSolidUI)
+    /// 100% opaque Glacier Mist row fill for SwiftUI Lists with swipeActions so UIKit never
+    /// alpha-blends destructive swipe pills through translucent cells.
+    static let sheetRowOpaqueUI = dynamicUI(
+        dark: UIColor(red: 0.067, green: 0.114, blue: 0.184, alpha: 1.0),    // #111D2F
+        light: UIColor(red: 0.992, green: 0.996, blue: 1.000, alpha: 1.0)   // #FDFEFF
+    )
+    static let sheetRowOpaque = Color(uiColor: sheetRowOpaqueUI)
     static let drawerInsetCard = dynamic(
         dark: UIColor(red: 0.035, green: 0.075, blue: 0.133, alpha: 0.48),
         light: UIColor.white.withAlphaComponent(0.76)
@@ -368,7 +375,76 @@ enum LGAuroraPreset {
     }
 }
 
-// MARK: - Layer 1 + 2: Full-Bleed Glacier Mist Micro-Aurora Backdrop
+// MARK: - Layer 1 + 2: Full-Bleed Glacier Mist Micro-Aurora Backdrop (Zero-CPU Cached Texture)
+
+private enum LGAuroraTextureCache {
+    private static var cache: [String: UIImage] = [:]
+
+    static func image(preset: LGAuroraPreset, isDark: Bool, reduceTransparency: Bool) -> UIImage {
+        let key = "\(preset)-\(isDark)-\(reduceTransparency)"
+        if let existing = cache[key] { return existing }
+
+        let size = CGSize(width: 256, height: 512)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let rendered = renderer.image { rendererCtx in
+            let ctx = rendererCtx.cgContext
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let rect = CGRect(origin: .zero, size: size)
+
+            let baseColors: [CGColor] = isDark
+                ? [
+                    UIColor(red: 0.027, green: 0.051, blue: 0.090, alpha: 1.0).cgColor,
+                    UIColor(red: 0.024, green: 0.039, blue: 0.071, alpha: 1.0).cgColor,
+                    UIColor(red: 0.035, green: 0.067, blue: 0.118, alpha: 1.0).cgColor
+                ]
+                : [
+                    UIColor(red: 0.969, green: 0.984, blue: 1.000, alpha: 1.0).cgColor,
+                    UIColor(red: 0.933, green: 0.961, blue: 0.984, alpha: 1.0).cgColor,
+                    UIColor(red: 0.902, green: 0.941, blue: 0.976, alpha: 1.0).cgColor
+                ]
+            if let grad = CGGradient(colorsSpace: colorSpace, colors: baseColors as CFArray, locations: [0, 0.5, 1]) {
+                ctx.drawLinearGradient(
+                    grad,
+                    start: CGPoint(x: size.width * 0.5, y: 0),
+                    end: CGPoint(x: size.width * 0.5, y: size.height),
+                    options: []
+                )
+            }
+
+            guard !reduceTransparency else { return }
+            let extent = max(size.width, size.height)
+
+            func drawBloom(color: UIColor, alpha0: CGFloat, alpha1: CGFloat?, cx: CGFloat, cy: CGFloat, endR: CGFloat) {
+                let colors: [CGColor]
+                let locs: [CGFloat]
+                if let a1 = alpha1 {
+                    colors = [color.withAlphaComponent(alpha0).cgColor,
+                              color.withAlphaComponent(a1).cgColor,
+                              color.withAlphaComponent(0).cgColor]
+                    locs = [0, 0.45, 1]
+                } else {
+                    colors = [color.withAlphaComponent(alpha0).cgColor,
+                              color.withAlphaComponent(0).cgColor]
+                    locs = [0, 1]
+                }
+                guard let grad = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: locs) else { return }
+                let center = CGPoint(x: size.width * cx, y: size.height * cy)
+                ctx.drawRadialGradient(grad, startCenter: center, startRadius: 4, endCenter: center, endRadius: endR, options: [.drawsAfterEndLocation])
+            }
+
+            drawBloom(color: UIColor(preset.stop0), alpha0: isDark ? 0.30 : 0.20, alpha1: isDark ? 0.09 : 0.06, cx: 0.14, cy: 0.06, endR: extent * 0.72)
+            drawBloom(color: UIColor(preset.stop1), alpha0: isDark ? 0.22 : 0.17, alpha1: isDark ? 0.06 : 0.045, cx: 0.88, cy: 0.16, endR: extent * 0.62)
+            drawBloom(color: UIColor(preset.stop2), alpha0: isDark ? 0.20 : 0.13, alpha1: isDark ? 0.05 : 0.03, cx: 0.48, cy: 0.92, endR: extent * 0.66)
+            drawBloom(color: UIColor(preset.radialAccent), alpha0: isDark ? 0.18 : 0.13, alpha1: nil, cx: 0.50, cy: -0.02, endR: size.width * 0.78)
+            _ = rect
+        }
+        cache[key] = rendered
+        return rendered
+    }
+}
 
 struct LGAuroraBackground: View {
     let preset: LGAuroraPreset
@@ -377,71 +453,12 @@ struct LGAuroraBackground: View {
 
     var body: some View {
         let isDark = (colorScheme == .dark)
-        ZStack {
-            LinearGradient(
-                colors: isDark
-                    ? [
-                        Color(red: 0.027, green: 0.051, blue: 0.090), // #070D17
-                        Color(red: 0.024, green: 0.039, blue: 0.071), // #060A12
-                        Color(red: 0.035, green: 0.067, blue: 0.118)  // #09111E
-                    ]
-                    : [
-                        Color(red: 0.969, green: 0.984, blue: 1.000), // #F7FBFF
-                        Color(red: 0.933, green: 0.961, blue: 0.984), // #EEF5FB
-                        Color(red: 0.902, green: 0.941, blue: 0.976)  // #E6F0F9
-                    ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            if !reduceTransparency {
-                GeometryReader { proxy in
-                    let size = max(proxy.size.width, proxy.size.height)
-                    ZStack {
-                        // Top-left Glacier Sky bloom
-                        RadialGradient(
-                            colors: [
-                                preset.stop0.opacity(isDark ? 0.30 : 0.20),
-                                preset.stop0.opacity(isDark ? 0.09 : 0.06),
-                                .clear
-                            ],
-                            center: UnitPoint(x: 0.14, y: 0.06),
-                            startRadius: 12,
-                            endRadius: size * 0.72
-                        )
-                        // Top-right Aurora Mint bloom
-                        RadialGradient(
-                            colors: [
-                                preset.stop1.opacity(isDark ? 0.22 : 0.17),
-                                preset.stop1.opacity(isDark ? 0.06 : 0.045),
-                                .clear
-                            ],
-                            center: UnitPoint(x: 0.88, y: 0.16),
-                            startRadius: 12,
-                            endRadius: size * 0.62
-                        )
-                        // Lower alpine depth mist
-                        RadialGradient(
-                            colors: [
-                                preset.stop2.opacity(isDark ? 0.20 : 0.13),
-                                preset.stop2.opacity(isDark ? 0.05 : 0.03),
-                                .clear
-                            ],
-                            center: UnitPoint(x: 0.48, y: 0.92),
-                            startRadius: 14,
-                            endRadius: size * 0.66
-                        )
-                        // Upper zenith catchlight behind floating header
-                        RadialGradient(
-                            colors: [preset.radialAccent.opacity(isDark ? 0.18 : 0.13), .clear],
-                            center: UnitPoint(x: 0.50, y: -0.02),
-                            startRadius: 8,
-                            endRadius: max(proxy.size.width * 0.72, 300)
-                        )
-                    }
-                }
-            }
-        }
+        Image(uiImage: LGAuroraTextureCache.image(
+            preset: preset,
+            isDark: isDark,
+            reduceTransparency: reduceTransparency
+        ))
+        .resizable()
         .ignoresSafeArea()
         .allowsHitTesting(false)
     }
@@ -1104,6 +1121,8 @@ struct LGStatusPill: View {
     }
 }
 
+/// Lightweight Layer-3 micro status badge (flat tinted capsule — NEVER live `.glassEffect()`,
+/// keeping scrolling Lists, swipeActions, and device cards locked at 120fps on iOS 26+).
 struct LGMicroBadge: View {
     let text: String
     var active: Bool = true
@@ -1122,23 +1141,14 @@ struct LGMicroBadge: View {
             .frame(height: LGControlHeight.xs)
             .background {
                 if active {
-                    if reduceTransparency {
-                        shape.fill(accent.opacity(isDark ? 0.85 : 0.16))
-                    } else if #available(iOS 26.0, *) {
-                        let tint = isDark
-                            ? (accent == LGColors.emerald ? LGColors.emeraldGlassTint : accent.opacity(0.32))
-                            : accent.opacity(0.14)
-                        Color.clear.glassEffect(.regular.tint(tint), in: shape)
-                    } else {
-                        shape.fill(accent.opacity(isDark ? 0.30 : 0.14))
-                    }
+                    shape.fill(accent.opacity(reduceTransparency ? (isDark ? 0.85 : 0.18) : (isDark ? 0.24 : 0.13)))
                 } else {
                     shape.fill(LGColors.chipSurface)
                 }
             }
             .overlay {
                 shape.strokeBorder(
-                    active ? accent.opacity(isDark ? 0.52 : 0.38) : LGColors.cardSubtleStroke,
+                    active ? accent.opacity(isDark ? 0.48 : 0.34) : LGColors.cardSubtleStroke,
                     lineWidth: 0.5
                 )
             }

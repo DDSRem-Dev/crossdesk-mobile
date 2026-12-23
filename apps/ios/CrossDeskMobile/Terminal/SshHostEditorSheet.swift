@@ -2,8 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Unified Glacier Mist SSH Host & Per-Device SSH Fallback Editor.
-/// Supports smart `ssh -p 2222 user@host` paste parsing, Keychain secrets, PEM file import,
-/// multi-hop ProxyJump, Local `-L` Port Forwarding rules, TOFU fingerprint pinning, and live Test Connection.
+/// Supports smart `ssh -p 2222 user@host` paste parsing with inline feedback, Keychain secrets
+/// (never wiping inactive auth credentials), PEM file import, collapsible Advanced/Port-Forwarding
+/// sections, TOFU fingerprint pinning, and live Test Connection.
 struct SshHostEditorSheet: View {
     let existing: SshHostRecord?
     let linkedDeviceID: String?
@@ -15,6 +16,7 @@ struct SshHostEditorSheet: View {
 
     @State private var recordId: String
     @State private var quickParseInput = ""
+    @State private var quickParseError: String? = nil
     @State private var name: String
     @State private var host: String
     @State private var portText: String
@@ -24,6 +26,7 @@ struct SshHostEditorSheet: View {
     @State private var passwordVisible = false
     @State private var privateKeyPem: String
     @State private var passphrase: String
+    @State private var passphraseVisible = false
     @State private var jumpHostId: String
     @State private var shellSelection: String
     @State private var customShellCommand: String
@@ -33,16 +36,20 @@ struct SshHostEditorSheet: View {
     @State private var pinnedFingerprint: String
     @State private var portForwards: [SshPortForwardConfig]
 
+    @State private var advancedExpanded: Bool
+    @State private var forwardsExpanded: Bool
     @State private var importingKeyFile = false
     @State private var newRuleLabel = ""
-    @State private var newLocalPort = "1455"
+    @State private var newLocalPort = ""
     @State private var newRemoteHost = "127.0.0.1"
-    @State private var newRemotePort = "1455"
+    @State private var newRemotePort = ""
 
     @State private var testing = false
     @State private var testStatusMessage: String?
     @State private var testSucceeded: Bool?
     @State private var pendingTestPrompt: SshHostKeyPromptModel?
+    @State private var confirmDelete = false
+    @State private var vaultErrorMessage: String? = nil
 
     init(existing: SshHostRecord? = nil,
          linkedDeviceID: String? = nil,
@@ -78,6 +85,10 @@ struct SshHostEditorSheet: View {
         _autoFallback = State(initialValue: existing?.autoFallback ?? true)
         _pinnedFingerprint = State(initialValue: existing?.pinnedFingerprintSha256 ?? "")
         _portForwards = State(initialValue: existing?.portForwards ?? [])
+
+        let hasAdvanced = !existingShell.isEmpty || !(existing?.jumpHostId ?? "").isEmpty || !(existing?.startupCommand ?? "").isEmpty
+        _advancedExpanded = State(initialValue: hasAdvanced)
+        _forwardsExpanded = State(initialValue: !(existing?.portForwards.isEmpty ?? true))
     }
 
     private var availableJumpHosts: [SshHostRecord] {
@@ -103,6 +114,42 @@ struct SshHostEditorSheet: View {
             : NSLocalizedString("编辑 SSH 主机", comment: "")
     }
 
+    private enum TerminalRoutePolicy: Int, CaseIterable, Identifiable {
+        case p2pAutoFallback = 0
+        case p2pOnly = 1
+        case preferSsh = 2
+        var id: Int { rawValue }
+        var title: String {
+            switch self {
+            case .p2pAutoFallback: return "优先 P2P"
+            case .p2pOnly: return "仅 P2P"
+            case .preferSsh: return "优先 SSH"
+            }
+        }
+    }
+
+    private var routePolicyBinding: Binding<TerminalRoutePolicy> {
+        Binding(
+            get: {
+                if preferSsh { return .preferSsh }
+                return autoFallback ? .p2pAutoFallback : .p2pOnly
+            },
+            set: { policy in
+                switch policy {
+                case .p2pAutoFallback:
+                    preferSsh = false
+                    autoFallback = true
+                case .p2pOnly:
+                    preferSsh = false
+                    autoFallback = false
+                case .preferSsh:
+                    preferSsh = true
+                    autoFallback = true
+                }
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -119,19 +166,19 @@ struct SshHostEditorSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        Toggle("优先走 SSH 通道（原生带 SFTP / 端口转发）", isOn: $preferSsh)
-                            .tint(LGColors.cyan)
-                        if !preferSsh {
-                            Toggle("P2P 免 SSH 不可达时自动回退至 SSH", isOn: $autoFallback)
-                                .tint(LGColors.blue)
+                        Picker("终端通道策略", selection: routePolicyBinding) {
+                            ForEach(TerminalRoutePolicy.allCases) { policy in
+                                Text(policy.title).tag(policy)
+                            }
                         }
+                        .pickerStyle(.segmented)
                     } footer: {
-                        Text("默认优先走 CrossDesk 免 SSH 持久化 P2P 终端；开启「优先走 SSH」后点击终端将直连此 SSH 通道。")
+                        Text("「优先 P2P」会在免 SSH 终端不可达时自动回退至此 SSH 通道；「优先 SSH」将直接连接此 SSH 通道（原生带 SFTP 与端口转发）。")
                     }
-                    .listRowBackground(MobileTheme.surface)
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
 
-                // Smart target paste helper
+                // Smart target paste helper with inline feedback right here
                 Section {
                     HStack(spacing: 8) {
                         TextField("粘贴 ssh -p 2222 user@host 自动解析", text: $quickParseInput)
@@ -145,10 +192,15 @@ struct SshHostEditorSheet: View {
                         .controlSize(.small)
                         .disabled(quickParseInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+                    if let quickParseError {
+                        Text(quickParseError)
+                            .font(.caption)
+                            .foregroundStyle(LGColors.coral)
+                    }
                 } header: {
                     Text("快速解析")
                 }
-                .listRowBackground(MobileTheme.surface)
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 // Core host connection fields
                 Section("连接信息") {
@@ -172,7 +224,7 @@ struct SshHostEditorSheet: View {
                         .autocorrectionDisabled()
                         .font(LGFonts.mono(14))
                 }
-                .listRowBackground(MobileTheme.surface)
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 // Authentication (Secrets persisted in Keychain only)
                 Section {
@@ -209,16 +261,29 @@ struct SshHostEditorSheet: View {
                                         .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.7)
                                 )
                         }
-                        SecureField("私钥口令（未加密可留空）", text: $passphrase)
+                        HStack {
+                            Group {
+                                if passphraseVisible {
+                                    TextField("私钥口令（未加密可留空）", text: $passphrase)
+                                } else {
+                                    SecureField("私钥口令（未加密可留空）", text: $passphrase)
+                                }
+                            }
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            Button { passphraseVisible.toggle() } label: {
+                                Image(systemName: passphraseVisible ? "eye.slash" : "eye")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     } else {
                         HStack {
                             Group {
                                 if passwordVisible {
-                                    TextField("SSH 密码", text: $password)
+                                    TextField(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码", text: $password)
                                 } else {
-                                    SecureField("SSH 密码", text: $password)
+                                    SecureField(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码", text: $password)
                                 }
                             }
                             .textInputAutocapitalization(.never)
@@ -233,103 +298,99 @@ struct SshHostEditorSheet: View {
                 } header: {
                     Text("身份凭据（Keychain 硬件级加密存储）")
                 }
-                .listRowBackground(MobileTheme.surface)
+                .listRowBackground(MobileTheme.opaqueSurface)
 
-                // ProxyJump, Default Shell & Startup command
-                Section("高级路由与启动命令") {
-                    Picker("默认 Shell", selection: $shellSelection) {
-                        Text("跟随全局设置（\(store.defaultShellDisplayTitle)）").tag("")
-                        ForEach(TerminalShellPreset.allCases) { preset in
-                            Text(preset.title).tag(preset.rawValue)
+                // Collapsible Advanced Settings (ProxyJump, Shell, Startup Command)
+                Section {
+                    DisclosureGroup("高级路由与默认 Shell", isExpanded: $advancedExpanded) {
+                        Picker("默认 Shell", selection: $shellSelection) {
+                            Text("跟随全局设置（\(store.defaultShellDisplayTitle)）").tag("")
+                            ForEach(TerminalShellPreset.allCases) { preset in
+                                Text(preset.title).tag(preset.rawValue)
+                            }
                         }
-                    }
-                    if shellSelection == TerminalShellPreset.custom.rawValue {
-                        TextField("自定义 Shell（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）", text: $customShellCommand)
+                        if shellSelection == TerminalShellPreset.custom.rawValue {
+                            TextField("自定义 Shell（如 pwsh -NoProfile）", text: $customShellCommand)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(LGFonts.mono(13))
+                        }
+                        if !availableJumpHosts.isEmpty {
+                            Picker("跳板机 (ProxyJump)", selection: $jumpHostId) {
+                                Text("直连（不使用跳板机）").tag("")
+                                ForEach(availableJumpHosts) { hop in
+                                    Text("\(hop.displayName) (\(hop.endpointSummary))").tag(hop.id)
+                                }
+                            }
+                        }
+                        TextField("连接后自动执行命令（如 tmux attach）", text: $startupCommand)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .font(LGFonts.mono(13))
                     }
-                    if !availableJumpHosts.isEmpty {
-                        Picker("跳板机 (ProxyJump)", selection: $jumpHostId) {
-                            Text("直连（不使用跳板机）").tag("")
-                            ForEach(availableJumpHosts) { hop in
-                                Text("\(hop.displayName) (\(hop.endpointSummary))").tag(hop.id)
-                            }
-                        }
-                    }
-                    TextField("连接后自动执行命令（如 tmux attach）", text: $startupCommand)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(LGFonts.mono(13))
-                }
-                .listRowBackground(MobileTheme.surface)
 
-                // Local (-L) Port Forwarding rules
-                Section {
-                    ForEach(portForwards) { rule in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                if !rule.label.isEmpty {
-                                    Text(rule.label).font(LGFonts.headline(13))
+                    DisclosureGroup("本地端口转发 (-L) · \(portForwards.count) 条", isExpanded: $forwardsExpanded) {
+                        ForEach(portForwards) { rule in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    if !rule.label.isEmpty {
+                                        Text(rule.label).font(LGFonts.headline(13))
+                                    }
+                                    Text("-L \(rule.summary)")
+                                        .font(LGFonts.mono(12))
+                                        .foregroundStyle(.secondary)
                                 }
-                                Text("-L \(rule.summary)")
-                                    .font(LGFonts.mono(12))
-                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    portForwards.removeAll { $0.id == rule.id }
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                        .foregroundStyle(LGColors.coral)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            Spacer()
-                            Button(role: .destructive) {
-                                portForwards.removeAll { $0.id == rule.id }
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .foregroundStyle(LGColors.coral)
-                            }
-                            .buttonStyle(.plain)
                         }
-                    }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            TextField("本地端口", text: $newLocalPort)
-                                .keyboardType(.numberPad)
-                                .font(LGFonts.mono(12.5))
-                                .frame(width: 74)
-                            Text("→").foregroundStyle(.secondary)
-                            TextField("远端主机", text: $newRemoteHost)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(LGFonts.mono(12.5))
-                            Text(":").foregroundStyle(.secondary)
-                            TextField("端口", text: $newRemotePort)
-                                .keyboardType(.numberPad)
-                                .font(LGFonts.mono(12.5))
-                                .frame(width: 64)
-                        }
-                        HStack(spacing: 8) {
-                            TextField("标签（可选）", text: $newRuleLabel)
-                                .font(.caption)
-                            Button("添加规则") {
-                                addPortForwardRule()
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                TextField("1455", text: $newLocalPort)
+                                    .keyboardType(.numberPad)
+                                    .font(LGFonts.mono(12.5))
+                                    .frame(width: 74)
+                                Text("→").foregroundStyle(.secondary)
+                                TextField("远端主机", text: $newRemoteHost)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .font(LGFonts.mono(12.5))
+                                Text(":").foregroundStyle(.secondary)
+                                TextField("1455", text: $newRemotePort)
+                                    .keyboardType(.numberPad)
+                                    .font(LGFonts.mono(12.5))
+                                    .frame(width: 64)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            Button("OAuth 1455") {
-                                portForwards.append(SshPortForwardConfig(
-                                    label: "AI CLI OAuth 回调",
-                                    localHost: "127.0.0.1",
-                                    localPort: 1455,
-                                    remoteHost: "127.0.0.1",
-                                    remotePort: 1455,
-                                    autoStart: true
-                                ))
+                            HStack(spacing: 8) {
+                                TextField("标签（可选）", text: $newRuleLabel)
+                                    .font(.caption)
+                                Button("添加规则") { addPortForwardRule() }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                Button("OAuth 1455") {
+                                    portForwards.append(SshPortForwardConfig(
+                                        label: "AI CLI OAuth 回调",
+                                        localHost: "127.0.0.1",
+                                        localPort: 1455,
+                                        remoteHost: "127.0.0.1",
+                                        remotePort: 1455,
+                                        autoStart: true
+                                    ))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
                     }
-                } header: {
-                    Text("本地端口转发 (-L)")
                 }
-                .listRowBackground(MobileTheme.surface)
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 // TOFU Host Key fingerprint
                 if !pinnedFingerprint.isEmpty {
@@ -342,7 +403,7 @@ struct SshHostEditorSheet: View {
                             pinnedFingerprint = ""
                         }
                     }
-                    .listRowBackground(MobileTheme.surface)
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
 
                 // Live Connection Test
@@ -398,17 +459,16 @@ struct SshHostEditorSheet: View {
                         .padding(.vertical, 4)
                     }
                 }
-                .listRowBackground(MobileTheme.surface)
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 if existing != nil {
                     Section {
                         Button("删除此 SSH 配置", role: .destructive) {
-                            store.deleteHost(recordId)
-                            dismiss()
+                            confirmDelete = true
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .listRowBackground(MobileTheme.surface)
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -433,16 +493,33 @@ struct SshHostEditorSheet: View {
                     }
                 }
             }
+            .alert("确认删除此 SSH 主机？", isPresented: $confirmDelete) {
+                Button("取消", role: .cancel) {}
+                Button("删除", role: .destructive) {
+                    store.deleteHost(recordId)
+                    dismiss()
+                }
+            } message: {
+                Text("将同时移除 Keychain 中保存的密码与私钥凭据，此操作不可撤销。")
+            }
+            .alert("凭据保存异常", isPresented: Binding(
+                get: { vaultErrorMessage != nil },
+                set: { if !$0 { vaultErrorMessage = nil } }
+            )) {
+                Button("知道了") { vaultErrorMessage = nil }
+            } message: {
+                Text(vaultErrorMessage ?? "")
+            }
         }
     }
 
     private func applyQuickParse(_ raw: String) {
+        quickParseError = nil
         let json = UuSshBridge.parseQuickTargetJSON(raw)
         guard let data = json.data(using: .utf8),
               let parsed = try? JSONDecoder().decode(ParsedSshTarget.self, from: data),
               parsed.ok else {
-            testSucceeded = false
-            testStatusMessage = "无法解析，请使用 user@host:port 或 ssh -p 22 user@host 格式"
+            quickParseError = "无法解析，请使用 user@host:port 或 ssh -p 22 user@host 格式"
             return
         }
         if let h = parsed.host, !h.isEmpty { host = h }
@@ -468,6 +545,8 @@ struct SshHostEditorSheet: View {
             autoStart: true
         ))
         newRuleLabel = ""
+        newLocalPort = ""
+        newRemotePort = ""
     }
 
     private var resolvedEditorShell: String {
@@ -546,12 +625,17 @@ struct SshHostEditorSheet: View {
 
     private func saveAndClose() {
         let record = buildDraftRecord()
-        store.upsertHost(
+        // Never wipe previously stored secrets for the inactive auth method when switching!
+        let ok = store.upsertHost(
             record,
-            password: authKind != .privateKey ? password : "",
-            privateKeyPem: authKind == .privateKey ? privateKeyPem : "",
-            passphrase: authKind == .privateKey ? passphrase : ""
+            password: authKind != .privateKey ? password : nil,
+            privateKeyPem: authKind == .privateKey ? privateKeyPem : nil,
+            passphrase: authKind == .privateKey ? passphrase : nil
         )
+        if !ok {
+            vaultErrorMessage = "主机信息已保存，但 Keychain 写入认证凭据失败，请检查设备解锁状态后重试。"
+            return
+        }
         onSaved?(record)
         dismiss()
     }

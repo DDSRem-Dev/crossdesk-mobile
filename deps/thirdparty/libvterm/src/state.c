@@ -1062,6 +1062,14 @@ static int on_csi(const char *leader, const long args[], int argcount, const cha
     switch(CSI_ARG(args[0])) {
     case CSI_ARG_MISSING:
     case 0:
+      if(state->pos.row == 0 && state->pos.col == 0) {
+        rect.start_row = 0; rect.end_row = state->rows;
+        rect.start_col = 0; rect.end_col = state->cols;
+        for(int row = rect.start_row; row < rect.end_row; row++)
+          set_lineinfo(state, row, FORCE, DWL_OFF, DHL_OFF);
+        erase(state, rect, selective);
+        break;
+      }
       rect.start_row = state->pos.row; rect.end_row = state->pos.row + 1;
       rect.start_col = state->pos.col; rect.end_col = state->cols;
       if(rect.end_col > rect.start_col)

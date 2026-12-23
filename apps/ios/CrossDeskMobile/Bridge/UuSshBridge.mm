@@ -12,6 +12,7 @@
 @property(nonatomic, readwrite) BOOL bracketedPaste;
 @property(nonatomic, readwrite) NSInteger scrollbackLines;
 @property(nonatomic, readwrite) NSInteger scrollOffset;
+@property(nonatomic, readwrite) NSInteger mouseMode;
 @property(nonatomic, readwrite) uint64_t revision;
 @property(nonatomic, readwrite) NSData *cellsData;
 @end
@@ -124,6 +125,14 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
   return cd_term_reconnect_ssh(_handle, tabId, fingerprint ? fingerprint.UTF8String : "") != 0;
 }
 
+- (BOOL)submitAuthChallengeJSON:(NSString *)answersJSON forTab:(int32_t)tabId {
+  return cd_term_submit_auth_challenge_json(_handle, tabId, answersJSON.UTF8String) != 0;
+}
+
+- (BOOL)cancelAuthChallengeForTab:(int32_t)tabId {
+  return cd_term_cancel_auth_challenge(_handle, tabId) != 0;
+}
+
 - (int32_t)openP2pTabWithTitle:(NSString *)title
                          shell:(NSString *)shell
                            cwd:(NSString *)cwd
@@ -200,13 +209,33 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
   cd_term_clear(_handle, tabId);
 }
 
+- (BOOL)sendMouseEventForTab:(int32_t)tabId
+                         row:(int32_t)row
+                         col:(int32_t)col
+                      button:(int32_t)button
+                     pressed:(BOOL)pressed
+                        mods:(uint32_t)mods {
+  return cd_term_send_mouse_event(_handle, tabId, row, col, button, pressed ? 1 : 0, mods) != 0;
+}
+
+- (BOOL)sendFocus:(BOOL)focused forTab:(int32_t)tabId {
+  return cd_term_send_focus(_handle, tabId, focused ? 1 : 0) != 0;
+}
+
 - (nullable UuTermGridSnapshot *)snapshotGridForTab:(int32_t)tabId scrollOffset:(int32_t)scrollOffset {
+  return [self snapshotGridForTab:tabId scrollOffset:scrollOffset lightTheme:NO];
+}
+
+- (nullable UuTermGridSnapshot *)snapshotGridForTab:(int32_t)tabId
+                                       scrollOffset:(int32_t)scrollOffset
+                                         lightTheme:(BOOL)lightTheme {
   CdTermGridHeader hdr{};
-  const int32_t needed = cd_term_copy_packed_grid(_handle, tabId, scrollOffset, &hdr, NULL, 0);
+  const int32_t needed = cd_term_copy_packed_grid_ex(_handle, tabId, scrollOffset,
+                                                     lightTheme ? 1 : 0, &hdr, NULL, 0);
   if (needed <= 0) return nil;
   NSMutableData *buf = [NSMutableData dataWithLength:static_cast<NSUInteger>(needed) * sizeof(CdTermPackedCell)];
-  const int32_t written = cd_term_copy_packed_grid(
-      _handle, tabId, scrollOffset, &hdr,
+  const int32_t written = cd_term_copy_packed_grid_ex(
+      _handle, tabId, scrollOffset, lightTheme ? 1 : 0, &hdr,
       static_cast<CdTermPackedCell *>(buf.mutableBytes), needed);
   if (written <= 0) return nil;
   UuTermGridSnapshot *snap = [[UuTermGridSnapshot alloc] init];
@@ -220,6 +249,7 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
   snap.bracketedPaste = hdr.bracketed_paste != 0;
   snap.scrollbackLines = hdr.scrollback_lines;
   snap.scrollOffset = hdr.scroll_offset;
+  snap.mouseMode = hdr.mouse_mode;
   snap.revision = hdr.revision;
   snap.cellsData = buf;
   return snap;
@@ -257,6 +287,34 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
 
 - (NSString *)sftpUploadLocal:(NSString *)localPath toRemote:(NSString *)remotePath forTab:(int32_t)tabId {
   return ConsumeCString(cd_term_sftp_upload_json(_handle, tabId, localPath.UTF8String, remotePath.UTF8String));
+}
+
+- (int32_t)sftpBeginTransfer {
+  return cd_term_sftp_begin_transfer(_handle);
+}
+
+- (NSString *)sftpDownloadTracked:(int32_t)transferId
+                           remote:(NSString *)remotePath
+                          toLocal:(NSString *)localPath
+                           forTab:(int32_t)tabId {
+  return ConsumeCString(cd_term_sftp_download_tracked_json(
+      _handle, tabId, transferId, remotePath.UTF8String, localPath.UTF8String));
+}
+
+- (NSString *)sftpUploadTracked:(int32_t)transferId
+                          local:(NSString *)localPath
+                       toRemote:(NSString *)remotePath
+                         forTab:(int32_t)tabId {
+  return ConsumeCString(cd_term_sftp_upload_tracked_json(
+      _handle, tabId, transferId, localPath.UTF8String, remotePath.UTF8String));
+}
+
+- (NSString *)sftpTransferProgressJSON:(int32_t)transferId {
+  return ConsumeCString(cd_term_sftp_transfer_progress_json(_handle, transferId));
+}
+
+- (BOOL)sftpCancelTransfer:(int32_t)transferId {
+  return cd_term_sftp_cancel_transfer(_handle, transferId) != 0;
 }
 
 - (NSString *)sftpMkdir:(NSString *)remotePath forTab:(int32_t)tabId {

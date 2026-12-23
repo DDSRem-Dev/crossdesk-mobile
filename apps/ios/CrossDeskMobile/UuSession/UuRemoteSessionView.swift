@@ -35,6 +35,7 @@ struct UuRemoteSessionView: View {
                     // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pencil, Local Cursor & Virtual Mouse
                     let imeProxyOpen = controller.keyboardPanelVisible && controller.keyboardTabIndex == 0
                     let canCaptureHwKb = session.isConnected && !session.viewOnly && scenePhase == .active
+                        && !UuTerminalController.shared.isPresented
                         && !imeProxyOpen && !controller.controlCenterVisible
                         && vkModalMode == .none && !fileTransferOpen && !onboardingOpen
                         && !controller.shortcutEditorOpen && !manualClipboardOpen && !disconnectConfirmOpen
@@ -376,6 +377,9 @@ struct UuRemoteSessionView: View {
         } else if !term.tabs.isEmpty {
             term.isPresented = true
         } else {
+            if session.viewOnly {
+                controller.showToast("仅观看模式暂不支持免 SSH 终端，请配置 SSH 通道或关闭仅观看")
+            }
             sshFallbackEditorOpen = true
         }
     }

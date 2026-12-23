@@ -2,33 +2,35 @@ package cn.crossdesk.mobile;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.method.HideReturnsTransformationMethod;
 import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Glacier Mist modal editor for standalone SSH hosts and per-device SSH fallback configurations.
- * Supports smart `ssh -p 2222 user@host` paste parsing, AndroidKeyStore-backed secrets,
- * multi-hop ProxyJump, Local `-L` Port Forwarding rules, TOFU fingerprint pinning, and live Test Connection.
+ * Edge-to-edge targetSdk 36 insets, GlassDialog pickers (zero white native Spinners),
+ * password/passphrase eye toggles, top-visible inline validation, TOFU reset, and delete confirmation.
  */
 final class SshHostEditorDialog {
 
@@ -36,6 +38,8 @@ final class SshHostEditorDialog {
         void onSaved(SshHostStore.HostRecord record);
         default void onDeleted(String hostId) {}
     }
+
+    private static final ExecutorService IO_POOL = Executors.newFixedThreadPool(2);
 
     private final Activity activity;
     private final SshHostStore store;
@@ -50,10 +54,12 @@ final class SshHostEditorDialog {
     private String authKind;
     private String jumpHostId;
     private String pinnedFingerprint;
-    private int selectedShellIndex = 0; // 0 = inherit global, 1..10 = presets, 11 = custom
+    private int selectedShellIndex = 0; // 0 = inherit global, 1..N = presets, N+1 = custom
     private EditText customShellField;
     private boolean preferSsh;
     private boolean autoFallback;
+    private boolean showPassword = false;
+    private boolean showPassphrase = false;
     private final List<SshHostStore.PortForwardRule> portForwards = new ArrayList<>();
 
     SshHostEditorDialog(Activity activity, SshHostStore.HostRecord existing,
@@ -85,11 +91,26 @@ final class SshHostEditorDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
 
+        // Edge-to-edge insets for Android 15/16 (targetSdk 36)
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets sys = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout()
+                        | WindowInsets.Type.ime());
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                return WindowInsets.CONSUMED;
+            } else {
+                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                return insets.consumeSystemWindowInsets();
+            }
+        });
+
         // Top Navigation Bar
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(14), dp(12), dp(14), dp(12));
+        bar.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         TextView cancelBtn = LiquidGlass.secondaryButton(activity, "取消", true, () -> dialog.dismiss());
         bar.addView(cancelBtn, new LinearLayout.LayoutParams(-2, dp(36)));
@@ -107,11 +128,19 @@ final class SshHostEditorDialog {
         bar.addView(saveBtn, new LinearLayout.LayoutParams(-2, dp(36)));
         root.addView(bar);
 
+        // Always-visible top error / status banner so validation errors are never hidden offscreen
+        TextView topBanner = new TextView(activity);
+        topBanner.setTextColor(LiquidGlass.ACCENT_CORAL);
+        topBanner.setTextSize(12.5f);
+        topBanner.setPadding(dp(16), dp(6), dp(16), dp(6));
+        topBanner.setVisibility(View.GONE);
+        root.addView(topBanner, new LinearLayout.LayoutParams(-1, -2));
+
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(16), dp(6), dp(16), dp(28));
+        form.setPadding(dp(16), dp(4), dp(16), dp(28));
         scroll.addView(form);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -124,40 +153,37 @@ final class SshHostEditorDialog {
             LiquidGlass.applyMono(devLbl, 12.5f, false);
             card.addView(devLbl);
 
-            LinearLayout prefRow = new LinearLayout(activity);
-            prefRow.setOrientation(LinearLayout.HORIZONTAL);
-            prefRow.setGravity(Gravity.CENTER_VERTICAL);
-            prefRow.setPadding(0, dp(10), 0, 0);
-            TextView prefTxt = new TextView(activity);
-            prefTxt.setText("优先走 SSH 通道（带 SFTP / 端口转发）");
-            prefTxt.setTextColor(LiquidGlass.INK_PRIMARY);
-            prefTxt.setTextSize(13.5f);
-            prefRow.addView(prefTxt, new LinearLayout.LayoutParams(0, -2, 1));
-            LiquidGlass.GlassSwitch prefSw = new LiquidGlass.GlassSwitch(activity);
-            prefSw.setChecked(preferSsh, false, false);
-            prefRow.addView(prefSw);
-            card.addView(prefRow);
+            TextView policyLbl = new TextView(activity);
+            policyLbl.setText("终端通道策略");
+            policyLbl.setTextColor(LiquidGlass.INK_SECONDARY);
+            policyLbl.setTextSize(12f);
+            policyLbl.setPadding(0, dp(10), 0, dp(6));
+            card.addView(policyLbl);
 
-            LinearLayout fbRow = new LinearLayout(activity);
-            fbRow.setOrientation(LinearLayout.HORIZONTAL);
-            fbRow.setGravity(Gravity.CENTER_VERTICAL);
-            fbRow.setPadding(0, dp(10), 0, 0);
-            TextView fbTxt = new TextView(activity);
-            fbTxt.setText("P2P 免 SSH 不可达时自动回退至 SSH");
-            fbTxt.setTextColor(LiquidGlass.INK_PRIMARY);
-            fbTxt.setTextSize(13.5f);
-            fbRow.addView(fbTxt, new LinearLayout.LayoutParams(0, -2, 1));
-            LiquidGlass.GlassSwitch fbSw = new LiquidGlass.GlassSwitch(activity);
-            fbSw.setChecked(autoFallback, false, false);
-            fbSw.setOnCheckedChangeListener((sw, checked) -> autoFallback = checked);
-            fbRow.addView(fbSw);
-            fbRow.setVisibility(preferSsh ? View.GONE : View.VISIBLE);
-            card.addView(fbRow);
+            int initialPolicy = preferSsh ? 2 : (autoFallback ? 0 : 1);
+            SegmentedControl policySeg = new SegmentedControl(
+                    new MobileUi(activity),
+                    new String[]{"优先 P2P", "仅 P2P", "优先 SSH"},
+                    initialPolicy, true, idx -> {
+                        if (idx == 0) {
+                            preferSsh = false;
+                            autoFallback = true;
+                        } else if (idx == 1) {
+                            preferSsh = false;
+                            autoFallback = false;
+                        } else {
+                            preferSsh = true;
+                            autoFallback = true;
+                        }
+                    });
+            card.addView(policySeg, new LinearLayout.LayoutParams(-1, -2));
 
-            prefSw.setOnCheckedChangeListener((sw, checked) -> {
-                preferSsh = checked;
-                fbRow.setVisibility(checked ? View.GONE : View.VISIBLE);
-            });
+            TextView policyHint = new TextView(activity);
+            policyHint.setText("「优先 P2P」会在免 SSH 不可达时自动回退至此 SSH 通道；「优先 SSH」将直接连接此 SSH（带 SFTP / 端口转发）。");
+            policyHint.setTextColor(LiquidGlass.INK_TERTIARY);
+            policyHint.setTextSize(11.5f);
+            policyHint.setPadding(0, dp(6), 0, 0);
+            card.addView(policyHint);
         }
 
         // Quick parse card
@@ -206,11 +232,16 @@ final class SshHostEditorDialog {
                     if (p > 0) portField.setText(String.valueOf(p));
                     if (nameField.getText().toString().trim().isEmpty() && !h.isEmpty()) nameField.setText(h);
                     parseInput.setText("");
+                    topBanner.setVisibility(View.GONE);
+                    Toast.makeText(activity, "已自动填充主机信息", Toast.LENGTH_SHORT).show();
+                } else {
+                    topBanner.setText("无法解析，请使用 user@host:port 或 ssh -p 22 user@host 格式");
+                    topBanner.setVisibility(View.VISIBLE);
                 }
             } catch (Exception ignored) {}
         });
 
-        // Authentication
+        // Authentication (with password & passphrase visibility toggles)
         LinearLayout authCard = sectionCard(form, "身份凭据（AndroidKeyStore 硬件加密）");
         int authIdx = "private_key".equals(authKind) ? 1 : ("keyboard_interactive".equals(authKind) ? 2 : 0);
         LinearLayout passwordBox = new LinearLayout(activity);
@@ -225,13 +256,15 @@ final class SshHostEditorDialog {
         });
         authCard.addView(authSeg, new LinearLayout.LayoutParams(-1, -2));
 
-        EditText pwdField = inputField("SSH 登录密码", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, false);
+        EditText pwdField = inputField("SSH 登录密码（2FA 模式留空则连接时输入）",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, false);
         pwdField.setTransformationMethod(PasswordTransformationMethod.getInstance());
         if (existing != null) pwdField.setText(store.loadSecret(recordId, "password"));
-        addLabeled(passwordBox, "密码", pwdField);
+        addLabeled(passwordBox, "密码", wrapWithEyeToggle(pwdField, false));
         authCard.addView(passwordBox);
 
-        EditText pemField = inputField("-----BEGIN OPENSSH PRIVATE KEY-----", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, true);
+        EditText pemField = inputField("-----BEGIN OPENSSH PRIVATE KEY-----",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, true);
         pemField.setSingleLine(false);
         pemField.setMinLines(4);
         pemField.setMaxLines(8);
@@ -239,32 +272,24 @@ final class SshHostEditorDialog {
         if (existing != null) pemField.setText(store.loadSecret(recordId, "pem"));
         addLabeled(keyBox, "私钥 PEM 内容", pemField);
 
-        EditText passField = inputField("私钥口令（未加密留空）", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, false);
+        EditText passField = inputField("私钥口令（未加密留空）",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, false);
         passField.setTransformationMethod(PasswordTransformationMethod.getInstance());
         if (existing != null) passField.setText(store.loadSecret(recordId, "passphrase"));
-        addLabeled(keyBox, "口令", passField);
+        addLabeled(keyBox, "口令", wrapWithEyeToggle(passField, true));
         authCard.addView(keyBox);
 
         passwordBox.setVisibility(authIdx == 1 ? View.GONE : View.VISIBLE);
         keyBox.setVisibility(authIdx == 1 ? View.VISIBLE : View.GONE);
 
-        // ProxyJump, Default Shell & Startup Command
+        // Default Shell, ProxyJump & Startup Command (using Glacier Mist pickers — no white native Spinners!)
         LinearLayout advCard = sectionCard(form, "默认 Shell、跳板机与启动命令");
         List<String> shellLabels = new ArrayList<>();
         shellLabels.add("跟随全局设置 (" + SshHostStore.shellShortLabel(store.getDefaultTerminalShell()) + ")");
         for (String lbl : SshHostStore.SHELL_PRESET_LABELS) shellLabels.add(lbl);
         String existingShell = existing != null && existing.preferredShell != null
                 ? existing.preferredShell.trim() : "";
-        if (existingShell.isEmpty()) {
-            selectedShellIndex = 0;
-        } else {
-            selectedShellIndex = SshHostStore.shellPresetIndex(existingShell) + 1;
-        }
-        Spinner shellSpinner = new Spinner(activity);
-        ArrayAdapter<String> shellAdapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, shellLabels);
-        shellSpinner.setAdapter(shellAdapter);
-        shellSpinner.setSelection(selectedShellIndex);
-        addLabeled(advCard, "默认 Shell", shellSpinner);
+        selectedShellIndex = existingShell.isEmpty() ? 0 : (SshHostStore.shellPresetIndex(existingShell) + 1);
 
         customShellField = inputField("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l", InputType.TYPE_CLASS_TEXT, true);
         if (selectedShellIndex == SshHostStore.SHELL_CUSTOM_INDEX + 1) {
@@ -274,38 +299,38 @@ final class SshHostEditorDialog {
         customShellWrap.setOrientation(LinearLayout.VERTICAL);
         addLabeled(customShellWrap, "自定义 Shell", customShellField);
         customShellWrap.setVisibility(selectedShellIndex == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
-        advCard.addView(customShellWrap, new LinearLayout.LayoutParams(-1, -2));
 
-        shellSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                selectedShellIndex = pos;
-                customShellWrap.setVisibility(pos == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
-            }
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
+        TextView[] shellPickerBtn = new TextView[1];
+        shellPickerBtn[0] = LiquidGlass.secondaryButton(activity,
+                shellLabels.get(Math.min(selectedShellIndex, shellLabels.size() - 1)) + " ▾", true,
+                () -> showGlassListPicker("选择默认 Shell", shellLabels, selectedShellIndex, pos -> {
+                    selectedShellIndex = pos;
+                    shellPickerBtn[0].setText(shellLabels.get(pos) + " ▾");
+                    customShellWrap.setVisibility(pos == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
+                }));
+        addLabeled(advCard, "默认 Shell", shellPickerBtn[0]);
+        advCard.addView(customShellWrap, new LinearLayout.LayoutParams(-1, -2));
 
         List<SshHostStore.HostRecord> jumpCandidates = new ArrayList<>();
         List<String> jumpLabels = new ArrayList<>();
         jumpLabels.add("直连（不使用跳板机）");
-        int selectedJumpIdx = 0;
+        int[] selectedJumpIdx = {0};
         for (SshHostStore.HostRecord h : store.standaloneHosts()) {
             if (!h.id.equals(recordId)) {
                 jumpCandidates.add(h);
                 jumpLabels.add(h.displayName() + " (" + h.endpointSummary() + ")");
-                if (h.id.equals(jumpHostId)) selectedJumpIdx = jumpCandidates.size();
+                if (h.id.equals(jumpHostId)) selectedJumpIdx[0] = jumpCandidates.size();
             }
         }
-        Spinner jumpSpinner = new Spinner(activity);
-        ArrayAdapter<String> jumpAdapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, jumpLabels);
-        jumpSpinner.setAdapter(jumpAdapter);
-        jumpSpinner.setSelection(selectedJumpIdx);
-        jumpSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                jumpHostId = pos == 0 ? "" : jumpCandidates.get(pos - 1).id;
-            }
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        addLabeled(advCard, "跳板机", jumpSpinner);
+        TextView[] jumpPickerBtn = new TextView[1];
+        jumpPickerBtn[0] = LiquidGlass.secondaryButton(activity,
+                jumpLabels.get(selectedJumpIdx[0]) + " ▾", true,
+                () -> showGlassListPicker("选择跳板机 (ProxyJump)", jumpLabels, selectedJumpIdx[0], pos -> {
+                    selectedJumpIdx[0] = pos;
+                    jumpHostId = pos == 0 ? "" : jumpCandidates.get(pos - 1).id;
+                    jumpPickerBtn[0].setText(jumpLabels.get(pos) + " ▾");
+                }));
+        addLabeled(advCard, "跳板机", jumpPickerBtn[0]);
 
         EditText cmdField = inputField("如 tmux attach || tmux new -s main", InputType.TYPE_CLASS_TEXT, true);
         cmdField.setText(existing != null ? existing.startupCommand : "");
@@ -342,12 +367,10 @@ final class SshHostEditorDialog {
         LinearLayout pfAddRow = new LinearLayout(activity);
         pfAddRow.setOrientation(LinearLayout.HORIZONTAL);
         pfAddRow.setPadding(0, dp(8), 0, 0);
-        EditText lpField = inputField("本地端口", InputType.TYPE_CLASS_NUMBER, true);
-        lpField.setText("1455");
+        EditText lpField = inputField("如 1455", InputType.TYPE_CLASS_NUMBER, true);
         EditText rhField = inputField("远端主机", InputType.TYPE_CLASS_TEXT, true);
         rhField.setText("127.0.0.1");
-        EditText rpField = inputField("端口", InputType.TYPE_CLASS_NUMBER, true);
-        rpField.setText("1455");
+        EditText rpField = inputField("如 1455", InputType.TYPE_CLASS_NUMBER, true);
         pfAddRow.addView(lpField, new LinearLayout.LayoutParams(0, dp(40), 1));
         pfAddRow.addView(rhField, new LinearLayout.LayoutParams(0, dp(40), 1.4f));
         pfAddRow.addView(rpField, new LinearLayout.LayoutParams(0, dp(40), 1));
@@ -367,9 +390,15 @@ final class SshHostEditorDialog {
                     r.remoteHost = rh;
                     r.remotePort = rp;
                     portForwards.add(r);
+                    lpField.setText("");
+                    rpField.setText("");
                     renderPf[0].run();
+                } else {
+                    Toast.makeText(activity, "端口必须在 1–65535 之间", Toast.LENGTH_SHORT).show();
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                Toast.makeText(activity, "端口格式错误", Toast.LENGTH_SHORT).show();
+            }
         });
         TextView oauthBtn = LiquidGlass.secondaryButton(activity, "+ OAuth 1455", true, () -> {
             SshHostStore.PortForwardRule r = new SshHostStore.PortForwardRule();
@@ -386,14 +415,26 @@ final class SshHostEditorDialog {
         pfBtns.addView(oauthBtn, obLp);
         pfCard.addView(pfBtns);
 
-        // TOFU Fingerprint & Live Connection Test
+        // TOFU Fingerprint (with Reset) & Live Connection Test
         LinearLayout testCard = sectionCard(form, "TOFU 指纹与连通性测试");
+        LinearLayout fpRow = new LinearLayout(activity);
+        fpRow.setOrientation(LinearLayout.HORIZONTAL);
+        fpRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView fpText = new TextView(activity);
         fpText.setTextColor(LiquidGlass.ACCENT_EMERALD);
         LiquidGlass.applyMono(fpText, 11f, false);
-        fpText.setVisibility(pinnedFingerprint.isEmpty() ? View.GONE : View.VISIBLE);
         fpText.setText("已固定指纹: " + pinnedFingerprint);
-        testCard.addView(fpText);
+        fpRow.addView(fpText, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView resetFpBtn = LiquidGlass.destructiveButton(activity, "重置", true, () -> {
+            pinnedFingerprint = "";
+            fpRow.setVisibility(View.GONE);
+            Toast.makeText(activity, "已清除固定指纹", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(-2, dp(28));
+        rfLp.setMarginStart(dp(8));
+        fpRow.addView(resetFpBtn, rfLp);
+        fpRow.setVisibility(pinnedFingerprint.isEmpty() ? View.GONE : View.VISIBLE);
+        testCard.addView(fpRow);
 
         TextView testResultView = new TextView(activity);
         testResultView.setTextSize(12.5f);
@@ -411,10 +452,10 @@ final class SshHostEditorDialog {
         final String[] acceptFpHolder = {""};
         runTest[0] = () -> {
             SshHostStore.HostRecord draft = buildDraft(nameField, hostField, portField, userField, cmdField);
-            if (draft.host.isEmpty() || draft.username.isEmpty()) {
+            if (draft.host.isEmpty() || draft.username.isEmpty() || draft.port < 1 || draft.port > 65535) {
                 testResultView.setVisibility(View.VISIBLE);
                 testResultView.setTextColor(LiquidGlass.ACCENT_CORAL);
-                testResultView.setText("请先填写主机地址与用户名");
+                testResultView.setText("请先填写有效的主机地址、端口与用户名");
                 return;
             }
             testResultView.setVisibility(View.VISIBLE);
@@ -424,9 +465,10 @@ final class SshHostEditorDialog {
             String cfgJson = store.buildConnectConfigJson(
                     draft, pwdField.getText().toString(), pemField.getText().toString(),
                     passField.getText().toString(), acceptFpHolder[0], 80, 24);
-            Executors.newSingleThreadExecutor().execute(() -> {
+            IO_POOL.execute(() -> {
                 String resStr = UuSshNative.testSsh(cfgJson);
                 main.post(() -> {
+                    if (dialog == null || !dialog.isShowing()) return;
                     try {
                         JSONObject res = new JSONObject(resStr);
                         if (res.optBoolean("ok")) {
@@ -434,10 +476,11 @@ final class SshHostEditorDialog {
                             if (!fp.isEmpty()) {
                                 pinnedFingerprint = fp;
                                 fpText.setText("已固定指纹: " + fp);
-                                fpText.setVisibility(View.VISIBLE);
+                                fpRow.setVisibility(View.VISIBLE);
                             }
                             testResultView.setTextColor(LiquidGlass.ACCENT_EMERALD);
-                            testResultView.setText("✓ 连接与认证成功 · 延迟 " + res.optInt("latencyMs") + " ms (" + res.optString("algorithm") + ")");
+                            testResultView.setText("✓ 连接与认证成功 · 延迟 " + res.optInt("latencyMs")
+                                    + " ms (" + res.optString("algorithm") + ")");
                         } else if (res.has("hostKeyPrompt")) {
                             JSONObject p = res.getJSONObject("hostKeyPrompt");
                             boolean changed = p.optBoolean("isChanged");
@@ -454,7 +497,7 @@ final class SshHostEditorDialog {
                                 pinnedFingerprint = fp;
                                 acceptFpHolder[0] = fp;
                                 fpText.setText("已固定指纹: " + fp);
-                                fpText.setVisibility(View.VISIBLE);
+                                fpRow.setVisibility(View.VISIBLE);
                                 runTest[0].run();
                             });
                             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(-2, dp(34));
@@ -482,12 +525,18 @@ final class SshHostEditorDialog {
         testCard.addView(testBtn, tbLp);
 
         if (existing != null) {
-            TextView delBtn = LiquidGlass.secondaryButton(activity, "删除此 SSH 配置", false, () -> {
-                store.deleteHost(recordId);
-                dialog.dismiss();
-                if (callback != null) callback.onDeleted(recordId);
+            TextView delBtn = LiquidGlass.destructiveButton(activity, "删除此 SSH 配置", false, () -> {
+                new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                        .setTitle("确认删除 SSH 主机？")
+                        .setMessage("将同时清除 KeyStore 中加密保存的密码与私钥凭据，此操作不可撤销。")
+                        .setNegative("取消", null)
+                        .setPositive("确认删除", () -> {
+                            store.deleteHost(recordId);
+                            dialog.dismiss();
+                            if (callback != null) callback.onDeleted(recordId);
+                        })
+                        .show();
             });
-            delBtn.setTextColor(LiquidGlass.ACCENT_CORAL);
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, dp(42));
             dLp.topMargin = dp(16);
             form.addView(delBtn, dLp);
@@ -496,17 +545,21 @@ final class SshHostEditorDialog {
         saveBtn.setOnClickListener(v -> {
             SshHostStore.HostRecord draft = buildDraft(nameField, hostField, portField, userField, cmdField);
             if (draft.host.isEmpty() || draft.username.isEmpty() || draft.port < 1 || draft.port > 65535) {
-                testResultView.setVisibility(View.VISIBLE);
-                testResultView.setTextColor(LiquidGlass.ACCENT_CORAL);
-                testResultView.setText("请填写有效的主机地址、端口 (1–65535) 与用户名");
+                topBanner.setText("请填写有效的主机地址、端口 (1–65535) 与用户名");
+                topBanner.setVisibility(View.VISIBLE);
+                scroll.smoothScrollTo(0, 0);
                 return;
             }
-            store.upsertHost(
+            // Never wipe previously stored credentials for the inactive auth kind!
+            boolean ok = store.upsertHost(
                     draft,
-                    "private_key".equals(authKind) ? "" : pwdField.getText().toString(),
-                    "private_key".equals(authKind) ? pemField.getText().toString() : "",
-                    "private_key".equals(authKind) ? passField.getText().toString() : ""
+                    "private_key".equals(authKind) ? null : pwdField.getText().toString(),
+                    "private_key".equals(authKind) ? pemField.getText().toString() : null,
+                    "private_key".equals(authKind) ? passField.getText().toString() : null
             );
+            if (!ok) {
+                Toast.makeText(activity, "主机已保存，但 KeyStore 凭据加密写入失败", Toast.LENGTH_LONG).show();
+            }
             dialog.dismiss();
             if (callback != null) callback.onSaved(draft);
         });
@@ -520,6 +573,63 @@ final class SshHostEditorDialog {
         dialog.show();
     }
 
+    private View wrapWithEyeToggle(EditText field, boolean isPassphrase) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(field, new LinearLayout.LayoutParams(0, dp(42), 1));
+        TextView[] toggle = new TextView[1];
+        toggle[0] = LiquidGlass.secondaryButton(activity, "显示", true, () -> {
+            boolean vis;
+            if (isPassphrase) {
+                showPassphrase = !showPassphrase;
+                vis = showPassphrase;
+            } else {
+                showPassword = !showPassword;
+                vis = showPassword;
+            }
+            int sel = field.getSelectionEnd();
+            field.setTransformationMethod(vis
+                    ? HideReturnsTransformationMethod.getInstance()
+                    : PasswordTransformationMethod.getInstance());
+            if (sel >= 0) field.setSelection(sel);
+            toggle[0].setText(vis ? "隐藏" : "显示");
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, dp(38));
+        tlp.setMarginStart(dp(6));
+        row.addView(toggle[0], tlp);
+        return row;
+    }
+
+    private void showGlassListPicker(String title, List<String> labels, int selectedIdx,
+                                     java.util.function.IntConsumer onSelect) {
+        ScrollView sv = new ScrollView(activity);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(box);
+        Dialog[] holder = new Dialog[1];
+        for (int i = 0; i < labels.size(); i++) {
+            final int idx = i;
+            String txt = (idx == selectedIdx ? "✓ " : "") + labels.get(i);
+            TextView btn = idx == selectedIdx
+                    ? LiquidGlass.primaryButton(activity, txt, true, () -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                    })
+                    : LiquidGlass.secondaryButton(activity, txt, true, () -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                        onSelect.accept(idx);
+                    });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(38));
+            if (i > 0) lp.topMargin = dp(6);
+            box.addView(btn, lp);
+        }
+        holder[0] = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(title)
+                .setView(sv)
+                .setNegative("取消", null)
+                .show();
+    }
+
     private SshHostStore.HostRecord buildDraft(EditText nameField, EditText hostField, EditText portField,
                                                EditText userField, EditText cmdField) {
         SshHostStore.HostRecord r = new SshHostStore.HostRecord();
@@ -527,7 +637,7 @@ final class SshHostEditorDialog {
         r.name = nameField.getText().toString().trim();
         r.host = hostField.getText().toString().trim();
         try { r.port = Integer.parseInt(portField.getText().toString().trim()); }
-        catch (Exception e) { r.port = 22; }
+        catch (Exception e) { r.port = 0; }
         r.username = userField.getText().toString().trim();
         r.authKind = authKind;
         r.linkedDeviceId = linkedDeviceId;
@@ -590,6 +700,8 @@ final class SshHostEditorDialog {
         lbl.setTextSize(11.5f);
         lbl.setPadding(0, dp(8), 0, dp(4));
         parent.addView(lbl);
-        parent.addView(field, new LinearLayout.LayoutParams(-1, field instanceof EditText && !((EditText) field).isSingleLine() ? -2 : dp(42)));
+        int h = (field instanceof EditText && !((EditText) field).isSingleLine()) ? -2
+                : (field instanceof LinearLayout ? -2 : dp(42));
+        parent.addView(field, new LinearLayout.LayoutParams(-1, h));
     }
 }

@@ -14,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly) BOOL bracketedPaste;
 @property(nonatomic, readonly) NSInteger scrollbackLines;
 @property(nonatomic, readonly) NSInteger scrollOffset;
+@property(nonatomic, readonly) NSInteger mouseMode;
 @property(nonatomic, readonly) uint64_t revision;
 /// Raw array of `cols * rows` packed `CdTermPackedCell` structs (16 bytes each:
 /// uint32 codepoint, uint32 fg_argb, uint32 bg_argb, uint16 attrs, uint8 width, uint8 reserved).
@@ -37,6 +38,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (int32_t)openSshTabWithTitle:(NSString *)title configJSON:(NSString *)configJSON;
 - (BOOL)reconnectSshTab:(int32_t)tabId acceptFingerprint:(nullable NSString *)fingerprint;
+- (BOOL)submitAuthChallengeJSON:(NSString *)answersJSON forTab:(int32_t)tabId;
+- (BOOL)cancelAuthChallengeForTab:(int32_t)tabId;
 
 - (int32_t)openP2pTabWithTitle:(NSString *)title
                          shell:(NSString *)shell
@@ -65,8 +68,18 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)sendSignal:(int32_t)signalCode toTab:(int32_t)tabId;
 - (void)resizeTab:(int32_t)tabId cols:(int32_t)cols rows:(int32_t)rows;
 - (void)clearTab:(int32_t)tabId;
+- (BOOL)sendMouseEventForTab:(int32_t)tabId
+                         row:(int32_t)row
+                         col:(int32_t)col
+                      button:(int32_t)button
+                     pressed:(BOOL)pressed
+                        mods:(uint32_t)mods;
+- (BOOL)sendFocus:(BOOL)focused forTab:(int32_t)tabId;
 
 - (nullable UuTermGridSnapshot *)snapshotGridForTab:(int32_t)tabId scrollOffset:(int32_t)scrollOffset;
+- (nullable UuTermGridSnapshot *)snapshotGridForTab:(int32_t)tabId
+                                       scrollOffset:(int32_t)scrollOffset
+                                         lightTheme:(BOOL)lightTheme;
 - (NSString *)extractTextForTab:(int32_t)tabId
                    scrollOffset:(int32_t)scrollOffset
                        startRow:(int32_t)startRow
@@ -83,6 +96,17 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)sftpListDir:(NSString *)remotePath forTab:(int32_t)tabId;
 - (NSString *)sftpDownloadRemote:(NSString *)remotePath toLocal:(NSString *)localPath forTab:(int32_t)tabId;
 - (NSString *)sftpUploadLocal:(NSString *)localPath toRemote:(NSString *)remotePath forTab:(int32_t)tabId;
+- (int32_t)sftpBeginTransfer;
+- (NSString *)sftpDownloadTracked:(int32_t)transferId
+                           remote:(NSString *)remotePath
+                          toLocal:(NSString *)localPath
+                           forTab:(int32_t)tabId;
+- (NSString *)sftpUploadTracked:(int32_t)transferId
+                          local:(NSString *)localPath
+                       toRemote:(NSString *)remotePath
+                         forTab:(int32_t)tabId;
+- (NSString *)sftpTransferProgressJSON:(int32_t)transferId;
+- (BOOL)sftpCancelTransfer:(int32_t)transferId;
 - (NSString *)sftpMkdir:(NSString *)remotePath forTab:(int32_t)tabId;
 - (NSString *)sftpRename:(NSString *)oldPath to:(NSString *)newPath forTab:(int32_t)tabId;
 - (NSString *)sftpRemove:(NSString *)remotePath isDir:(BOOL)isDir forTab:(int32_t)tabId;

@@ -371,8 +371,10 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "allow_remote_terminal", true));
   {
     const char* raw_shell = ini_->GetValue(section_, "default_terminal_shell", "auto");
+    const char* raw_ssh_shell = ini_->GetValue(section_, "default_ssh_shell", "auto");
     std::lock_guard lock(terminal_shell_mutex_);
     default_terminal_shell_ = (raw_shell && *raw_shell) ? std::string(raw_shell) : std::string("auto");
+    default_ssh_shell_ = (raw_ssh_shell && *raw_ssh_shell) ? std::string(raw_ssh_shell) : std::string("auto");
   }
   save_remote_previews_.store(
       ini_->GetBoolValue(section_, "save_remote_previews", true));
@@ -559,6 +561,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
   ini_->SetBoolValue(section_, "allow_remote_terminal", allow_remote_terminal_.load());
   ini_->SetValue(section_, "default_terminal_shell", GetDefaultTerminalShell().c_str());
+  ini_->SetValue(section_, "default_ssh_shell", GetDefaultSshShell().c_str());
   ini_->SetBoolValue(section_, "save_remote_previews",
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
@@ -1246,6 +1249,26 @@ int ConfigCenter::SetDefaultTerminalShell(const std::string& shell) {
 std::string ConfigCenter::GetDefaultTerminalShell() const {
   std::lock_guard lock(terminal_shell_mutex_);
   return default_terminal_shell_;
+}
+
+int ConfigCenter::SetDefaultSshShell(const std::string& shell) {
+  std::string normalized = shell;
+  while (!normalized.empty() && (normalized.front() == ' ' || normalized.front() == '\t'))
+    normalized.erase(normalized.begin());
+  while (!normalized.empty() && (normalized.back() == ' ' || normalized.back() == '\t'))
+    normalized.pop_back();
+  if (normalized.empty()) normalized = "auto";
+  if (GetDefaultSshShell() == normalized) return 0;
+  if (StoreValues({{"default_ssh_shell", normalized}}) != 0) return -1;
+  {
+    std::lock_guard lock(terminal_shell_mutex_);
+    default_ssh_shell_ = std::move(normalized);
+  }
+  return 0;
+}
+std::string ConfigCenter::GetDefaultSshShell() const {
+  std::lock_guard lock(terminal_shell_mutex_);
+  return default_ssh_shell_;
 }
 
 int ConfigCenter::SetMuteLocalAudio(bool enabled) {

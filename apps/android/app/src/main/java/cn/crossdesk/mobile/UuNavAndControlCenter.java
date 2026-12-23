@@ -1157,12 +1157,6 @@ final class UuNavAndControlCenter extends FrameLayout {
             actions.onOpenFileTransferPage();
         });
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_system_ops, "远程终端",
-                session.supportsRemoteTerminal() ? "免 SSH P2P 持久化" : "SSH 备用回退", () -> {
-                    closeControlCenter();
-                    actions.onOpenRemoteTerminal();
-                });
-        mainList.addView(UuTheme.divider(ctx, true));
         String rttDetail = latestStats != null ? RemoteNetworkStatistics.latency(latestStats.rtt) : "查看详情";
         liveMoreRttText = addNavRow(ctx, mainList, R.drawable.uu_ic_network, "网络状态", rttDetail,
                 () -> navigateTo(SubPage.NETWORK_STATS));

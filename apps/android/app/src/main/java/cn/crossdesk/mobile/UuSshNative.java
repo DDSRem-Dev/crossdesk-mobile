@@ -2,11 +2,12 @@ package cn.crossdesk.mobile;
 
 import android.os.Handler;
 import android.os.Looper;
+import org.json.JSONArray;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * JNI wrapper around `libs/ssh_terminal` (`uu_ssh_jni.cpp`) owning both:
- * - Track A: Direct / ProxyJump SSHv2 + TOFU SHA-256 + SFTP + Local `-L` Port Forwarding
+ * - Track A: Direct / ProxyJump SSHv2 + TOFU SHA-256 + 2FA/OTP + SFTP (tracked progress/cancel) + Local `-L` Port Forwarding
  * - Track B: Zero-SSH Persistent P2P Remote PTY
  */
 final class UuSshNative {
@@ -40,6 +41,7 @@ final class UuSshNative {
         default void onTabUpdated(String tabJson) {}
         default void onOscClipboard(int tabId, String text) {}
         default void onBell(int tabId) {}
+        default void onP2pListRefreshed() {}
     }
 
     private static UuSshNative instance;
@@ -88,12 +90,29 @@ final class UuSshNative {
         return tabHostRecordIds.get(tabId);
     }
 
+    int activeTabCount() {
+        if (handle == 0) return 0;
+        try {
+            return new JSONArray(nTabsJson(handle)).length();
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
     int openSsh(String title, String configJson) {
         return handle == 0 ? 0 : nOpenSsh(handle, title == null ? "" : title, configJson == null ? "{}" : configJson);
     }
 
     boolean reconnectSsh(int tabId, String acceptFingerprint) {
         return handle != 0 && nReconnectSsh(handle, tabId, acceptFingerprint == null ? "" : acceptFingerprint);
+    }
+
+    boolean submitAuthChallenge(int tabId, String answersJson) {
+        return handle != 0 && nSubmitAuthChallenge(handle, tabId, answersJson == null ? "[]" : answersJson);
+    }
+
+    boolean cancelAuthChallenge(int tabId) {
+        return handle != 0 && nCancelAuthChallenge(handle, tabId);
     }
 
     int openP2p(String title, String shell, String cwd, int cols, int rows, boolean persistent) {
@@ -115,7 +134,15 @@ final class UuSshNative {
     }
 
     void handleInboundP2pFrame(byte[] frame) {
-        if (handle != 0 && frame != null && frame.length > 0) nHandleP2pFrame(handle, frame);
+        if (handle == 0 || frame == null || frame.length == 0) return;
+        boolean isListResp = frame.length >= 18
+                && frame[0] == 0x54 && frame[1] == 0x58 && frame[2] == 0x01 && frame[3] == 0x0B;
+        nHandleP2pFrame(handle, frame);
+        if (isListResp) {
+            main.post(() -> {
+                for (Observer o : observers) o.onP2pListRefreshed();
+            });
+        }
     }
 
     String p2pSessionsJson() {
@@ -159,8 +186,20 @@ final class UuSshNative {
         if (handle != 0) nClear(handle, tabId);
     }
 
+    boolean sendMouseEvent(int tabId, int row, int col, int button, boolean pressed, int mods) {
+        return handle != 0 && nSendMouseEvent(handle, tabId, row, col, button, pressed, mods);
+    }
+
+    boolean sendFocus(int tabId, boolean focused) {
+        return handle != 0 && nSendFocus(handle, tabId, focused);
+    }
+
     int copyPackedGrid(int tabId, int scrollOffset, int[] headerOut, int[] cellsOut) {
-        return handle == 0 ? 0 : nCopyPackedGrid(handle, tabId, scrollOffset, headerOut, cellsOut);
+        return copyPackedGrid(tabId, scrollOffset, false, headerOut, cellsOut);
+    }
+
+    int copyPackedGrid(int tabId, int scrollOffset, boolean lightTheme, int[] headerOut, int[] cellsOut) {
+        return handle == 0 ? 0 : nCopyPackedGridEx(handle, tabId, scrollOffset, lightTheme, headerOut, cellsOut);
     }
 
     String extractText(int tabId, int scrollOffset, int sr, int sc, int er, int ec) {
@@ -180,7 +219,7 @@ final class UuSshNative {
     }
 
     String sftpList(int tabId, String remotePath) {
-        return handle == 0 ? "{\"ok\":false,\"entries\":[]}" : nSftpList(handle, tabId, remotePath);
+        return handle == 0 ? "{\"ok\":false,\"resolvedPath\":\"\",\"entries\":[]}" : nSftpList(handle, tabId, remotePath);
     }
 
     String sftpDownload(int tabId, String remotePath, String localPath) {
@@ -189,6 +228,26 @@ final class UuSshNative {
 
     String sftpUpload(int tabId, String localPath, String remotePath) {
         return handle == 0 ? "{\"ok\":false}" : nSftpUpload(handle, tabId, localPath, remotePath);
+    }
+
+    int sftpBeginTransfer() {
+        return handle == 0 ? 0 : nSftpBeginTransfer(handle);
+    }
+
+    String sftpDownloadTracked(int tabId, int transferId, String remotePath, String localPath) {
+        return handle == 0 ? "{\"ok\":false}" : nSftpDownloadTracked(handle, tabId, transferId, remotePath, localPath);
+    }
+
+    String sftpUploadTracked(int tabId, int transferId, String localPath, String remotePath) {
+        return handle == 0 ? "{\"ok\":false}" : nSftpUploadTracked(handle, tabId, transferId, localPath, remotePath);
+    }
+
+    String sftpTransferProgress(int transferId) {
+        return handle == 0 ? "{\"active\":false,\"transferred\":0,\"total\":0}" : nSftpTransferProgress(handle, transferId);
+    }
+
+    boolean sftpCancelTransfer(int transferId) {
+        return handle != 0 && nSftpCancelTransfer(handle, transferId);
     }
 
     String sftpMkdir(int tabId, String remotePath) {
@@ -211,7 +270,6 @@ final class UuSshNative {
         return nParseQuickTarget(rawInput == null ? "" : rawInput);
     }
 
-    // Native callbacks (invoked from arbitrary background threads -> hop to main thread)
     @SuppressWarnings("unused")
     private void onNativeGridDirty(int tabId) {
         main.post(() -> {
@@ -256,6 +314,8 @@ final class UuSshNative {
     private static native void nDestroy(long ptr);
     private static native int nOpenSsh(long ptr, String title, String configJson);
     private static native boolean nReconnectSsh(long ptr, int tabId, String acceptFp);
+    private static native boolean nSubmitAuthChallenge(long ptr, int tabId, String answersJson);
+    private static native boolean nCancelAuthChallenge(long ptr, int tabId);
     private static native int nOpenP2p(long ptr, String title, String shell, String cwd, int cols, int rows, boolean persistent);
     private static native int nAttachP2p(long ptr, String remoteId, int termNum, String title, long knownOffset, int cols, int rows);
     private static native void nRequestP2pList(long ptr);
@@ -271,7 +331,10 @@ final class UuSshNative {
     private static native void nSendSignal(long ptr, int tabId, int signalCode);
     private static native void nResize(long ptr, int tabId, int cols, int rows);
     private static native void nClear(long ptr, int tabId);
+    private static native boolean nSendMouseEvent(long ptr, int tabId, int row, int col, int button, boolean pressed, int mods);
+    private static native boolean nSendFocus(long ptr, int tabId, boolean focused);
     private static native int nCopyPackedGrid(long ptr, int tabId, int scrollOffset, int[] headerOut, int[] cellsOut);
+    private static native int nCopyPackedGridEx(long ptr, int tabId, int scrollOffset, boolean lightTheme, int[] headerOut, int[] cellsOut);
     private static native String nExtractText(long ptr, int tabId, int scrollOffset, int sr, int sc, int er, int ec);
     private static native String nAddPortForward(long ptr, int tabId, String ruleJson);
     private static native boolean nRemovePortForward(long ptr, int tabId, String ruleId);
@@ -279,6 +342,11 @@ final class UuSshNative {
     private static native String nSftpList(long ptr, int tabId, String remotePath);
     private static native String nSftpDownload(long ptr, int tabId, String remotePath, String localPath);
     private static native String nSftpUpload(long ptr, int tabId, String localPath, String remotePath);
+    private static native int nSftpBeginTransfer(long ptr);
+    private static native String nSftpDownloadTracked(long ptr, int tabId, int transferId, String remotePath, String localPath);
+    private static native String nSftpUploadTracked(long ptr, int tabId, int transferId, String localPath, String remotePath);
+    private static native String nSftpTransferProgress(long ptr, int transferId);
+    private static native boolean nSftpCancelTransfer(long ptr, int transferId);
     private static native String nSftpMkdir(long ptr, int tabId, String remotePath);
     private static native String nSftpRename(long ptr, int tabId, String oldPath, String newPath);
     private static native String nSftpRemove(long ptr, int tabId, String remotePath, boolean isDir);

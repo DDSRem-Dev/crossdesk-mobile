@@ -214,6 +214,34 @@ static void sb_pushline_from_row(VTermScreen *screen, int row)
   (screen->callbacks->sb_pushline)(screen->cols, screen->sb_buffer, screen->cbdata);
 }
 
+static void sb_push_nonblank_rows(VTermScreen *screen, int end_row)
+{
+  if(!screen->callbacks || !screen->callbacks->sb_pushline)
+    return;
+  if(screen->buffer != screen->buffers[BUFIDX_PRIMARY])
+    return;
+
+  int limit = end_row;
+  if(limit > screen->rows)
+    limit = screen->rows;
+
+  int last_non_blank = -1;
+  for(int row = limit - 1; row >= 0; row--) {
+    for(int col = 0; col < screen->cols; col++) {
+      ScreenCell *cell = getcell(screen, row, col);
+      if(cell && cell->chars[0] != 0 && cell->chars[0] != 0x20 && cell->chars[0] != (uint32_t)-1) {
+        last_non_blank = row;
+        break;
+      }
+    }
+    if(last_non_blank >= 0)
+      break;
+  }
+
+  for(int row = 0; row <= last_non_blank; row++)
+    sb_pushline_from_row(screen, row);
+}
+
 static int moverect_internal(VTermRect dest, VTermRect src, void *user)
 {
   VTermScreen *screen = user;
@@ -305,6 +333,13 @@ static int erase_user(VTermRect rect, int selective, void *user)
 
 static int erase(VTermRect rect, int selective, void *user)
 {
+  VTermScreen *screen = user;
+  if(!selective &&
+     rect.start_row == 0 && rect.end_row == screen->rows &&
+     rect.start_col == 0 && rect.end_col == screen->cols &&
+     screen->buffer == screen->buffers[BUFIDX_PRIMARY]) {
+    sb_push_nonblank_rows(screen, screen->rows);
+  }
   erase_internal(rect, selective, user);
   return erase_user(rect, 0, user);
 }
@@ -312,6 +347,14 @@ static int erase(VTermRect rect, int selective, void *user)
 static int scrollrect(VTermRect rect, int downward, int rightward, void *user)
 {
   VTermScreen *screen = user;
+
+  if(downward >= rect.end_row - rect.start_row &&
+     rightward == 0 &&
+     rect.start_row == 0 && rect.start_col == 0 &&
+     rect.end_col == screen->cols &&
+     screen->buffer == screen->buffers[BUFIDX_PRIMARY]) {
+    sb_push_nonblank_rows(screen, rect.end_row);
+  }
 
   if(screen->damage_merge != VTERM_DAMAGE_SCROLL) {
     vterm_scroll_rect(rect, downward, rightward,

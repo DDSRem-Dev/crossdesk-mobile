@@ -39,6 +39,7 @@ enum MobileTheme {
 
     static let canvas = LGColors.canvasBase
     static let surface = LGColors.insetCard
+    static let opaqueSurface = LGColors.sheetRowOpaque
     static let document = LGColors.insetCardSolidUI
     static let input = LGColors.inputField
     static let focusedInput = LGColors.inputField

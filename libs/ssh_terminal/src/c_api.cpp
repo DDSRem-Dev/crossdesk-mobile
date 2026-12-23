@@ -29,12 +29,14 @@ SshAuthKind ParseAuthKind(const json& j) {
     int v = j.get<int>();
     if (v == 1) return SshAuthKind::PrivateKey;
     if (v == 2) return SshAuthKind::KeyboardInteractive;
+    if (v == 3) return SshAuthKind::Agent;
     return SshAuthKind::Password;
   }
   if (j.is_string()) {
     const auto s = j.get<std::string>();
     if (s == "private_key" || s == "privateKey") return SshAuthKind::PrivateKey;
     if (s == "keyboard_interactive" || s == "2fa") return SshAuthKind::KeyboardInteractive;
+    if (s == "agent" || s == "ssh_agent") return SshAuthKind::Agent;
   }
   return SshAuthKind::Password;
 }
@@ -48,6 +50,7 @@ SshConnectConfig ConfigFromJson(const json& j) {
   else if (j.contains("auth_kind")) cfg.auth_kind = ParseAuthKind(j["auth_kind"]);
   cfg.password = j.value("password", std::string{});
   cfg.private_key_pem = j.value("privateKeyPem", j.value("private_key_pem", std::string{}));
+  cfg.private_key_path = j.value("privateKeyPath", j.value("private_key_path", std::string{}));
   cfg.private_key_passphrase = j.value("privateKeyPassphrase", j.value("private_key_passphrase", std::string{}));
   cfg.expected_fingerprint_sha256 = j.value("expectedFingerprint", j.value("expected_fingerprint_sha256", std::string{}));
   cfg.accept_fingerprint_sha256 = j.value("acceptFingerprint", j.value("accept_fingerprint_sha256", std::string{}));
@@ -68,6 +71,7 @@ SshConnectConfig ConfigFromJson(const json& j) {
       if (h.contains("authKind")) hop.auth_kind = ParseAuthKind(h["authKind"]);
       hop.password = h.value("password", std::string{});
       hop.private_key_pem = h.value("privateKeyPem", std::string{});
+      hop.private_key_path = h.value("privateKeyPath", std::string{});
       hop.private_key_passphrase = h.value("privateKeyPassphrase", std::string{});
       hop.expected_fingerprint_sha256 = h.value("expectedFingerprint", std::string{});
       hop.accept_fingerprint_sha256 = h.value("acceptFingerprint", std::string{});
@@ -96,11 +100,26 @@ SshConnectConfig ConfigFromJson(const json& j) {
 json HostKeyPromptToJson(const SshHostKeyPrompt& p) {
   return json{
       {"isChanged", p.is_changed},
+      {"jumpHopIndex", p.jump_hop_index},
       {"host", p.host},
       {"port", p.port},
       {"algorithm", p.algorithm},
       {"fingerprintSha256", p.fingerprint_sha256},
       {"expectedFingerprintSha256", p.expected_fingerprint_sha256},
+  };
+}
+
+json AuthChallengeToJson(const SshAuthChallenge& c) {
+  json prompts = json::array();
+  for (const auto& p : c.prompts) {
+    prompts.push_back({{"text", p.text}, {"echo", p.echo}});
+  }
+  return json{
+      {"host", c.host},
+      {"port", c.port},
+      {"name", c.name},
+      {"instruction", c.instruction},
+      {"prompts", prompts},
   };
 }
 
@@ -110,6 +129,8 @@ json TabInfoToJson(const TerminalTabInfo& t) {
       {"track", t.track == TerminalTrackKind::P2p ? "p2p" : "ssh"},
       {"state", static_cast<int>(t.state)},
       {"title", t.title},
+      {"dynamicTitle", t.dynamic_title},
+      {"cwd", t.cwd},
       {"subtitle", t.subtitle},
       {"remoteTermId", t.remote_term_id},
       {"remoteTermNum", t.remote_term_num},
@@ -120,6 +141,7 @@ json TabInfoToJson(const TerminalTabInfo& t) {
   };
   if (t.exit_code.has_value()) j["exitCode"] = *t.exit_code;
   if (t.host_key_prompt.has_value()) j["hostKeyPrompt"] = HostKeyPromptToJson(*t.host_key_prompt);
+  if (t.auth_challenge.has_value()) j["authChallenge"] = AuthChallengeToJson(*t.auth_challenge);
   return j;
 }
 
@@ -185,6 +207,26 @@ int cd_term_reconnect_ssh(CdTermHandle* h, int32_t tab_id, const char* accept_fi
   return h->mgr.ReconnectSshTab(tab_id, accept_fingerprint ? accept_fingerprint : "") ? 1 : 0;
 }
 
+int cd_term_submit_auth_challenge_json(CdTermHandle* h, int32_t tab_id, const char* answers_json) {
+  if (!h || !answers_json) return 0;
+  try {
+    const auto j = json::parse(answers_json);
+    if (!j.is_array()) return 0;
+    std::vector<std::string> answers;
+    for (const auto& item : j) {
+      answers.push_back(item.is_string() ? item.get<std::string>() : std::string{});
+    }
+    return h->mgr.SubmitAuthChallenge(tab_id, std::move(answers)) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
+
+int cd_term_cancel_auth_challenge(CdTermHandle* h, int32_t tab_id) {
+  if (!h) return 0;
+  return h->mgr.CancelAuthChallenge(tab_id) ? 1 : 0;
+}
+
 int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
                          const char* cwd, int32_t cols, int32_t rows, int persistent) {
   if (!h) return 0;
@@ -219,6 +261,7 @@ char* cd_term_copy_p2p_sessions_json(CdTermHandle* h) {
         {"termId", s.term_id},
         {"termNum", s.term_num},
         {"title", s.title},
+        {"dynamicTitle", s.dynamic_title},
         {"cwd", s.cwd},
         {"shell", s.shell},
         {"cols", s.cols},
@@ -272,11 +315,29 @@ void cd_term_clear(CdTermHandle* h, int32_t tab_id) {
   if (h) h->mgr.ClearTab(tab_id);
 }
 
+int cd_term_send_mouse_event(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
+                             int32_t button, int pressed, uint32_t mods) {
+  if (!h) return 0;
+  return h->mgr.SendMouseEvent(tab_id, row, col, button, pressed != 0, mods) ? 1 : 0;
+}
+
+int cd_term_send_focus(CdTermHandle* h, int32_t tab_id, int focused) {
+  if (!h) return 0;
+  return h->mgr.SendFocus(tab_id, focused != 0) ? 1 : 0;
+}
+
 int32_t cd_term_copy_packed_grid(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
                                  CdTermGridHeader* header_out,
                                  CdTermPackedCell* cells_out, int32_t max_cells) {
+  return cd_term_copy_packed_grid_ex(h, tab_id, scroll_offset, 0, header_out, cells_out, max_cells);
+}
+
+int32_t cd_term_copy_packed_grid_ex(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
+                                    int light_theme,
+                                    CdTermGridHeader* header_out,
+                                    CdTermPackedCell* cells_out, int32_t max_cells) {
   if (!h) return 0;
-  const auto snap = h->mgr.SnapshotGrid(tab_id, scroll_offset);
+  const auto snap = h->mgr.SnapshotGrid(tab_id, scroll_offset, light_theme != 0);
   if (!snap) return 0;
   if (header_out) {
     header_out->cols = snap->cols;
@@ -290,6 +351,7 @@ int32_t cd_term_copy_packed_grid(CdTermHandle* h, int32_t tab_id, int32_t scroll
     header_out->scrollback_lines = snap->scrollback_lines;
     header_out->scroll_offset = snap->scroll_offset;
     header_out->revision = snap->revision;
+    header_out->mouse_mode = snap->mouse_mode;
   }
   const int32_t total = static_cast<int32_t>(snap->cells.size());
   if (!cells_out) return total;
@@ -360,22 +422,25 @@ char* cd_term_copy_port_forwards_json(CdTermHandle* h, int32_t tab_id) {
 }
 
 char* cd_term_sftp_list_json(CdTermHandle* h, int32_t tab_id, const char* remote_path) {
-  if (!h) return DupStr("{\"ok\":false,\"error\":\"No handle\",\"entries\":[]}");
+  if (!h) return DupStr("{\"ok\":false,\"error\":\"No handle\",\"resolvedPath\":\"\",\"entries\":[]}");
   std::vector<SftpEntry> entries;
+  std::string resolved_path;
   std::string err;
-  const bool ok = h->mgr.SftpListDir(tab_id, remote_path ? remote_path : "", entries, err);
+  const bool ok = h->mgr.SftpListDir(tab_id, remote_path ? remote_path : "", entries, resolved_path, err);
   json arr = json::array();
   for (const auto& e : entries) {
     arr.push_back({
         {"name", e.name},
         {"path", e.path},
         {"isDir", e.is_dir},
+        {"isSymlink", e.is_symlink},
+        {"linkTarget", e.link_target},
         {"size", e.size},
         {"mtime", e.mtime},
         {"permissions", e.permissions},
     });
   }
-  return DupStr(json{{"ok", ok}, {"error", err}, {"entries", arr}}.dump());
+  return DupStr(json{{"ok", ok}, {"error", err}, {"resolvedPath", resolved_path}, {"entries", arr}}.dump());
 }
 
 char* cd_term_sftp_download_json(CdTermHandle* h, int32_t tab_id,
@@ -396,6 +461,64 @@ char* cd_term_sftp_upload_json(CdTermHandle* h, int32_t tab_id,
   std::string err;
   const bool ok = h->mgr.SftpUploadFile(tab_id, local_path, remote_path, nullptr, nullptr, err);
   return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+}
+
+int32_t cd_term_sftp_begin_transfer(CdTermHandle* h) {
+  if (!h) return 0;
+  auto tr = h->mgr.BeginTrackedTransfer();
+  return tr ? tr->transfer_id : 0;
+}
+
+char* cd_term_sftp_download_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
+                                         const char* remote_path, const char* local_path) {
+  if (!h || !remote_path || !local_path) {
+    return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
+  }
+  auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
+  if (!active) active = h->mgr.BeginTrackedTransfer();
+  const int32_t tid = active->transfer_id;
+  std::string err;
+  const bool ok = h->mgr.SftpDownloadFile(
+      tab_id, remote_path, local_path,
+      [active](const SftpTransferProgress& p) {
+        active->transferred.store(p.transferred);
+        active->total.store(p.total);
+      },
+      &active->cancel_flag, err);
+  h->mgr.FinishTrackedTransfer(tid);
+  return DupStr(json{{"ok", ok}, {"error", err}, {"transferId", tid}}.dump());
+}
+
+char* cd_term_sftp_upload_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
+                                       const char* local_path, const char* remote_path) {
+  if (!h || !local_path || !remote_path) {
+    return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
+  }
+  auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
+  if (!active) active = h->mgr.BeginTrackedTransfer();
+  const int32_t tid = active->transfer_id;
+  std::string err;
+  const bool ok = h->mgr.SftpUploadFile(
+      tab_id, local_path, remote_path,
+      [active](const SftpTransferProgress& p) {
+        active->transferred.store(p.transferred);
+        active->total.store(p.total);
+      },
+      &active->cancel_flag, err);
+  h->mgr.FinishTrackedTransfer(tid);
+  return DupStr(json{{"ok", ok}, {"error", err}, {"transferId", tid}}.dump());
+}
+
+char* cd_term_sftp_transfer_progress_json(CdTermHandle* h, int32_t transfer_id) {
+  if (!h) return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
+  auto p = h->mgr.GetTrackedTransferProgress(transfer_id);
+  if (!p) return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
+  return DupStr(json{{"active", true}, {"transferred", p->transferred}, {"total", p->total}}.dump());
+}
+
+int cd_term_sftp_cancel_transfer(CdTermHandle* h, int32_t transfer_id) {
+  if (!h) return 0;
+  return h->mgr.CancelTrackedTransfer(transfer_id) ? 1 : 0;
 }
 
 char* cd_term_sftp_mkdir_json(CdTermHandle* h, int32_t tab_id, const char* remote_path) {

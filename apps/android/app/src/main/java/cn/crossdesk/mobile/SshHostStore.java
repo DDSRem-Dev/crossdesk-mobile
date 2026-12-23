@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Cipher;
@@ -22,7 +23,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * Hardware-backed AndroidKeyStore AES-256-GCM credential vault + SSH host / per-device SSH fallback
- * / snippet store. Never writes passwords, private key PEMs, or passphrases in plaintext.
+ * / snippet store with in-memory host cache. Never writes passwords, private keys, or passphrases in plaintext.
  */
 final class SshHostStore {
 
@@ -71,11 +72,11 @@ final class SshHostStore {
         int port = 22;
         String username = "root";
         String authKind = "password"; // password | private_key | keyboard_interactive
-        String linkedDeviceId = "";   // non-empty for per-device SSH terminal channel
-        boolean preferSsh = false;    // when true, opening terminal prefers SSH over P2P
+        String linkedDeviceId = "";
+        boolean preferSsh = false;
         boolean autoFallback = true;
         String pinnedFingerprintSha256 = "";
-        String preferredShell = ""; // empty = inherit global default shell
+        String preferredShell = "";
         String startupCommand = "";
         String jumpHostId = "";
         boolean favorite = false;
@@ -92,6 +93,12 @@ final class SshHostStore {
         String endpointSummary() {
             String u = (username == null || username.isEmpty()) ? "" : (username + "@");
             return port == 22 ? (u + host) : (u + host + ":" + port);
+        }
+
+        String authBadge() {
+            if ("private_key".equals(authKind)) return "私钥";
+            if ("keyboard_interactive".equals(authKind)) return "2FA";
+            return "密码";
         }
 
         JSONObject toJson() {
@@ -178,10 +185,30 @@ final class SshHostStore {
 
     private final SharedPreferences metaPrefs;
     private final SharedPreferences secretPrefs;
+    private List<HostRecord> cachedHosts;
 
     private SshHostStore(Context appContext) {
         this.metaPrefs = appContext.getSharedPreferences(PREF_META, Context.MODE_PRIVATE);
         this.secretPrefs = appContext.getSharedPreferences(PREF_SECRETS, Context.MODE_PRIVATE);
+    }
+
+    // -------------------------------------------------------------------------
+    // Terminal UI Preferences
+    // -------------------------------------------------------------------------
+    boolean isCanvasLight() {
+        return metaPrefs.getBoolean("terminal_canvas_light", false);
+    }
+
+    void setCanvasLight(boolean light) {
+        metaPrefs.edit().putBoolean("terminal_canvas_light", light).apply();
+    }
+
+    boolean isKeepScreenAwake() {
+        return metaPrefs.getBoolean("terminal_keep_awake", true);
+    }
+
+    void setKeepScreenAwake(boolean awake) {
+        metaPrefs.edit().putBoolean("terminal_keep_awake", awake).apply();
     }
 
     // -------------------------------------------------------------------------
@@ -220,11 +247,11 @@ final class SshHostStore {
         }
     }
 
-    void saveSecret(String hostId, String kind, String value) {
+    boolean saveSecret(String hostId, String kind, String value) {
         String key = hostId + ":" + kind;
         if (value == null || value.isEmpty()) {
             secretPrefs.edit().remove(key).apply();
-            return;
+            return true;
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -233,7 +260,10 @@ final class SshHostStore {
             String encoded = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
                     Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
             secretPrefs.edit().putString(key, encoded).apply();
-        } catch (Exception ignored) {}
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     void deleteAllSecrets(String hostId) {
@@ -245,9 +275,10 @@ final class SshHostStore {
     }
 
     // -------------------------------------------------------------------------
-    // Host & Fallback CRUD
+    // Host & Fallback CRUD (with in-memory cache)
     // -------------------------------------------------------------------------
-    List<HostRecord> allHosts() {
+    synchronized List<HostRecord> allHosts() {
+        if (cachedHosts != null) return new ArrayList<>(cachedHosts);
         List<HostRecord> out = new ArrayList<>();
         String raw = metaPrefs.getString("hosts", "[]");
         try {
@@ -257,7 +288,8 @@ final class SshHostStore {
                 if (o != null) out.add(HostRecord.fromJson(o));
             }
         } catch (Exception ignored) {}
-        return out;
+        cachedHosts = out;
+        return new ArrayList<>(out);
     }
 
     List<HostRecord> standaloneHosts() {
@@ -281,6 +313,17 @@ final class SshHostStore {
         return null;
     }
 
+    HostRecord findByEndpoint(String host, int port) {
+        if (host == null || host.isEmpty()) return null;
+        String target = host.trim().toLowerCase(Locale.ROOT);
+        for (HostRecord r : allHosts()) {
+            if (r.host != null && r.host.trim().toLowerCase(Locale.ROOT).equals(target) && r.port == port) {
+                return r;
+            }
+        }
+        return null;
+    }
+
     HostRecord fallbackForDevice(String deviceId) {
         if (deviceId == null || deviceId.isEmpty()) return null;
         for (HostRecord r : allHosts()) {
@@ -289,13 +332,14 @@ final class SshHostStore {
         return null;
     }
 
-    private void persistHosts(List<HostRecord> hosts) {
+    private synchronized void persistHosts(List<HostRecord> hosts) {
+        cachedHosts = new ArrayList<>(hosts);
         JSONArray arr = new JSONArray();
         for (HostRecord r : hosts) arr.put(r.toJson());
         metaPrefs.edit().putString("hosts", arr.toString()).apply();
     }
 
-    void upsertHost(HostRecord record, String password, String pem, String passphrase) {
+    boolean upsertHost(HostRecord record, String password, String pem, String passphrase) {
         List<HostRecord> list = allHosts();
         boolean replaced = false;
         for (int i = 0; i < list.size(); i++) {
@@ -307,9 +351,11 @@ final class SshHostStore {
         }
         if (!replaced) list.add(record);
         persistHosts(list);
-        if (password != null) saveSecret(record.id, "password", password);
-        if (pem != null) saveSecret(record.id, "pem", pem);
-        if (passphrase != null) saveSecret(record.id, "passphrase", passphrase);
+        boolean ok = true;
+        if (password != null) ok = saveSecret(record.id, "password", password) && ok;
+        if (pem != null) ok = saveSecret(record.id, "pem", pem) && ok;
+        if (passphrase != null) ok = saveSecret(record.id, "passphrase", passphrase) && ok;
+        return ok;
     }
 
     void deleteHost(String id) {
@@ -363,7 +409,7 @@ final class SshHostStore {
     }
 
     static final String[] SHELL_PRESET_VALUES = {
-            "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish"
+            "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish", "sh"
     };
     static final String[] SHELL_PRESET_LABELS = {
             "自动优选 (Win 优先 pwsh)",
@@ -376,17 +422,18 @@ final class SshHostStore {
             "Zsh",
             "Bash",
             "Fish",
+            "Sh (POSIX)",
             "自定义命令…"
     };
     static final String[] SHELL_PRESET_SHORT_LABELS = {
-            "自动优选", "系统默认", "pwsh", "PowerShell", "CMD", "WSL", "Git Bash", "Zsh", "Bash", "Fish", "自定义"
+            "自动优选", "系统默认", "pwsh", "PowerShell", "CMD", "WSL", "Git Bash", "Zsh", "Bash", "Fish", "sh", "自定义"
     };
     static final int SHELL_CUSTOM_INDEX = SHELL_PRESET_VALUES.length;
 
     static int shellPresetIndex(String spec) {
         String s = spec == null ? "" : spec.trim();
         if (s.isEmpty()) return 0;
-        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        String lower = s.toLowerCase(Locale.ROOT);
         for (int i = 0; i < SHELL_PRESET_VALUES.length; i++) {
             if (SHELL_PRESET_VALUES[i].equals(lower)) return i;
         }
@@ -414,7 +461,7 @@ final class SshHostStore {
 
     String effectiveP2pShellForController() {
         String s = getDefaultTerminalShell();
-        String lower = s.toLowerCase(java.util.Locale.ROOT);
+        String lower = s.toLowerCase(Locale.ROOT);
         if (lower.isEmpty() || "auto".equals(lower) || "system".equals(lower)) return "";
         return s;
     }
@@ -511,6 +558,22 @@ final class SshHostStore {
             next.put(item);
             for (int i = 0; i < arr.length(); i++) next.put(arr.get(i));
             metaPrefs.edit().putString("snippets", next.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    void updateCustomSnippet(String id, String title, String command, boolean autoEnter) {
+        try {
+            JSONArray arr = new JSONArray(metaPrefs.getString("snippets", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && id.equals(o.optString("id"))) {
+                    o.put("title", title);
+                    o.put("command", command);
+                    o.put("autoEnter", autoEnter);
+                    break;
+                }
+            }
+            metaPrefs.edit().putString("snippets", arr.toString()).apply();
         } catch (Exception ignored) {}
     }
 

@@ -75,6 +75,23 @@ enum AppOrientation {
         }
     }
 
+    /// Allows native iOS system rotation (respecting Control Center Portrait Lock) without
+    /// starting a 10Hz main-thread CMMotionManager accelerometer polling loop.
+    nonisolated static func allowTerminalRotation() {
+        DispatchQueue.main.async {
+            guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+            suspend()
+            CrossDeskAppDelegate.supportedOrientations = .allButUpsideDown
+            guard UIApplication.shared.applicationState == .active else { return }
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+                where scene.activationState == .foregroundActive && scene.session.role == .windowApplication {
+                scene.windows.forEach {
+                    $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                }
+            }
+        }
+    }
+
     nonisolated static func endSession() {
         DispatchQueue.main.async {
             sessionOrientation = nil

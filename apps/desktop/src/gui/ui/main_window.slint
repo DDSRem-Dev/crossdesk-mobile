@@ -296,7 +296,7 @@ export global UiStrings {
     in-out property <string> system-permissions: "System permissions";
     in-out property <string> manage-system-permissions: "Manage system permissions";
     in-out property <string> allow-remote-terminal-label: "Allow Zero-SSH remote terminal";
-    in-out property <string> default-terminal-shell-label: "Default terminal shell";
+    in-out property <string> default-terminal-shell-label: "Host controlled terminal shell";
     in-out property <string> custom-terminal-shell-label: "Custom shell command";
     in-out property <string> custom-terminal-shell-placeholder: "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l";
     in-out property <string> terminal-button: "Terminal";
@@ -1597,7 +1597,7 @@ export component MainWindow inherits Window {
         connection-mode-switch := ModeSwitch {
             visible: !root.gallery-mode && root.ip-direct-enabled && !root.id-connections-blocked;
             x: 20px; y: 6px;
-            width: min(self.label-width, (controlled-button.visible ? controlled-button.x : menu-button.x)
+            width: min(self.label-width, (controlled-button.visible ? controlled-button.x : ssh-terminal-button.x)
                 - self.x - open-gallery-button.width - 16px);
             enabled: !root.connection-pending && !root.lan-connecting;
             checked: root.lan-mode;
@@ -2362,7 +2362,6 @@ export component MainWindow inherits Window {
                                     {label: GalleryStrings.texts[252],
                                      enabled: connection.platform == "windows" || connection.platform == "linux" || connection.platform == "unknown",
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
-                                    {label: UiStrings.open-host-terminal, enabled: true},
                                     {label: UiStrings.manage-ssh-channel, enabled: true},
                                     {label: GalleryStrings.texts[95], enabled: true},
                                 ];
@@ -2370,8 +2369,8 @@ export component MainWindow inherits Window {
                                 item-icons: [FontAwesomeIcons.pen,
                                     connection.incoming ? FontAwesomeIcons.trash-can : FontAwesomeIcons.tags,
                                     FontAwesomeIcons.key, FontAwesomeIcons.lock,
-                                    FontAwesomeIcons.display, FontAwesomeIcons.key, FontAwesomeIcons.trash-can];
-                                destructive-index: connection.incoming ? 1 : 6;
+                                    FontAwesomeIcons.code, FontAwesomeIcons.trash-can];
+                                destructive-index: connection.incoming ? 1 : 5;
                                 opened => { root.recent-tooltip-visible = false; root.copy-feedback = CopyFeedback.idle; }
                                 selected(action) => {
                                     root.copy-feedback = CopyFeedback.idle;
@@ -2389,8 +2388,6 @@ export component MainWindow inherits Window {
                                         root.password-device-name = connection.display-name;
                                         root.password-device-id = connection.remote-id;
                                     } else if action == 4 && !connection.incoming {
-                                        root.recent-open-terminal(connection.remote-id, connection.display-name);
-                                    } else if action == 5 && !connection.incoming {
                                         root.recent-ssh-fallback(connection.remote-id, connection.display-name);
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
@@ -3779,8 +3776,8 @@ export component MainWindow inherits Window {
             private property <length> error-space: settings-error.visible ? settings-error.height + 8px : 0px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: min(400px, parent.width - 40px);
-            height: min(446px, parent.height - 16px);
+            width: min(480px, parent.width - 40px);
+            height: min(510px, parent.height - 20px);
             background: UiTheme.panel; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
 
             TouchArea { clicked => { focus-sink.focus(); } }
@@ -3844,14 +3841,15 @@ export component MainWindow inherits Window {
                             rows: 2 + (root.slint-backend-options.length > 0 ? 1 : 0) + (root.immersive-fullscreen-available ? 1 : 0);
                             SettingsRow {
                                 label: UiStrings.language; divider: true;
-                                SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                                label-reserve: language-select.width + 32px;
+                                language-select := SettingsSelect { x: parent.width - self.width - 12px; y: 4px; width: 196px; model: root.language-options; current-index <=> root.language-index; }
                             }
                             SettingsRow {
                                 label: UiStrings.theme-mode;
                                 divider: root.immersive-fullscreen-available || root.slint-backend-options.length > 0;
-                                label-reserve: theme-select.width + 28px;
+                                label-reserve: theme-select.width + 32px;
                                 theme-select := SettingsSelect {
-                                    x: parent.width - self.width - 12px; y: 4px; width: 180px;
+                                    x: parent.width - self.width - 12px; y: 4px; width: 196px;
                                     accessible-label: UiStrings.theme-mode;
                                     model: root.theme-options;
                                     current-index <=> root.theme-index;
@@ -3963,25 +3961,25 @@ export component MainWindow inherits Window {
                                 enabled: false;
                             }
                             SettingsRow {
-                                label: UiStrings.signal-server-label; label-reserve: 236px;
+                                label: UiStrings.signal-server-label; label-reserve: parent.width - 120px;
                                 SettingsSelect {
                                     x: server-manage.x - self.width - 8px; y: 4px;
-                                    width: server-manage.x - 128px; maximum-popup-height: 230px;
+                                    width: max(120px, server-manage.x - 140px); maximum-popup-height: 230px;
                                     model: root.server-options; current-index <=> root.server-index;
                                     enabled: !root.settings-session-active && !root.ip-only-draft;
                                     selected(index) => { root.select-server(index); }
                                 }
                                 server-manage := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
-                                    width: max(64px, self.label-width); height: 28px;
+                                    width: max(68px, self.label-width); height: 28px;
                                     text: UiStrings.server-manage;
                                     clicked => { root.self-host-settings-open = true; }
                                 }
                             }
                             SettingsRow {
-                                label: UiStrings.network-proxy; label-reserve: 208px;
-                                SettingsSelect {
-                                    x: parent.width - self.width - 12px; y: 4px; width: 180px;
+                                label: UiStrings.network-proxy; label-reserve: proxy-mode-select.width + 32px;
+                                proxy-mode-select := SettingsSelect {
+                                    x: parent.width - self.width - 12px; y: 4px; width: 196px;
                                     enabled: !root.settings-session-active && !root.ip-only-draft;
                                     model: root.legacy-proxy-available ? [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual, UiStrings.proxy-legacy] : [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual];
                                     current-index <=> root.proxy-mode-index;
@@ -4054,7 +4052,8 @@ export component MainWindow inherits Window {
                         }
                         SettingsGroup {
                             title: GalleryStrings.texts[120];
-                            rows: 8 + (root.terminal-shell-index == root.terminal-shell-custom-index ? 1 : 0)
+                            rows: 7 + (root.allow-remote-terminal ? 1 : 0)
+                                + (root.allow-remote-terminal && root.terminal-shell-index == root.terminal-shell-custom-index ? 1 : 0)
                                 + (root.privacy-mode-options.length > 0 ? 1 : 0)
                                 + (root.mute-local-audio-available ? 1 : 0)
                                 + (root.capture-all-audio-outputs-available ? 1 : 0)
@@ -4090,9 +4089,9 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
                             if root.privacy-mode-options.length > 0: SettingsRow {
                                 label: UiStrings.privacy-mode;
-                                label-reserve: privacy-select.width + 28px;
+                                label-reserve: privacy-select.width + 32px;
                                 privacy-select := SettingsSelect {
-                                    x: parent.width - self.width - 12px; y: 4px; width: 228px;
+                                    x: parent.width - self.width - 12px; y: 4px; width: 216px;
                                     accessible-label: UiStrings.privacy-mode;
                                     model: root.privacy-mode-options;
                                     enabled-options: root.privacy-modes-enabled;
@@ -4103,29 +4102,31 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
                             SettingsToggleRow { label: UiStrings.allow-remote-terminal-label; checked <=> root.allow-remote-terminal; }
-                            SettingsRow {
+                            if root.allow-remote-terminal: SettingsRow {
                                 label: UiStrings.default-terminal-shell-label;
-                                label-reserve: terminal-shell-select.width + 28px;
+                                label-reserve: terminal-shell-select.width + 32px;
                                 terminal-shell-select := SettingsSelect {
-                                    x: parent.width - self.width - 12px; y: 4px; width: 228px;
+                                    x: parent.width - self.width - 12px; y: 4px; width: 216px;
+                                    maximum-popup-height: 220px;
                                     accessible-label: UiStrings.default-terminal-shell-label;
                                     model: root.terminal-shell-options;
                                     current-index <=> root.terminal-shell-index;
                                 }
                             }
-                            if root.terminal-shell-index == root.terminal-shell-custom-index: SettingsRow {
+                            if root.allow-remote-terminal && root.terminal-shell-index == root.terminal-shell-custom-index: SettingsRow {
                                 label: UiStrings.custom-terminal-shell-label;
-                                label-reserve: terminal-shell-input.width + 28px;
+                                label-reserve: terminal-shell-input.width + 32px;
                                 terminal-shell-input := RoundedLineEdit {
-                                    x: parent.width - self.width - 12px; y: 3px; width: 228px; height: 30px;
-                                    surrounding-background: UiTheme.panel;
+                                    x: parent.width - self.width - 12px; y: 3px; width: 216px; height: 30px;
+                                    surrounding-background: UiTheme.surface;
                                     placeholder-text: UiStrings.custom-terminal-shell-placeholder;
                                     text <=> root.terminal-shell-custom;
                                 }
                             }
                             SettingsRow {
                                 label: TrustStrings.title; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
-                                SettingsButton {
+                                label-reserve: trust-manage-button.width + 32px;
+                                trust-manage-button := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
                                     text: TrustStrings.manage;
@@ -4134,7 +4135,7 @@ export component MainWindow inherits Window {
                             }
                             if root.mac-permission-settings-visible: SettingsRow {
                                 label: UiStrings.system-permissions; divider: false;
-                                label-reserve: permissions-button.width + 24px;
+                                label-reserve: permissions-button.width + 32px;
                                 permissions-button := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
@@ -4144,7 +4145,7 @@ export component MainWindow inherits Window {
                             }
                             if root.portable-service-settings-visible: SettingsRow {
                                 label: UiStrings.service-settings-label; divider: false;
-                                label-reserve: service-button.width + 24px;
+                                label-reserve: service-button.width + 32px;
                                 service-button := SettingsButton {
                                     x: parent.width - self.width - 12px; y: 4px;
                                     width: max(104px, self.label-width); height: 28px;
@@ -4160,7 +4161,14 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.save-remote-previews; checked <=> root.save-remote-previews; }
                             SettingsRow {
                                 label: UiStrings.file-save-path; enabled: !root.settings-session-active; divider: false;
-                                SettingsButton { x: parent.width - 116px; y: 4px; width: 104px; height: 28px; text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path; enabled: !root.settings-session-active; clicked => { root.browse-save-path(); } }
+                                label-reserve: save-path-button.width + 32px;
+                                save-path-button := SettingsButton {
+                                    x: parent.width - self.width - 12px; y: 4px;
+                                    width: clamp(self.label-width, 104px, 216px); height: 28px;
+                                    text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path;
+                                    enabled: !root.settings-session-active;
+                                    clicked => { root.browse-save-path(); }
+                                }
                             }
                         }
                         SettingsGroup {

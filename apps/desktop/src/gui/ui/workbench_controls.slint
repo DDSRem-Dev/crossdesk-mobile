@@ -58,7 +58,9 @@ export component WorkbenchButton inherits FlatSurface {
         : root.icon == "" ? 0px : glyph.preferred-width;
     in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
     in property <length> text-size: 13px;
-    in property <color> text-color: root.destructive || root.primary ? white : WorkbenchStyle.text;
+    in property <color> text-color: root.destructive ? white : root.primary
+        ? (root.soft && !touch.has-hover && !root.show-focus ? WorkbenchStyle.accent : white)
+        : WorkbenchStyle.text;
     in property <color> normal-outline-color: ButtonStyle.border;
     in property <color> normal-background: ButtonStyle.surface;
     in property <color> hover-background: ButtonStyle.hover;

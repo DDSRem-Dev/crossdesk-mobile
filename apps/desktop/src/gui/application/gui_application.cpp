@@ -2374,12 +2374,11 @@ void GuiApplication::InitializeUi() {
   ui_->terminal_window = std::make_unique<terminal_ui::TerminalWindowController>(
       std::filesystem::path(cache_path_));
   ui_->terminal_window->SetTheme(config_center_->GetThemePreference());
-  ui_->terminal_window->SetDefaultShell(config_center_->GetDefaultTerminalShell());
+  ui_->terminal_window->SetDefaultShell("auto");
   ui_->terminal_window->SetHeadlessP2pHandlers(
       [this](const std::string& device_id) -> bool {
         if (server_switching_ || device_id.empty()) return false;
         if (device_id.rfind("lan-", 0) == 0) {
-          // LAN headless sessions currently fall back cleanly when not already open.
           return FindRemoteSession(device_id) != nullptr;
         }
         if (!IdConnectionsAllowed()) return false;
@@ -2392,16 +2391,17 @@ void GuiApplication::InitializeUi() {
         auto session = FindRemoteSession(compact);
         if (!session) return pending_reconnects_.count(compact) > 0;
         std::weak_ptr<RemoteSession> weak = session;
+        const std::string dev_key = session->DeviceRecordId();
         {
           std::lock_guard lock(session->terminal_callback_mutex_);
-          session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+          session->on_terminal_frame_ = [this, dev_key](const char* data, std::size_t len) {
             if (ui_ && ui_->terminal_window) {
-              ui_->terminal_window->HandleInboundP2pFrame(data, len);
+              ui_->terminal_window->HandleInboundP2pFrame(dev_key, data, len);
             }
           };
         }
         ui_->terminal_window->BindP2pSession(
-            session, SessionDisplayName(session->remote_id_),
+            dev_key, session, SessionDisplayName(session->remote_id_),
             [weak](const std::vector<char>& frame) {
               auto s = weak.lock();
               if (!s || !s->peer_ || s->closing_ ||
@@ -2426,19 +2426,20 @@ void GuiApplication::InitializeUi() {
         if (!s) s = FindRemoteSession(CompactPeerId(device_id));
         if (s && s->connection_status_ == MiniRtcConnectionConnected &&
             s->remote_terminal_supported_.load() && ui_ && ui_->terminal_window) {
+          const std::string dev_key = s->DeviceRecordId();
           {
             std::lock_guard lock(s->terminal_callback_mutex_);
             if (!s->on_terminal_frame_) {
-              s->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+              s->on_terminal_frame_ = [this, dev_key](const char* data, std::size_t len) {
                 if (ui_ && ui_->terminal_window) {
-                  ui_->terminal_window->HandleInboundP2pFrame(data, len);
+                  ui_->terminal_window->HandleInboundP2pFrame(dev_key, data, len);
                 }
               };
             }
           }
           std::weak_ptr<RemoteSession> weak = s;
           ui_->terminal_window->BindP2pSession(
-              s, SessionDisplayName(s->remote_id_),
+              dev_key, s, SessionDisplayName(s->remote_id_),
               [weak](const std::vector<char>& frame) {
                 auto sp = weak.lock();
                 if (!sp || !sp->peer_ || sp->closing_ ||
@@ -3146,8 +3147,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (session && session->connection_status_ == MiniRtcConnectionConnected &&
         !session->closing_ && !session->view_only_) {
       std::weak_ptr<RemoteSession> weak = session;
+      const std::string dev_key = session->DeviceRecordId();
       ui_->terminal_window->BindP2pSession(
-          session, display_name.empty() ? SessionDisplayName(session->remote_id_) : display_name,
+          dev_key, session,
+          display_name.empty() ? SessionDisplayName(session->remote_id_) : display_name,
           [weak](const std::vector<char>& frame) {
             auto s = weak.lock();
             if (!s || !s->peer_ || s->closing_ ||
@@ -3167,9 +3170,9 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
           });
       {
         std::lock_guard lock(session->terminal_callback_mutex_);
-        session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+        session->on_terminal_frame_ = [this, dev_key](const char* data, std::size_t len) {
           if (ui_ && ui_->terminal_window) {
-            ui_->terminal_window->HandleInboundP2pFrame(data, len);
+            ui_->terminal_window->HandleInboundP2pFrame(dev_key, data, len);
           }
         };
       }
@@ -4037,9 +4040,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   });
   {
     std::lock_guard lock(view.session->terminal_callback_mutex_);
-    view.session->on_terminal_frame_ = [this](const char* data, std::size_t len) {
+    const std::string dev_key = view.session->DeviceRecordId();
+    view.session->on_terminal_frame_ = [this, dev_key](const char* data, std::size_t len) {
       if (ui_ && ui_->terminal_window) {
-        ui_->terminal_window->HandleInboundP2pFrame(data, len);
+        ui_->terminal_window->HandleInboundP2pFrame(dev_key, data, len);
       }
     };
   }
@@ -4047,10 +4051,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     if (!ui_ || !ui_->terminal_window) return;
     const auto session = view.session;
     const std::string display_name = SessionDisplayName(session->remote_id_);
+    const std::string dev_key = session->DeviceRecordId();
     if (session && !session->closing_ && !session->view_only_) {
       std::weak_ptr<RemoteSession> weak = session;
       ui_->terminal_window->BindP2pSession(
-          session, display_name,
+          dev_key, session, display_name,
           [weak](const std::vector<char>& frame) {
             auto s = weak.lock();
             if (!s || !s->peer_ || s->closing_ ||
@@ -8961,24 +8966,28 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     const int shell_idx = main->get_terminal_shell_index();
     const int detected_count = static_cast<int>(ui_->host_shells.size());
     std::string chosen_shell;
+    int synced_shell_idx = shell_idx;
     if (shell_idx <= 0) {
       chosen_shell = "auto";
     } else if (shell_idx <= detected_count) {
       chosen_shell = ui_->host_shells[static_cast<std::size_t>(shell_idx - 1)].value;
     } else {
       chosen_shell = ssh_term::TrimShellSpec(std::string(main->get_terminal_shell_custom()));
-      if (chosen_shell.empty()) chosen_shell = "auto";
+      if (chosen_shell.empty()) {
+        chosen_shell = "auto";
+        synced_shell_idx = 0;
+        main->set_terminal_shell_index(0);
+      }
     }
     if (config_center_->SetDefaultTerminalShell(chosen_shell) != 0) {
       main->set_settings_save_error(UiText(localization::Literal(
           "保存失败，请重试", localization_language_index_)));
       return false;
     }
-    const std::string effective_shell = config_center_->GetDefaultTerminalShell();
-    terminal_runtime_.SetDefaultShell(effective_shell);
-    if (ui_->terminal_window) ui_->terminal_window->SetDefaultShell(effective_shell);
+    const std::string effective_host_shell = config_center_->GetDefaultTerminalShell();
+    terminal_runtime_.SetDefaultShell(effective_host_shell);
     auto& other_win = ui_->Window(!gallery_window);
-    other_win->set_terminal_shell_index(shell_idx);
+    other_win->set_terminal_shell_index(synced_shell_idx);
     other_win->set_terminal_shell_custom(main->get_terminal_shell_custom());
   }
   if (remote_terminal_changed) {

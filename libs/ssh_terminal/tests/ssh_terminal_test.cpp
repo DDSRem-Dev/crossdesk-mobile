@@ -108,6 +108,33 @@ void TestVtEngine() {
   Check(rang_bell, "Bell callback fired");
   Check(vt.BracketedPaste(), "Bracketed paste mode (?2004h) tracked");
   Check(vt.WrapPaste("ls -la") == "\x1b[200~ls -la\x1b[201~", "WrapPaste emits bracketed markers");
+  Check(vt.WrapPaste("safe\x1b[201~evil") == "\x1b[200~safeevil\x1b[201~",
+        "WrapPaste strips embedded bracketed-paste breakout sequence");
+
+  // Multi-param private modes (?1;2004h) & OSC 7 CWD tracking
+  std::string last_cwd;
+  vt.SetCwdCallback([&](std::string_view d) { last_cwd.assign(d.data(), d.size()); });
+  vt.Feed("\x1b[?1;2004l");
+  Check(!vt.BracketedPaste(), "Combined CSI ?1;2004l disables bracketed paste");
+  vt.Feed("\x1b[?1;2004h");
+  Check(vt.BracketedPaste(), "Combined CSI ?1;2004h enables bracketed paste");
+  vt.Feed("\x1b]7;file://devbox/home/rem/my%20proj\x07");
+  Check(last_cwd == "/home/rem/my proj" && vt.Cwd() == "/home/rem/my proj",
+        "OSC 7 CWD decoded cleanly");
+
+  // Light vs Dark ANSI-16 contrast resolution & OnSbPopLine color preservation
+  VtEngine color_vt(30, 5);
+  color_vt.Feed("\x1b[97mBRIGHT\x1b[0m plain\r\n");
+  for (int i = 0; i < 8; ++i) color_vt.Feed("row-" + std::to_string(i) + "\r\n");
+  const auto dark_s = color_vt.Snapshot(color_vt.ScrollbackCount(), false);
+  const auto light_s = color_vt.Snapshot(color_vt.ScrollbackCount(), true);
+  Check(dark_s.cells[0].fg_argb == 0xFFF8FAFCu, "Dark canvas keeps bright white ANSI-15");
+  Check(light_s.cells[0].fg_argb == 0xFF334155u, "Light canvas remaps ANSI-15 to high-contrast slate");
+  // Resize taller -> pops lines from scrollback via OnSbPopLine; default fg/bg must NOT become #000000
+  color_vt.Resize(30, 12);
+  const auto popped = color_vt.Snapshot(0, false);
+  Check(popped.cells[0].fg_argb != 0xFF000000u && popped.cells[0].bg_argb != 0xFF000000u,
+        "OnSbPopLine preserves colors instead of zeroing to black-on-black");
 
   const auto snap = vt.Snapshot(0);
   Check(snap.cols == 40 && snap.rows == 10, "Grid dimensions");
@@ -120,6 +147,40 @@ void TestVtEngine() {
     vt.Feed("line-" + std::to_string(i) + "\r\n");
   }
   Check(vt.ScrollbackCount() > 5, "Scrollback lines accumulated");
+
+  // Windows ConPTY scrollback preservation: CSI 2 J, CSI N S (N >= rows), and post-Resize CSI 3 J
+  {
+    VtEngine conpty_vt(40, 6);
+    conpty_vt.Feed("win-row-1\r\nwin-row-2\r\nwin-row-3\r\nwin-row-4");
+    Check(conpty_vt.ScrollbackCount() == 0, "Before clear/scroll, rows fit on viewport");
+    // 1. ConPTY CSI 2 J full-screen repaint preserves non-empty visible rows into scrollback
+    conpty_vt.Feed("\x1b[2J\x1b[Hafter-2j-1\r\nafter-2j-2");
+    Check(conpty_vt.ScrollbackCount() == 4, "CSI 2 J pushes non-blank primary rows into scrollback");
+    // 1b. ConPTY CSI H + CSI 0 J (erase from top-left to end) also preserves visible rows
+    conpty_vt.Feed("\x1b[H\x1b[0Jafter-0j-1\r\nafter-0j-2");
+    Check(conpty_vt.ScrollbackCount() == 6, "CSI H + CSI 0 J pushes non-blank primary rows into scrollback");
+    // 2. ConPTY CSI N S with N >= rows pushes non-empty rows instead of dropping them
+    conpty_vt.Feed("\x1b[10S");
+    Check(conpty_vt.ScrollbackCount() == 8, "CSI N S (N >= rows) preserves visible rows in scrollback");
+    // 3. ConPTY spurious CSI 3 J right after Resize (e.g., mobile keyboard toggle) keeps scrollback
+    conpty_vt.Resize(40, 10);
+    conpty_vt.Feed("\x1b[2J\x1b[3J\x1b[Hprompt> ");
+    Check(conpty_vt.ScrollbackCount() > 0, "Post-Resize ConPTY CSI 2J + 3J preserves scrollback");
+    // 4. Explicit UI ClearScreen still clears scrollback
+    conpty_vt.ClearScreen();
+    Check(conpty_vt.ScrollbackCount() == 0, "Manual ClearScreen clears scrollback");
+    // 5. Mouse wheel buttons 4/5 emit valid SGR mouse wheel sequences (64/65)
+    std::string mouse_reply;
+    conpty_vt.SetCallbacks([&](std::string_view r) { mouse_reply.append(r.data(), r.size()); },
+                           nullptr, nullptr, nullptr);
+    conpty_vt.Feed("\x1b[?1000;1006h");
+    Check(conpty_vt.MouseMode() > 0, "DECSET 1000 enables VT mouse reporting");
+    Check(conpty_vt.SendMouseEvent(2, 3, 4, true) && mouse_reply.find("\x1b[<64;4;3M") != std::string::npos,
+          "Mouse wheel up (button 4) emits SGR <64;col;rowM");
+    mouse_reply.clear();
+    Check(conpty_vt.SendMouseEvent(2, 3, 5, true) && mouse_reply.find("\x1b[<65;4;3M") != std::string::npos,
+          "Mouse wheel down (button 5) emits SGR <65;col;rowM");
+  }
 
   // Alternate screen (?1049h)
   vt.Feed("\x1b[?1049h\x1b[HALT_VIEW");
@@ -146,6 +207,23 @@ void TestSshParsingAndTofu() {
   const auto p3 = ParseSshQuickTarget("192.168.1.9");
   Check(p3 && p3->username.empty() && p3->host == "192.168.1.9" && p3->port == 22,
         "Parse bare IP default port 22");
+  const auto p4 = ParseSshQuickTarget("ssh -p2222 -i ~/.ssh/id_ed25519 -A ops@10.2.3.4");
+  Check(p4 && p4->username == "ops" && p4->host == "10.2.3.4" && p4->port == 2222,
+        "Parse ssh with -p2222 and -i value flag");
+
+  const auto cfg_hosts = ParseOpenSshConfig(
+      "Host prod staging\n"
+      "  HostName 10.0.1.9\n"
+      "  User deploy\n"
+      "  Port 2200\n"
+      "  IdentityFile ~/.ssh/id_ed25519\n"
+      "  ProxyJump bastion\n"
+      "Host *\n"
+      "  ServerAliveInterval 30\n");
+  Check(cfg_hosts.size() == 2 && cfg_hosts[0].alias == "prod" &&
+            cfg_hosts[0].hostname == "10.0.1.9" && cfg_hosts[0].user == "deploy" &&
+            cfg_hosts[0].port == 2200 && cfg_hosts[0].proxy_jump == "bastion",
+        "ParseOpenSshConfig parses non-wildcard host blocks");
 
   const std::string fp = SshTransport::ComputeHostKeyFingerprintSha256("test-host-key-bytes", 19);
   Check(fp.rfind("SHA256:", 0) == 0 && fp.size() == 7 + 43, "SHA256 OpenSSH fingerprint format");
@@ -292,6 +370,8 @@ void TestP2pPersistentPtyLoopback() {
   const int32_t tab2 = client.AttachP2pTab(term_id, term_num, "Reattached", 0, 80, 24);
   Check(wait_for_text(tab2, "HELLO_CROSSDESK_PTY", 2000),
         "Full VT snapshot hydration restores prior screen after reconnect");
+  const int32_t dup_attach = client.AttachP2pTab(term_id, term_num, "Dup", 0, 80, 24);
+  Check(dup_attach == tab2, "AttachP2pTab returns existing tab_id instead of creating duplicate");
 
   // Verify C ABI packed grid export works on active tab
   CdTermHandle* c_handle = cd_term_create();

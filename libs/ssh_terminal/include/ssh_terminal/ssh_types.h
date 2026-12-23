@@ -4,8 +4,10 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +18,20 @@ enum class SshAuthKind : int32_t {
   Password = 0,
   PrivateKey = 1,
   KeyboardInteractive = 2,
+  Agent = 3,
+};
+
+struct SshKbdPrompt {
+  std::string text;
+  bool echo = false;
+};
+
+struct SshAuthChallenge {
+  std::string host;
+  uint16_t port = 22;
+  std::string name;
+  std::string instruction;
+  std::vector<SshKbdPrompt> prompts;
 };
 
 struct SshJumpHop {
@@ -25,6 +41,7 @@ struct SshJumpHop {
   SshAuthKind auth_kind = SshAuthKind::Password;
   std::string password;
   std::string private_key_pem;
+  std::string private_key_path;
   std::string private_key_passphrase;
   std::string expected_fingerprint_sha256;
   std::string accept_fingerprint_sha256;
@@ -61,6 +78,7 @@ struct SshConnectConfig {
   SshAuthKind auth_kind = SshAuthKind::Password;
   std::string password;
   std::string private_key_pem;
+  std::string private_key_path;
   std::string private_key_passphrase;
   std::string expected_fingerprint_sha256;
   std::string accept_fingerprint_sha256;
@@ -76,6 +94,7 @@ struct SshConnectConfig {
 
 struct SshHostKeyPrompt {
   bool is_changed = false;
+  int32_t jump_hop_index = -1;  // -1 = target host, >=0 = jump_hops[index]
   std::string host;
   uint16_t port = 22;
   std::string algorithm;
@@ -96,6 +115,8 @@ struct SftpEntry {
   std::string name;
   std::string path;
   bool is_dir = false;
+  bool is_symlink = false;
+  std::string link_target;
   uint64_t size = 0;
   uint64_t mtime = 0;
   uint32_t permissions = 0;
@@ -112,8 +133,39 @@ struct ParsedSshTarget {
   uint16_t port = 22;
 };
 
+struct OpenSshConfigHost {
+  std::string alias;
+  std::string hostname;
+  std::string user;
+  uint16_t port = 22;
+  std::string identity_file;
+  std::string proxy_jump;
+};
+
+inline std::string TrimShellSpec(std::string_view raw) {
+  while (!raw.empty() &&
+         (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '\r' || raw.front() == '\n')) {
+    raw.remove_prefix(1);
+  }
+  while (!raw.empty() &&
+         (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\r' || raw.back() == '\n')) {
+    raw.remove_suffix(1);
+  }
+  return std::string(raw);
+}
+
+inline std::string ToLowerAscii(std::string_view raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (unsigned char c : raw) {
+    out.push_back(static_cast<char>(std::tolower(c)));
+  }
+  return out;
+}
+
 // Parses user-entered quick SSH targets:
-//   "ssh -p 2222 root@1.2.3.4"
+//   "ssh -p 2222 -i ~/.ssh/id_ed25519 root@1.2.3.4"
+//   "ssh -p2222 root@example.com"
 //   "root@example.com:2200"
 //   "root@[::1]:2222"
 //   "192.168.1.50"
@@ -128,7 +180,7 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
   if (s.empty()) return std::nullopt;
 
   ParsedSshTarget out;
-  // Support pasted "ssh [-p PORT] [-l USER] user@host"
+  // Support pasted "ssh [-p PORT] [-l USER] [-i KEY] [-o OPT] ... user@host"
   if (s.size() >= 4 && (s.substr(0, 4) == "ssh " || s.substr(0, 4) == "SSH ")) {
     s = trim(s.substr(4));
     std::vector<std::string_view> tokens;
@@ -141,15 +193,34 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
       tokens.push_back(s.substr(i, j - i));
       i = j;
     }
+    auto takes_value = [](std::string_view opt) -> bool {
+      if (opt.size() != 2 || opt[0] != '-') return false;
+      constexpr std::string_view kValFlags = "bcDEeFIiJLlmOopQRSWw";
+      return kValFlags.find(opt[1]) != std::string_view::npos;
+    };
     std::string_view target_tok;
     for (std::size_t k = 0; k < tokens.size(); ++k) {
-      if (tokens[k] == "-p" && k + 1 < tokens.size()) {
+      const std::string_view tok = tokens[k];
+      if (tok == "--") {
+        if (k + 1 < tokens.size()) target_tok = tokens[k + 1];
+        break;
+      }
+      if (tok == "-p" && k + 1 < tokens.size()) {
         int p = std::atoi(std::string(tokens[++k]).c_str());
         if (p > 0 && p <= 65535) out.port = static_cast<uint16_t>(p);
-      } else if (tokens[k] == "-l" && k + 1 < tokens.size()) {
+      } else if (tok.size() > 2 && tok.substr(0, 2) == "-p") {
+        int p = std::atoi(std::string(tok.substr(2)).c_str());
+        if (p > 0 && p <= 65535) out.port = static_cast<uint16_t>(p);
+      } else if (tok == "-l" && k + 1 < tokens.size()) {
         out.username = std::string(tokens[++k]);
-      } else if (!tokens[k].empty() && tokens[k][0] != '-') {
-        target_tok = tokens[k];
+      } else if (tok.size() > 2 && tok.substr(0, 2) == "-l") {
+        out.username = std::string(tok.substr(2));
+      } else if (takes_value(tok)) {
+        if (k + 1 < tokens.size()) ++k;  // Skip option argument cleanly
+      } else if (!tok.empty() && tok[0] == '-') {
+        continue;  // Standalone boolean flags like -A, -t, -v, -N
+      } else if (target_tok.empty()) {
+        target_tok = tok;
       }
     }
     s = target_tok;
@@ -195,25 +266,101 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
   return out;
 }
 
-inline std::string TrimShellSpec(std::string_view raw) {
-  while (!raw.empty() &&
-         (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '\r' || raw.front() == '\n')) {
-    raw.remove_prefix(1);
+inline std::string ExpandHomePath(std::string_view path) {
+  std::string p = TrimShellSpec(path);
+  if (p.size() >= 2 && p.front() == '"' && p.back() == '"') {
+    p = p.substr(1, p.size() - 2);
   }
-  while (!raw.empty() &&
-         (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\r' || raw.back() == '\n')) {
-    raw.remove_suffix(1);
+  if (!p.empty() && p[0] == '~' && (p.size() == 1 || p[1] == '/' || p[1] == '\\')) {
+    const char* home = std::getenv("HOME");
+#if defined(_WIN32)
+    if (!home || !*home) home = std::getenv("USERPROFILE");
+#endif
+    if (home && *home) {
+      return std::string(home) + p.substr(1);
+    }
   }
-  return std::string(raw);
+  return p;
 }
 
-inline std::string ToLowerAscii(std::string_view raw) {
-  std::string out;
-  out.reserve(raw.size());
-  for (unsigned char c : raw) {
-    out.push_back(static_cast<char>(std::tolower(c)));
+// Parses standard OpenSSH ~/.ssh/config Host blocks (ignoring wildcards & Match blocks).
+inline std::vector<OpenSshConfigHost> ParseOpenSshConfig(std::string_view content) {
+  std::vector<OpenSshConfigHost> out;
+  std::vector<std::size_t> active_indices;
+  std::istringstream in{std::string(content)};
+  std::string line;
+  while (std::getline(in, line)) {
+    // Strip inline comments outside quotes
+    bool in_quote = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+      if (line[i] == '"') in_quote = !in_quote;
+      else if (line[i] == '#' && !in_quote) {
+        line.resize(i);
+        break;
+      }
+    }
+    const std::string trimmed = TrimShellSpec(line);
+    if (trimmed.empty()) continue;
+
+    // Split key and value by whitespace or '='
+    std::size_t sep = 0;
+    while (sep < trimmed.size() && trimmed[sep] != ' ' && trimmed[sep] != '\t' && trimmed[sep] != '=') {
+      ++sep;
+    }
+    const std::string key = ToLowerAscii(trimmed.substr(0, sep));
+    std::size_t vstart = sep;
+    while (vstart < trimmed.size() && (trimmed[vstart] == ' ' || trimmed[vstart] == '\t' || trimmed[vstart] == '=')) {
+      ++vstart;
+    }
+    const std::string val = TrimShellSpec(trimmed.substr(vstart));
+    if (key.empty() || val.empty()) continue;
+
+    if (key == "host") {
+      active_indices.clear();
+      std::istringstream hs(val);
+      std::string alias;
+      while (hs >> alias) {
+        if (alias.find('*') != std::string::npos || alias.find('?') != std::string::npos ||
+            (!alias.empty() && alias[0] == '!')) {
+          continue;
+        }
+        OpenSshConfigHost h;
+        h.alias = alias;
+        h.hostname = alias;
+        out.push_back(std::move(h));
+        active_indices.push_back(out.size() - 1);
+      }
+    } else if (key == "match") {
+      active_indices.clear();
+    } else if (!active_indices.empty()) {
+      for (std::size_t idx : active_indices) {
+        auto& h = out[idx];
+        if (key == "hostname") {
+          h.hostname = val;
+        } else if (key == "user") {
+          if (h.user.empty()) h.user = val;
+        } else if (key == "port") {
+          int p = std::atoi(val.c_str());
+          if (p > 0 && p <= 65535) h.port = static_cast<uint16_t>(p);
+        } else if (key == "identityfile") {
+          if (h.identity_file.empty()) h.identity_file = ExpandHomePath(val);
+        } else if (key == "proxyjump") {
+          if (h.proxy_jump.empty()) h.proxy_jump = val;
+        }
+      }
+    }
   }
   return out;
+}
+
+inline std::vector<OpenSshConfigHost> LoadUserOpenSshConfig() {
+  const std::string cfg_path = ExpandHomePath("~/.ssh/config");
+  if (cfg_path.empty() || cfg_path[0] == '~') return {};
+  std::ifstream in(cfg_path, std::ios::binary);
+  if (!in.is_open()) return {};
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ParseOpenSshConfig(ss.str());
 }
 
 inline bool IsWindowsSshBanner(std::string_view banner) {
@@ -283,6 +430,9 @@ inline ResolvedSshShellPlan ResolveSshShellPlan(
     }
     if (exists("C:\\Program Files (x86)\\Git\\bin\\bash.exe")) {
       return {true, "\"C:\\Program Files (x86)\\Git\\bin\\bash.exe\" --login -i"};
+    }
+    if (exists("C:\\Program Files\\Git\\usr\\bin\\bash.exe")) {
+      return {true, "\"C:\\Program Files\\Git\\usr\\bin\\bash.exe\" --login -i"};
     }
     if (exists("bash.exe")) return {true, "bash.exe --login -i"};
     return resolve_win_pwsh_or_powershell();

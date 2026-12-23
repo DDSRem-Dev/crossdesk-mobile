@@ -52,6 +52,7 @@ struct SessionSummary {
   std::string term_id;
   uint16_t term_num = 0;
   std::string title;
+  std::string dynamic_title;
   std::string cwd;
   std::string shell;
   uint16_t cols = 80;
@@ -63,6 +64,7 @@ struct SessionSummary {
 };
 
 struct OpenRequest {
+  uint32_t request_id = 0;
   std::string custom_title;
   std::string shell;
   std::string cwd;
@@ -72,6 +74,7 @@ struct OpenRequest {
 };
 
 struct OpenAck {
+  uint32_t request_id = 0;
   bool ok = false;
   std::string error;
   SessionSummary summary;
@@ -81,6 +84,8 @@ struct AttachRequest {
   std::string term_id;
   uint64_t known_offset = 0;
   uint32_t window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
+  uint16_t cols = 0;
+  uint16_t rows = 0;
 };
 
 struct HydrateAck {

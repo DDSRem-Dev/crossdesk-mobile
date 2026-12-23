@@ -360,9 +360,9 @@ inline int ApplyMainWindowStrings(
             : is_ja ? "SSH 不要のリモートターミナルを許可"
                     : "Allow Zero-SSH remote terminal"));
   strings.set_default_terminal_shell_label(Text(
-      is_zh ? "默认终端 Shell"
-            : is_ja ? "既定のターミナル Shell"
-                    : "Default terminal shell"));
+      is_zh ? "本机被控终端 Shell"
+            : is_ja ? "ホスト被制御ターミナル Shell"
+                    : "Host controlled terminal shell"));
   strings.set_custom_terminal_shell_label(Text(
       is_zh ? "自定义 Shell 命令"
             : is_ja ? "カスタム Shell コマンド"

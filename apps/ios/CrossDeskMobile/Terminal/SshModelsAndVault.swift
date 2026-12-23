@@ -15,6 +15,14 @@ enum SshAuthKind: String, Codable, CaseIterable, Identifiable {
         case .keyboardInteractive: return NSLocalizedString("交互 / 2FA", comment: "")
         }
     }
+
+    var shortBadge: String {
+        switch self {
+        case .password: return "密码"
+        case .privateKey: return "私钥"
+        case .keyboardInteractive: return "2FA"
+        }
+    }
 }
 
 enum TerminalShellPreset: String, CaseIterable, Identifiable {
@@ -28,6 +36,7 @@ enum TerminalShellPreset: String, CaseIterable, Identifiable {
     case zsh = "zsh"
     case bash = "bash"
     case fish = "fish"
+    case sh = "sh"
     case custom = "__custom__"
 
     var id: String { rawValue }
@@ -44,6 +53,7 @@ enum TerminalShellPreset: String, CaseIterable, Identifiable {
         case .zsh: return "Zsh"
         case .bash: return "Bash"
         case .fish: return "Fish"
+        case .sh: return "Sh (POSIX)"
         case .custom: return NSLocalizedString("自定义命令…", comment: "")
         }
     }
@@ -60,6 +70,7 @@ enum TerminalShellPreset: String, CaseIterable, Identifiable {
         case .zsh: return "Zsh"
         case .bash: return "Bash"
         case .fish: return "Fish"
+        case .sh: return "sh"
         case .custom: return NSLocalizedString("自定义", comment: "")
         }
     }
@@ -396,29 +407,38 @@ final class SshHostStore: ObservableObject {
         hosts.first { $0.id == id }
     }
 
+    func host(byEndpoint host: String, port: Int) -> SshHostRecord? {
+        let target = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return hosts.first { $0.host.lowercased() == target && $0.port == port }
+    }
+
     func fallbackConfig(forDeviceID deviceID: String) -> SshHostRecord? {
         hosts.first { $0.linkedDeviceID == deviceID }
     }
 
+    /// Saves host metadata and updates Keychain secrets. Returns false if any Keychain write failed.
+    @discardableResult
     func upsertHost(_ record: SshHostRecord,
                     password: String?,
                     privateKeyPem: String?,
-                    passphrase: String?) {
+                    passphrase: String?) -> Bool {
         if let idx = hosts.firstIndex(where: { $0.id == record.id }) {
             hosts[idx] = record
         } else {
             hosts.append(record)
         }
+        var vaultOk = true
         if let password {
-            KeychainSshVault.save(password, hostId: record.id, kind: .password)
+            vaultOk = KeychainSshVault.save(password, hostId: record.id, kind: .password) && vaultOk
         }
         if let privateKeyPem {
-            KeychainSshVault.save(privateKeyPem, hostId: record.id, kind: .privateKeyPem)
+            vaultOk = KeychainSshVault.save(privateKeyPem, hostId: record.id, kind: .privateKeyPem) && vaultOk
         }
         if let passphrase {
-            KeychainSshVault.save(passphrase, hostId: record.id, kind: .privateKeyPassphrase)
+            vaultOk = KeychainSshVault.save(passphrase, hostId: record.id, kind: .privateKeyPassphrase) && vaultOk
         }
         persistHosts()
+        return vaultOk
     }
 
     func deleteHost(_ id: String) {
@@ -452,6 +472,14 @@ final class SshHostStore: ObservableObject {
         var copy = snippet
         copy.isBuiltin = false
         customSnippets.insert(copy, at: 0)
+        persistSnippets()
+    }
+
+    func updateSnippet(_ snippet: TerminalSnippet) {
+        guard let idx = customSnippets.firstIndex(where: { $0.id == snippet.id }) else { return }
+        var copy = snippet
+        copy.isBuiltin = false
+        customSnippets[idx] = copy
         persistSnippets()
     }
 

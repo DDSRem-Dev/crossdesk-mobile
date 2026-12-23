@@ -1,15 +1,17 @@
 package cn.crossdesk.mobile;
 
 import android.annotation.SuppressLint;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.util.SparseIntArray;
 import android.util.TypedValue;
+import android.view.Choreographer;
 import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
@@ -18,53 +20,97 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.OverScroller;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * High-FPS native Android Canvas VT100/xterm-256color/TrueColor/CJK renderer.
- * Reads packed 4-int cells directly from {@link UuSshNative#copyPackedGrid} with zero JSON overhead.
+ * Features:
+ * - Paired Light/Dark ANSI-16 palettes + inverted block cursor + hollow unfocused cursor
+ * - Full composing IME InputConnection (Gboard / Chinese swipe / Sogou compatible)
+ * - Choreographer 60Hz coalesced redraw + zero per-cell char[] allocation in onDraw
+ * - Per-tab scrollback offsets + OverScroller inertial fling
+ * - Interactive long-press word/multi-line text selection with draggable handles + unwrapped URL detection
  */
 @SuppressLint("ViewConstructor")
 final class UuTerminalCanvasView extends View {
 
     interface Callbacks {
         int getActiveTabId();
+        int peekModifierMask();
         int consumeModifierMask();
         void onSendText(String utf8, int mods);
         void onSendSpecialKey(int specialKey, int mods);
         void onSendCtrlC();
         void onResize(int cols, int rows);
         void onScrollOffsetChanged(int offset, int maxLines);
-        void onFontSizeChanged(float sp);
+        void onFontSizeChanged(float sp, boolean persist);
+        void onSelectionChanged(boolean active, String selectedText, String detectedUrl);
         void onToast(String message);
     }
 
-    private static final int DEFAULT_BG = 0xFF070D16;
-    private static final int DEFAULT_FG = 0xFFE6EDF7;
-    private static final int CURSOR_COLOR = 0xD938BDF8;
+    private static final int DARK_BG = 0xFF070D16;
+    private static final int DARK_FG = 0xFFE6EDF7;
+    private static final int DARK_CURSOR = 0xE638BDF8;
+    private static final int DARK_CURSOR_FG = 0xFF070D16;
+    private static final int DARK_SEL_BG = 0x5C38BDF8;
+
+    private static final int LIGHT_BG = 0xFFFFFFFF;
+    private static final int LIGHT_FG = 0xFF1C2940;
+    private static final int LIGHT_CURSOR = 0xE02563EB;
+    private static final int LIGHT_CURSOR_FG = 0xFFFFFFFF;
+    private static final int LIGHT_SEL_BG = 0x3D2563EB;
+
+    private static final Pattern URL_PATTERN = Pattern.compile("https?://[^\\s<>\"'`)\\]}]+");
 
     private final UuSshNative nativeTerm;
     private final Callbacks callbacks;
 
     private final Paint bgPaint = new Paint();
+    private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final char[] charBuf = new char[2];
 
     private Typeface regularTypeface;
     private Typeface boldTypeface;
     private Typeface italicTypeface;
 
+    private boolean lightTheme = false;
     private float fontSizeSp = 13f;
+    private float pinchStartSp = 13f;
     private float cellW = 16f;
     private float cellH = 34f;
     private float baselineOffset = 24f;
     private int reportedCols = 0;
     private int reportedRows = 0;
+    private Runnable resizeDebounceRunnable;
 
-    private final int[] gridHeader = new int[12];
+    private final int[] gridHeader = new int[13];
     private int[] gridCells = new int[120 * 50 * 4];
     private int lastCellCount = 0;
-    private int scrollOffset = 0;
+    private final SparseIntArray tabScrollOffsets = new SparseIntArray();
     private float scrollAccumY = 0f;
+
+    // Inertial scrollback fling
+    private final OverScroller scroller;
+    private int lastFlingY = 0;
+    private boolean flinging = false;
+
+    // 60Hz Choreographer coalescing
+    private boolean frameScheduled = false;
+    private final Choreographer.FrameCallback frameCallback = frameTimeNanos -> {
+        frameScheduled = false;
+        refreshGridNow();
+    };
+
+    // Interactive long-press selection state
+    private boolean hasSelection = false;
+    private int selStartRow = 0, selStartCol = 0;
+    private int selEndRow = 0, selEndCol = 0;
+    private int draggingHandle = 0; // 0=none, 1=start, 2=end
+    private String detectedUrl = null;
 
     private final ScaleGestureDetector scaleDetector;
     private final GestureDetector gestureDetector;
@@ -73,10 +119,12 @@ final class UuTerminalCanvasView extends View {
         super(context);
         this.nativeTerm = nativeTerm;
         this.callbacks = callbacks;
+        this.scroller = new OverScroller(context);
 
         setFocusable(true);
         setFocusableInTouchMode(true);
-        setBackgroundColor(DEFAULT_BG);
+        setBackgroundColor(DARK_BG);
+        strokePaint.setStyle(Paint.Style.STROKE);
 
         regularTypeface = LiquidGlass.monoMedium(context);
         boldTypeface = LiquidGlass.monoBold(context);
@@ -86,24 +134,42 @@ final class UuTerminalCanvasView extends View {
 
         scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
+            public boolean onScaleBegin(ScaleGestureDetector detector) {
+                pinchStartSp = fontSizeSp;
+                stopFling();
+                return true;
+            }
+
+            @Override
             public boolean onScale(ScaleGestureDetector detector) {
-                float next = Math.max(10f, Math.min(22f, fontSizeSp * detector.getScaleFactor()));
-                if (Math.abs(next - fontSizeSp) >= 0.35f) {
-                    updateFontSize(next);
-                    callbacks.onFontSizeChanged(fontSizeSp);
+                float next = Math.max(10f, Math.min(22f, pinchStartSp * detector.getScaleFactor()));
+                float snapped = Math.round(next * 2f) / 2f;
+                if (Math.abs(snapped - fontSizeSp) >= 0.5f) {
+                    updateFontSize(snapped);
+                    callbacks.onFontSizeChanged(fontSizeSp, false);
                 }
                 return true;
+            }
+
+            @Override
+            public void onScaleEnd(ScaleGestureDetector detector) {
+                callbacks.onFontSizeChanged(fontSizeSp, true);
             }
         });
 
         gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDown(MotionEvent e) {
+                stopFling();
                 return true;
             }
 
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
+                if (hasSelection) {
+                    clearSelection();
+                    return true;
+                }
                 requestFocus();
                 InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(UuTerminalCanvasView.this, InputMethodManager.SHOW_IMPLICIT);
@@ -112,40 +178,140 @@ final class UuTerminalCanvasView extends View {
 
             @Override
             public void onLongPress(MotionEvent e) {
+                stopFling();
                 int tabId = callbacks.getActiveTabId();
-                if (tabId <= 0 || gridHeader[0] <= 0) return;
-                int padTop = UuTheme.dp(getContext(), 6);
-                int row = Math.max(0, (int) ((e.getY() - padTop) / Math.max(1f, cellH)));
-                String text = nativeTerm.extractText(tabId, scrollOffset, row, 0, row, Math.max(0, gridHeader[0] - 1));
-                if (text != null && !text.trim().isEmpty()) {
-                    ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("terminal", text.trim()));
-                    callbacks.onToast("已复制当前行");
+                int cols = gridHeader[0];
+                int rows = gridHeader[1];
+                if (tabId <= 0 || cols <= 0 || rows <= 0 || lastCellCount < cols * rows) return;
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+
+                int[] rc = cellAtPoint(e.getX(), e.getY());
+                int row = rc[0];
+                int col = rc[1];
+
+                // 1. Try unwrapped URL spanning wrapped lines
+                int[] urlSpan = detectUnwrappedUrlSpan(row, col, cols, rows);
+                if (urlSpan != null) {
+                    selStartRow = urlSpan[0];
+                    selStartCol = urlSpan[1];
+                    selEndRow = urlSpan[2];
+                    selEndCol = urlSpan[3];
+                    hasSelection = true;
+                    notifySelectionState();
+                    invalidate();
+                    return;
                 }
+
+                // 2. Otherwise select contiguous word at tapped cell
+                int cStart = col;
+                int cEnd = col;
+                if (isWordCell(row, col, cols)) {
+                    while (cStart > 0 && isWordCell(row, cStart - 1, cols)) cStart--;
+                    while (cEnd + 1 < cols && isWordCell(row, cEnd + 1, cols)) cEnd++;
+                }
+                selStartRow = row;
+                selStartCol = cStart;
+                selEndRow = row;
+                selEndCol = cEnd;
+                hasSelection = true;
+                notifySelectionState();
+                invalidate();
             }
 
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
-                scrollAccumY += -distanceY;
-                int lines = (int) (scrollAccumY / Math.max(10f, cellH));
-                if (lines == 0) return true;
-                scrollAccumY -= lines * Math.max(10f, cellH);
+                if (draggingHandle != 0) return true;
+                applyScrollPixels(-distanceY);
+                return true;
+            }
 
-                boolean altScreen = gridHeader[6] != 0;
-                if (altScreen) {
-                    int key = lines > 0 ? UuSshNative.KEY_UP : UuSshNative.KEY_DOWN;
-                    int steps = Math.min(5, Math.abs(lines));
-                    for (int i = 0; i < steps; i++) callbacks.onSendSpecialKey(key, 0);
-                } else {
-                    int maxLines = Math.max(0, gridHeader[8]);
-                    scrollOffset = Math.max(0, Math.min(maxLines, scrollOffset + lines));
-                    callbacks.onScrollOffsetChanged(scrollOffset, maxLines);
-                    refreshGrid();
-                }
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+                if (draggingHandle != 0 || gridHeader[6] != 0) return false; // No fling in alt-screen
+                int tabId = callbacks.getActiveTabId();
+                int maxLines = Math.max(0, gridHeader[8]);
+                if (tabId <= 0 || maxLines <= 0) return false;
+                int curOffset = getScrollOffsetForTab(tabId);
+                int curY = Math.round(curOffset * cellH);
+                int maxY = Math.round(maxLines * cellH);
+                lastFlingY = curY;
+                flinging = true;
+                scroller.fling(0, curY, 0, Math.round(velocityY), 0, 0, 0, maxY);
+                postOnAnimation(flingStepper);
                 return true;
             }
         });
     }
+
+    private final Runnable flingStepper = new Runnable() {
+        @Override
+        public void run() {
+            if (!flinging || !scroller.computeScrollOffset()) {
+                flinging = false;
+                return;
+            }
+            int currY = scroller.getCurrY();
+            int dy = currY - lastFlingY;
+            lastFlingY = currY;
+            if (dy != 0) {
+                applyScrollPixels(dy);
+            }
+            if (!scroller.isFinished()) {
+                postOnAnimation(this);
+            } else {
+                flinging = false;
+            }
+        }
+    };
+
+    private void stopFling() {
+        flinging = false;
+        scroller.forceFinished(true);
+        removeCallbacks(flingStepper);
+    }
+
+    private void applyScrollPixels(float dy) {
+        int tabId = callbacks.getActiveTabId();
+        if (tabId <= 0) return;
+        float lineH = Math.max(10f, cellH);
+        scrollAccumY += dy;
+        int lines = (int) (scrollAccumY / lineH);
+        if (lines == 0) return;
+        scrollAccumY -= lines * lineH;
+
+        boolean altScreen = gridHeader[6] != 0;
+        int maxLines = Math.max(0, gridHeader[8]);
+        int mouseMode = gridHeader[12];
+        if (mouseMode > 0 && (altScreen || maxLines == 0)) {
+            int btn = lines > 0 ? 4 : 5;
+            int midRow = Math.max(0, gridHeader[1] / 2);
+            int midCol = Math.max(0, gridHeader[0] / 2);
+            int steps = Math.min(5, Math.abs(lines));
+            for (int i = 0; i < steps; i++) nativeTerm.sendMouseEvent(tabId, midRow, midCol, btn, true, 0);
+        } else if (altScreen) {
+            int key = lines > 0 ? UuSshNative.KEY_UP : UuSshNative.KEY_DOWN;
+            int steps = Math.min(5, Math.abs(lines));
+            for (int i = 0; i < steps; i++) callbacks.onSendSpecialKey(key, 0);
+        } else {
+            int current = getScrollOffsetForTab(tabId);
+            int next = Math.max(0, Math.min(maxLines, current + lines));
+            if (next != current) {
+                tabScrollOffsets.put(tabId, next);
+                clearSelection();
+                callbacks.onScrollOffsetChanged(next, maxLines);
+                refreshGridNow();
+            }
+        }
+    }
+
+    void setLightTheme(boolean light) {
+        if (this.lightTheme == light) return;
+        this.lightTheme = light;
+        setBackgroundColor(light ? LIGHT_BG : DARK_BG);
+        refreshGridNow();
+    }
+
+    boolean isLightTheme() { return lightTheme; }
 
     void updateFontSize(float sp) {
         fontSizeSp = Math.max(10f, Math.min(22f, sp));
@@ -157,61 +323,286 @@ final class UuTerminalCanvasView extends View {
         cellW = Math.max(6f, textPaint.measureText("W"));
         cellH = Math.max(14f, (float) Math.ceil((fm.descent - fm.ascent) * 1.15f));
         baselineOffset = -fm.ascent + (cellH - (fm.descent - fm.ascent)) * 0.5f;
-        recalculateGridSize();
+        recalculateGridSize(reportedCols == 0);
         invalidate();
     }
 
     float getFontSizeSp() { return fontSizeSp; }
 
-    void setScrollOffset(int offset) {
-        this.scrollOffset = Math.max(0, offset);
-        refreshGrid();
+    int getScrollOffsetForTab(int tabId) {
+        return tabId > 0 ? Math.max(0, tabScrollOffsets.get(tabId, 0)) : 0;
     }
 
-    int getScrollOffset() { return scrollOffset; }
+    void setScrollOffset(int offset) {
+        int tabId = callbacks.getActiveTabId();
+        if (tabId <= 0) return;
+        tabScrollOffsets.put(tabId, Math.max(0, offset));
+        refreshGridNow();
+    }
+
+    void onTabRemoved(int tabId) {
+        tabScrollOffsets.delete(tabId);
+        clearSelection();
+    }
+
+    void onActiveTabSwitched(int tabId) {
+        stopFling();
+        clearSelection();
+        int off = getScrollOffsetForTab(tabId);
+        refreshGridNow();
+        callbacks.onScrollOffsetChanged(off, Math.max(0, gridHeader[8]));
+    }
+
+    void scheduleRefresh() {
+        if (frameScheduled) return;
+        frameScheduled = true;
+        Choreographer.getInstance().postFrameCallback(frameCallback);
+    }
 
     void refreshGrid() {
+        scheduleRefresh();
+    }
+
+    void refreshGridNow() {
         int tabId = callbacks.getActiveTabId();
         if (tabId <= 0) {
             lastCellCount = 0;
             invalidate();
             return;
         }
-        int res = nativeTerm.copyPackedGrid(tabId, scrollOffset, gridHeader, gridCells);
+        int scrollOffset = getScrollOffsetForTab(tabId);
+        int res = nativeTerm.copyPackedGrid(tabId, scrollOffset, lightTheme, gridHeader, gridCells);
         if (res < 0) {
             int needed = -res;
             gridCells = new int[needed * 4];
-            res = nativeTerm.copyPackedGrid(tabId, scrollOffset, gridHeader, gridCells);
+            res = nativeTerm.copyPackedGrid(tabId, scrollOffset, lightTheme, gridHeader, gridCells);
         }
         lastCellCount = Math.max(0, res);
-        scrollOffset = Math.max(0, gridHeader[9]);
+        int clamped = Math.max(0, gridHeader[9]);
+        tabScrollOffsets.put(tabId, clamped);
+        invalidate();
+    }
+
+    String extractEntireViewport() {
+        int tabId = callbacks.getActiveTabId();
+        if (tabId <= 0 || gridHeader[0] <= 0 || gridHeader[1] <= 0) return "";
+        return nativeTerm.extractText(tabId, getScrollOffsetForTab(tabId),
+                0, 0, Math.max(0, gridHeader[1] - 1), Math.max(0, gridHeader[0] - 1));
+    }
+
+    void clearSelection() {
+        if (!hasSelection && draggingHandle == 0) return;
+        hasSelection = false;
+        draggingHandle = 0;
+        detectedUrl = null;
+        callbacks.onSelectionChanged(false, "", null);
+        invalidate();
+    }
+
+    private int[] normalizedSelection() {
+        if (selStartRow < selEndRow || (selStartRow == selEndRow && selStartCol <= selEndCol)) {
+            return new int[]{selStartRow, selStartCol, selEndRow, selEndCol};
+        }
+        return new int[]{selEndRow, selEndCol, selStartRow, selStartCol};
+    }
+
+    private void notifySelectionState() {
+        int tabId = callbacks.getActiveTabId();
+        if (!hasSelection || tabId <= 0) {
+            detectedUrl = null;
+            callbacks.onSelectionChanged(false, "", null);
+            return;
+        }
+        int[] n = normalizedSelection();
+        String txt = nativeTerm.extractText(tabId, getScrollOffsetForTab(tabId), n[0], n[1], n[2], n[3]);
+        if (txt == null) txt = "";
+        String unwrapped = txt.replace("\n", "");
+        Matcher m = URL_PATTERN.matcher(unwrapped);
+        String url = null;
+        if (m.find()) {
+            url = trimUrlTrailing(m.group());
+        }
+        detectedUrl = url;
+        callbacks.onSelectionChanged(true, txt, url);
+    }
+
+    private static String trimUrlTrailing(String u) {
+        while (u.length() > 8) {
+            char last = u.charAt(u.length() - 1);
+            if (last == '.' || last == ',' || last == ';' || last == ':' || last == ')') {
+                u = u.substring(0, u.length() - 1);
+            } else break;
+        }
+        return u;
+    }
+
+    private int[] cellAtPoint(float x, float y) {
+        float ox = UuTheme.dp(getContext(), 8);
+        float oy = UuTheme.dp(getContext(), 6);
+        int cols = Math.max(1, gridHeader[0]);
+        int rows = Math.max(1, gridHeader[1]);
+        int col = Math.max(0, Math.min(cols - 1, (int) Math.floor((x - ox) / Math.max(1f, cellW))));
+        int row = Math.max(0, Math.min(rows - 1, (int) Math.floor((y - oy) / Math.max(1f, cellH))));
+        return new int[]{row, col};
+    }
+
+    private boolean isWordCell(int row, int col, int cols) {
+        int cp = gridCells[(row * cols + col) * 4];
+        if (cp == 0 || cp == 0x20) return false;
+        if (cp > 127) return true;
+        return Character.isLetterOrDigit(cp) || cp == '_' || cp == '-' || cp == '.'
+                || cp == '/' || cp == ':' || cp == '@' || cp == '~';
+    }
+
+    private int[] detectUnwrappedUrlSpan(int tapRow, int tapCol, int cols, int rows) {
+        int startR = Math.max(0, tapRow - 2);
+        int endR = Math.min(rows - 1, tapRow + 2);
+        StringBuilder sb = new StringBuilder();
+        int maxCells = (endR - startR + 1) * (cols + 1);
+        int[] mapRow = new int[maxCells];
+        int[] mapCol = new int[maxCells];
+        int len = 0;
+
+        for (int r = startR; r <= endR; r++) {
+            int lastNonSpace = -1;
+            for (int c = cols - 1; c >= 0; c--) {
+                int cp = gridCells[(r * cols + c) * 4];
+                if (cp != 0 && cp != 0x20) { lastNonSpace = c; break; }
+            }
+            int limit = (lastNonSpace >= cols - 2) ? (cols - 1) : lastNonSpace;
+            for (int c = 0; c <= limit; c++) {
+                int base = (r * cols + c) * 4;
+                int width = (gridCells[base + 3] >>> 16) & 0xFF;
+                if (width == 0) continue;
+                int cp = gridCells[base];
+                char ch = (cp > 0 && cp <= 0xFFFF) ? (char) cp : ' ';
+                sb.append(ch);
+                if (len < maxCells) { mapRow[len] = r; mapCol[len] = c; len++; }
+            }
+            if (limit < cols - 2 && len < maxCells) {
+                sb.append(' ');
+                mapRow[len] = r;
+                mapCol[len] = Math.max(0, limit);
+                len++;
+            }
+        }
+
+        Matcher m = URL_PATTERN.matcher(sb.toString());
+        while (m.find()) {
+            int sIdx = m.start();
+            int eIdx = m.end() - 1;
+            if (sIdx < 0 || eIdx >= len) continue;
+            int sr = mapRow[sIdx], sc = mapCol[sIdx];
+            int er = mapRow[eIdx], ec = mapCol[eIdx];
+            boolean inside = (tapRow > sr || (tapRow == sr && tapCol >= sc))
+                    && (tapRow < er || (tapRow == er && tapCol <= ec));
+            if (inside) {
+                return new int[]{sr, sc, er, ec};
+            }
+        }
+        return null;
+    }
+
+    private int hitTestSelectionHandle(float px, float py) {
+        if (!hasSelection) return 0;
+        int[] n = normalizedSelection();
+        float ox = UuTheme.dp(getContext(), 8);
+        float oy = UuTheme.dp(getContext(), 6);
+        float x1 = ox + n[1] * cellW;
+        float y1 = oy + n[0] * cellH;
+        float x2 = ox + (n[3] + 1) * cellW;
+        float y2 = oy + (n[2] + 1) * cellH;
+        float hitR = UuTheme.dp(getContext(), 28);
+        double d1 = Math.hypot(px - x1, py - y1);
+        double d2 = Math.hypot(px - x2, py - y2);
+        if (d1 <= hitR && d1 <= d2) return 1;
+        if (d2 <= hitR) return 2;
+        return 0;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        stopFling();
+        if (frameScheduled) {
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+            frameScheduled = false;
+        }
+        if (resizeDebounceRunnable != null) {
+            removeCallbacks(resizeDebounceRunnable);
+            resizeDebounceRunnable = null;
+        }
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+        int tabId = callbacks.getActiveTabId();
+        if (tabId > 0) nativeTerm.sendFocus(tabId, gainFocus);
         invalidate();
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        recalculateGridSize();
+        recalculateGridSize(reportedCols == 0);
     }
 
-    private void recalculateGridSize() {
+    private void recalculateGridSize(boolean immediate) {
         int padH = UuTheme.dp(getContext(), 8);
         int padV = UuTheme.dp(getContext(), 6);
         float usableW = getWidth() - padH * 2f;
         float usableH = getHeight() - padV * 2f;
-        if (usableW <= 40 || usableH <= 40 || cellW <= 0 || cellH <= 0) return;
-        int cols = Math.max(20, Math.min(300, (int) Math.floor(usableW / cellW)));
-        int rows = Math.max(6, Math.min(120, (int) Math.floor(usableH / cellH)));
-        if (cols != reportedCols || rows != reportedRows) {
-            reportedCols = cols;
-            reportedRows = rows;
-            callbacks.onResize(cols, rows);
+        if (usableW <= 40 || usableH <= 20 || cellW <= 0 || cellH <= 0) return;
+        int cols = Math.max(16, Math.min(300, (int) Math.floor(usableW / cellW)));
+        int rows = Math.max(2, Math.min(120, (int) Math.floor(usableH / cellH)));
+        if (cols == reportedCols && rows == reportedRows) return;
+        reportedCols = cols;
+        reportedRows = rows;
+        if (resizeDebounceRunnable != null) {
+            removeCallbacks(resizeDebounceRunnable);
+            resizeDebounceRunnable = null;
         }
+        if (immediate) {
+            callbacks.onResize(cols, rows);
+            return;
+        }
+        resizeDebounceRunnable = () -> callbacks.onResize(reportedCols, reportedRows);
+        postDelayed(resizeDebounceRunnable, 140);
     }
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && hasSelection) {
+            draggingHandle = hitTestSelectionHandle(event.getX(), event.getY());
+            if (draggingHandle != 0) {
+                stopFling();
+                return true;
+            }
+        } else if (action == MotionEvent.ACTION_MOVE && draggingHandle != 0) {
+            int[] rc = cellAtPoint(event.getX(), event.getY());
+            if (draggingHandle == 1 && (selStartRow != rc[0] || selStartCol != rc[1])) {
+                selStartRow = rc[0];
+                selStartCol = rc[1];
+                performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+                notifySelectionState();
+                invalidate();
+            } else if (draggingHandle == 2 && (selEndRow != rc[0] || selEndCol != rc[1])) {
+                selEndRow = rc[0];
+                selEndCol = rc[1];
+                performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+                notifySelectionState();
+                invalidate();
+            }
+            return true;
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && draggingHandle != 0) {
+            draggingHandle = 0;
+            notifySelectionState();
+            return true;
+        }
+
         scaleDetector.onTouchEvent(event);
         if (!scaleDetector.isInProgress()) {
             gestureDetector.onTouchEvent(event);
@@ -220,35 +611,82 @@ final class UuTerminalCanvasView extends View {
     }
 
     // -------------------------------------------------------------------------
-    // Software IME & Hardware Keyboard Input
+    // Full Composing IME & Hardware Keyboard Input
     // -------------------------------------------------------------------------
     @Override
     public boolean onCheckIsTextEditor() { return true; }
 
     @Override
     public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
         return new BaseInputConnection(this, false) {
+            private String composing = "";
+
             @Override
-            public boolean commitText(CharSequence text, int newCursorPosition) {
-                if (text != null && text.length() > 0) {
-                    String s = text.toString();
-                    int mods = callbacks.consumeModifierMask();
-                    if ("\n".equals(s)) {
-                        callbacks.onSendSpecialKey(UuSshNative.KEY_ENTER, mods);
-                    } else {
-                        callbacks.onSendText(s, mods);
-                    }
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                composing = text == null ? "" : text.toString();
+                return true;
+            }
+
+            @Override
+            public boolean finishComposingText() {
+                if (!composing.isEmpty()) {
+                    String toSend = composing;
+                    composing = "";
+                    sendCommittedString(toSend);
                 }
                 return true;
             }
 
             @Override
+            public boolean commitText(CharSequence text, int newCursorPosition) {
+                composing = "";
+                if (text != null && text.length() > 0) {
+                    sendCommittedString(text.toString());
+                }
+                return true;
+            }
+
+            private void sendCommittedString(String s) {
+                clearSelection();
+                int mods = callbacks.consumeModifierMask();
+                if ("\n".equals(s)) {
+                    callbacks.onSendSpecialKey(UuSshNative.KEY_ENTER, mods);
+                } else {
+                    callbacks.onSendText(s, mods);
+                }
+            }
+
+            @Override
             public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-                for (int i = 0; i < Math.max(1, beforeLength); i++) {
+                if (!composing.isEmpty()) {
+                    composing = "";
+                    return true;
+                }
+                if (beforeLength <= 0) return true;
+                clearSelection();
+                int count = Math.min(beforeLength, 32);
+                for (int i = 0; i < count; i++) {
                     callbacks.onSendSpecialKey(UuSshNative.KEY_BACKSPACE, 0);
                 }
+                return true;
+            }
+
+            @Override
+            public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
+                return deleteSurroundingText(beforeLength, afterLength);
+            }
+
+            @Override
+            public boolean performEditorAction(int editorAction) {
+                clearSelection();
+                int mods = callbacks.consumeModifierMask();
+                callbacks.onSendSpecialKey(UuSshNative.KEY_ENTER, mods);
                 return true;
             }
 
@@ -270,21 +708,31 @@ final class UuTerminalCanvasView extends View {
 
     private boolean handleTerminalKeyDown(KeyEvent event) {
         int keyCode = event.getKeyCode();
-        int mods = callbacks.consumeModifierMask();
-        if (event.isShiftPressed()) mods |= UuSshNative.MOD_SHIFT;
-        if (event.isAltPressed()) mods |= UuSshNative.MOD_ALT;
-        if (event.isCtrlPressed()) mods |= UuSshNative.MOD_CTRL;
+        // Never consume latched Ctrl/Alt on system or bare modifier keys!
+        if (KeyEvent.isModifierKey(keyCode)
+                || keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return false;
+        }
 
-        if ((mods & UuSshNative.MOD_CTRL) != 0 && keyCode == KeyEvent.KEYCODE_C) {
+        int peekMods = callbacks.peekModifierMask();
+        if (event.isShiftPressed()) peekMods |= UuSshNative.MOD_SHIFT;
+        if (event.isAltPressed()) peekMods |= UuSshNative.MOD_ALT;
+        if (event.isCtrlPressed()) peekMods |= UuSshNative.MOD_CTRL;
+
+        if ((peekMods & UuSshNative.MOD_CTRL) != 0 && keyCode == KeyEvent.KEYCODE_C) {
+            callbacks.consumeModifierMask();
+            clearSelection();
             callbacks.onSendCtrlC();
             return true;
         }
         int special = switch (keyCode) {
             case KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                    (mods & UuSshNative.MOD_SHIFT) != 0 ? UuSshNative.KEY_SHIFT_ENTER : UuSshNative.KEY_ENTER;
+                    (peekMods & UuSshNative.MOD_SHIFT) != 0 ? UuSshNative.KEY_SHIFT_ENTER : UuSshNative.KEY_ENTER;
             case KeyEvent.KEYCODE_ESCAPE -> UuSshNative.KEY_ESCAPE;
             case KeyEvent.KEYCODE_TAB ->
-                    (mods & UuSshNative.MOD_SHIFT) != 0 ? UuSshNative.KEY_SHIFT_TAB : UuSshNative.KEY_TAB;
+                    (peekMods & UuSshNative.MOD_SHIFT) != 0 ? UuSshNative.KEY_SHIFT_TAB : UuSshNative.KEY_TAB;
             case KeyEvent.KEYCODE_DEL -> UuSshNative.KEY_BACKSPACE;
             case KeyEvent.KEYCODE_FORWARD_DEL -> UuSshNative.KEY_DELETE;
             case KeyEvent.KEYCODE_DPAD_UP -> UuSshNative.KEY_UP;
@@ -300,29 +748,57 @@ final class UuTerminalCanvasView extends View {
                     ? (UuSshNative.KEY_F1 + (keyCode - KeyEvent.KEYCODE_F1)) : 0;
         };
         if (special != 0) {
+            int mods = callbacks.consumeModifierMask();
+            if (event.isShiftPressed()) mods |= UuSshNative.MOD_SHIFT;
+            if (event.isAltPressed()) mods |= UuSshNative.MOD_ALT;
+            if (event.isCtrlPressed()) mods |= UuSshNative.MOD_CTRL;
+            clearSelection();
             callbacks.onSendSpecialKey(special, mods);
             return true;
         }
         int unicode = event.getUnicodeChar(event.getMetaState() & ~(KeyEvent.META_CTRL_MASK | KeyEvent.META_ALT_MASK));
         if (unicode > 0) {
-            callbacks.onSendText(new String(Character.toChars(unicode)), mods);
+            int mods = callbacks.consumeModifierMask();
+            if (event.isShiftPressed()) mods |= UuSshNative.MOD_SHIFT;
+            if (event.isAltPressed()) mods |= UuSshNative.MOD_ALT;
+            if (event.isCtrlPressed()) mods |= UuSshNative.MOD_CTRL;
+            clearSelection();
+            int n = Character.toChars(unicode, charBuf, 0);
+            callbacks.onSendText(new String(charBuf, 0, n), mods);
             return true;
         }
         return false;
     }
 
     // -------------------------------------------------------------------------
-    // High-FPS Packed Cell Canvas Drawing
+    // High-FPS Packed Cell Canvas Drawing (Zero Per-Cell Heap Allocation)
     // -------------------------------------------------------------------------
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(DEFAULT_BG);
+        final int defBg = lightTheme ? LIGHT_BG : DARK_BG;
+        final int defFg = lightTheme ? LIGHT_FG : DARK_FG;
+        final int curCol = lightTheme ? LIGHT_CURSOR : DARK_CURSOR;
+        final int curFg = lightTheme ? LIGHT_CURSOR_FG : DARK_CURSOR_FG;
+        final int selBg = lightTheme ? LIGHT_SEL_BG : DARK_SEL_BG;
+
+        canvas.drawColor(defBg);
         int cols = gridHeader[0];
         int rows = gridHeader[1];
         if (cols <= 0 || rows <= 0 || lastCellCount < cols * rows) return;
 
         float ox = UuTheme.dp(getContext(), 8);
         float oy = UuTheme.dp(getContext(), 6);
+
+        int cursorRow = gridHeader[2];
+        int cursorCol = gridHeader[3];
+        boolean cursorVisible = gridHeader[4] != 0;
+        int cursorShape = gridHeader[5];
+        int actualScrollOffset = gridHeader[9];
+        boolean showLiveCursor = cursorVisible && actualScrollOffset == 0
+                && cursorRow >= 0 && cursorRow < rows && cursorCol >= 0 && cursorCol < cols;
+        boolean filledBlockCursor = showLiveCursor && isFocused() && cursorShape != 2 && cursorShape != 3;
+
+        int[] sel = hasSelection ? normalizedSelection() : null;
 
         for (int r = 0; r < rows; r++) {
             float y = oy + r * cellH;
@@ -335,7 +811,7 @@ final class UuTerminalCanvasView extends View {
                 int meta = gridCells[base + 3];
                 int attrs = meta & 0xFFFF;
                 int width = (meta >>> 16) & 0xFF;
-                if (width == 0) continue; // Trailing half of CJK wide glyph
+                if (width == 0) continue;
 
                 float spanW = cellW * Math.max(1, width);
                 float x = ox + c * cellW;
@@ -347,11 +823,11 @@ final class UuTerminalCanvasView extends View {
                 boolean strike = (attrs & (1 << 3)) != 0;
                 boolean faint = (attrs & (1 << 6)) != 0;
 
-                int effFg = fg != 0 ? fg : DEFAULT_FG;
+                int effFg = fg != 0 ? fg : defFg;
                 int effBg = bg;
                 if (reverse) {
                     int tmp = effFg;
-                    effFg = effBg != 0 ? effBg : DEFAULT_BG;
+                    effFg = effBg != 0 ? effBg : defBg;
                     effBg = tmp;
                 }
                 if (faint) {
@@ -359,16 +835,30 @@ final class UuTerminalCanvasView extends View {
                     effFg = (alpha << 24) | (effFg & 0x00FFFFFF);
                 }
 
-                if (effBg != 0) {
+                boolean isCursorCell = showLiveCursor && r == cursorRow && c == cursorCol;
+                if (isCursorCell && filledBlockCursor) {
+                    bgPaint.setColor(curCol);
+                    canvas.drawRect(x, y + 1f, x + spanW, y + cellH - 1f, bgPaint);
+                    effFg = curFg;
+                } else if (effBg != 0) {
                     bgPaint.setColor(effBg);
                     canvas.drawRect(x, y, x + spanW, y + cellH, bgPaint);
+                }
+
+                if (sel != null) {
+                    boolean inSel = (r > sel[0] || (r == sel[0] && c >= sel[1]))
+                            && (r < sel[2] || (r == sel[2] && c <= sel[3]));
+                    if (inSel) {
+                        bgPaint.setColor(selBg);
+                        canvas.drawRect(x, y, x + spanW, y + cellH, bgPaint);
+                    }
                 }
 
                 if (cp != 0x20 && cp != 0) {
                     textPaint.setTypeface(bold ? boldTypeface : (italic ? italicTypeface : regularTypeface));
                     textPaint.setColor(effFg);
-                    char[] chars = Character.toChars(cp);
-                    canvas.drawText(chars, 0, chars.length, x, y + baselineOffset, textPaint);
+                    int n = Character.toChars(cp, charBuf, 0);
+                    canvas.drawText(charBuf, 0, n, x, y + baselineOffset, textPaint);
                 }
 
                 if (underline) {
@@ -384,24 +874,29 @@ final class UuTerminalCanvasView extends View {
             }
         }
 
-        // Cursor at live bottom
-        int cursorRow = gridHeader[2];
-        int cursorCol = gridHeader[3];
-        boolean cursorVisible = gridHeader[4] != 0;
-        int cursorShape = gridHeader[5];
-        int actualScrollOffset = gridHeader[9];
-        if (cursorVisible && actualScrollOffset == 0 &&
-                cursorRow >= 0 && cursorRow < rows && cursorCol >= 0 && cursorCol < cols) {
+        // Draw non-block or unfocused hollow cursor outline
+        if (showLiveCursor && !filledBlockCursor) {
             float cx = ox + cursorCol * cellW;
             float cy = oy + cursorRow * cellH;
-            bgPaint.setColor(CURSOR_COLOR);
             if (cursorShape == 2) {
+                bgPaint.setColor(curCol);
                 canvas.drawRect(cx, cy + cellH - 3f, cx + cellW, cy + cellH, bgPaint);
             } else if (cursorShape == 3) {
+                bgPaint.setColor(curCol);
                 canvas.drawRect(cx, cy + 1f, cx + 3f, cy + cellH - 1f, bgPaint);
             } else {
-                canvas.drawRect(cx, cy + 1f, cx + cellW, cy + cellH - 1f, bgPaint);
+                strokePaint.setColor(curCol);
+                strokePaint.setStrokeWidth(Math.max(1.5f, UuTheme.dp(getContext(), 1.2f)));
+                canvas.drawRect(cx + 1f, cy + 1.5f, cx + cellW - 1f, cy + cellH - 1.5f, strokePaint);
             }
+        }
+
+        // Draw selection teardrop drag handles
+        if (sel != null) {
+            float rHandle = UuTheme.dp(getContext(), 5.5f);
+            bgPaint.setColor(curCol);
+            canvas.drawCircle(ox + sel[1] * cellW, oy + sel[0] * cellH, rHandle, bgPaint);
+            canvas.drawCircle(ox + (sel[3] + 1) * cellW, oy + (sel[2] + 1) * cellH, rHandle, bgPaint);
         }
     }
 }
