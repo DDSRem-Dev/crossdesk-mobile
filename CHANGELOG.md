@@ -8,6 +8,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.13.9] - 2026-12-24
+
+### Added — Cross-Platform Default Shell Selection & Terminal Workbench Overhaul
+- **OS-Detected Host Shells & Windows PowerShell Auto-Preference**: Added system-detected host shell selection in Desktop Settings (gated on `Allow Zero-SSH remote terminal`) and per-host shell override in SSH Host Editors across Desktop, iOS, and Android, automatically preferring `pwsh` / `powershell.exe` on Windows hosts instead of legacy `cmd.exe`.
+- **Redesigned Desktop Terminal Workbench**: Added centered Quick Launchpad (`user@host:port` / `ssh -p ...` instant connect + `~/.ssh/config` import), smooth collapsible right tool drawers (Hosts, SFTP with tracked progress/cancel/rename, `-L` Port Forwarding, Snippets, P2P Sessions), live OSC 7 CWD & grid status bar, right-click canvas/tab context menus, and keyboard shortcuts.
+- **Holistic Mobile Terminal Engine Upgrade (iOS & Android)**: Upgraded native canvas renderers (CoreText glyph-batched rendering on iOS, Choreographer-coalesced Canvas on Android) with 2FA / keyboard-interactive OTP dialogs, ProxyJump TOFU verification, interactive long-press word/URL selection (opening unwrapped URLs in-app), hold/scrub 4-way arrow cluster, and tracked SFTP upload/download cancellation.
+
+### Changed — 3-Platform SSH/Terminal UI Deduplication & Global Theme Alignment
+- **Global Theme Sync Across All 3 Clients**: Removed the separate canvas light/dark toggle across Desktop, iOS, and Android so terminal chrome and ANSI-16 palettes seamlessly follow the app's global Light / Dark / System appearance.
+- **Streamlined Single-Entry Controls**: Deduplicated redundant buttons/menus across Desktop (`main_window.slint`, `terminal_window.slint`), iOS (`ContentView.swift`, `UuTerminalSessionView.swift`, `UuNavAndControlCenterView.swift`), and Android (`MainActivity.java`, `UuTerminalOverlayView.java`, `UuNavAndControlCenter.java`) — consolidating linked-device routing toggles into a single 3-way segmented control (`优先 P2P` / `仅 P2P` / `优先 SSH`), simplifying Mobile Connect `SSH 直连` into minimal one-shot quick connect, unifying iOS `返回终端` floating pill across all 3 tabs (iPhone & iPad), and keeping P2P row deletion strictly to swipe-to-delete with confirmation on iOS.
+
+### Fixed — Windows ConPTY Scrollback, Resize Sync, iOS Stutter & Light-Mode Contrast
+- **Windows ConPTY Scrollback & Mobile Viewport Sync**: Preserved non-blank primary-screen rows into `libvterm` scrollback on `CSI 2 J`, `CSI H + CSI 0 J`, and `CSI N S` (`N >= rows`), guarded against spurious ConPTY `CSI 3 J` wipes during the post-`ResizePseudoConsole` window (e.g. mobile keyboard open/close), increased P2P attach scrollback hydration up to 500 lines, and fixed dropped initial `Resize` frames before `OpenAck` / `HydrateAck` (and SSH handshake pre-resize) so Windows ConPTY immediately matches mobile viewport dimensions.
+- **VT Mouse Wheel Support (`libvterm` Buttons 4/5)**: Exported `mouse_mode` in `CdTermGridHeader` across iOS, Android, and Desktop and wired vertical scroll gestures/wheel to `libvterm` buttons `4`/`5` (fixing Desktop's previous `64`/`65` values dropped by `libvterm`) for TUIs such as Codex, Claude Code, vim, tmux, and less.
+- **iOS 120fps Terminal Smoothness & Blank Canvas Fix**: Eliminated 6–30 Hz background SwiftUI body invalidations behind the full-screen terminal via `NSCache` thumbnails and visibility/equality guards in `RemoteSessionModel`, fixed CoreText baseline transform (`CTFontDrawGlyphs` Y-axis matrix) that caused blank ASCII rendering, and switched iOS pan/momentum scroll updates to synchronous `MainActor` execution.
+- **Mobile Light-Mode Contrast & HUD Placement**: Moved the `历史回滚` pill to bottom-center across all 3 platforms so top history rows are never obscured, and replaced translucent light-glass white-on-white HUD pills/banners/overlays/buttons on iOS and Android with high-contrast adaptive surfaces.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.13.9` (`android_build=23`, `ios_build=24`, base semantic version `1.7.13`, artifact version `v1.7.13-9-<date>`).
+
 ## [1.7.13.8] - 2026-12-23
 
 ### Fixed — Desktop Zero-SSH P2P Remote Terminal Connection & Headless Mode
