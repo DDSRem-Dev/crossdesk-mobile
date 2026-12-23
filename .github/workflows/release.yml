@@ -270,8 +270,8 @@ jobs:
         include:
           - arch: arm64
             binary_arch: arm64
-            runner: macos-26
-            cache_key: arm-macos26-min13
+            runner: macos-15
+            cache_key: arm-macos15-min13
             package_script: ./apps/desktop/scripts/macos/pkg_arm64.sh
           - arch: x64
             binary_arch: x86_64
@@ -643,7 +643,14 @@ jobs:
         run: |
           xmake b ssh_terminal_test
           xmake run ssh_terminal_test
-          xmake b -vy crossdesk
+          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
+            # Cap GCC concurrency on ubuntu-24.04-arm (16 GiB RAM) so compiling the
+            # 4 Slint-generated C++20 UI units does not trip systemd-oomd (exit 143).
+            xmake b -j 1 -vy crossdesk_ui
+            xmake b -j 2 -vy crossdesk
+          else
+            xmake b -vy crossdesk
+          fi
 
       - name: Package Linux .deb installers
         shell: bash
