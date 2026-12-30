@@ -8,6 +8,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.14] - 2026-12-31
+
+### Added — Upstream v1.7.14 & v1.7.14-1 Sync (All 5 Platforms + MiniRTC `6b7ea04c`)
+- **Standalone File Transfer, Wake-on-LAN & Remote Power Controls**:
+  - Added standalone file transfer entry on Desktop cards & DeskHub (with transfer rate, ETA, queued-file count, and direct clipboard attachment paste), Wake-on-LAN across Desktop, iOS, and Android, and Desktop remote reboot/shutdown for authorized Windows & Linux hosts.
+  - Updated `deps/submodules/minirtc` (`c2119825` → `6b7ea04c`) for improved file transfer pacing and recovery after network stalls.
+- **Follow-Screen Resolution, Remote DPI Scaling & Virtual Displays**:
+  - Added Remote DPI scaling selector, Windows VDD virtual display driver (without UAC elevation prompts on window matching in `v1.7.14-1`), Linux EVDI virtual display support, draggable multi-display tabs, customizable desktop shortcuts (`Ctrl+Alt+H`, `Ctrl+Alt+C`, privacy unlock), per-device cursor modes, stereo system audio, and automatic virtual microphone input switching.
+  - Wired **Follow Device Screen («跟随本机屏幕»)**, **Remote DPI Scale**, and host **Fixed Display** locking directly into both iOS (`UuNavAndControlCenterView`) and Android (`UuNavAndControlCenter` / `UuSessionRootView`) control centers.
+- **Mobile Tap-to-Auto-Keyboard, Cutout Support & Usability Defaults**:
+  - Connected `MobileFocusTap` (`ControlType::text_focus = 24`) across `uu_session_facade.cpp`, iOS `CrossDeskRTCBridge.mm`, and Android `rtc_bridge.cpp` so tapping remote editable text fields automatically opens the `UuSession` IME keyboard (configurable in Settings and Control Center).
+  - Enabled two-way mobile text clipboard sync by default, persisted mobile mute state and floating orb placement, and added Android display cutout extension (`EDGE_VIDEO`), mouse-back-as-right-click, and optional full-screen mouse capture (default OFF per `v1.7.14-1`).
+- **14-Language Localization Parity (Added Arabic `ar`)**:
+  - Expanded Desktop (`ui_localization.h` — all 70 custom terminal/SSH arrays), iOS (all 15 `.lproj/Localizable.strings`, 629 keys each), and Android (all 14 `values*/strings.xml`, 806 strings each) to full 14-language coverage including Arabic (`العربية`).
+
+### Improved — Terminal HiDPI Rendering & Comprehensive Cross-Platform Audit
+- **HiDPI Terminal Rendering & UI Polish**: Completed cross-platform terminal/UI audit improvements including crisp HiDPI pixel rendering, consistent interaction polish across Desktop/iOS/Android, and full multi-language coverage for every custom terminal/SSH surface.
+- **Protocol Safety & Fork Preservation**: Moved custom `ControlType::terminal_signal` to `200` to avoid wire enum collision with upstream `text_focus (24)` and virtual display actions (`25`–`26`), while keeping all fork customizations intact (self-hosted `DDSRem-Dev/crossdesk-mobile` built-in updaters, Dual-Mode Zero-SSH P2P + SSH Remote Terminal, Glacier Mist mobile UI, and persistent signing configs).
+
+### Fixed — Mobile Viewport Zoom Stability & Pinch-to-Pan Continuation
+- **Preserved Zoom Across Adaptive Video Resizes**: Stopped adaptive resolution changes (same display, different stream dimensions from remote bitrate/load adaptation) from silently resetting user viewport zoom (`uu_viewport.cpp`) back to `1.0x` after idle periods; explicit monitor switches still cleanly re-fit.
+- **Seamless 2-Finger Pinch → 1-Finger Pan Continuation**: Fixed `uu_gesture_arbiter.cpp` so lifting one finger after a two-finger pinch/scroll while zoomed in seamlessly transitions into one-finger viewport panning instead of dropping the remaining finger signal.
+- **Stop Retrying Rejected Saved Passwords**: Synced upstream fix (#1293) preventing repeated auto-login loops when a saved host password is rejected.
+
+### Build & Metadata
+- Synchronized client versions to `1.7.14` and monotonically incremented mobile build numbers (`android_build=24`, `ios_build=25`).
+
 ## [1.7.13.9] - 2026-12-24
 
 ### Added — Cross-Platform Default Shell Selection & Terminal Workbench Overhaul
