@@ -375,6 +375,12 @@ nlohmann::json UuSessionFacade::DrainOutboundCommandsJson() {
               {"s", c.wire_action.m.s},
               {"wheelDelta", c.wire_action.m.wheel_delta},
           };
+        } else if (c.wire_action.type == crossdesk::ControlType::touch_frame) {
+          const bool single_up =
+              c.wire_action.contacts.size() == 1 &&
+              c.wire_action.contacts[0].phase == crossdesk::TouchPhase::up &&
+              !c.wire_action.contacts[0].pen.has_value();
+          item["touchRelease"] = single_up;
         } else if (c.wire_action.type == crossdesk::ControlType::keyboard) {
           item["key"] = {
               {"vk", static_cast<int>(c.wire_action.k.key_value)},

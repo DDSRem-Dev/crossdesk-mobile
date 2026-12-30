@@ -2,7 +2,7 @@
 
 [项目首页](../README_ZH.md) · [开发与构建指南](../docs/DEVELOPMENT.md)
 
-本仓库维护的 **iOS**、**Android** 与 **macOS 桌面端**支持以下 12 种界面语言：
+本仓库维护的 **iOS**、**Android** 与 **桌面端（macOS / Windows / Linux）** 支持以下 14 种界面语言：
 
 | 语言 | 标识 |
 | :--- | :--- |
@@ -18,6 +18,8 @@
 | Português (Brasil) | `pt-BR` |
 | Türkçe | `tr` |
 | עברית | `he` |
+| Tiếng Việt | `vi` |
+| العربية | `ar` |
 
 ---
 
@@ -40,7 +42,7 @@ python3 localization/generate.py --check
 ```
 
 ### 维护约定
-1. **上游同步词条**：与上游共享的界面文案在 `catalog.json` 中提供全部语言译文并加入 `platforms` 对应平台列表；Slint 键追加到 `slint` 列表末尾，不得重排既有索引；新增语言追加到 `languages` 末尾。
+1. **上游同步词条**：与上游共享的界面文案在 `catalog.json` 中提供全部语言译文并加入 `platforms` 对应平台列表；Slint 键追加到 `slint` 列表末尾，不得重排既有索引；新增语言追加到 `languages` 末尾（桌面配置值 10 保留给“跟随系统”，土耳其语 11，希伯来语 12，越南语 13，阿拉伯语 14）。
 2. **平台特殊目录**：Android 希伯来语目录使用旧代码 `values-iw`，`locales_config.xml` 仍声明 `he`；系统返回 `iw` 时自动映射为希伯来语。
 3. **占位符规范**：Android 使用 `{0}` 等位置占位符，iOS 使用 `%1$@` 等位置格式；允许按语序调整位置，但不得改变数量或类型。
-4. **移动端扩展文案**：本仓库新增的移动端专属词条（如外观主题切换 `外观主题` / `跟随系统` / `明亮` / `暗黑`）直接补充至对应平台资源文件（Android `strings.xml` + `LocalizationKeys.java`，iOS `*.lproj/Localizable.strings`），在上游同步更新资源文件时需一并保留。
+4. **扩展文案**：本仓库新增的移动端专属词条（如外观主题切换、远程终端 / SSH 等）直接补充至对应平台资源文件（Android `strings.xml` + `LocalizationKeys.java`，iOS `*.lproj/Localizable.strings`，桌面端 `ui_localization.h`），在上游同步更新资源文件时需一并保留并覆盖全部 14 种语言。

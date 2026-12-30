@@ -69,6 +69,10 @@ final class UuNavAndControlCenter extends FrameLayout {
         void onOpenVkCanvasEditor();
         void onSelectDisplay(int index);
         void onSelectResolution(RemoteDisplayResolutions.Mode mode);
+        default void onFollowScreen(boolean enabled) {}
+        default void onSelectDisplayScale(int percent) {}
+        default boolean isAutoKeyboardEnabled() { return false; }
+        default void setAutoKeyboardEnabled(boolean enabled) {}
         void onChangeVideoSetting(int field, int value);
         void onRetryVideoSettings();
         void onTogglePrivacyScreen();
@@ -358,16 +362,25 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
     }
 
-    private static String buildResolutionSignature(RemoteDisplayResolutions resolutions, int selectedDisp) {
+    private String buildResolutionSignature(RemoteDisplayResolutions resolutions, int selectedDisp) {
         StringBuilder sb = new StringBuilder();
-        sb.append(selectedDisp).append('|').append(resolutions != null && resolutions.pending);
+        sb.append(selectedDisp).append('|')
+                .append(session.displayFixed).append('|')
+                .append(resolutions != null && resolutions.pending).append('|')
+                .append(resolutions != null && resolutions.failed);
         RemoteDisplayResolutions.Display cur = resolutions != null ? resolutions.display(selectedDisp) : null;
         if (cur != null) {
-            sb.append('|');
-            if (cur.current != null) sb.append(cur.current.width).append('x').append(cur.current.height);
+            sb.append('|').append(resolutions.following.contains(cur.key))
+                    .append('|').append(cur.virtualFollow)
+                    .append('|').append(cur.scalePercent);
+            if (cur.current != null) sb.append('|').append(cur.current.width).append('x').append(cur.current.height);
             sb.append('|');
             for (RemoteDisplayResolutions.Mode m : cur.modes) {
                 sb.append(m.width).append('x').append(m.height).append(',');
+            }
+            sb.append('|');
+            for (int pct : cur.scaleOptions) {
+                sb.append(pct).append(',');
             }
         }
         return sb.toString();
@@ -903,7 +916,7 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     private void buildDisplayPage(Context ctx, LinearLayout body) {
-        // Monitor Switcher (if multiple displays)
+        // Monitor Switcher (if multiple displays and host did not fix a single display)
         if (displays.length() > 1) {
             LinearLayout dispCard = makeCard(ctx);
             dispCard.addView(sectionTitle(ctx, "远端显示器"));
@@ -914,7 +927,8 @@ final class UuNavAndControlCenter extends FrameLayout {
                 String n = d != null ? d.optString("name", "显示器 " + (i + 1)) : ("显示器 " + (i + 1));
                 names[i] = (i + 1) + ": " + n;
             }
-            dispCard.addView(makeSegmentedRow(ctx, names, Math.min(selectedDisplay, count - 1), true, idx -> {
+            dispCard.addView(makeSegmentedRow(ctx, names, Math.min(selectedDisplay, count - 1), !session.displayFixed, idx -> {
+                if (session.displayFixed) return;
                 engine.notifyPendingDisplayChange();
                 actions.onSelectDisplay(idx);
                 renderDrawerContent();
@@ -955,14 +969,66 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
         body.addView(videoCard);
 
-        // Remote Resolution Picker Entry Row (UU parity: compact row -> subpage so anti-occlusion stays visible)
+        // Remote Resolution, Follow-Screen & Remote DPI Scale Card
         RemoteDisplayResolutions.Display curDisp = displayResolutions.display(selectedDisplay);
-        if (curDisp != null && !curDisp.modes.isEmpty()) {
+        if (curDisp != null && (!curDisp.modes.isEmpty() || !curDisp.scaleOptions.isEmpty())) {
             LinearLayout resCard = makeCard(ctx);
-            String curResText = curDisp.current != null
-                    ? (curDisp.current.width + " × " + curDisp.current.height)
-                    : (curDisp.modes.size() + " 档可选");
-            addNavRow(ctx, resCard, R.drawable.uu_ic_display, "分辨率", curResText, () -> navigateTo(SubPage.RESOLUTIONS));
+            boolean canChangeDisp = !actions.isViewOnly() && !displayResolutions.pending && displayResolutions.desktopAvailable;
+            if (!curDisp.modes.isEmpty()) {
+                boolean following = displayResolutions.following.contains(curDisp.key);
+                addSwitchRow(ctx, resCard, L10n.tr("跟随本机屏幕"),
+                        L10n.tr("自动匹配本机屏幕分辨率与纵横比"),
+                        following, canChangeDisp, checked -> {
+                            actions.onFollowScreen(checked);
+                            renderDrawerContent();
+                        });
+                resCard.addView(UuTheme.divider(ctx, true));
+                String curResText = curDisp.current != null
+                        ? (curDisp.current.width + " × " + curDisp.current.height)
+                        : (curDisp.modes.size() + " 档可选");
+                addNavRow(ctx, resCard, R.drawable.uu_ic_display, L10n.tr("分辨率"), curResText,
+                        () -> navigateTo(SubPage.RESOLUTIONS));
+            }
+            if (!curDisp.scaleOptions.isEmpty()) {
+                if (!curDisp.modes.isEmpty()) {
+                    resCard.addView(UuTheme.divider(ctx, true));
+                }
+                resCard.addView(sectionTitle(ctx, L10n.tr("远端缩放") + " (" + curDisp.scalePercent + "%)"));
+                HorizontalScrollView scaleScroll = new HorizontalScrollView(ctx);
+                scaleScroll.setHorizontalScrollBarEnabled(false);
+                LinearLayout scaleRow = new LinearLayout(ctx);
+                scaleRow.setOrientation(LinearLayout.HORIZONTAL);
+                for (int pct : curDisp.scaleOptions) {
+                    boolean active = (pct == curDisp.scalePercent);
+                    TextView pill = UuTheme.label(ctx, pct + "%", 12f,
+                            active ? Color.WHITE : UuTheme.TEXT_SECONDARY_DARK, active);
+                    pill.setFontFeatureSettings("tnum");
+                    pill.setPadding(UuTheme.dp(ctx, 11), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 11), UuTheme.dp(ctx, 6));
+                    pill.setBackground(UuTheme.rippleRoundRect(ctx,
+                            active ? UuTheme.BRAND_BLUE : UuTheme.CARD_DARK_ELEVATED, 8, 0, 0));
+                    pill.setEnabled(canChangeDisp);
+                    pill.setAlpha(canChangeDisp ? 1f : 0.45f);
+                    pill.setOnClickListener(v -> {
+                        if (canChangeDisp && pct != curDisp.scalePercent) {
+                            actions.onSelectDisplayScale(pct);
+                            renderDrawerContent();
+                        }
+                    });
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    pLp.rightMargin = UuTheme.dp(ctx, 6);
+                    scaleRow.addView(pill, pLp);
+                }
+                scaleScroll.addView(scaleRow);
+                resCard.addView(scaleScroll);
+            }
+            String fb = displayResolutions.feedback();
+            if (!fb.isEmpty()) {
+                TextView fbTv = UuTheme.label(ctx, fb, 11.5f,
+                        displayResolutions.failed ? UuTheme.WARNING_YELLOW_TEXT : UuTheme.TEXT_SECONDARY_DARK, false);
+                fbTv.setPadding(0, UuTheme.dp(ctx, 6), 0, 0);
+                resCard.addView(fbTv);
+            }
             body.addView(resCard);
         }
 
@@ -991,6 +1057,13 @@ final class UuNavAndControlCenter extends FrameLayout {
         addSwitchRow(ctx, vpCard, "自动旋转屏幕", "手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响",
                 actions.isAutoRotateEnabled(), true, checked -> {
                     actions.setAutoRotateEnabled(checked);
+                    renderDrawerContent();
+                });
+        vpCard.addView(UuTheme.divider(ctx, true));
+        addSwitchRow(ctx, vpCard, L10n.tr("点击输入框自动弹出键盘"),
+                L10n.tr("点按远端可编辑文本框时自动唤起输入法"),
+                actions.isAutoKeyboardEnabled(), !actions.isViewOnly(), checked -> {
+                    actions.setAutoKeyboardEnabled(checked);
                     renderDrawerContent();
                 });
         vpCard.addView(UuTheme.divider(ctx, true));

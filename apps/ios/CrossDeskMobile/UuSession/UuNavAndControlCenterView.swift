@@ -421,10 +421,10 @@ struct UuNavAndControlCenterOverlay: View {
                         }
                     }
                     quickTile(
-                        title: session.audioEnabled ? "声音" : "已静音",
-                        icon: session.audioEnabled ? "uu_ic_audio_on" : "uu_ic_audio_off",
+                        title: session.preferences.audioEnabled ? "声音" : "已静音",
+                        icon: session.preferences.audioEnabled ? "uu_ic_audio_on" : "uu_ic_audio_off",
                         tint: .white,
-                        active: session.audioEnabled
+                        active: session.preferences.audioEnabled
                     ) {
                         session.toggleAudio()
                     }
@@ -605,7 +605,7 @@ struct UuNavAndControlCenterOverlay: View {
                     segmentedRow(
                         options: session.displays.enumerated().map { "\($0.offset + 1): \($0.element)" },
                         selectedIndex: min(session.selectedDisplay, session.displays.count - 1),
-                        disabled: false
+                        disabled: session.displayFixed
                     ) { idx in
                         controller.bridge.notifyPendingDisplayChange()
                         session.selectDisplay(idx)
@@ -670,17 +670,87 @@ struct UuNavAndControlCenterOverlay: View {
             .padding(11)
             .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
 
-            if let disp = session.displayResolutions.display(session.selectedDisplay), !disp.modes.isEmpty {
+            if let disp = session.displayResolutions.display(session.selectedDisplay),
+               (!disp.modes.isEmpty || !disp.scaleOptions.isEmpty) {
+                let req = session.displayResolutions.requested
+                let pendingScale = req?.display_id == session.selectedDisplay ? req?.scale_percent : nil
+                let canAdjust = !session.viewOnly && session.isConnected && !session.displayResolutions.pending
+                    && !session.privacyScreen.unlockNotice && session.privacyScreen.userDesktop
+                let canChooseRes = canAdjust && !disp.modes.isEmpty
                 let curText = disp.current.width > 0
                     ? "\(disp.current.width) × \(disp.current.height)"
                     : "\(disp.modes.count) 档可选"
-                VStack(spacing: 0) {
-                    navRow(icon: "uu_ic_display", title: "分辨率", detail: curText) {
-                        pushPage(.resolutions)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !disp.modes.isEmpty {
+                        navRow(icon: "uu_ic_display", title: "分辨率", detail: curText) {
+                            pushPage(.resolutions)
+                        }
+                        Divider().overlay(UuColors.dividerDark)
+                        toggleRow(
+                            title: NSLocalizedString("跟随本机屏幕", comment: ""),
+                            subtitle: NSLocalizedString("自动匹配远端分辨率至本机画面比例", comment: ""),
+                            isOn: Binding(
+                                get: { session.displayResolutions.following.contains(disp.display_key) },
+                                set: { enabled in
+                                    controller.bridge.notifyPendingDisplayChange()
+                                    session.updateDisplayResolution(for: disp, follow: enabled)
+                                }
+                            ),
+                            disabled: !canChooseRes
+                        )
+                    }
+                    if !disp.scaleOptions.isEmpty {
+                        if !disp.modes.isEmpty {
+                            Divider().overlay(UuColors.dividerDark)
+                        }
+                        let activeScale = pendingScale ?? disp.scalePercent
+                        HStack {
+                            Text(NSLocalizedString("远端缩放", comment: ""))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(UuColors.textSecondaryDark)
+                            Spacer()
+                            Text("\(activeScale)%")
+                                .font(LGFonts.mono(12, bold: true))
+                                .monospacedDigit()
+                                .foregroundStyle(UuColors.selectedBorderBlue)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(disp.scaleOptions, id: \.self) { pct in
+                                    let sel = (pct == activeScale)
+                                    Button {
+                                        if canAdjust {
+                                            session.updateDisplayScale(pct, for: disp)
+                                        }
+                                    } label: {
+                                        Text("\(pct)%")
+                                            .font(LGFonts.mono(11.5, bold: sel))
+                                            .monospacedDigit()
+                                            .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(
+                                                sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
+                                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(!canAdjust)
+                                }
+                            }
+                        }
+                    }
+                    if pendingScale != nil || session.adjustingResolution {
+                        Text(NSLocalizedString("等待电脑端确认…", comment: ""))
+                            .font(.system(size: 11))
+                            .foregroundStyle(UuColors.textSecondaryDark)
+                    } else if session.displayResolutions.failed {
+                        Text(NSLocalizedString("调整失败，请重试。", comment: ""))
+                            .font(.system(size: 11))
+                            .foregroundStyle(LGColors.amber)
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(11)
                 .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
             }
 
@@ -727,6 +797,18 @@ struct UuNavAndControlCenterOverlay: View {
                     Divider().overlay(UuColors.dividerDark)
                 }
                 toggleRow(
+                    title: NSLocalizedString("点击输入框自动弹出键盘", comment: ""),
+                    subtitle: NSLocalizedString("轻点远端可编辑文本框时自动唤起系统键盘", comment: ""),
+                    isOn: Binding(
+                        get: { session.preferences.autoKeyboard },
+                        set: { val in
+                            session.editSessionPreferences { $0.autoKeyboard = val }
+                        }
+                    ),
+                    disabled: session.viewOnly
+                )
+                Divider().overlay(UuColors.dividerDark)
+                toggleRow(
                     title: "自适应防遮挡",
                     subtitle: "键盘弹出时根据光标位置智能上移画面",
                     isOn: Binding(
@@ -762,7 +844,7 @@ struct UuNavAndControlCenterOverlay: View {
                     Button {
                         if !session.viewOnly {
                             controller.bridge.notifyPendingDisplayChange()
-                            session.updateDisplayResolution(mode, displayID: session.selectedDisplay, displayKey: disp.display_key)
+                            session.updateDisplayResolution(for: disp, follow: false, mode: mode)
                         }
                     } label: {
                         HStack {

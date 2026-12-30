@@ -13,6 +13,7 @@
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
+#include "../../platform/common/input/local_shortcuts.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
 
@@ -175,7 +176,6 @@ inline int ApplyMainWindowStrings(
   strings.set_slint_backend_hint(Text(localization::slint_backend_hint[language]));
   strings.set_desktop_rate_control(Text(localization::desktop_rate_control[language]));
   strings.set_desktop_rate_control_hint(Text(localization::desktop_rate_control_hint[language]));
-  strings.set_use_remote_cursor(Text(localization::use_remote_cursor[language]));
   strings.set_clipboard_sync(Text(localization::clipboard_sync[language]));
   strings.set_clipboard_sync_hint(Text(localization::clipboard_sync_hint[language]));
   strings.set_pause_video_when_minimized(
@@ -225,12 +225,13 @@ inline int ApplyMainWindowStrings(
   strings.set_auto_install_updates(Text(localization::auto_install_updates[language]));
   strings.set_auto_install_updates_hint(Text(localization::auto_install_updates_hint[language]));
   strings.set_save_remote_previews(Text(localization::save_remote_previews[language]));
+  strings.set_confirm_file_transfer_close(Text(localization::Literal("关闭独立文件传输窗口前确认", language)));
   strings.set_unknown_platform(Text(localization::unknown_platform[language]));
   strings.set_privacy_local_unlock(Text(localization::privacy_local_unlock[language]));
   strings.set_auto_virtual_display(Text(localization::auto_virtual_display[language]));
   strings.set_immersive_fullscreen(Text(localization::immersive_fullscreen[language]));
   strings.set_immersive_fullscreen_hint(Text(localization::immersive_fullscreen_hint[language]));
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   strings.set_privacy_mode(Text(localization::Literal("隐私屏模式", language)));
   std::vector<slint::SharedString> privacy_modes;
   std::vector<bool> privacy_modes_enabled;
@@ -256,6 +257,8 @@ inline int ApplyMainWindowStrings(
   strings.set_mute_local_audio(Text(localization::mute_local_audio[language]));
   strings.set_capture_all_audio_outputs(Text(localization::capture_all_audio_outputs[language]));
   strings.set_capture_all_audio_outputs_hint(Text(localization::capture_all_audio_outputs_hint[language]));
+  strings.set_auto_switch_microphone_input(Text(localization::auto_switch_microphone_input[language]));
+  strings.set_auto_switch_microphone_input_hint(Text(localization::auto_switch_microphone_input_hint[language]));
   strings.set_privacy_on_connect(Text(localization::privacy_on_connect[language]));
   strings.set_lock_on_disconnect(Text(localization::lock_on_disconnect[language]));
   strings.set_file_save_path(
@@ -353,20 +356,20 @@ inline int ApplyMainWindowStrings(
   strings.set_access_website(Text(localization::access_website[language]));
   strings.set_release_date_label(Text(localization::release_date[language]));
   strings.set_later(Text(localization::cancel[language]));
-  // 13-language localized strings for Terminal / SSH feature surfaces
-  // Order: 0=zh-CN, 1=en, 2=ru, 3=zh-TW, 4=ja, 5=ko, 6=de, 7=fr, 8=es, 9=pt, 10=tr, 11=he, 12=vi
-  auto pick13 = [&](const char* const (&arr)[13]) -> slint::SharedString {
-    return Text(arr[std::clamp(language, 0, 12)]);
+  // 14-language localized strings for Terminal / SSH feature surfaces
+  // Order: 0=zh-CN, 1=en, 2=ru, 3=zh-TW, 4=ja, 5=ko, 6=de, 7=fr, 8=es, 9=pt, 10=tr, 11=he, 12=vi, 13=ar
+  auto pick14 = [&](const char* const (&arr)[14]) -> slint::SharedString {
+    return Text(arr[std::clamp(language, 0, 13)]);
   };
-  static constexpr const char* kAllowTerm[13] = {
+  static constexpr const char* kAllowTerm[14] = {
       "允许免 SSH 远程终端", "Allow Zero-SSH remote terminal",
       "Разрешить терминал без SSH", "允許免 SSH 遠端終端",
       "SSH 不要のリモートターミナルを許可", "SSH 없는 원격 터미널 허용",
       "Zero-SSH-Remoteterminal zulassen", "Autoriser le terminal distant sans SSH",
       "Permitir terminal remoto sin SSH", "Permitir terminal remoto sem SSH",
       "SSH'siz uzak terminale izin ver", "אפשר מסוף מרוחק ללא SSH",
-      "Cho phép terminal từ xa không cần SSH"};
-  static constexpr const char* kAllowTermHint[13] = {
+      "Cho phép terminal từ xa không cần SSH", "السماح بالطرفية البعيدة بدون SSH"};
+  static constexpr const char* kAllowTermHint[14] = {
       "开启后，已连接且具备控制权限的主控端可通过加密 P2P 通道直接打开本机交互式终端，无需本机开启 SSH 服务。",
       "Allows connected controllers with control permission to open an interactive shell on this machine over the encrypted P2P channel without enabling SSH.",
       "Позволяет подключённым операторам с правами управления открывать интерактивный терминал по шифрованному P2P-каналу без SSH.",
@@ -379,24 +382,24 @@ inline int ApplyMainWindowStrings(
       "Permite que controladores conectados abram um shell interativo via P2P criptografado sem SSH.",
       "Kontrol yetkili bağlı cihazların SSH açmadan şifreli P2P üzerinden etkileşimli kabuk açmasına izin verir.",
       "מאפשר לבקרים מחוברים עם הרשאת שליטה לפתוח מעטפת אינטראקטיבית על גבי P2P מוצפן ללא SSH.",
-      "Cho phép thiết bị điều khiển đã kết nối mở shell tương tác qua kênh P2P mã hóa mà không cần bật SSH."};
-  static constexpr const char* kHostShell[13] = {
+      "Cho phép thiết bị điều khiển đã kết nối mở shell tương tác qua kênh P2P mã hóa mà không cần bật SSH.", "يسمح لأجهزة التحكم المتصلة ذات صلاحية التحكم بفتح طرفية تفاعلية عبر قناة P2P مشفّرة دون تفعيل SSH."};
+  static constexpr const char* kHostShell[14] = {
       "本机被控终端 Shell", "Host controlled terminal shell",
       "Оболочка терминала хоста", "本機被控終端 Shell",
       "ホスト被制御ターミナル Shell", "호스트 원격 터미널 Shell",
       "Host-Terminal-Shell", "Shell du terminal hôte",
       "Shell de terminal del host", "Shell do terminal do host",
       "Ana bilgisayar terminal kabuğu", "מעטפת מסוף המארח",
-      "Shell terminal của máy chủ"};
-  static constexpr const char* kCustomShell[13] = {
+      "Shell terminal của máy chủ", "صدفة الطرفية للمضيف"};
+  static constexpr const char* kCustomShell[14] = {
       "自定义 Shell 命令", "Custom shell command",
       "Пользовательская команда Shell", "自訂 Shell 命令",
       "カスタム Shell コマンド", "사용자 지정 Shell 명령",
       "Benutzerdefinierter Shell-Befehl", "Commande Shell personnalisée",
       "Comando de shell personalizado", "Comando de shell personalizado",
       "Özel kabuk komutu", "פקודת מעטפת מותאמת",
-      "Lệnh shell tùy chỉnh"};
-  static constexpr const char* kCustomShellPh[13] = {
+      "Lệnh shell tùy chỉnh", "أمر صدفة مخصّص"};
+  static constexpr const char* kCustomShellPh[14] = {
       "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l",
       "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l",
       "напр. pwsh -NoProfile или /usr/bin/fish -l",
@@ -409,53 +412,53 @@ inline int ApplyMainWindowStrings(
       "ex. pwsh -NoProfile ou /usr/bin/fish -l",
       "örn. pwsh -NoProfile veya /usr/bin/fish -l",
       "לדוגמה pwsh -NoProfile או /bin/zsh -l",
-      "vd. pwsh -NoProfile hoặc /usr/bin/fish -l"};
-  static constexpr const char* kTermBtn[13] = {
+      "vd. pwsh -NoProfile hoặc /usr/bin/fish -l", "مثل pwsh -NoProfile أو /usr/bin/fish -l"};
+  static constexpr const char* kTermBtn[14] = {
       "终端", "Terminal", "Терминал", "終端", "ターミナル", "터미널",
-      "Terminal", "Terminal", "Terminal", "Terminal", "Terminal", "מסוף", "Terminal"};
-  static constexpr const char* kTermTip[13] = {
+      "Terminal", "Terminal", "Terminal", "Terminal", "Terminal", "מסוף", "Terminal", "الطرفية"};
+  static constexpr const char* kTermTip[14] = {
       "远程终端 / SSH", "Remote terminal / SSH", "Удалённый терминал / SSH", "遠端終端 / SSH",
       "リモートターミナル / SSH", "원격 터미널 / SSH", "Remoteterminal / SSH", "Terminal distant / SSH",
       "Terminal remoto / SSH", "Terminal remoto / SSH", "Uzak terminal / SSH", "מסוף מרוחק / SSH",
-      "Terminal từ xa / SSH"};
-  static constexpr const char* kOpenHostTerm[13] = {
+      "Terminal từ xa / SSH", "طرفية بعيدة / SSH"};
+  static constexpr const char* kOpenHostTerm[14] = {
       "打开主机终端", "Open host terminal", "Открыть терминал хоста", "開啟主機終端",
       "ホストターミナルを開く", "호스트 터미널 열기", "Host-Terminal öffnen", "Ouvrir le terminal hôte",
       "Abrir terminal del host", "Abrir terminal do host", "Ana bilgisayar terminalini aç", "פתח מסוף מארח",
-      "Mở terminal máy chủ"};
-  static constexpr const char* kManageSsh[13] = {
+      "Mở terminal máy chủ", "فتح طرفية المضيف"};
+  static constexpr const char* kManageSsh[14] = {
       "管理 SSH 通道", "Manage SSH channel", "Управление каналом SSH", "管理 SSH 通道",
       "SSH チャネルを管理", "SSH 채널 관리", "SSH-Kanal verwalten", "Gérer le canal SSH",
       "Gestionar canal SSH", "Gerenciar canal SSH", "SSH kanalını yönet", "נהל ערוץ SSH",
-      "Quản lý kênh SSH"};
+      "Quản lý kênh SSH", "إدارة قناة SSH"};
 
-  strings.set_allow_remote_terminal_label(pick13(kAllowTerm));
-  strings.set_allow_remote_terminal_hint(pick13(kAllowTermHint));
-  strings.set_default_terminal_shell_label(pick13(kHostShell));
-  strings.set_custom_terminal_shell_label(pick13(kCustomShell));
-  strings.set_custom_terminal_shell_placeholder(pick13(kCustomShellPh));
-  strings.set_terminal_button(pick13(kTermBtn));
-  strings.set_terminal_tooltip(pick13(kTermTip));
-  strings.set_open_host_terminal(pick13(kOpenHostTerm));
-  strings.set_manage_ssh_channel(pick13(kManageSsh));
+  strings.set_allow_remote_terminal_label(pick14(kAllowTerm));
+  strings.set_allow_remote_terminal_hint(pick14(kAllowTermHint));
+  strings.set_default_terminal_shell_label(pick14(kHostShell));
+  strings.set_custom_terminal_shell_label(pick14(kCustomShell));
+  strings.set_custom_terminal_shell_placeholder(pick14(kCustomShellPh));
+  strings.set_terminal_button(pick14(kTermBtn));
+  strings.set_terminal_tooltip(pick14(kTermTip));
+  strings.set_open_host_terminal(pick14(kOpenHostTerm));
+  strings.set_manage_ssh_channel(pick14(kManageSsh));
   return language;
 }
 
 inline int ApplyTerminalWindowStrings(
     const slint::ComponentHandle<ui::TerminalWindow>& window,
     int language_index) {
-  const int lang = std::clamp(localization::detail::ClampLanguageIndex(language_index), 0, 12);
+  const int lang = std::clamp(localization::detail::ClampLanguageIndex(language_index), 0, 13);
   auto& ts = window->global<ui::TerminalStrings>();
-  auto pick = [&](const char* const (&arr)[13]) -> slint::SharedString {
+  auto pick = [&](const char* const (&arr)[14]) -> slint::SharedString {
     return Text(arr[lang]);
   };
-  static constexpr const char* kHeroTitle[13] = {
+  static constexpr const char* kHeroTitle[14] = {
       "CrossDesk 远程终端", "CrossDesk Remote Terminal", "Удалённый терминал CrossDesk",
       "CrossDesk 遠端終端", "CrossDesk リモートターミナル", "CrossDesk 원격 터미널",
       "CrossDesk Remoteterminal", "Terminal distant CrossDesk", "Terminal remoto CrossDesk",
       "Terminal remoto CrossDesk", "CrossDesk Uzak Terminal", "מסוף מרוחק CrossDesk",
-      "Terminal từ xa CrossDesk"};
-  static constexpr const char* kHeroSub[13] = {
+      "Terminal từ xa CrossDesk", "طرفية CrossDesk البعيدة"};
+  static constexpr const char* kHeroSub[14] = {
       "粘贴地址回车直连 SSH，支持 SSH Agent / ~/.ssh/config / 2FA 与免 SSH P2P 持久化终端",
       "Paste an address and press Enter for SSH, with SSH Agent, ~/.ssh/config, 2FA, and persistent Zero-SSH P2P terminals",
       "Вставьте адрес и нажмите Enter для SSH с поддержкой SSH Agent, ~/.ssh/config, 2FA и P2P-терминалов",
@@ -468,8 +471,8 @@ inline int ApplyTerminalWindowStrings(
       "Cole um endereço e pressione Enter para SSH com SSH Agent, ~/.ssh/config, 2FA e terminal P2P sem SSH",
       "SSH için adres yapıştırıp Enter'a basın; SSH Agent, ~/.ssh/config, 2FA ve kalıcı P2P terminali destekler",
       "הדבק כתובת ולחץ Enter לחיבור SSH עם SSH Agent, ~/.ssh/config, 2FA ומסופי P2P ללא SSH",
-      "Dán địa chỉ và nhấn Enter để kết nối SSH, hỗ trợ SSH Agent, ~/.ssh/config, 2FA và terminal P2P không cần SSH"};
-  static constexpr const char* kQuickPh[13] = {
+      "Dán địa chỉ và nhấn Enter để kết nối SSH, hỗ trợ SSH Agent, ~/.ssh/config, 2FA và terminal P2P không cần SSH", "الصق عنوانًا واضغط Enter لاتصال SSH مع دعم SSH Agent و~/.ssh/config و2FA وطرفيات P2P الدائمة بدون SSH"};
+  static constexpr const char* kQuickPh[14] = {
       "输入 user@host:port 或 ssh -p 22 user@host，回车连接…",
       "Enter user@host:port or ssh -p 22 user@host and press Enter…",
       "Введите user@host:port или ssh -p 22 user@host и нажмите Enter…",
@@ -482,225 +485,225 @@ inline int ApplyTerminalWindowStrings(
       "Digite user@host:port ou ssh -p 22 user@host e pressione Enter…",
       "user@host:port veya ssh -p 22 user@host yazıp Enter'a basın…",
       "הזן user@host:port או ssh -p 22 user@host ולחץ Enter…",
-      "Nhập user@host:port hoặc ssh -p 22 user@host rồi nhấn Enter…"};
-  static constexpr const char* kConnect[13] = {
+      "Nhập user@host:port hoặc ssh -p 22 user@host rồi nhấn Enter…", "أدخل user@host:port أو ssh -p 22 user@host واضغط Enter…"};
+  static constexpr const char* kConnect[14] = {
       "连接", "Connect", "Подкл.", "連線", "接続", "연결",
-      "Verbinden", "Connecter", "Conectar", "Conectar", "Bağlan", "התחבר", "Kết nối"};
-  static constexpr const char* kHosts[13] = {
+      "Verbinden", "Connecter", "Conectar", "Conectar", "Bağlan", "התחבר", "Kết nối", "اتصال"};
+  static constexpr const char* kHosts[14] = {
       "主机", "Hosts", "Хосты", "主機", "ホスト", "호스트",
-      "Hosts", "Hôtes", "Hosts", "Hosts", "Sunucular", "מארחים", "Máy chủ"};
-  static constexpr const char* kForwards[13] = {
+      "Hosts", "Hôtes", "Hosts", "Hosts", "Sunucular", "מארחים", "Máy chủ", "المضيفون"};
+  static constexpr const char* kForwards[14] = {
       "-L 转发", "-L Tunnels", "-L Туннели", "-L 轉發", "-L 転送", "-L 포워딩",
-      "-L Tunnel", "Tunnels -L", "Túneles -L", "Túneis -L", "-L Tüneller", "מנהרות -L", "Chuyển tiếp -L"};
-  static constexpr const char* kP2pSessions[13] = {
+      "-L Tunnel", "Tunnels -L", "Túneles -L", "Túneis -L", "-L Tüneller", "מנהרות -L", "Chuyển tiếp -L", "أنفاق -L"};
+  static constexpr const char* kP2pSessions[14] = {
       "P2P 会话", "P2P Sessions", "Сессии P2P", "P2P 工作階段", "P2P セッション", "P2P 세션",
-      "P2P-Sitzungen", "Sessions P2P", "Sesiones P2P", "Sessões P2P", "P2P Oturumları", "הפעלות P2P", "Phiên P2P"};
-  static constexpr const char* kSnippets[13] = {
+      "P2P-Sitzungen", "Sessions P2P", "Sesiones P2P", "Sessões P2P", "P2P Oturumları", "הפעלות P2P", "Phiên P2P", "جلسات P2P"};
+  static constexpr const char* kSnippets[14] = {
       "片段", "Snippets", "Фрагменты", "片段", "スニペット", "스니펫",
-      "Snippets", "Extraits", "Fragmentos", "Trechos", "Kod Parçaları", "קטעים", "Đoạn lệnh"};
-  static constexpr const char* kUpload[13] = {
+      "Snippets", "Extraits", "Fragmentos", "Trechos", "Kod Parçaları", "קטעים", "Đoạn lệnh", "المقتطفات"};
+  static constexpr const char* kUpload[14] = {
       "上传", "Upload", "Загрузить", "上傳", "アップロード", "업로드",
-      "Hochladen", "Envoyer", "Subir", "Enviar", "Yükle", "העלאה", "Tải lên"};
-  static constexpr const char* kCopySel[13] = {
+      "Hochladen", "Envoyer", "Subir", "Enviar", "Yükle", "העלאה", "Tải lên", "رفع"};
+  static constexpr const char* kCopySel[14] = {
       "复制选中文本", "Copy Selection", "Копировать выделенное", "複製選取文字",
       "選択範囲をコピー", "선택 영역 복사", "Auswahl kopieren", "Copier la sélection",
-      "Copiar selección", "Copiar seleção", "Seçimi kopyala", "העתק בחירה", "Sao chép vùng chọn"};
-  static constexpr const char* kCopyScr[13] = {
+      "Copiar selección", "Copiar seleção", "Seçimi kopyala", "העתק בחירה", "Sao chép vùng chọn", "نسخ المحدد"};
+  static constexpr const char* kCopyScr[14] = {
       "复制屏幕文本", "Copy Screen Text", "Копировать экран", "複製螢幕文字",
       "画面テキストをコピー", "화면 텍스트 복사", "Bildschirmtext kopieren", "Copier l'écran",
-      "Copiar pantalla", "Copiar tela", "Ekran metnini kopyala", "העתק טקסט מסך", "Sao chép màn hình"};
-  static constexpr const char* kPaste[13] = {
+      "Copiar pantalla", "Copiar tela", "Ekran metnini kopyala", "העתק טקסט מסך", "Sao chép màn hình", "نسخ نص الشاشة"};
+  static constexpr const char* kPaste[14] = {
       "粘贴剪贴板", "Paste Clipboard", "Вставить", "貼上剪貼簿", "貼り付け", "붙여넣기",
-      "Einfügen", "Coller", "Pegar", "Colar", "Yapıştır", "הדבק", "Dán"};
-  static constexpr const char* kSigInt[13] = {
+      "Einfügen", "Coller", "Pegar", "Colar", "Yapıştır", "הדבק", "Dán", "لصق الحافظة"};
+  static constexpr const char* kSigInt[14] = {
       "发送中断信号", "Send Interrupt", "Отправить SIGINT", "傳送中斷訊號",
       "割り込み送信", "인터럽트 전송", "Abbruch senden", "Envoyer interruption",
-      "Enviar interrupción", "Enviar interrupção", "Kesme gönder", "שלח עצירה", "Gửi ngắt"};
-  static constexpr const char* kClear[13] = {
+      "Enviar interrupción", "Enviar interrupção", "Kesme gönder", "שלח עצירה", "Gửi ngắt", "إرسال مقاطعة"};
+  static constexpr const char* kClear[14] = {
       "清空终端屏幕", "Clear Terminal", "Очистить экран", "清除終端螢幕",
       "画面をクリア", "터미널 지우기", "Terminal leeren", "Effacer le terminal",
-      "Limpiar terminal", "Limpar terminal", "Terminali temizle", "נקה מסוף", "Xóa màn hình"};
-  static constexpr const char* kReconnect[13] = {
+      "Limpiar terminal", "Limpar terminal", "Terminali temizle", "נקה מסוף", "Xóa màn hình", "مسح الطرفية"};
+  static constexpr const char* kReconnect[14] = {
       "重新连接", "Reconnect", "Переподкл.", "重新連線", "再接続", "다시 연결",
-      "Neu verbinden", "Reconnecter", "Reconectar", "Reconectar", "Yeniden bağlan", "התחבר מחדש", "Kết nối lại"};
-  static constexpr const char* kViewOutput[13] = {
+      "Neu verbinden", "Reconnecter", "Reconectar", "Reconectar", "Yeniden bağlan", "התחבר מחדש", "Kết nối lại", "إعادة الاتصال"};
+  static constexpr const char* kViewOutput[14] = {
       "查看输出", "View Output", "Вывод", "檢視輸出", "出力を表示", "출력 보기",
-      "Ausgabe", "Voir sortie", "Ver salida", "Ver saída", "Çıktıyı gör", "הצג פלט", "Xem đầu ra"};
-  static constexpr const char* kNewHost[13] = {
+      "Ausgabe", "Voir sortie", "Ver salida", "Ver saída", "Çıktıyı gör", "הצג פלט", "Xem đầu ra", "عرض المخرجات"};
+  static constexpr const char* kNewHost[14] = {
       "新建 SSH 主机", "New SSH Host", "Новый SSH-хост", "新增 SSH 主機",
       "新規 SSH ホスト", "새 SSH 호스트", "Neuer SSH-Host", "Nouvel hôte SSH",
-      "Nuevo host SSH", "Novo host SSH", "Yeni SSH Sunucusu", "מארח SSH חדש", "Máy chủ SSH mới"};
-  static constexpr const char* kEditHost[13] = {
+      "Nuevo host SSH", "Novo host SSH", "Yeni SSH Sunucusu", "מארח SSH חדש", "Máy chủ SSH mới", "مضيف SSH جديد"};
+  static constexpr const char* kEditHost[14] = {
       "编辑 SSH 主机", "Edit SSH Host", "Изменить SSH-хост", "編輯 SSH 主機",
       "SSH ホストを編集", "SSH 호스트 편집", "SSH-Host bearbeiten", "Modifier l'hôte SSH",
-      "Editar host SSH", "Editar host SSH", "SSH Sunucusunu Düzenle", "ערוך מארח SSH", "Sửa máy chủ SSH"};
-  static constexpr const char* kTestConn[13] = {
+      "Editar host SSH", "Editar host SSH", "SSH Sunucusunu Düzenle", "ערוך מארח SSH", "Sửa máy chủ SSH", "تعديل مضيف SSH"};
+  static constexpr const char* kTestConn[14] = {
       "测试连接", "Test", "Тест", "測試連線", "接続テスト", "연결 테스트",
-      "Testen", "Tester", "Probar", "Testar", "Test et", "בדוק", "Kiểm tra"};
-  static constexpr const char* kSaveConn[13] = {
+      "Testen", "Tester", "Probar", "Testar", "Test et", "בדוק", "Kiểm tra", "اختبار"};
+  static constexpr const char* kSaveConn[14] = {
       "保存并连接", "Save & Connect", "Сохранить и подключить", "儲存並連線",
       "保存して接続", "저장 후 연결", "Speichern & verbinden", "Enregistrer et connecter",
-      "Guardar y conectar", "Salvar e conectar", "Kaydet ve bağlan", "שמור והתחבר", "Lưu và kết nối"};
-  static constexpr const char* kShellAuto[13] = {
+      "Guardar y conectar", "Salvar e conectar", "Kaydet ve bağlan", "שמור והתחבר", "Lưu và kết nối", "حفظ واتصال"};
+  static constexpr const char* kShellAuto[14] = {
       "自动优选 (Win 优先 pwsh / POSIX 默认)", "Auto (Win prefers pwsh / POSIX default)",
       "Авто (Win: pwsh / POSIX: по умолчанию)", "自動優選 (Win 優先 pwsh / POSIX 預設)",
       "自動選択 (Win は pwsh 優先 / POSIX 既定)", "자동 선택 (Win pwsh 우선 / POSIX 기본)",
       "Automatisch (Win: pwsh / POSIX-Standard)", "Auto (Win : pwsh / POSIX par défaut)",
       "Auto (Win prefiere pwsh / POSIX predeterminado)", "Auto (Win prefere pwsh / padrão POSIX)",
       "Otomatik (Win pwsh / POSIX varsayılan)", "אוטומטי (Win: pwsh / POSIX ברירת מחדל)",
-      "Tự động (Win ưu tiên pwsh / mặc định POSIX)"};
-  static constexpr const char* kShellSys[13] = {
+      "Tự động (Win ưu tiên pwsh / mặc định POSIX)", "تلقائي (يفضّل pwsh على Win / افتراضي POSIX)"};
+  static constexpr const char* kShellSys[14] = {
       "跟随服务端默认", "Server Default", "По умолчанию сервера", "跟隨伺服端預設",
       "サーバー既定に従う", "서버 기본값 따르기", "Server-Standard", "Défaut du serveur",
       "Predeterminado del servidor", "Padrão do servidor", "Sunucu varsayılanı", "ברירת מחדל של השרת",
-      "Mặc định máy chủ"};
-  static constexpr const char* kShellCustom[13] = {
+      "Mặc định máy chủ", "افتراضي الخادم"};
+  static constexpr const char* kShellCustom[14] = {
       "自定义命令…", "Custom command…", "Своя команда…", "自訂命令…",
       "カスタムコマンド…", "사용자 지정 명령…", "Eigener Befehl…", "Commande personnalisée…",
       "Comando personalizado…", "Comando personalizado…", "Özel komut…", "פקודה מותאמת…",
-      "Lệnh tùy chỉnh…"};
-  static constexpr const char* kCopyFp[13] = {
+      "Lệnh tùy chỉnh…", "أمر مخصّص…"};
+  static constexpr const char* kCopyFp[14] = {
       "复制指纹", "Copy Fingerprint", "Копировать отпечаток", "複製指紋",
       "フィンガープリントをコピー", "지문 복사", "Fingerabdruck kopieren", "Copier l'empreinte",
-      "Copiar huella", "Copiar impressão", "Parmak izini kopyala", "העתק טביעת אצבע", "Sao chép vân tay"};
-  static constexpr const char* kSavedHosts[13] = {
+      "Copiar huella", "Copiar impressão", "Parmak izini kopyala", "העתק טביעת אצבע", "Sao chép vân tay", "نسخ البصمة"};
+  static constexpr const char* kSavedHosts[14] = {
       "已保存 SSH 主机", "Saved SSH Hosts", "Сохранённые SSH-хосты", "已儲存 SSH 主機",
       "保存済み SSH ホスト", "저장된 SSH 호스트", "Gespeicherte SSH-Hosts", "Hôtes SSH enregistrés",
-      "Hosts SSH guardados", "Hosts SSH salvos", "Kayıtlı SSH Sunucuları", "מארחי SSH שמורים", "Máy chủ SSH đã lưu"};
-  static constexpr const char* kSshHostsDrawer[13] = {
+      "Hosts SSH guardados", "Hosts SSH salvos", "Kayıtlı SSH Sunucuları", "מארחי SSH שמורים", "Máy chủ SSH đã lưu", "مضيفو SSH المحفوظون"};
+  static constexpr const char* kSshHostsDrawer[14] = {
       "SSH 主机列表", "SSH Hosts", "Список SSH-хостов", "SSH 主機清單",
       "SSH ホスト一覧", "SSH 호스트 목록", "SSH-Hostliste", "Liste des hôtes SSH",
-      "Lista de hosts SSH", "Lista de hosts SSH", "SSH Sunucu Listesi", "רשימת מארחי SSH", "Danh sách máy chủ SSH"};
-  static constexpr const char* kImportSshCfg[13] = {
+      "Lista de hosts SSH", "Lista de hosts SSH", "SSH Sunucu Listesi", "רשימת מארחי SSH", "Danh sách máy chủ SSH", "قائمة مضيفي SSH"};
+  static constexpr const char* kImportSshCfg[14] = {
       "导入 ssh/config", "Import ssh/config", "Импорт ssh/config", "匯入 ssh/config",
       "ssh/config をインポート", "ssh/config 가져오기", "ssh/config importieren", "Importer ssh/config",
-      "Importar ssh/config", "Importar ssh/config", "ssh/config içe aktar", "ייבא ssh/config", "Nhập ssh/config"};
-  static constexpr const char* kImportShort[13] = {
+      "Importar ssh/config", "Importar ssh/config", "ssh/config içe aktar", "ייבא ssh/config", "Nhập ssh/config", "استيراد ssh/config"};
+  static constexpr const char* kImportShort[14] = {
       "导入", "Import", "Импорт", "匯入", "インポート", "가져오기",
-      "Import", "Importer", "Importar", "Importar", "İçe aktar", "ייבוא", "Nhập"};
-  static constexpr const char* kSearchHostsPh[13] = {
+      "Import", "Importer", "Importar", "Importar", "İçe aktar", "ייבוא", "Nhập", "استيراد"};
+  static constexpr const char* kSearchHostsPh[14] = {
       "搜索主机名称或地址…", "Search host name or address…", "Поиск имени или адреса…", "搜尋主機名稱或位址…",
       "ホスト名またはアドレスを検索…", "호스트 이름 또는 주소 검색…", "Hostname oder Adresse suchen…", "Rechercher un hôte ou une adresse…",
-      "Buscar nombre o dirección de host…", "Pesquisar nome ou endereço…", "Sunucu adı veya adres ara…", "חפש שם מארח או כתובת…", "Tìm tên máy chủ hoặc địa chỉ…"};
-  static constexpr const char* kSftpPathPh[13] = {
+      "Buscar nombre o dirección de host…", "Pesquisar nome ou endereço…", "Sunucu adı veya adres ara…", "חפש שם מארח או כתובת…", "Tìm tên máy chủ hoặc địa chỉ…", "ابحث باسم المضيف أو العنوان…"};
+  static constexpr const char* kSftpPathPh[14] = {
       "输入远端路径回车跳转…", "Enter remote path and press Enter…", "Введите удалённый путь и нажмите Enter…", "輸入遠端路徑按 Enter 跳轉…",
       "リモートパスを入力して Enter…", "원격 경로 입력 후 Enter…", "Remotepfad eingeben und Enter drücken…", "Saisissez le chemin distant puis Entrée…",
-      "Introduce la ruta remota y pulsa Enter…", "Digite o caminho remoto e pressione Enter…", "Uzak yolu girip Enter'a basın…", "הזן נתיב מרוחק ולחץ Enter…", "Nhập đường dẫn từ xa rồi nhấn Enter…"};
-  static constexpr const char* kSftpMkdirPh[13] = {
+      "Introduce la ruta remota y pulsa Enter…", "Digite o caminho remoto e pressione Enter…", "Uzak yolu girip Enter'a basın…", "הזן נתיב מרוחק ולחץ Enter…", "Nhập đường dẫn từ xa rồi nhấn Enter…", "أدخل المسار البعيد واضغط Enter…"};
+  static constexpr const char* kSftpMkdirPh[14] = {
       "新建文件夹名", "New folder name", "Имя новой папки", "新增資料夾名稱",
       "新しいフォルダ名", "새 폴더 이름", "Neuer Ordnername", "Nom du nouveau dossier",
-      "Nombre de la nueva carpeta", "Nome da nova pasta", "Yeni klasör adı", "שם תיקייה חדשה", "Tên thư mục mới"};
-  static constexpr const char* kSftpMkdirBtn[13] = {
+      "Nombre de la nueva carpeta", "Nome da nova pasta", "Yeni klasör adı", "שם תיקייה חדשה", "Tên thư mục mới", "اسم المجلد الجديد"};
+  static constexpr const char* kSftpMkdirBtn[14] = {
       "+ 目录", "+ Folder", "+ Папка", "+ 目錄", "+ フォルダ", "+ 폴더",
-      "+ Ordner", "+ Dossier", "+ Carpeta", "+ Pasta", "+ Klasör", "+ תיקייה", "+ Thư mục"};
-  static constexpr const char* kSftpSearchPh[13] = {
+      "+ Ordner", "+ Dossier", "+ Carpeta", "+ Pasta", "+ Klasör", "+ תיקייה", "+ Thư mục", "+ مجلد"};
+  static constexpr const char* kSftpSearchPh[14] = {
       "筛选当前目录文件…", "Filter files in current folder…", "Фильтр файлов в папке…", "篩選目前目錄檔案…",
       "現在のフォルダ内を絞り込み…", "현재 폴더 파일 필터링…", "Dateien im Ordner filtern…", "Filtrer les fichiers du dossier…",
-      "Filtrar archivos de esta carpeta…", "Filtrar arquivos desta pasta…", "Bu klasördeki dosyaları filtrele…", "סנן קבצים בתיקייה זו…", "Lọc tệp trong thư mục này…"};
-  static constexpr const char* kForwardsTitle[13] = {
+      "Filtrar archivos de esta carpeta…", "Filtrar arquivos desta pasta…", "Bu klasördeki dosyaları filtrele…", "סנן קבצים בתיקייה זו…", "Lọc tệp trong thư mục này…", "تصفية الملفات في المجلد الحالي…"};
+  static constexpr const char* kForwardsTitle[14] = {
       "本地端口转发 (-L)", "Local Port Forwarding (-L)", "Локальная переадресация (-L)", "本機連接埠轉發 (-L)",
       "ローカルポート転送 (-L)", "로컬 포트 포워딩 (-L)", "Lokale Portweiterleitung (-L)", "Redirection de port locale (-L)",
-      "Reenvío de puerto local (-L)", "Encaminhamento de porta local (-L)", "Yerel Port Yönlendirme (-L)", "העברת פורטים מקומית (-L)", "Chuyển tiếp cổng cục bộ (-L)"};
-  static constexpr const char* kForwardsStart[13] = {
+      "Reenvío de puerto local (-L)", "Encaminhamento de porta local (-L)", "Yerel Port Yönlendirme (-L)", "העברת פורטים מקומית (-L)", "Chuyển tiếp cổng cục bộ (-L)", "إعادة توجيه المنفذ المحلي (-L)"};
+  static constexpr const char* kForwardsStart[14] = {
       "启动转发", "Start Forward", "Запустить", "啟動轉發", "転送を開始", "포워딩 시작",
-      "Starten", "Démarrer", "Iniciar", "Iniciar", "Başlat", "הפעל העברה", "Bắt đầu"};
-  static constexpr const char* kForwardsStop[13] = {
+      "Starten", "Démarrer", "Iniciar", "Iniciar", "Başlat", "הפעל העברה", "Bắt đầu", "بدء التوجيه"};
+  static constexpr const char* kForwardsStop[14] = {
       "停止", "Stop", "Стоп", "停止", "停止", "중지",
-      "Stopp", "Arrêter", "Detener", "Parar", "Durdur", "עצור", "Dừng"};
-  static constexpr const char* kSnippetsTitle[13] = {
+      "Stopp", "Arrêter", "Detener", "Parar", "Durdur", "עצור", "Dừng", "إيقاف"};
+  static constexpr const char* kSnippetsTitle[14] = {
       "快捷命令片段", "Command Snippets", "Быстрые команды", "快捷指令片段",
       "コマンドスニペット", "명령 스니펫", "Befehls-Snippets", "Extraits de commandes",
-      "Fragmentos de comandos", "Trechos de comandos", "Komut Parçaları", "קטעי פקודות", "Đoạn lệnh nhanh"};
-  static constexpr const char* kSnippetsSearchPh[13] = {
+      "Fragmentos de comandos", "Trechos de comandos", "Komut Parçaları", "קטעי פקודות", "Đoạn lệnh nhanh", "مقتطفات الأوامر"};
+  static constexpr const char* kSnippetsSearchPh[14] = {
       "搜索片段标题或命令…", "Search snippet title or command…", "Поиск фрагмента или команды…", "搜尋片段標題或指令…",
       "タイトルまたはコマンドを検索…", "스니펫 제목 또는 명령 검색…", "Snippet-Titel oder Befehl suchen…", "Rechercher un titre ou une commande…",
-      "Buscar título o comando…", "Pesquisar título ou comando…", "Başlık veya komut ara…", "חפש כותרת או פקודה…", "Tìm tiêu đề hoặc lệnh…"};
-  static constexpr const char* kP2pTitle[13] = {
+      "Buscar título o comando…", "Pesquisar título ou comando…", "Başlık veya komut ara…", "חפש כותרת או פקודה…", "Tìm tiêu đề hoặc lệnh…", "ابحث بعنوان المقتطف أو الأمر…"};
+  static constexpr const char* kP2pTitle[14] = {
       "远端持久化 P2P 会话", "Persistent Remote P2P Sessions", "Постоянные P2P-сессии", "遠端持久化 P2P 工作階段",
       "リモート P2P 永続セッション", "원격 영구 P2P 세션", "Persistente P2P-Sitzungen", "Sessions P2P persistantes",
-      "Sesiones P2P persistentes", "Sessões P2P persistentes", "Kalıcı Uzak P2P Oturumları", "הפעלות P2P מתמידות", "Phiên P2P từ xa bền vững"};
-  static constexpr const char* kP2pEmpty[13] = {
+      "Sesiones P2P persistentes", "Sessões P2P persistentes", "Kalıcı Uzak P2P Oturumları", "הפעלות P2P מתמידות", "Phiên P2P từ xa bền vững", "جلسات P2P البعيدة الدائمة"};
+  static constexpr const char* kP2pEmpty[14] = {
       "远端暂无持久化 P2P 会话。", "No persistent P2P sessions on remote.", "Нет сохранённых P2P-сессий.", "遠端暫無持久化 P2P 工作階段。",
       "リモートに永続 P2P セッションはありません。", "원격에 영구 P2P 세션이 없습니다.", "Keine persistenten P2P-Sitzungen vorhanden.", "Aucune session P2P persistante distante.",
-      "No hay sesiones P2P persistentes.", "Nenhuma sessão P2P persistente remota.", "Uzakta kalıcı P2P oturumu yok.", "אין הפעלות P2P מתמידות מרוחקות.", "Không có phiên P2P bền vững từ xa."};
-  static constexpr const char* kTabCopyTitle[13] = {
+      "No hay sesiones P2P persistentes.", "Nenhuma sessão P2P persistente remota.", "Uzakta kalıcı P2P oturumu yok.", "אין הפעלות P2P מתמידות מרוחקות.", "Không có phiên P2P bền vững từ xa.", "لا توجد جلسات P2P دائمة على المضيف البعيد."};
+  static constexpr const char* kTabCopyTitle[14] = {
       "复制标签标题", "Copy Tab Title", "Копировать заголовок", "複製分頁標題",
       "タブタイトルをコピー", "탭 제목 복사", "Tab-Titel kopieren", "Copier le titre",
-      "Copiar título de pestaña", "Copiar título da aba", "Sekme başlığını kopyala", "העתק כותרת לשונית", "Sao chép tiêu đề tab"};
-  static constexpr const char* kTabCloseKeep[13] = {
+      "Copiar título de pestaña", "Copiar título da aba", "Sekme başlığını kopyala", "העתק כותרת לשונית", "Sao chép tiêu đề tab", "نسخ عنوان التبويب"};
+  static constexpr const char* kTabCloseKeep[14] = {
       "关闭标签（保留后台）", "Close Tab (Keep Alive)", "Закрыть вкладку (в фоне)", "關閉分頁（保留背景）",
       "タブを閉じる（バックグラウンド維持）", "탭 닫기 (백그라운드 유지)", "Tab schließen (im Hintergrund halten)", "Fermer l'onglet (garder actif)",
-      "Cerrar pestaña (mantener activo)", "Fechar aba (manter em segundo plano)", "Sekmeyi kapat (arka planda tut)", "סגור לשונית (השאר פעיל)", "Đóng tab (giữ chạy nền)"};
-  static constexpr const char* kTabClose[13] = {
+      "Cerrar pestaña (mantener activo)", "Fechar aba (manter em segundo plano)", "Sekmeyi kapat (arka planda tut)", "סגור לשונית (השאר פעיל)", "Đóng tab (giữ chạy nền)", "إغلاق التبويب (إبقاء بالخلفية)"};
+  static constexpr const char* kTabClose[14] = {
       "关闭标签", "Close Tab", "Закрыть вкладку", "關閉分頁",
       "タブを閉じる", "탭 닫기", "Tab schließen", "Fermer l'onglet",
-      "Cerrar pestaña", "Fechar aba", "Sekmeyi kapat", "סגור לשונית", "Đóng tab"};
-  static constexpr const char* kTabCloseOthers[13] = {
+      "Cerrar pestaña", "Fechar aba", "Sekmeyi kapat", "סגור לשונית", "Đóng tab", "إغلاق التبويب"};
+  static constexpr const char* kTabCloseOthers[14] = {
       "关闭其他标签", "Close Other Tabs", "Закрыть другие вкладки", "關閉其他分頁",
       "他のタブを閉じる", "다른 탭 닫기", "Andere Tabs schließen", "Fermer les autres onglets",
-      "Cerrar otras pestañas", "Fechar outras abas", "Diğer sekmeleri kapat", "סגור לשוניות אחרות", "Đóng các tab khác"};
-  static constexpr const char* kTabTerminateRemote[13] = {
+      "Cerrar otras pestañas", "Fechar outras abas", "Diğer sekmeleri kapat", "סגור לשוניות אחרות", "Đóng các tab khác", "إغلاق التبويبات الأخرى"};
+  static constexpr const char* kTabTerminateRemote[14] = {
       "终止远端会话", "Terminate Remote Session", "Завершить удалённую сессию", "終止遠端工作階段",
       "リモートセッションを終了", "원격 세션 종료", "Remotesitzung beenden", "Terminer la session distante",
-      "Terminar sesión remota", "Encerrar sessão remota", "Uzak oturumu sonlandır", "סיים הפעלה מרוחקת", "Kết thúc phiên từ xa"};
-  static constexpr const char* kTabConfirmTerm[13] = {
+      "Terminar sesión remota", "Encerrar sessão remota", "Uzak oturumu sonlandır", "סיים הפעלה מרוחקת", "Kết thúc phiên từ xa", "إنهاء الجلسة البعيدة"};
+  static constexpr const char* kTabConfirmTerm[14] = {
       "再次点击确认终止", "Click again to confirm", "Нажмите ещё раз для подтверждения", "再次點擊確認終止",
       "もう一度クリックして終了を確定", "다시 클릭하여 종료 확인", "Zum Bestätigen erneut klicken", "Cliquez encore pour confirmer",
-      "Pulsa de nuevo para confirmar", "Clique novamente para confirmar", "Onaylamak için tekrar tıklayın", "לחץ שוב לאישור סיום", "Nhấn lại để xác nhận"};
-  static constexpr const char* kReconnectP2p[13] = {
+      "Pulsa de nuevo para confirmar", "Clique novamente para confirmar", "Onaylamak için tekrar tıklayın", "לחץ שוב לאישור סיום", "Nhấn lại để xác nhận", "انقر مجددًا لتأكيد الإنهاء"};
+  static constexpr const char* kReconnectP2p[14] = {
       "新建 P2P 会话", "New P2P Session", "Новая P2P-сессия", "新增 P2P 工作階段",
       "新規 P2P セッション", "새 P2P 세션", "Neue P2P-Sitzung", "Nouvelle session P2P",
-      "Nueva sesión P2P", "Nova sessão P2P", "Yeni P2P Oturumu", "הפעלת P2P חדשה", "Phiên P2P mới"};
-  static constexpr const char* kScrollPrefix[13] = {
+      "Nueva sesión P2P", "Nova sessão P2P", "Yeni P2P Oturumu", "הפעלת P2P חדשה", "Phiên P2P mới", "جلسة P2P جديدة"};
+  static constexpr const char* kScrollPrefix[14] = {
       "历史回滚 +", "Scrollback +", "Прокрутка +", "歷史回捲 +",
       "履歴スクロール +", "스크롤백 +", "Verlauf +", "Historique +",
-      "Historial +", "Histórico +", "Geçmiş +", "היסטוריה +", "Lịch sử +"};
-  static constexpr const char* kScrollSuffix[13] = {
+      "Historial +", "Histórico +", "Geçmiş +", "היסטוריה +", "Lịch sử +", "السجل +"};
+  static constexpr const char* kScrollSuffix[14] = {
       " 行 · 点击回到底部", " lines · Click to jump to bottom", " строк · Нажмите, чтобы вернуться вниз", " 行 · 點擊回到底部",
       " 行 · クリックで最下部へ", " 줄 · 클릭하여 맨 아래로", " Zeilen · Zum Ende springen", " lignes · Cliquer pour revenir en bas",
-      " líneas · Clic para ir al final", " linhas · Clique para ir ao final", " satır · En alta dönmek için tıklayın", " שורות · לחץ לחזרה לתחתית", " dòng · Nhấn để về cuối"};
-  static constexpr const char* kConfirmDelete[13] = {
+      " líneas · Clic para ir al final", " linhas · Clique para ir ao final", " satır · En alta dönmek için tıklayın", " שורות · לחץ לחזרה לתחתית", " dòng · Nhấn để về cuối", " سطر · انقر للعودة للأسفل"};
+  static constexpr const char* kConfirmDelete[14] = {
       "确认删除?", "Confirm Delete?", "Удалить?", "確認刪除?",
       "削除しますか？", "삭제할까요?", "Wirklich löschen?", "Confirmer la suppression ?",
-      "¿Confirmar eliminación?", "Confirmar exclusão?", "Silinsin mi?", "לאשר מחיקה?", "Xác nhận xóa?"};
-  static constexpr const char* kTesting[13] = {
+      "¿Confirmar eliminación?", "Confirmar exclusão?", "Silinsin mi?", "לאשר מחיקה?", "Xác nhận xóa?", "تأكيد الحذف؟"};
+  static constexpr const char* kTesting[14] = {
       "测试中…", "Testing…", "Проверка…", "測試中…", "テスト中…", "테스트 중…",
-      "Wird getestet…", "Test en cours…", "Probando…", "Testando…", "Test ediliyor…", "בודק…", "Đang kiểm tra…"};
-  static constexpr const char* kTofuChanged[13] = {
+      "Wird getestet…", "Test en cours…", "Probando…", "Testando…", "Test ediliyor…", "בודק…", "Đang kiểm tra…", "جارٍ الاختبار…"};
+  static constexpr const char* kTofuChanged[14] = {
       "主机公钥指纹已变更", "Host Key Fingerprint Changed", "Отпечаток ключа хоста изменился", "主機公鑰指紋已變更",
       "ホスト公開鍵指紋が変更されました", "호스트 공개 키 지문이 변경됨", "Hostschlüssel-Fingerabdruck geändert", "Empreinte de clé hôte modifiée",
-      "La huella de clave del host cambió", "Impressão digital da chave alterada", "Sunucu anahtar parmak izi değişti", "טביעת אצבע של מפתח המארח השתנתה", "Vân tay khóa máy chủ đã thay đổi"};
-  static constexpr const char* kTofuNew[13] = {
+      "La huella de clave del host cambió", "Impressão digital da chave alterada", "Sunucu anahtar parmak izi değişti", "טביעת אצבע של מפתח המארח השתנתה", "Vân tay khóa máy chủ đã thay đổi", "تغيّرت بصمة مفتاح المضيف"};
+  static constexpr const char* kTofuNew[14] = {
       "核对 SSH 主机指纹", "Verify SSH Host Fingerprint", "Проверка отпечатка SSH-хоста", "核對 SSH 主機指紋",
       "SSH ホスト指紋の確認", "SSH 호스트 지문 확인", "SSH-Host-Fingerabdruck prüfen", "Vérifier l'empreinte SSH",
-      "Verificar huella del host SSH", "Verificar impressão digital SSH", "SSH Sunucu Parmak İzini Doğrula", "אמת טביעת אצבע של מארח SSH", "Xác minh vân tay máy chủ SSH"};
-  static constexpr const char* kTofuCancel[13] = {
+      "Verificar huella del host SSH", "Verificar impressão digital SSH", "SSH Sunucu Parmak İzini Doğrula", "אמת טביעת אצבע של מארח SSH", "Xác minh vân tay máy chủ SSH", "التحقق من بصمة مضيف SSH"};
+  static constexpr const char* kTofuCancel[14] = {
       "取消连接", "Cancel", "Отмена", "取消連線", "接続をキャンセル", "연결 취소",
-      "Abbrechen", "Annuler", "Cancelar", "Cancelar", "İptal", "ביטול", "Hủy kết nối"};
-  static constexpr const char* kTofuAcceptChanged[13] = {
+      "Abbrechen", "Annuler", "Cancelar", "Cancelar", "İptal", "ביטול", "Hủy kết nối", "إلغاء الاتصال"};
+  static constexpr const char* kTofuAcceptChanged[14] = {
       "信任并覆盖指纹", "Trust & Replace", "Доверять и заменить", "信任並覆寫指紋",
       "信頼して指紋を更新", "신뢰하고 덮어쓰기", "Vertrauen & ersetzen", "Faire confiance et remplacer",
-      "Confiar y reemplazar", "Confiar e substituir", "Güven ve üzerine yaz", "סמוך והחלף", "Tin cậy và thay thế"};
-  static constexpr const char* kTofuAcceptNew[13] = {
+      "Confiar y reemplazar", "Confiar e substituir", "Güven ve üzerine yaz", "סמוך והחלף", "Tin cậy và thay thế", "الوثوق والاستبدال"};
+  static constexpr const char* kTofuAcceptNew[14] = {
       "信任并连接", "Trust & Connect", "Доверять и подключиться", "信任並連線",
       "信頼して接続", "신뢰 후 연결", "Vertrauen & verbinden", "Faire confiance et connecter",
-      "Confiar y conectar", "Confiar e conectar", "Güven ve bağlan", "סמוך והתחבר", "Tin cậy và kết nối"};
-  static constexpr const char* kAuthTitle[13] = {
+      "Confiar y conectar", "Confiar e conectar", "Güven ve bağlan", "סמוך והתחבר", "Tin cậy và kết nối", "الوثوق والاتصال"};
+  static constexpr const char* kAuthTitle[14] = {
       "交互式身份验证 (2FA)", "Interactive Authentication (2FA)", "Интерактивная аутентификация (2FA)", "互動式身分驗證 (2FA)",
       "対話認証 (2FA)", "대화형 인증 (2FA)", "Interaktive Authentifizierung (2FA)", "Authentification interactive (2FA)",
-      "Autenticación interactiva (2FA)", "Autenticação interativa (2FA)", "Etkileşimli Kimlik Doğrulama (2FA)", "אימות אינטראקטיבי (2FA)", "Xác thực tương tác (2FA)"};
-  static constexpr const char* kAuthSubmit[13] = {
+      "Autenticación interactiva (2FA)", "Autenticação interativa (2FA)", "Etkileşimli Kimlik Doğrulama (2FA)", "אימות אינטראקטיבי (2FA)", "Xác thực tương tác (2FA)", "المصادقة التفاعلية (2FA)"};
+  static constexpr const char* kAuthSubmit[14] = {
       "提交验证", "Submit", "Отправить", "提交驗證", "送信", "제출",
-      "Senden", "Valider", "Enviar", "Enviar", "Gönder", "שלח", "Gửi xác thực"};
-  static constexpr const char* kTerminate[13] = {
+      "Senden", "Valider", "Enviar", "Enviar", "Gönder", "שלח", "Gửi xác thực", "إرسال"};
+  static constexpr const char* kTerminate[14] = {
       "终止", "Terminate", "Завершить", "終止", "終了", "종료",
-      "Beenden", "Terminer", "Terminar", "Encerrar", "Sonlandır", "סיים", "Kết thúc"};
-  static constexpr const char* kDelete[13] = {
+      "Beenden", "Terminer", "Terminar", "Encerrar", "Sonlandır", "סיים", "Kết thúc", "إنهاء"};
+  static constexpr const char* kDelete[14] = {
       "删除", "Delete", "Удалить", "刪除", "削除", "삭제",
-      "Löschen", "Supprimer", "Eliminar", "Excluir", "Sil", "מחק", "Xóa"};
-  static constexpr const char* kConfirm[13] = {
+      "Löschen", "Supprimer", "Eliminar", "Excluir", "Sil", "מחק", "Xóa", "حذف"};
+  static constexpr const char* kConfirm[14] = {
       "确认", "Confirm", "Подтвердить", "確認", "確認", "확인",
-      "Bestätigen", "Confirmer", "Confirmar", "Confirmar", "Onayla", "אשר", "Xác nhận"};
+      "Bestätigen", "Confirmer", "Confirmar", "Confirmar", "Onayla", "אשר", "Xác nhận", "تأكيد"};
 
   ts.set_app_title(Text("CrossDesk Terminal"));
   ts.set_hero_title(pick(kHeroTitle));
@@ -775,7 +778,8 @@ inline int ApplyTerminalWindowStrings(
 
 template <typename Window>
 inline int ApplyStreamWindowStrings(
-    const slint::ComponentHandle<Window>& window, int language_index) {
+    const slint::ComponentHandle<Window>& window, int language_index,
+    const shortcuts::Bindings& bindings = shortcuts::kDefaults) {
   const int language =
       localization::detail::ClampLanguageIndex(language_index);
   auto& strings = window->template global<ui::StreamStrings>();
@@ -801,14 +805,22 @@ inline int ApplyStreamWindowStrings(
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
+  const auto cursor_shortcut = shortcuts::Label(bindings[shortcuts::CycleCursor]);
+  strings.set_cycle_cursor(Text(localization::Literal("切换光标模式", language) +
+      (cursor_shortcut.empty() ? "" : " (" + cursor_shortcut + ")")));
+  strings.set_cursor_modes(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(localization::Literal("主控端光标", language)),
+                  Text(localization::Literal("被控端光标", language)),
+                  Text(localization::Literal("隐藏光标", language))}));
+  strings.set_cursor_mode_notices(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(localization::Literal("使用主控端光标", language)),
+                  Text(localization::Literal("使用被控端光标", language)),
+                  Text(localization::Literal("光标已隐藏", language))}));
   strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
-#ifdef __APPLE__
-  constexpr auto exit_shortcut = "Control+Option+Return";
-#else
-  constexpr auto exit_shortcut = "Ctrl+Alt+Enter";
-#endif
-  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) + " (" + exit_shortcut + ")"));
-  auto exit_hint = localization::Literal("按 {0} 退出游戏模式", language);
+  const auto exit_shortcut = shortcuts::Label(bindings[shortcuts::ExitGame]);
+  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) +
+      (exit_shortcut.empty() ? "" : " (" + exit_shortcut + ")")));
+  auto exit_hint = localization::Literal(exit_shortcut.empty() ? "切换窗口可退出游戏模式" : "按 {0} 退出游戏模式", language);
   if (const auto pos = exit_hint.find("{0}"); pos != std::string::npos)
     exit_hint.replace(pos, 3, exit_shortcut);
   strings.set_game_mode_exit_hint(Text(exit_hint));
@@ -835,6 +847,7 @@ inline int ApplyStreamWindowStrings(
       Text(localization::video_settings_unavailable[language]));
   strings.set_video_quality(Text(localization::video_quality[language]));
   strings.set_frame_rate(Text(localization::video_frame_rate[language]));
+  strings.set_follow_controller_window(Text(localization::follow_controller_resolution[language]));
   strings.set_remote_resolution(Text(localization::resolution[language]));
   strings.set_adaptation_policy(
       Text(localization::video_adaptation_policy[language]));
@@ -856,10 +869,15 @@ inline int ApplyStreamWindowStrings(
   strings.set_select_file(Text(localization::select_file[language]));
   const bool is_zh = (language == 0 || language == 3);
   const bool is_ja = (language == 4);
+  const bool is_ar = (language == 13);
   strings.set_remote_terminal(Text(
       is_zh ? "远程终端 (P2P / SSH)"
             : is_ja ? "リモートターミナル (P2P / SSH)"
+            : is_ar ? "الطرفية البعيدة (P2P / SSH)"
                     : "Remote Terminal (P2P / SSH)"));
+  strings.set_file_browser_tooltip(Text(localization::Literal("文件传输", language) + "\n" +
+      localization::Literal("打开后，对方可在本次连接中浏览本机目录并发送文件。", language)));
+  strings.set_file_request_hint(Text(localization::Literal("对方希望传输文件，请点击文件夹按钮。", language)));
   strings.set_show_stats(
       Text(localization::show_net_traffic_stats[language]));
   strings.set_hide_stats(
@@ -907,6 +925,10 @@ inline int ApplyStreamWindowStrings(
       Text(localization::transport_encryption_enabled[language]));
   strings.set_stats_encryption_disabled(
       Text(localization::transport_encryption_disabled[language]));
+  strings.set_release_to_detach(
+      Text(localization::Literal("松开以在独立窗口显示", language)));
+  strings.set_release_to_merge(
+      Text(localization::Literal("松开以合并到此窗口", language)));
   return language;
 }
 

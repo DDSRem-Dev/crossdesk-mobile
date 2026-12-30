@@ -53,6 +53,10 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         void onToggleMicrophone();
         void onSelectDisplay(int index);
         void onSelectResolution(RemoteDisplayResolutions.Mode mode);
+        default void onFollowScreen(boolean enabled) {}
+        default void onSelectDisplayScale(int percent) {}
+        default boolean isAutoKeyboardEnabled() { return false; }
+        default void setAutoKeyboardEnabled(boolean enabled) {}
         void onChangeVideoSetting(int field, int value);
         void onRetryVideoSettings();
         void onTogglePrivacyScreen();
@@ -311,6 +315,29 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             public void onSelectResolution(RemoteDisplayResolutions.Mode mode) {
                 engine.notifyPendingDisplayChange();
                 hostCallbacks.onSelectResolution(mode);
+            }
+
+            @Override
+            public void onFollowScreen(boolean enabled) {
+                engine.notifyPendingDisplayChange();
+                hostCallbacks.onFollowScreen(enabled);
+            }
+
+            @Override
+            public void onSelectDisplayScale(int percent) {
+                engine.notifyPendingDisplayChange();
+                hostCallbacks.onSelectDisplayScale(percent);
+            }
+
+            @Override
+            public boolean isAutoKeyboardEnabled() {
+                return hostCallbacks.isAutoKeyboardEnabled();
+            }
+
+            @Override
+            public void setAutoKeyboardEnabled(boolean enabled) {
+                hostCallbacks.setAutoKeyboardEnabled(enabled);
+                syncLayerVisibility();
             }
 
             @Override
@@ -619,7 +646,23 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         if (!allowVkRuntime || navAndDrawer.isControlCenterOpen()) {
             viewportCanvas.releaseGameMouseCapture();
         }
+        session.autoKeyboard = hostCallbacks.isAutoKeyboardEnabled()
+                && !session.isViewOnly()
+                && !fullModalOpen
+                && !keyboardLayer.isPanelVisible()
+                && !allowVkRuntime;
+        if (!session.autoKeyboard) {
+            session.cancelTextFocus();
+        }
         updateNetworkHudVisibility();
+    }
+
+    void showKeyboardForTextField() {
+        if (pictureInPicture || session.isViewOnly() || hasBlockingOverlayOpen()
+                || isKeymappingActive() || keyboardLayer.isPanelVisible()) {
+            return;
+        }
+        keyboardLayer.showPanel(0);
     }
 
     private void updateNetworkHudVisibility() {

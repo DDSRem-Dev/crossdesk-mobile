@@ -351,11 +351,11 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
             session.bridge.sendTouch(contacts: [[
                 0, NSNumber(value: phase), NSNumber(value: u), NSNumber(value: v),
                 NSNumber(value: pressure), NSNumber(value: tiltX), NSNumber(value: tiltY), 0
-            ]], display: session.selectedDisplay)
+            ]], display: session.selectedDisplay, focusRequest: 0)
         } else {
-            session.bridge.sendPointer(x: u, y: v, action: .move)
-            if phase == 0 { session.bridge.sendPointer(x: u, y: v, action: .leftDown) }
-            else if phase == 2 { session.bridge.sendPointer(x: u, y: v, action: .leftUp) }
+            session.bridge.sendPointer(x: u, y: v, action: .move, focusRequest: 0)
+            if phase == 0 { session.bridge.sendPointer(x: u, y: v, action: .leftDown, focusRequest: 0) }
+            else if phase == 2 { session.bridge.sendPointer(x: u, y: v, action: .leftUp, focusRequest: 0) }
         }
     }
 
@@ -419,7 +419,7 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
             if t.type == .pencil {
                 if pencilTouch === t {
                     pencilTouch = nil
-                    session?.bridge.sendTouch(contacts: [], display: session?.selectedDisplay ?? 0)
+                    session?.bridge.sendTouch(contacts: [], display: session?.selectedDisplay ?? 0, focusRequest: 0)
                 }
                 continue
             }

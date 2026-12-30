@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 
@@ -53,12 +54,14 @@ struct UuRemoteSessionView: View {
                     .environment(\.layoutDirection, .leftToRight)
                     .environment(\.colorScheme, .dark)
 
-                    // Waiting-for-first-frame HUD
-                    if !session.hasVideoFrame {
+                    // Waiting-for-first-frame / Resolution-matching HUD
+                    if !session.hasVideoFrame || session.adjustingResolution {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .tint(.white)
-                            Text(session.videoStatus)
+                            Text(session.adjustingResolution
+                                 ? NSLocalizedString("正在调整远端分辨率…", comment: "")
+                                 : session.videoStatus)
                                 .font(LGFonts.mono(13.5))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
@@ -215,6 +218,9 @@ struct UuRemoteSessionView: View {
                 .onAppear {
                     controller.attach(session: session, prefs: prefs)
                     pushMetrics(size: containerSize, insets: safeInsets)
+                    let pxScale = UIScreen.main.scale
+                    session.updateDisplayViewport(CGSize(width: containerSize.width * pxScale,
+                                                         height: containerSize.height * pxScale))
                     controller.onRemoteVideoSizeChanged(session.displayGeometrySize)
                     controller.syncRemoteCursor(session.remoteCursorPosition)
                     if !prefs.onboardingSeen {
@@ -241,6 +247,9 @@ struct UuRemoteSessionView: View {
                 }
                 .onValueChange(of: containerSize) { newSize in
                     pushMetrics(size: newSize, insets: safeInsets)
+                    let pxScale = UIScreen.main.scale
+                    session.updateDisplayViewport(CGSize(width: newSize.width * pxScale,
+                                                         height: newSize.height * pxScale))
                 }
                 .onValueChange(of: safeInsets) { newInsets in
                     pushMetrics(size: containerSize, insets: newInsets)
@@ -283,11 +292,27 @@ struct UuRemoteSessionView: View {
                     if phase == .active {
                         session.syncLocalClipboardOnForegroundIfNeeded()
                     } else {
+                        session.cancelTextFocus()
                         controller.onPauseOrBackground()
                         if phase == .background {
                             controller.keyboardPanelVisible = false
                         }
                     }
+                }
+                .onValueChange(of: controller.keyboardPanelVisible) { _ in
+                    session.cancelTextFocus()
+                }
+                .onReceive(session.editableFieldTapped) { _ in
+                    guard scenePhase == .active, !prefs.keymappingEnabled,
+                          !controller.controlCenterVisible, vkModalMode == .none,
+                          !fileTransferOpen, !onboardingOpen, !controller.shortcutEditorOpen,
+                          !manualClipboardOpen, !disconnectConfirmOpen,
+                          !session.pictureInPicture.isRendering, !session.pictureInPicture.isPaused,
+                          !session.privacyScreen.unlockNotice, !session.windowsUnlockPrompt,
+                          !UuTerminalController.shared.isPresented,
+                          !controller.keyboardPanelVisible, GCKeyboard.coalesced == nil else { return }
+                    controller.keyboardTabIndex = 0
+                    controller.keyboardPanelVisible = true
                 }
                 .onValueChange(of: session.latestClipboardToast) { toast in
                     guard toast != nil else { return }

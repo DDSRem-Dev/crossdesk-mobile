@@ -331,10 +331,25 @@ final class UuNativeEngine implements AutoCloseable {
                 switch (kind) {
                     case "wire" -> {
                         if (session != null) {
+                            int actionType = cmd.optInt("actionType", -1);
+                            boolean isTapRelease = false;
+                            if (actionType == 0) {
+                                JSONObject mouseObj = cmd.optJSONObject("mouse");
+                                int flag = mouseObj != null ? mouseObj.optInt("flag", 0) : 0;
+                                if (flag == 2) {
+                                    isTapRelease = true;
+                                } else if (flag != 0) {
+                                    session.cancelTextFocus();
+                                }
+                            } else if (actionType == 17) {
+                                isTapRelease = cmd.optBoolean("touchRelease", false);
+                                if (!isTapRelease) session.cancelTextFocus();
+                            }
                             session.sendRawAction(
-                                    cmd.optInt("actionType", -1),
+                                    actionType,
                                     cmd.optString("payload", ""),
-                                    cmd.optBoolean("bypassViewOnly", false));
+                                    cmd.optBoolean("bypassViewOnly", false),
+                                    isTapRelease);
                         }
                     }
                     case "rel_mouse" -> {

@@ -355,6 +355,7 @@ private struct MainHomeShellView: View {
     @State private var searchQuery = ""
     @State private var activeFilter: DeviceFilter = .all
     @State private var groupDevice: RecentConnection?
+    @State private var wakeDevice: RecentConnection?
     @State private var passwordEdit: RecentPasswordEdit?
     @State private var renamingDevice: RecentConnection?
     @State private var renameDraft = ""
@@ -459,6 +460,9 @@ private struct MainHomeShellView: View {
                                        viewOnly: session.viewOnly,
                                        replacement: prompt.expectedKey)
         }
+        .sheet(item: $wakeDevice) { device in
+            WakeEditor(session: session, device: device, scope: session.history)
+        }
         .sheet(item: $groupDevice) { device in
             RecentGroupEditor(device: device, groups: recentGroups) { groups in
                 session.editRecentConnection(device.id, groups: groups)
@@ -531,6 +535,7 @@ private struct MainHomeShellView: View {
             promptRememberPassword = false
             activeFilter = .all
             groupDevice = nil
+            wakeDevice = nil
             passwordEdit = nil
             renamingDevice = nil
             groupToDelete = nil
@@ -2680,6 +2685,113 @@ private struct ProfileSettingsHubView: View {
     }
 }
 
+// MARK: - Wake-on-LAN Editor
+
+private struct WakeEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var session: RemoteSessionModel
+    let device: RecentConnection
+    let scope: ConnectionHistory
+    @State private var mac = ""
+    @State private var ip = ""
+    @State private var proxy = ""
+    @State private var status = ""
+    @State private var action = ""
+
+    private struct Response: Decodable {
+        let token: Int
+        let status: String
+        let busy: Bool
+        let saved: Bool
+        let mac: String?
+        let ip: String?
+        let proxy: String?
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("MAC", text: $mac).textInputAutocapitalization(.characters)
+                    TextField("IPv4", text: $ip).keyboardType(.numbersAndPunctuation)
+                } header: {
+                    Text(verbatim: device.displayName + " · " + device.id)
+                } footer: {
+                    if proxy.isEmpty { Text("在 iOS 上发送唤醒包需要允许访问本地网络，且应用签名须具备组播权限。") }
+                }
+                if !device.id.contains(":") {
+                    Section {
+                        TextField("ID", text: $proxy).keyboardType(.numberPad)
+                    } header: { Text("唤醒代理 ID（留空则本地发送）") }
+                }
+                if !status.isEmpty {
+                    Text(verbatim: NSLocalizedString(status, comment: "")).foregroundStyle(.secondary)
+                }
+                Button("远程开机") { action = "start" }
+            }
+            .disabled(!action.isEmpty)
+            .autocorrectionDisabled()
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("远程开机")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { action = "save" }.disabled(!action.isEmpty)
+                }
+            }
+        }
+        .onAppear {
+            mac = device.wake?.mac ?? ""
+            ip = device.wake?.ip ?? ""
+            proxy = device.wake?.proxy ?? ""
+        }
+        .onValueChange(of: scenePhase) { phase in if phase == .background { dismiss() } }
+        .task(id: action) {
+            guard !action.isEmpty else { return }
+            await run()
+        }
+    }
+
+    @MainActor private func run() async {
+        defer { action = "" }
+        let token = Int.random(in: 1...Int.max)
+        var operation = action
+        while !Task.isCancelled && session.hasNetworkConsent && session.history == scope {
+            let command: [String: Any] = [
+                "token": token, "action": operation, "id": device.id,
+                "mac": mac.trimmingCharacters(in: .whitespacesAndNewlines),
+                "ip": ip.trimmingCharacters(in: .whitespacesAndNewlines),
+                "proxy": proxy.trimmingCharacters(in: .whitespacesAndNewlines),
+                "online": session.isRecentConnectionOnline(device)
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: command) else { return }
+            let reply: Data = await withCheckedContinuation { continuation in
+                session.bridge.wake(data) { continuation.resume(returning: $0) }
+            }
+            guard !Task.isCancelled, session.hasNetworkConsent, session.history == scope else { return }
+            guard let result = try? JSONDecoder().decode(Response.self, from: reply), result.token == token else {
+                status = "代理不可用，请检查授权和服务端版本。"
+                return
+            }
+            if result.saved, let address = result.mac, let ipv4 = result.ip {
+                let profile = WakeProfile(mac: address, ip: ipv4, proxy: result.proxy)
+                guard session.saveWake(profile, for: device.id, in: scope) else {
+                    status = "保存失败，请重试"
+                    return
+                }
+                if operation == "save" { dismiss(); return }
+                if result.busy { session.refreshAfterWake(device.id) }
+            }
+            status = result.status
+            if !result.busy { return }
+            operation = "poll"
+            do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+        }
+    }
+}
+
 // MARK: - Thumbnail Card View (Toggled from Tab 1)
 
 private struct RecentConnectionCard: View {
@@ -3286,6 +3398,20 @@ private struct ControlsAndDisplaySettingsView: View {
             }
 
             if profileKey == nil || session.devicePreferences(for: profileKey) != nil {
+                Section(NSLocalizedString("键盘", comment: "")) {
+                    Toggle(NSLocalizedString("点击输入框自动弹出键盘", comment: ""), isOn: profile.autoKeyboard)
+                }
+                .listRowBackground(MobileTheme.surface)
+
+                Section {
+                    Toggle(NSLocalizedString("双向自动同步文本剪贴板", comment: ""), isOn: profile.clipboardSync)
+                } header: {
+                    Text(NSLocalizedString("剪贴板", comment: ""))
+                } footer: {
+                    Text(NSLocalizedString("默认开启。返回前台时会发送新复制的文本。远端复制的文本会覆盖本机剪贴板。", comment: ""))
+                }
+                .listRowBackground(MobileTheme.surface)
+
                 Section(NSLocalizedString("鼠标控制", comment: "")) {
                     Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
                     Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)

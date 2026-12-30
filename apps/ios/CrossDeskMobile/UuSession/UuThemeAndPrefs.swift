@@ -823,7 +823,18 @@ final class UuSessionController: ObservableObject {
                 let actionType = cmd["actionType"] as? Int ?? -1
                 let payload = cmd["payload"] as? String ?? ""
                 let bypass = cmd["bypassViewOnly"] as? Bool ?? false
-                session?.sendRawWireAction(type: actionType, payload: payload, bypassViewOnly: bypass)
+                var focusReq: UInt32 = 0
+                let allowAutoKb = !keyboardPanelVisible && !controlCenterVisible && !(prefs?.keymappingEnabled ?? false)
+                if actionType == 0, let m = cmd["mouse"] as? [String: Any] {
+                    let flag = m["flag"] as? Int ?? 0
+                    if flag != 0 {
+                        focusReq = session?.focusRequest(release: flag == 2 && allowAutoKb) ?? 0
+                    }
+                } else if actionType == 17 {
+                    let touchRelease = cmd["touchRelease"] as? Bool ?? false
+                    focusReq = session?.focusRequest(release: touchRelease && allowAutoKb) ?? 0
+                }
+                session?.sendRawWireAction(type: actionType, payload: payload, bypassViewOnly: bypass, focusRequest: focusReq)
             case "rel_mouse":
                 let flag = cmd["flag"] as? Int ?? 0
                 let dx = Float(cmd["dx"] as? Double ?? 0)
