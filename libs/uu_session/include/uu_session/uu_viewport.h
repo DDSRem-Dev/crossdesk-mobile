@@ -75,6 +75,8 @@ class UuViewport {
   void ClampTranslationToBounds(bool allow_keyboard_bottom_slack);
 
   DeviceMetrics metrics_{};
+  bool has_device_metrics_ = false;
+  bool has_remote_frame_size_ = false;
   float base_fit_width_px_ = 1920.0f;
   float base_fit_height_px_ = 1080.0f;
   float scale_ = 1.0f;

@@ -71,6 +71,10 @@ void UuGestureArbiter::CancelAll(int64_t now_ms, ReleaseLedger& ledger,
   two_finger_kind_ = TwoFingerKind::Unclassified;
   two_finger_start_ms_ = 0;
   prev_pinch_dist_ = 0.0f;
+  prev_pinch_focus_x_ = 0.0f;
+  prev_pinch_focus_y_ = 0.0f;
+  has_prev_pinch_focus_ = false;
+  single_finger_pan_after_scale_ = false;
   single_finger_scroll_continuation_ = false;
   flags_ = {};
   pending_clicks_.clear();
@@ -318,6 +322,11 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       local_pan_only_drag_ = false;
       vk_view_drag_active_ = false;
       vk_view_drag_btn_held_ = false;
+      prev_pinch_dist_ = 0.0f;
+      prev_pinch_focus_x_ = 0.0f;
+      prev_pinch_focus_y_ = 0.0f;
+      has_prev_pinch_focus_ = false;
+      single_finger_pan_after_scale_ = false;
       single_finger_scroll_continuation_ = false;
       two_finger_kind_ = TwoFingerKind::Unclassified;
       long_press_consumed_as_right_click_ = false;
@@ -339,7 +348,7 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       two_finger_ever_armed_ = true;
       long_press_armed_ = false;
       two_finger_start_ms_ = now_ms;
-      two_finger_kind_ = TwoFingerKind::Unclassified;
+      single_finger_pan_after_scale_ = false;
       single_finger_scroll_continuation_ = false;
 
       // UU Spec §3.1: Second finger entering ends Touch Mode 1-finger drag (if not converted to right-click)
@@ -349,14 +358,40 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       }
       auto it1 = pointers_.find(primary_pointer_id_);
       auto it2 = pointers_.find(secondary_pointer_id_);
+      if (it1 == pointers_.end() || it2 == pointers_.end() || it1 == it2) {
+        auto iter = pointers_.begin();
+        primary_pointer_id_ = iter->first;
+        ++iter;
+        secondary_pointer_id_ = iter->first;
+        it1 = pointers_.find(primary_pointer_id_);
+        it2 = pointers_.find(secondary_pointer_id_);
+      }
       if (it1 != pointers_.end() && it2 != pointers_.end()) {
-        // Reset start positions at 2-finger entry for clean 2-finger vector classification
-        it1->second.start_x = it1->second.curr_x;
-        it1->second.start_y = it1->second.curr_y;
-        it2->second.start_x = it2->second.curr_x;
-        it2->second.start_y = it2->second.curr_y;
+        // Sync current coordinates of the already-down finger from this touch batch if present.
+        for (const auto& pt : all_active_points) {
+          if (pt.pointer_id == it1->first) {
+            it1->second.curr_x = pt.x_px;
+            it1->second.curr_y = pt.y_px;
+            break;
+          }
+        }
+        // Reset start/prev positions at 2-finger entry for clean vector classification / zero-jump pinch resume.
+        it1->second.start_x = it1->second.prev_x = it1->second.curr_x;
+        it1->second.start_y = it1->second.prev_y = it1->second.curr_y;
+        it2->second.start_x = it2->second.prev_x = it2->second.curr_x;
+        it2->second.start_y = it2->second.prev_y = it2->second.curr_y;
         prev_pinch_dist_ = std::hypot(it1->second.curr_x - it2->second.curr_x,
                                       it1->second.curr_y - it2->second.curr_y);
+        if (flags_.scale_active) {
+          // Seamlessly resume 2-finger pinch after a 1-finger pan continuation!
+          two_finger_kind_ = TwoFingerKind::Scale;
+          prev_pinch_focus_x_ = (it1->second.curr_x + it2->second.curr_x) * 0.5f;
+          prev_pinch_focus_y_ = (it1->second.curr_y + it2->second.curr_y) * 0.5f;
+          has_prev_pinch_focus_ = true;
+        } else {
+          two_finger_kind_ = TwoFingerKind::Unclassified;
+          has_prev_pinch_focus_ = false;
+        }
       }
     } else {
       long_press_armed_ = false;
@@ -415,8 +450,37 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
         return;
       }
 
+      // Seamless 1-finger viewport pan continuation after lifting one pinch finger
+      if (single_finger_pan_after_scale_ && flags_.scale_active) {
+        const bool clamp = viewport.Snapshot().scale >= 1.0f - 0.001f;
+        viewport.ApplyPanDelta(dx, dy, clamp);
+        OutboundCommand vp_cmd;
+        vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+        vp_cmd.viewport = viewport.Snapshot();
+        out.push_back(std::move(vp_cmd));
+        return;
+      }
+
       if (two_finger_ever_armed_) {
-        return;  // Pause 1-finger pointer/drag after multi-finger interaction
+        // If already zoomed and user aborted a 2-finger gesture without right-clicking
+        // or scrolling, allow dragging the remaining finger to pan in Touch / ViewOnly mode.
+        if (!right_click_fired_in_gesture_ && !flags_.scroll_active && !flags_.touch_active &&
+            !flags_.long_active &&
+            (mode_ == SessionControlMode::NormalTouch || mode_ == SessionControlMode::ViewOnly) &&
+            viewport.Snapshot().scale > 1.001f) {
+          const float dist = std::hypot(p.curr_x - p.start_x, p.curr_y - p.start_y);
+          if (!local_pan_only_drag_ && dist >= slop) {
+            local_pan_only_drag_ = true;
+          }
+          if (local_pan_only_drag_) {
+            viewport.ApplyPanDelta(dx, dy, true);
+            OutboundCommand vp_cmd;
+            vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
+            vp_cmd.viewport = viewport.Snapshot();
+            out.push_back(std::move(vp_cmd));
+          }
+        }
+        return;  // Pause 1-finger remote pointer/drag after multi-finger interaction
       }
 
       // Active Long-Press Drag
@@ -595,6 +659,9 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
             !flags_.long_active) {
           flags_.scale_active = true;
           prev_pinch_dist_ = std::hypot(p1.curr_x - p2.curr_x, p1.curr_y - p2.curr_y);
+          prev_pinch_focus_x_ = (p1.curr_x + p2.curr_x) * 0.5f;
+          prev_pinch_focus_y_ = (p1.curr_y + p2.curr_y) * 0.5f;
+          has_prev_pinch_focus_ = true;
         } else if (two_finger_kind_ == TwoFingerKind::Scroll &&
                    mode_ != SessionControlMode::ViewOnly && !flags_.scale_active &&
                    !flags_.long_active) {
@@ -606,20 +673,27 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
         const float curr_dist = std::hypot(p1.curr_x - p2.curr_x, p1.curr_y - p2.curr_y);
         const float focus_x = (p1.curr_x + p2.curr_x) * 0.5f;
         const float focus_y = (p1.curr_y + p2.curr_y) * 0.5f;
+        if (!has_prev_pinch_focus_) {
+          prev_pinch_focus_x_ = focus_x;
+          prev_pinch_focus_y_ = focus_y;
+          has_prev_pinch_focus_ = true;
+        }
         bool updated = false;
         if (prev_pinch_dist_ > 1.0f && curr_dist > 1.0f) {
-          updated = viewport.ApplyPinchScaleFactor(curr_dist / prev_pinch_dist_, focus_x, focus_y);
+          updated = viewport.ApplyPinchScaleFactor(curr_dist / prev_pinch_dist_,
+                                                   prev_pinch_focus_x_, prev_pinch_focus_y_);
           prev_pinch_dist_ = curr_dist;
         }
-        // UU Spec §3.1 & §3.2: Two-finger parallel pan only when scaleActive == true, uses 1st finger delta
-        const float dx1 = p1.curr_x - p1.prev_x;
-        const float dy1 = p1.curr_y - p1.prev_y;
-        const float dx2 = p2.curr_x - p2.prev_x;
-        const float dy2 = p2.curr_y - p2.prev_y;
-        if (dx1 * dx2 >= 0.0f && dy1 * dy2 >= 0.0f && (dx1 != 0.0f || dy1 != 0.0f)) {
-          viewport.ApplyPanDelta(dx1, dy1, false);
+        // Focal-point translation keeps both fingers locked to their touched desktop pixels
+        // during simultaneous 2-finger pinch + pan (and pure 2-finger pan when scaleActive).
+        const float pan_dx = focus_x - prev_pinch_focus_x_;
+        const float pan_dy = focus_y - prev_pinch_focus_y_;
+        if (pan_dx != 0.0f || pan_dy != 0.0f) {
+          viewport.ApplyPanDelta(pan_dx, pan_dy, false);
           updated = true;
         }
+        prev_pinch_focus_x_ = focus_x;
+        prev_pinch_focus_y_ = focus_y;
         if (updated) {
           OutboundCommand vp_cmd;
           vp_cmd.kind = OutboundCommand::Kind::ViewportUpdated;
@@ -699,12 +773,74 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       }
     }
 
+    // Transition from 3+ fingers down to 2 fingers remaining: re-anchor active pair cleanly
+    if (pointers_.size() == 2) {
+      if (pointers_.find(primary_pointer_id_) == pointers_.end() ||
+          pointers_.find(secondary_pointer_id_) == pointers_.end()) {
+        auto iter = pointers_.begin();
+        primary_pointer_id_ = iter->first;
+        ++iter;
+        secondary_pointer_id_ = iter->first;
+      }
+      auto it1 = pointers_.find(primary_pointer_id_);
+      auto it2 = pointers_.find(secondary_pointer_id_);
+      if (it1 != pointers_.end() && it2 != pointers_.end()) {
+        for (const auto& pt : all_active_points) {
+          if (pt.pointer_id == it1->first) {
+            it1->second.curr_x = pt.x_px;
+            it1->second.curr_y = pt.y_px;
+          } else if (pt.pointer_id == it2->first) {
+            it2->second.curr_x = pt.x_px;
+            it2->second.curr_y = pt.y_px;
+          }
+        }
+        it1->second.prev_x = it1->second.curr_x;
+        it1->second.prev_y = it1->second.curr_y;
+        it2->second.prev_x = it2->second.curr_x;
+        it2->second.prev_y = it2->second.curr_y;
+        if (flags_.scale_active) {
+          prev_pinch_dist_ = std::hypot(it1->second.curr_x - it2->second.curr_x,
+                                        it1->second.curr_y - it2->second.curr_y);
+          prev_pinch_focus_x_ = (it1->second.curr_x + it2->second.curr_x) * 0.5f;
+          prev_pinch_focus_y_ = (it1->second.curr_y + it2->second.curr_y) * 0.5f;
+          has_prev_pinch_focus_ = true;
+        }
+      }
+    }
+
     // Transition from 2 fingers down to 1 finger remaining
-    if (pointers_.size() == 1 && flags_.scroll_active) {
-      const auto& rem = pointers_.begin()->second;
-      single_finger_scroll_continuation_ = (rem.last_vel_px_per_sec >= 50.0f);
-      if (!single_finger_scroll_continuation_) {
-        flags_.scroll_active = false;
+    if (pointers_.size() == 1) {
+      auto& rem = pointers_.begin()->second;
+      primary_pointer_id_ = rem.id;
+      secondary_pointer_id_ = -1;
+      // Sync remaining finger's latest coordinates from this Up batch to avoid any 1-frame jump.
+      for (const auto& pt : all_active_points) {
+        if (pt.pointer_id == rem.id) {
+          rem.curr_x = pt.x_px;
+          rem.curr_y = pt.y_px;
+          break;
+        }
+      }
+      rem.prev_x = rem.curr_x;
+      rem.prev_y = rem.curr_y;
+
+      if (flags_.scale_active) {
+        // Keep scale_active armed so lifting one pinch finger seamlessly transitions
+        // to 1-finger viewport panning (and FinishScaleOrPanGesture runs on final UP).
+        single_finger_pan_after_scale_ = true;
+        has_prev_pinch_focus_ = false;
+      } else if (flags_.scroll_active) {
+        single_finger_scroll_continuation_ = (rem.last_vel_px_per_sec >= 50.0f);
+        if (!single_finger_scroll_continuation_) {
+          flags_.scroll_active = false;
+        }
+      } else if (two_finger_ever_armed_ && !right_click_fired_in_gesture_ &&
+                 !flags_.touch_active && !flags_.long_active &&
+                 (mode_ == SessionControlMode::NormalTouch ||
+                  mode_ == SessionControlMode::ViewOnly) &&
+                 viewport.Snapshot().scale > 1.001f) {
+        rem.start_x = rem.curr_x;
+        rem.start_y = rem.curr_y;
       }
     }
 
@@ -815,6 +951,11 @@ void UuGestureArbiter::OnTouchEvent(TouchEventAction action, int32_t changed_poi
       const bool had_viewport_gesture = flags_.scale_active || local_pan_only_drag_;
       flags_ = {};
       local_pan_only_drag_ = false;
+      prev_pinch_dist_ = 0.0f;
+      prev_pinch_focus_x_ = 0.0f;
+      prev_pinch_focus_y_ = 0.0f;
+      has_prev_pinch_focus_ = false;
+      single_finger_pan_after_scale_ = false;
       single_finger_scroll_continuation_ = false;
       two_finger_kind_ = TwoFingerKind::Unclassified;
       primary_pointer_id_ = -1;

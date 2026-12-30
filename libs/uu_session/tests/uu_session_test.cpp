@@ -22,10 +22,18 @@ using namespace crossdesk::uu;
 
 namespace {
 
+void Require(bool cond, const char* expr, int line) {
+  if (!cond) {
+    std::cerr << "Require failed at line " << line << ": " << expr << "\n";
+    std::abort();
+  }
+}
+#define REQUIRE(expr) Require((expr), #expr, __LINE__)
+
 void AssertNear(float actual, float expected, float eps = 1e-4f) {
   if (std::abs(actual - expected) > eps) {
     std::cerr << "AssertNear failed: actual=" << actual << " expected=" << expected << "\n";
-    assert(false);
+    std::abort();
   }
 }
 
@@ -51,14 +59,14 @@ void TestViewportAndCoordinates() {
   AssertNear(center->second, 0.5f);
 
   // Scale bounds [0.8, 6.0]: out-of-range discarded, < 1.0 springs back on Finish
-  assert(!vp.ApplyPinchScaleFactor(0.75f, 1200.0f, 540.0f));
-  assert(vp.ApplyPinchScaleFactor(0.85f, 1200.0f, 540.0f));
+  REQUIRE(!vp.ApplyPinchScaleFactor(0.75f, 1200.0f, 540.0f));
+  REQUIRE(vp.ApplyPinchScaleFactor(0.85f, 1200.0f, 540.0f));
   AssertNear(vp.Snapshot().scale, 0.85f);
   vp.FinishScaleOrPanGesture();
   AssertNear(vp.Snapshot().scale, 1.0f);
 
-  assert(vp.ApplyPinchScaleFactor(3.0f, 1200.0f, 540.0f));
-  assert(!vp.ApplyPinchScaleFactor(2.5f, 1200.0f, 540.0f));  // 7.5 > 6.0 -> discarded!
+  REQUIRE(vp.ApplyPinchScaleFactor(3.0f, 1200.0f, 540.0f));
+  REQUIRE(!vp.ApplyPinchScaleFactor(2.5f, 1200.0f, 540.0f));  // 7.5 > 6.0 -> discarded!
   AssertNear(vp.Snapshot().scale, 3.0f);
 
   // Space B percentage round-trip
@@ -781,6 +789,141 @@ void TestV1712AndV1713ParityOptions() {
   }
 }
 
+void TestAdaptiveVideoSizePreservesZoom() {
+  UuViewport vp;
+  DeviceMetrics dm;
+  dm.density = 3.0f;
+  dm.scaled_touch_slop_px = 24.0f;
+  dm.container_width_px = 2556;
+  dm.container_height_px = 1179;
+  dm.remote_frame_width = 1920;
+  dm.remote_frame_height = 1080;
+  vp.SetDeviceMetrics(dm);
+  vp.OnRemoteVideoSizeChanged(1920, 1080);
+
+  REQUIRE(vp.ApplyPinchScaleFactor(2.5f, 1278.0f, 589.5f));
+  vp.ApplyPanDelta(120.0f, -80.0f, true);
+  const auto zoomed = vp.Snapshot();
+  AssertNear(zoomed.scale, 2.5f);
+  AssertNear(zoomed.translation_x_px, 120.0f, 0.5f);
+  AssertNear(zoomed.translation_y_px, -80.0f, 0.5f);
+
+  // Adaptive WebRTC/MiniRTC resolution steps (same 16:9 ratio, incl. macroblock-aligned 640x368)
+  // MUST preserve user's zoom and pan!
+  for (const auto [w, h] : std::vector<std::pair<int, int>>{
+           {1280, 720}, {640, 368}, {1440, 810}, {1600, 900}, {1920, 1080}, {2560, 1440}}) {
+    vp.OnRemoteVideoSizeChanged(w, h);
+    auto snap = vp.Snapshot();
+    AssertNear(snap.scale, 2.5f);
+    AssertNear(snap.translation_x_px, 120.0f, 1.0f);
+    AssertNear(snap.translation_y_px, -80.0f, 1.0f);
+  }
+
+  // Transient 0x0 container metrics or 0x0 remote size must never reset zoom
+  DeviceMetrics zero_container = dm;
+  zero_container.container_width_px = 0;
+  zero_container.container_height_px = 0;
+  vp.SetDeviceMetrics(zero_container);
+  AssertNear(vp.Snapshot().scale, 2.5f);
+
+  DeviceMetrics zero_remote = dm;
+  zero_remote.remote_frame_width = 0;
+  zero_remote.remote_frame_height = 0;
+  vp.SetDeviceMetrics(zero_remote);
+  AssertNear(vp.Snapshot().scale, 2.5f);
+  REQUIRE(vp.Metrics().remote_frame_width == 2560 && vp.Metrics().remote_frame_height == 1440);
+
+  // Explicit display/resolution switch MUST reset zoom
+  vp.NotifyPendingDisplayOrResolutionChange();
+  vp.OnRemoteVideoSizeChanged(1920, 1080);
+  AssertNear(vp.Snapshot().scale, 1.0f);
+  AssertNear(vp.Snapshot().translation_x_px, 0.0f);
+
+  // Genuine remote aspect-ratio / orientation flip MUST reset zoom
+  REQUIRE(vp.ApplyPinchScaleFactor(2.0f, 1278.0f, 589.5f));
+  vp.OnRemoteVideoSizeChanged(1080, 1920);
+  AssertNear(vp.Snapshot().scale, 1.0f);
+
+  REQUIRE(vp.ApplyPinchScaleFactor(2.0f, 1278.0f, 589.5f));
+  vp.OnRemoteVideoSizeChanged(1920, 1440);  // portrait -> 4:3 landscape
+  AssertNear(vp.Snapshot().scale, 1.0f);
+}
+
+void TestPinchToSingleFingerPanContinuation() {
+  for (SessionControlMode mode :
+       {SessionControlMode::NormalTouch, SessionControlMode::NormalPointer}) {
+    UuSessionFacade session;
+    DeviceMetrics dm;
+    dm.density = 3.0f;
+    dm.scaled_touch_slop_px = 24.0f;
+    dm.container_width_px = 2400;
+    dm.container_height_px = 1080;
+    dm.remote_frame_width = 1920;
+    dm.remote_frame_height = 1080;
+    session.UpdateDeviceMetrics(dm);
+    session.SetControlMode(mode, 100);
+    session.DrainOutboundCommands();
+
+    // 1. Put 2 fingers down and pinch outward to zoom in (~2.0x)
+    session.OnTouchEvent(TouchEventAction::Down, 1, {{1, 1000.0f, 540.0f}}, 1000);
+    session.OnTouchEvent(TouchEventAction::Down, 2,
+                         {{1, 1000.0f, 540.0f}, {2, 1400.0f, 540.0f}}, 1010);
+    // Spread fingers apart beyond slop (vector angle 180 deg => Scale)
+    session.OnTouchEvent(TouchEventAction::Move, 2,
+                         {{1, 950.0f, 540.0f}, {2, 1450.0f, 540.0f}}, 1030);
+    // Continue spreading to ~2x zoom while also shifting midpoint right by +40px
+    session.OnTouchEvent(TouchEventAction::Move, 2,
+                         {{1, 740.0f, 540.0f}, {2, 1740.0f, 540.0f}}, 1060);
+    auto snap_after_pinch = session.Viewport().Snapshot();
+    REQUIRE(snap_after_pinch.scale > 1.8f);
+    AssertNear(snap_after_pinch.translation_x_px, 40.0f, 2.0f);
+    session.DrainOutboundCommands();
+
+    // 2. Lift finger 2 (secondary), keep finger 1 down -> immediately pan with finger 1!
+    session.OnTouchEvent(TouchEventAction::Up, 2,
+                         {{1, 740.0f, 540.0f}, {2, 1740.0f, 540.0f}}, 1080);
+    session.OnTouchEvent(TouchEventAction::Move, 1, {{1, 860.0f, 480.0f}}, 1100);
+    auto cmds_pan1 = session.DrainOutboundCommands();
+    bool saw_vp_pan1 = false;
+    bool saw_mouse_action = false;
+    for (const auto& c : cmds_pan1) {
+      if (c.kind == OutboundCommand::Kind::ViewportUpdated) saw_vp_pan1 = true;
+      if (c.kind == OutboundCommand::Kind::SendWireAction) saw_mouse_action = true;
+    }
+    REQUIRE(saw_vp_pan1);
+    REQUIRE(!saw_mouse_action);
+    REQUIRE(!session.Ledger().HasAnyHeld());
+    auto snap_after_pan1 = session.Viewport().Snapshot();
+    AssertNear(snap_after_pan1.scale, snap_after_pinch.scale, 1e-3f);
+    AssertNear(snap_after_pan1.translation_x_px, snap_after_pinch.translation_x_px + 120.0f, 1.5f);
+    AssertNear(snap_after_pan1.translation_y_px, snap_after_pinch.translation_y_px - 60.0f, 1.5f);
+
+    // 3. Put a 2nd finger (id=3) back down -> seamlessly resume pinch without re-classification!
+    session.OnTouchEvent(TouchEventAction::Down, 3,
+                         {{1, 860.0f, 480.0f}, {3, 1260.0f, 480.0f}}, 1120);
+    session.OnTouchEvent(TouchEventAction::Move, 3,
+                         {{1, 810.0f, 480.0f}, {3, 1410.0f, 480.0f}}, 1140);
+    auto snap_after_resume_pinch = session.Viewport().Snapshot();
+    REQUIRE(snap_after_resume_pinch.scale > snap_after_pan1.scale * 1.4f);
+    session.DrainOutboundCommands();
+
+    // 4. Now lift PRIMARY finger (id=1), keep finger 3 down -> pan with finger 3 (zero jump)!
+    session.OnTouchEvent(TouchEventAction::Up, 1,
+                         {{1, 810.0f, 480.0f}, {3, 1410.0f, 480.0f}}, 1160);
+    session.OnTouchEvent(TouchEventAction::Move, 3, {{3, 1320.0f, 525.0f}}, 1180);
+    auto snap_after_pan2 = session.Viewport().Snapshot();
+    AssertNear(snap_after_pan2.translation_x_px,
+               snap_after_resume_pinch.translation_x_px - 90.0f, 1.5f);
+    AssertNear(snap_after_pan2.translation_y_px,
+               snap_after_resume_pinch.translation_y_px + 45.0f, 1.5f);
+
+    // 5. Final finger up finishes gesture cleanly and preserves zoom
+    session.OnTouchEvent(TouchEventAction::Up, 3, {{3, 1320.0f, 525.0f}}, 1200);
+    REQUIRE(!session.Ledger().HasAnyHeld());
+    REQUIRE(session.Viewport().Snapshot().scale > 2.5f);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -794,6 +937,8 @@ int main() {
   TestBuiltinVkPresetLibraryAnd3DView();
   TestRemoteFileBrowserParentNormalization();
   TestV1712AndV1713ParityOptions();
+  TestAdaptiveVideoSizePreservesZoom();
+  TestPinchToSingleFingerPanContinuation();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

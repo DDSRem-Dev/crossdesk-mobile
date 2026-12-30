@@ -177,6 +177,10 @@ class UuGestureArbiter {
   TwoFingerKind two_finger_kind_ = TwoFingerKind::Unclassified;
   int64_t two_finger_start_ms_ = 0;
   float prev_pinch_dist_ = 0.0f;
+  float prev_pinch_focus_x_ = 0.0f;
+  float prev_pinch_focus_y_ = 0.0f;
+  bool has_prev_pinch_focus_ = false;
+  bool single_finger_pan_after_scale_ = false;
   bool single_finger_scroll_continuation_ = false;
 
   // Double-tap coordinate reuse state (<300ms and <=slop)

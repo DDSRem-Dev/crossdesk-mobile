@@ -14,19 +14,26 @@ constexpr float kOverscrollSafetyRatio = 0.10f;
 }  // namespace
 
 void UuViewport::SetDeviceMetrics(const DeviceMetrics& metrics) {
+  if (metrics.container_width_px <= 0 || metrics.container_height_px <= 0) {
+    return;
+  }
   const int prev_cw = metrics_.container_width_px;
   const int prev_ch = metrics_.container_height_px;
   const int prev_remote_w = metrics_.remote_frame_width;
   const int prev_remote_h = metrics_.remote_frame_height;
-  const bool had_prev = (prev_cw > 0 && prev_ch > 0);
+  const bool had_prev = has_device_metrics_ && (prev_cw > 0 && prev_ch > 0);
   const bool orientation_changed =
       had_prev &&
       ((prev_cw >= prev_ch) != (metrics.container_width_px >= metrics.container_height_px));
 
   metrics_ = metrics;
-  if (awaiting_new_geometry_) {
-    metrics_.remote_frame_width = prev_remote_w > 0 ? prev_remote_w : metrics.remote_frame_width;
-    metrics_.remote_frame_height = prev_remote_h > 0 ? prev_remote_h : metrics.remote_frame_height;
+  has_device_metrics_ = true;
+  if (awaiting_new_geometry_ || metrics.remote_frame_width <= 0 ||
+      metrics.remote_frame_height <= 0) {
+    metrics_.remote_frame_width = prev_remote_w > 0 ? prev_remote_w : 1920;
+    metrics_.remote_frame_height = prev_remote_h > 0 ? prev_remote_h : 1080;
+  } else if (!has_remote_frame_size_) {
+    has_remote_frame_size_ = true;
   }
   RecomputeBaseFitSize();
 
@@ -57,14 +64,34 @@ void UuViewport::NotifyPendingDisplayOrResolutionChange() {
 
 void UuViewport::OnRemoteVideoSizeChanged(int width, int height) {
   if (width <= 0 || height <= 0) return;
+  const bool was_awaiting = awaiting_new_geometry_;
+  const bool had_remote = has_remote_frame_size_;
+  const int prev_w = metrics_.remote_frame_width;
+  const int prev_h = metrics_.remote_frame_height;
   awaiting_new_geometry_ = false;
-  const bool changed = (width != metrics_.remote_frame_width ||
-                        height != metrics_.remote_frame_height);
+  has_remote_frame_size_ = true;
   metrics_.remote_frame_width = width;
   metrics_.remote_frame_height = height;
   RecomputeBaseFitSize();
-  if (changed) {
+
+  // Adaptive bitrate/resolution scaling (e.g. 720p <-> 900p <-> 1080p <-> 1440p)
+  // frequently changes encoded pixel dimensions every ~10-20s while preserving the
+  // remote desktop's aspect ratio (within macroblock alignment tolerance). Never
+  // discard the user's pinch zoom/pan on same-aspect adaptive resizes; only reset
+  // zoom on an explicit display/resolution switch or a genuine aspect/orientation change.
+  bool aspect_changed = false;
+  if (had_remote && prev_w > 0 && prev_h > 0) {
+    const bool orientation_flipped = (prev_w >= prev_h) != (width >= height);
+    const float old_aspect = static_cast<float>(prev_w) / static_cast<float>(prev_h);
+    const float new_aspect = static_cast<float>(width) / static_cast<float>(height);
+    const float rel_diff = std::abs(new_aspect - old_aspect) / std::max(old_aspect, 1e-4f);
+    aspect_changed = orientation_flipped || (rel_diff > 0.08f);
+  }
+
+  if (was_awaiting || aspect_changed) {
     ResetZoom();
+  } else {
+    ClampTranslationToBounds(metrics_.keyboard_occluded_top_px > 0);
   }
 }
 

@@ -664,8 +664,8 @@ final class UuSessionController: ObservableObject {
         let scale = UIScreen.main.scale
         let cw = max(1, Int((size.width * scale).rounded()))
         let ch = max(1, Int((size.height * scale).rounded()))
-        let rw = max(1, Int(remoteSize.width > 0 ? remoteSize.width : 1920))
-        let rh = max(1, Int(remoteSize.height > 0 ? remoteSize.height : 1080))
+        let rw = remoteSize.width > 0 ? max(1, Int(remoteSize.width.rounded())) : 0
+        let rh = remoteSize.height > 0 ? max(1, Int(remoteSize.height.rounded())) : 0
         let inL = Int((safeInsets.leading * scale).rounded())
         let inT = Int((safeInsets.top * scale).rounded())
         let inR = Int((safeInsets.trailing * scale).rounded())

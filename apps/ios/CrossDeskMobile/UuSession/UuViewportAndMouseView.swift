@@ -28,6 +28,10 @@ struct UuViewportAndMouseLayer: View {
                     .frame(width: max(1, vp.frameWidth), height: max(1, vp.frameHeight))
                     .offset(x: vp.frameLeft, y: vp.frameTop)
                     .allowsHitTesting(false)
+                    .transaction { transaction in
+                        transaction.animation = nil
+                        transaction.disablesAnimations = true
+                    }
                 }
                 .clipped()
 
@@ -410,6 +414,7 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        var cancelledFingers: [UITouch] = []
         for t in touches {
             if t.type == .pencil {
                 if pencilTouch === t {
@@ -418,11 +423,28 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
                 }
                 continue
             }
-            guard activeTouches.contains(t) else { continue }
-            let cid = stableId(for: t)
+            if activeTouches.contains(t) {
+                cancelledFingers.append(t)
+            }
+        }
+        guard !cancelledFingers.isEmpty else { return }
+        let remainingCount = activeTouches.count - cancelledFingers.count
+        if remainingCount > 0 {
+            // Partial system cancellation while another finger stays down: lift the cancelled
+            // finger(s) via Up instead of CancelAll so the surviving finger can keep panning.
+            for t in cancelledFingers {
+                let cid = stableId(for: t)
+                emitTouchBatch(action: 2, changedId: cid)
+                activeTouches.remove(t)
+                touchIdTable.removeValue(forKey: ObjectIdentifier(t))
+            }
+        } else {
+            let cid = stableId(for: cancelledFingers[0])
             emitTouchBatch(action: 3, changedId: cid)
-            activeTouches.remove(t)
-            touchIdTable.removeValue(forKey: ObjectIdentifier(t))
+            for t in cancelledFingers {
+                activeTouches.remove(t)
+                touchIdTable.removeValue(forKey: ObjectIdentifier(t))
+            }
         }
     }
 
