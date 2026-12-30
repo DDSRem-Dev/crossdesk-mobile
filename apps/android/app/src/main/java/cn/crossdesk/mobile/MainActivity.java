@@ -1,7 +1,6 @@
 package cn.crossdesk.mobile;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.UiModeManager;
 import android.content.BroadcastReceiver;
@@ -57,12 +56,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private boolean terminalOnlyDelivered = false;
     private Runnable terminalOnlyProbeTimeout;
     private UuTerminalOverlayView terminalOverlay;
+    private static final java.util.concurrent.ExecutorService SFTP_IO =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
     private static final int REQUEST_SFTP_UPLOAD = 2901;
     private static final int REQUEST_SFTP_DOWNLOAD = 2902;
+    private static final int REQUEST_PEM_IMPORT = 2903;
     private String pendingSftpUploadDir = "";
     private int pendingSftpUploadTabId = 0;
     private Runnable pendingSftpUploadDone = null;
+    private java.util.function.BiConsumer<java.io.File, String> pendingSftpUploadStaged = null;
     private java.io.File pendingSftpDownloadFile = null;
+    private java.util.function.Consumer<String> pendingPemCallback = null;
+    private boolean terminalPickerGuardingSession = false;
     private TextView activeTerminalPill;
     private boolean controlsReturnToDevices;
     private FrameLayout homeTabContainer;
@@ -156,7 +161,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private String pendingConnectionMessage="";
     private Dialog remoteUpdateDialog;
     private Dialog privacyUnlockDialog;
-    private AlertDialog windowsUnlockDialog;
+    private Dialog windowsUnlockDialog;
     private TextView privacyUnlockMessage, privacyUnlockConfirm;
     private RemoteVersionCheck remoteVersionCheck;
     private String host, connectedRemote="", connectedHostName="", hostPlatform="", remoteClipboard="", pendingPassword="", page="home";
@@ -282,6 +287,20 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         announcementInbox.sender=(request,id)->{if(signaling!=null&&!signaling.isClosed())signaling.announcementRequest(request,id);else announcementInbox.failed(id);};
         announcementInbox.changed=this::renderAnnouncements;
+        SshHostEditorDialog.setPemImportRequester(onPemLoaded -> {
+            pendingPemCallback = onPemLoaded;
+            beginTerminalPickerGuard();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQUEST_PEM_IMPORT);
+            } catch (Exception e) {
+                endTerminalPickerGuard();
+                pendingPemCallback = null;
+                toast(L10n.tr("此设备没有可用的文件选择器"));
+            }
+        });
         restoreThemePage(state);
     }
     // Keep the in-memory catalog across a theme change, including paged and offline items.
@@ -682,6 +701,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 homeTabLabels[i] = lbl;
             }
             sidebar.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+            activeTerminalPill = buildActiveTerminalPill();
+            LinearLayout.LayoutParams sideTermLp = ui.size(-1, 38);
+            sideTermLp.topMargin = dp(8);
+            sidebar.addView(activeTerminalPill, sideTermLp);
             shell.addView(sidebar, new LinearLayout.LayoutParams(dp(212), -1));
 
             View sep = new View(this);
@@ -697,6 +720,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
             homeTabContainer = new FrameLayout(this);
             shell.addView(homeTabContainer, new FrameLayout.LayoutParams(-1, -1));
+
+            // Floating Active Terminal Resume Pill visible across ALL 3 Home tabs
+            activeTerminalPill = buildActiveTerminalPill();
+            activeTerminalPill.setElevation(dp(14));
+            FrameLayout.LayoutParams floatTermLp = new FrameLayout.LayoutParams(-2, dp(38), Gravity.BOTTOM | Gravity.END);
+            floatTermLp.setMarginEnd(dp(18));
+            floatTermLp.bottomMargin = dp(82);
+            shell.addView(activeTerminalPill, floatTermLp);
 
             // Floating 3-Tab Liquid Glass Pill Dock
             LinearLayout dock = row();
@@ -751,6 +782,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
 
         selectHomeTab(homeTab);
+        refreshActiveTerminalBadge();
         renderAppUpdates();
 
         if (!message.isEmpty()) pendingConnectionMessage = message;
@@ -850,24 +882,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sigLp.setMarginStart(dp(10));
         header.addView(signalBadge, sigLp);
         header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-
-        // Active Terminal Resume Pill in Home top bar (1-tap resume whenever tabs exist)
-        activeTerminalPill = text("", 11, true);
-        LiquidGlass.applyMono(activeTerminalPill, 11f, true);
-        activeTerminalPill.setTextColor(LiquidGlass.ACCENT_EMERALD);
-        activeTerminalPill.setGravity(Gravity.CENTER);
-        activeTerminalPill.setPadding(dp(10), 0, dp(10), 0);
-        GradientDrawable termPillBg = new GradientDrawable();
-        termPillBg.setCornerRadius(dp(999));
-        termPillBg.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.16f));
-        termPillBg.setStroke(Math.max(1, dp(0.6f)), LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.45f));
-        activeTerminalPill.setBackground(termPillBg);
-        activeTerminalPill.setVisibility(View.GONE);
-        activeTerminalPill.setOnClickListener(v -> ensureTerminalOverlay().show());
-        LinearLayout.LayoutParams tpLp = ui.size(-2, 32);
-        tpLp.setMarginEnd(dp(8));
-        header.addView(activeTerminalPill, tpLp);
-        refreshActiveTerminalBadge();
 
         FrameLayout bellButton = (FrameLayout) ui.iconButton("bell", L10n.tr("通知公告"), this::announcements);
         bellButton.setClipChildren(false);
@@ -1976,8 +1990,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         termBtn.setContentDescription(L10n.tr("打开主机终端"));
         LiquidGlass.attachPressFeedback(termBtn, true);
         termBtn.setOnClickListener(v -> openSmartTerminalForDevice(id, title));
-        LinearLayout.LayoutParams tlp = ui.size(32, 32);
-        tlp.setMarginStart(dp(6));
+        LinearLayout.LayoutParams tlp = ui.size(34, 34);
+        tlp.setMarginStart(dp(8));
         rowBox.addView(termBtn, tlp);
 
         ImageButton more = new ImageButton(this);
@@ -1987,8 +2001,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         more.setColorFilter(ui.secondary);
         more.setContentDescription(L10n.tr("更多操作"));
         more.setOnClickListener(v -> showRecentActions(server, item));
-        LinearLayout.LayoutParams mlp = ui.size(30, 38);
-        mlp.setMarginStart(dp(2));
+        LinearLayout.LayoutParams mlp = ui.size(34, 38);
+        mlp.setMarginStart(dp(6));
         rowBox.addView(more, mlp);
 
         rowBox.setClickable(true);
@@ -2144,6 +2158,42 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         card.setContentDescription(L10n.tr("连接 ")+title+"，ID "+id+(item.optBoolean("remember")?L10n.tr("，已保存密码"):"")+"，"+availability);card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->promptConnection(id));
         card.setOnLongClickListener(v->{actions.run();return true;});return card;
     }
+    private TextView buildActiveTerminalPill() {
+        TextView pill = text("", 12, true);
+        LiquidGlass.applyMono(pill, 12f, true);
+        pill.setTextColor(LiquidGlass.isLightTheme() ? 0xFF065F46 : LiquidGlass.ACCENT_EMERALD);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(14), 0, dp(14), 0);
+        GradientDrawable termPillBg = new GradientDrawable();
+        termPillBg.setCornerRadius(dp(999));
+        termPillBg.setColor(LiquidGlass.isLightTheme() ? 0xE6ECFDF5 : 0xE60B221D);
+        termPillBg.setStroke(Math.max(1, dp(0.9f)), LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.65f));
+        pill.setBackground(termPillBg);
+        pill.setVisibility(View.GONE);
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        LiquidGlass.attachPressFeedback(pill, true);
+        pill.setOnClickListener(v -> ensureTerminalOverlay().show());
+        return pill;
+    }
+
+    private void beginTerminalPickerGuard() {
+        if (session != null && documentSession == null) {
+            documentSession = session;
+            terminalPickerGuardingSession = true;
+            mainHandler.removeCallbacks(documentTimeout);
+            mainHandler.postDelayed(documentTimeout, 5 * 60 * 1000);
+        }
+    }
+
+    private void endTerminalPickerGuard() {
+        if (terminalPickerGuardingSession) {
+            terminalPickerGuardingSession = false;
+            documentSession = null;
+            mainHandler.removeCallbacks(documentTimeout);
+        }
+    }
+
     private UuTerminalOverlayView ensureTerminalOverlay() {
         if (terminalOverlay == null) {
             terminalOverlay = new UuTerminalOverlayView(this, new UuTerminalOverlayView.HostCallbacks() {
@@ -2166,24 +2216,59 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     if (terminalOnlySession && session != null) {
                         end("");
                     }
+                    if (UuSshNative.shared().activeTabCount() == 0) {
+                        RemoteSessionService.releaseSsh(MainActivity.this);
+                    }
+                }
+                public void onRestoreOrientation() {
+                    updateWindowOrientation();
+                }
+                public void onEnsureSshKeepAlive() {
+                    if (backgroundSession == null) {
+                        RemoteSessionService.retainSsh(MainActivity.this);
+                    }
                 }
                 public void onRequestUploadFile(String remoteDir, int tabId, Runnable onUploaded) {
                     pendingSftpUploadDir = remoteDir;
                     pendingSftpUploadTabId = tabId;
                     pendingSftpUploadDone = onUploaded;
+                    pendingSftpUploadStaged = null;
+                    beginTerminalPickerGuard();
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
                     try { startActivityForResult(intent, REQUEST_SFTP_UPLOAD); }
-                    catch (Exception e) { toast("无法打开文件选择器"); }
+                    catch (Exception e) { endTerminalPickerGuard(); toast(L10n.tr("无法打开文件选择器")); }
+                }
+                public void onRequestUploadFileTracked(String remoteDir, int tabId,
+                                                       java.util.function.BiConsumer<java.io.File, String> onStagedFileReady) {
+                    pendingSftpUploadDir = remoteDir;
+                    pendingSftpUploadTabId = tabId;
+                    pendingSftpUploadDone = null;
+                    pendingSftpUploadStaged = onStagedFileReady;
+                    beginTerminalPickerGuard();
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    try { startActivityForResult(intent, REQUEST_SFTP_UPLOAD); }
+                    catch (Exception e) {
+                        endTerminalPickerGuard();
+                        pendingSftpUploadStaged = null;
+                        toast(L10n.tr("无法打开文件选择器"));
+                    }
                 }
                 public void onShareDownloadedFile(java.io.File localFile) {
                     exportSftpDownloadedFile(localFile);
                 }
                 public void onDismissed() {
+                    updateWindowOrientation();
                     refreshActiveTerminalBadge();
-                    if (terminalOnlySession && session != null && UuSshNative.shared().activeTabCount() == 0) {
+                    int activeTabs = UuSshNative.shared().activeTabCount();
+                    if (terminalOnlySession && session != null && activeTabs == 0) {
                         end("");
+                    }
+                    if (activeTabs == 0) {
+                        RemoteSessionService.releaseSsh(MainActivity.this);
                     }
                     renderRecentConnections();
                 }
@@ -2196,7 +2281,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (activeTerminalPill == null) return;
         int count = UuSshNative.shared().activeTabCount();
         if (count > 0) {
-            activeTerminalPill.setText(">_ " + count);
+            activeTerminalPill.setText(">_ " + L10n.tr("返回终端") + " (" + count + ")");
             activeTerminalPill.setVisibility(View.VISIBLE);
         } else {
             activeTerminalPill.setVisibility(View.GONE);
@@ -2206,6 +2291,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void exportSftpDownloadedFile(java.io.File localFile) {
         if (localFile == null || !localFile.exists()) return;
         pendingSftpDownloadFile = localFile;
+        beginTerminalPickerGuard();
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/octet-stream")
@@ -2213,6 +2299,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         try {
             startActivityForResult(intent, REQUEST_SFTP_DOWNLOAD);
         } catch (Exception e) {
+            endTerminalPickerGuard();
             pendingSftpDownloadFile = null;
             toast(L10n.tr("此设备没有可用的文件选择器"));
         }
@@ -2485,22 +2572,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 : (id.contains(":") ? L10n.tr("访问密码必须为 6 位英文字母或数字，区分大小写。")
                 : L10n.tr("请输入 1–6 位英文字母或数字密码"));
         fields.addView(text(hint, 13, false));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(fields);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        final Dialog[] dlgRef = new Dialog[1];
+        dlgRef[0] = new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle(lock ? L10n.tr("修改锁屏密码") : L10n.tr("修改连接密码"))
-                .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
-                .setPositiveButton(L10n.tr("保存"), null).create();
-        dialog.setOnDismissListener(d -> password.setText(""));
-        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            if (!server.equals(serverKey())) { dialog.dismiss(); return; }
-            String error = history.editPassword(server, id, lock, password.getText().toString(), blank.isChecked());
-            if (!error.isEmpty()) { toast(error); return; }
-            dialog.dismiss();
-            renderRecentConnections();
-        });
+                .setView(fields)
+                .setSecure(true)
+                .setPositiveAutoDismiss(false)
+                .setNegative(L10n.tr("取消"), null)
+                .setPositive(L10n.tr("保存"), () -> {
+                    if (!server.equals(serverKey())) {
+                        if (dlgRef[0] != null) dlgRef[0].dismiss();
+                        return;
+                    }
+                    String error = history.editPassword(server, id, lock, password.getText().toString(), blank.isChecked());
+                    if (!error.isEmpty()) { toast(error); return; }
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    renderRecentConnections();
+                })
+                .setOnDismissListener(d -> password.setText(""))
+                .show();
     }
     private CheckBox blankAccountOption(EditText password) {
         CheckBox blank = new CheckBox(this);
@@ -2725,7 +2815,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         new UuPrefs(this).syncFromHostPreferences(sessionDefaults, preferences);
         installRoot("session",true);
         applySessionOrientation();
-        UuSshNative.shared().bindRemoteSession(session);
+        UuSshNative.shared().bindRemoteSession(session, connectedRemote);
         String initialTitle = !connectedHostName.isEmpty() ? connectedHostName : connectedRemote;
         uuSession = new UuSessionRootView(this, session, initialTitle, hostPlatform, new UuSessionRootView.HostCallbacks() {
             @Override public void onRequestDisconnect() { confirmDisconnect(); }
@@ -2908,6 +2998,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void end(String reason){
         boolean wasHeadlessPending = terminalOnlySession && !terminalOnlyDelivered;
         String failedTargetId = connectedRemote;
+        UuSshNative.shared().markP2pDisconnected(failedTargetId != null ? failedTargetId : "",
+                reason != null ? reason : "");
         terminalOnlySession = false;
         terminalOnlyDelivered = false;
         if (terminalOnlyProbeTimeout != null) {
@@ -3567,13 +3659,51 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(appUpdateInstaller.onActivityResult(request,data))return;
+        if (request == REQUEST_PEM_IMPORT) {
+            endTerminalPickerGuard();
+            java.util.function.Consumer<String> cb = pendingPemCallback;
+            pendingPemCallback = null;
+            if (result == RESULT_OK && data != null && isDocumentUri(data.getData()) && cb != null) {
+                Uri uri = data.getData();
+                SFTP_IO.execute(() -> {
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) {
+                            mainHandler.post(() -> toast(L10n.tr("无法读取私钥文件")));
+                            return;
+                        }
+                        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int n;
+                        int total = 0;
+                        while ((n = in.read(buf)) > 0) {
+                            total += n;
+                            if (total > 65536) {
+                                mainHandler.post(() -> toast(L10n.tr("私钥文件过大（超过 64 KB）")));
+                                return;
+                            }
+                            baos.write(buf, 0, n);
+                        }
+                        String pem = new String(baos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                        if (!pem.contains("PRIVATE KEY")) {
+                            mainHandler.post(() -> toast(L10n.tr("所选文件不是有效的 PEM 私钥")));
+                            return;
+                        }
+                        mainHandler.post(() -> cb.accept(pem));
+                    } catch (Exception e) {
+                        mainHandler.post(() -> toast(L10n.tr("读取私钥失败: ") + e.getMessage()));
+                    }
+                });
+            }
+            return;
+        }
         if (request == REQUEST_SFTP_DOWNLOAD) {
+            endTerminalPickerGuard();
             java.io.File src = pendingSftpDownloadFile;
             pendingSftpDownloadFile = null;
             if (result == RESULT_OK && data != null && isDocumentUri(data.getData()) && src != null && src.exists()) {
                 Uri destUri = data.getData();
                 String fileName = src.getName();
-                java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+                SFTP_IO.execute(() -> {
                     try (java.io.InputStream in = new java.io.FileInputStream(src);
                          java.io.OutputStream out = getContentResolver().openOutputStream(destUri)) {
                         if (out == null) throw new java.io.IOException("无法打开目标文件");
@@ -3581,51 +3711,74 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         int n;
                         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                         out.flush();
-                        mainHandler.post(() -> toast("已保存到本地: " + fileName));
+                        mainHandler.post(() -> toast(L10n.tr("已保存到本地: ") + fileName));
                     } catch (Exception e) {
-                        mainHandler.post(() -> toast("保存失败: " + e.getMessage()));
+                        mainHandler.post(() -> toast(L10n.tr("保存失败: ") + e.getMessage()));
                     }
                 });
             }
             return;
         }
         if (request == REQUEST_SFTP_UPLOAD) {
+            endTerminalPickerGuard();
             String dir = pendingSftpUploadDir;
             int tabId = pendingSftpUploadTabId;
             Runnable done = pendingSftpUploadDone;
+            java.util.function.BiConsumer<java.io.File, String> stagedCb = pendingSftpUploadStaged;
             pendingSftpUploadDir = "";
             pendingSftpUploadTabId = 0;
             pendingSftpUploadDone = null;
+            pendingSftpUploadStaged = null;
             if (result == RESULT_OK && data != null && isDocumentUri(data.getData()) && tabId > 0) {
                 Uri uri = data.getData();
-                java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+                SFTP_IO.execute(() -> {
+                    java.io.File tmp = null;
+                    boolean handedOff = false;
                     try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
                         if (in == null) return;
-                        String fileName = "upload_" + System.currentTimeMillis();
+                        String rawName = "upload_" + System.currentTimeMillis();
                         try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
                             if (c != null && c.moveToFirst()) {
                                 int idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                                if (idx >= 0) fileName = c.getString(idx);
+                                if (idx >= 0 && c.getString(idx) != null) rawName = c.getString(idx);
                             }
                         }
-                        java.io.File tmp = new java.io.File(getCacheDir(), fileName);
+                        String safeName = new java.io.File(rawName).getName().replaceAll("[/\\\\\\x00]", "_").trim();
+                        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
+                            safeName = "upload_" + System.currentTimeMillis();
+                        }
+                        java.io.File cacheRoot = getCacheDir().getCanonicalFile();
+                        tmp = new java.io.File(cacheRoot, "sftp_up_" + System.currentTimeMillis() + "_" + safeName).getCanonicalFile();
+                        if (!tmp.getPath().startsWith(cacheRoot.getPath() + java.io.File.separator)) {
+                            throw new java.io.IOException("非法文件名");
+                        }
                         try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
                             byte[] buf = new byte[16384];
                             int n;
                             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                         }
-                        String remotePath = dir.endsWith("/") ? (dir + fileName) : (dir + "/" + fileName);
-                        String res = UuSshNative.shared().sftpUpload(tabId, tmp.getAbsolutePath(), remotePath);
-                        tmp.delete();
-                        mainHandler.post(() -> {
-                            try {
-                                JSONObject j = new JSONObject(res);
-                                toast(j.optBoolean("ok") ? "已上传到远端" : ("上传失败: " + j.optString("error")));
-                            } catch (Exception ignored) {}
-                            if (done != null) done.run();
-                        });
+                        String remotePath = dir.endsWith("/") ? (dir + safeName) : (dir + "/" + safeName);
+                        if (stagedCb != null) {
+                            final java.io.File stagedFile = tmp;
+                            handedOff = true;
+                            mainHandler.post(() -> stagedCb.accept(stagedFile, remotePath));
+                        } else {
+                            String res = UuSshNative.shared().sftpUpload(tabId, tmp.getAbsolutePath(), remotePath);
+                            mainHandler.post(() -> {
+                                try {
+                                    JSONObject j = new JSONObject(res);
+                                    toast(j.optBoolean("ok") ? L10n.tr("已上传到远端") : (L10n.tr("上传失败: ") + j.optString("error")));
+                                } catch (Exception ignored) {}
+                                if (done != null) done.run();
+                            });
+                        }
                     } catch (Exception e) {
-                        mainHandler.post(() -> toast("上传失败: " + e.getMessage()));
+                        mainHandler.post(() -> toast(L10n.tr("上传失败: ") + e.getMessage()));
+                    } finally {
+                        if (!handedOff && tmp != null && tmp.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            tmp.delete();
+                        }
                     }
                 });
             }
@@ -3876,7 +4029,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(session==null||ready)return;ready=true;if(progressDialog!=null){progressDialog.dismiss();progressDialog=null;}
         try{history.save(serverKey(),connectedRemote,connectedRemote,hostPlatform,rememberPassword,pendingPassword,session.verifiedKey);}catch(Exception error){toast(L10n.tr("密码保存失败，本次连接仍可使用"));}pendingPassword="";
         if (terminalOnlySession) {
-            UuSshNative.shared().bindRemoteSession(session);
+            UuSshNative.shared().bindRemoteSession(session, connectedRemote);
             if (session.supportsRemoteTerminal()) {
                 deliverTerminalOnlyReady();
             } else {
@@ -4120,25 +4273,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         content.addView(remember);
         content.addView(text(L10n.tr("保存在本机，供解锁此设备上的账号时使用。"), 12, false));
         content.addView(ui.action(L10n.tr("在 Windows 登录界面使用 PIN"), ui.blue, this::dismissWindowsUnlock));
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L10n.tr("远端 Windows 已锁屏"))
-                .setView(scroll).setNegativeButton(L10n.tr("取消"), null)
-                .setPositiveButton(L10n.tr("解锁"), null).create();
+        final Dialog[] dlgRef = new Dialog[1];
+        Dialog dialog = new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
+                .setTitle(L10n.tr("远端 Windows 已锁屏"))
+                .setView(content)
+                .setSecure(true)
+                .setPositiveAutoDismiss(false)
+                .setNegative(L10n.tr("取消"), null)
+                .setPositive(L10n.tr("解锁"), () -> {
+                    if (current == session && current.confirmWindowsUnlock(password.getText().toString(),
+                            blank.isChecked(), remember.isChecked(), useDraft.isChecked())) {
+                        if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    } else {
+                        toast(L10n.tr("无法提交 Windows 密码。"));
+                    }
+                })
+                .setOnDismissListener(d -> {
+                    password.setText("");
+                    if (current.hasWindowsUnlockOffer()) current.cancelWindowsUnlock();
+                    if (windowsUnlockDialog == dlgRef[0]) windowsUnlockDialog = null;
+                    syncKeyboardCapture();
+                })
+                .show();
+        dlgRef[0] = dialog;
         windowsUnlockDialog = dialog;
-        dialog.setOnDismissListener(d -> {
-            password.setText("");
-            if (current.hasWindowsUnlockOffer()) current.cancelWindowsUnlock();
-            if (windowsUnlockDialog == dialog) windowsUnlockDialog = null;
-            syncKeyboardCapture();
-        });
-        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            if (current == session && current.confirmWindowsUnlock(password.getText().toString(),
-                    blank.isChecked(), remember.isChecked(), useDraft.isChecked())) dialog.dismiss();
-            else toast(L10n.tr("无法提交 Windows 密码。"));
-        });
     }
 
     private void dismissPrivacyUnlockDialog() {
@@ -4427,6 +4585,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         updateWindowOrientation();
     }
     private void updateWindowOrientation() {
+        if (terminalOverlay != null && terminalOverlay.isShowing()) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+            return;
+        }
         if (!page.equals("session")) updateHomeOrientation();
         else if (!isInPictureInPictureMode()) applySessionOrientation();
     }
@@ -4435,8 +4597,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @android.annotation.SuppressLint("GestureBackNavigation") @Override public void onBackPressed(){back();}
     @Override public void onConfigurationChanged(Configuration config){
         super.onConfigurationChanged(config);
-        // 会话或终端窗口打开时延后应用主题切换，避免意外重建销毁终端与连接。
+        // 会话或终端窗口打开时延后应用主题切换，避免意外重建销毁终端与连接；终端窗口打开时同步刷新其浅/深色主题。
         if(session==null&&(terminalOverlay==null||!terminalOverlay.isShowing())&&themeChanged()){recreateForTheme();return;}
+        if(terminalOverlay!=null&&terminalOverlay.isShowing()){
+            LiquidGlass.applyThemeChoice(this, themeMode);
+            terminalOverlay.syncThemeIfShowing();
+        }
         releaseKeys();
         updateWindowOrientation();
         if(safeArea!=null)safeArea.requestApplyInsets();
@@ -4462,6 +4628,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
         retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;
         retained.width=videoWidth;retained.height=videoHeight;
+        retained.terminalOnly=terminalOnlySession;
     }
     private boolean prepareBackgroundSession(boolean inform){
         if(!ready||session==null||session.isClosed()||isFinishing()||!hasNetworkConsent())return false;
@@ -4498,10 +4665,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             signalingServer=serverKey();localIdentity=retained.identity;signalState=retained.signalState;
         }
         connectedRemote=retained.remote;
+        terminalOnlySession=retained.terminalOnly;
+        terminalOnlyDelivered=retained.terminalOnly;
         sessionDefaults = defaultsForDevice(connectedRemote);
         hostPlatform=retained.platform;loadKeyboardMapping();connectedHostName=retained.hostName;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
         remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
+        UuSshNative.shared().bindRemoteSession(session, connectedRemote);
+        if(retained.terminalOnly){
+            refreshActiveTerminalBadge();
+            if(UuSshNative.shared().activeTabCount()>0&&(terminalOverlay==null||!terminalOverlay.isShowing())){
+                ensureTerminalOverlay().show();
+            }
+            retained.setBackground(false);signaling(signalState,localIdentity);
+            return true;
+        }
         if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
@@ -4573,7 +4751,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onPictureInPictureUiStateChanged(state);
         if(android.os.Build.VERSION.SDK_INT>=35&&state.isTransitioningToPip())setPictureInPictureUi(true);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();updateClipboardFocus();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();}
+    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();updateClipboardFocus();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();if(UuSshNative.shared().activeTabCount()>0){UuSshNative.shared().probeSshAlive();refreshActiveTerminalBadge();}}
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;updateClipboardFocus();dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}
@@ -4595,6 +4773,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onStop();}
     @Override protected void onDestroy(){
         if (terminalOverlay != null) { terminalOverlay.destroy(); terminalOverlay = null; }
+        if (isFinishing()) RemoteSessionService.releaseSsh(this);
+        SshHostEditorDialog.setPemImportRequester(null);
         appUpdateInstaller.close();
         if (clipboardDialog != null) clipboardDialog.dismiss();
         if (Build.VERSION.SDK_INT>=35) unregisterReceiver(systemAppearance);

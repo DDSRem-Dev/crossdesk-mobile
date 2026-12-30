@@ -60,6 +60,7 @@ struct VTermScreen
 
   unsigned int global_reverse : 1;
   unsigned int reflow : 1;
+  unsigned int preserve_ed2_scrollback : 1;
 
   /* Primary and Altscreen. buffers[1] is lazily allocated as needed */
   ScreenCell *buffers[2];
@@ -335,6 +336,7 @@ static int erase(VTermRect rect, int selective, void *user)
 {
   VTermScreen *screen = user;
   if(!selective &&
+     screen->preserve_ed2_scrollback &&
      rect.start_row == 0 && rect.end_row == screen->rows &&
      rect.start_col == 0 && rect.end_col == screen->cols &&
      screen->buffer == screen->buffers[BUFIDX_PRIMARY]) {
@@ -350,8 +352,8 @@ static int scrollrect(VTermRect rect, int downward, int rightward, void *user)
 
   if(downward >= rect.end_row - rect.start_row &&
      rightward == 0 &&
-     rect.start_row == 0 && rect.start_col == 0 &&
-     rect.end_col == screen->cols &&
+     rect.start_row == 0 && rect.end_row == screen->rows &&
+     rect.start_col == 0 && rect.end_col == screen->cols &&
      screen->buffer == screen->buffers[BUFIDX_PRIMARY]) {
     sb_push_nonblank_rows(screen, rect.end_row);
   }
@@ -656,7 +658,10 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
 
       while(count) {
         /* TODO: This could surely be done a lot faster by memcpy()'ing the entire range */
-        new_buffer[new_row * new_cols + new_col] = old_buffer[old_row * old_cols + old_col];
+        ScreenCell *dst_cell = &new_buffer[new_row * new_cols + new_col];
+        *dst_cell = old_buffer[old_row * old_cols + old_col];
+        if(new_col == 0 && dst_cell->chars[0] == (uint32_t)-1)
+          clearcell(screen, dst_cell);
 
         if(old_cursor.row == old_row && old_cursor.col == old_col)
           new_cursor.row = new_row, new_cursor.col = new_col;
@@ -724,9 +729,17 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
         break;
 
       VTermPos pos = { .row = new_row };
-      for(pos.col = 0; pos.col < old_cols && pos.col < new_cols; pos.col += screen->sb_buffer[pos.col].width) {
+      for(pos.col = 0; pos.col < old_cols && pos.col < new_cols; ) {
         VTermScreenCell *src = &screen->sb_buffer[pos.col];
         ScreenCell *dst = &new_buffer[pos.row * new_cols + pos.col];
+        int step = src->width > 0 ? src->width : 1;
+
+        if(src->chars[0] == (uint32_t)-1 &&
+           (pos.col == 0 || screen->sb_buffer[pos.col - 1].width != 2)) {
+          clearcell(screen, dst);
+          pos.col += 1;
+          continue;
+        }
 
         for(int i = 0; i < VTERM_MAX_CHARS_PER_CELL; i++) {
           dst->chars[i] = src->chars[i];
@@ -750,6 +763,8 @@ static void resize_buffer(VTermScreen *screen, int bufidx, int new_rows, int new
 
         if(src->width == 2 && pos.col < (new_cols-1))
           (dst + 1)->chars[0] = (uint32_t) -1;
+
+        pos.col += step;
       }
       for( ; pos.col < new_cols; pos.col++)
         clearcell(screen, &new_buffer[pos.row * new_cols + pos.col]);
@@ -1075,6 +1090,12 @@ VTermScreen *vterm_obtain_screen(VTerm *vt)
 void vterm_screen_enable_reflow(VTermScreen *screen, bool reflow)
 {
   screen->reflow = reflow;
+}
+
+void vterm_screen_set_preserve_ed2_scrollback(VTermScreen *screen, int enable)
+{
+  if(screen)
+    screen->preserve_ed2_scrollback = enable ? 1 : 0;
 }
 
 #undef vterm_screen_set_reflow

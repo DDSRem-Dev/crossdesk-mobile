@@ -29,6 +29,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)sshBridge:(id)bridge didRingBellForTab:(int32_t)tabId;
 - (void)sshBridge:(id)bridge sendP2pFrame:(NSData *)frameData;
 - (void)sshBridge:(id)bridge sendP2pOobSignal:(int32_t)signalCode termNum:(uint16_t)termNum;
+- (void)sshBridge:(id)bridge sendP2pFrame:(NSData *)frameData forDevice:(NSString *)deviceId;
+- (void)sshBridge:(id)bridge
+ sendP2pOobSignal:(int32_t)signalCode
+          termNum:(uint16_t)termNum
+        forDevice:(NSString *)deviceId;
+- (void)sshBridge:(id)bridge p2pListDidUpdateForDevice:(NSString *)deviceId;
 @end
 
 /// Objective-C++ bridge around `libs/ssh_terminal` (`cd_term_*` C ABI).
@@ -47,16 +53,36 @@ NS_ASSUME_NONNULL_BEGIN
                           cols:(int32_t)cols
                           rows:(int32_t)rows
                     persistent:(BOOL)persistent;
+- (int32_t)openP2pTabForDevice:(NSString *)deviceId
+                         title:(NSString *)title
+                         shell:(NSString *)shell
+                           cwd:(NSString *)cwd
+                          cols:(int32_t)cols
+                          rows:(int32_t)rows
+                    persistent:(BOOL)persistent;
 - (int32_t)attachP2pTabWithRemoteId:(NSString *)remoteTermId
                             termNum:(uint16_t)termNum
                               title:(NSString *)title
                         knownOffset:(uint64_t)knownOffset
                                cols:(int32_t)cols
                                rows:(int32_t)rows;
+- (int32_t)attachP2pTabForDevice:(NSString *)deviceId
+                        remoteId:(NSString *)remoteTermId
+                         termNum:(uint16_t)termNum
+                           title:(NSString *)title
+                     knownOffset:(uint64_t)knownOffset
+                            cols:(int32_t)cols
+                            rows:(int32_t)rows;
 - (void)requestP2pSessionList;
+- (void)requestP2pSessionListForDevice:(NSString *)deviceId;
 - (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum;
+- (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum forDevice:(NSString *)deviceId;
 - (void)handleInboundP2pFrame:(NSData *)frameData;
+- (void)handleInboundP2pFrame:(NSData *)frameData forDevice:(NSString *)deviceId;
+- (void)markP2pDisconnectedForDevice:(NSString *)deviceId reason:(NSString *)reason;
 - (NSString *)p2pSessionsJSON;
+- (NSString *)p2pSessionsJSONForDevice:(NSString *)deviceId;
+- (void)probeSshAlive;
 
 - (void)closeTab:(int32_t)tabId terminateRemote:(BOOL)terminateRemote;
 - (NSString *)tabsJSON;
@@ -74,6 +100,10 @@ NS_ASSUME_NONNULL_BEGIN
                       button:(int32_t)button
                      pressed:(BOOL)pressed
                         mods:(uint32_t)mods;
+- (BOOL)sendMouseMoveForTab:(int32_t)tabId
+                        row:(int32_t)row
+                        col:(int32_t)col
+                       mods:(uint32_t)mods;
 - (BOOL)sendFocus:(BOOL)focused forTab:(int32_t)tabId;
 
 - (nullable UuTermGridSnapshot *)snapshotGridForTab:(int32_t)tabId scrollOffset:(int32_t)scrollOffset;

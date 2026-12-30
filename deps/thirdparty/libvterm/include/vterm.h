@@ -552,6 +552,7 @@ void  vterm_screen_set_unrecognised_fallbacks(VTermScreen *screen, const VTermSt
 void *vterm_screen_get_unrecognised_fbdata(VTermScreen *screen);
 
 void vterm_screen_enable_reflow(VTermScreen *screen, bool reflow);
+void vterm_screen_set_preserve_ed2_scrollback(VTermScreen *screen, int enable);
 
 // Back-compat alias for the brief time it was in 0.3-RC1
 #define vterm_screen_set_reflow  vterm_screen_enable_reflow

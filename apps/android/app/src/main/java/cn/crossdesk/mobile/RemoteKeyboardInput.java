@@ -22,7 +22,13 @@ final class RemoteKeyboardInput extends EditText {
         boolean edit(int deletions, String text);
         void key(int code);
     }
+    interface PreImeListener {
+        boolean onPreImeKeyEvent(KeyEvent event);
+    }
     private final Sender sender;
+    private PreImeListener preImeListener;
+    private java.util.function.Consumer<String> composingListener;
+    private String lastComposingPreview = "";
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     private String sent = "";
     private String committed = "";
@@ -86,12 +92,31 @@ final class RemoteKeyboardInput extends EditText {
         if (accepting) finishEdit();
         resetContext();
     }
+    void setPreImeListener(PreImeListener listener) { this.preImeListener = listener; }
+    void setComposingListener(java.util.function.Consumer<String> listener) { this.composingListener = listener; }
+    String composingPreview() { return lastComposingPreview; }
+    @Override public boolean dispatchKeyEventPreIme(KeyEvent event) {
+        if (hasFocus() && preImeListener != null && preImeListener.onPreImeKeyEvent(event)) return true;
+        return super.dispatchKeyEventPreIme(event);
+    }
+    private void notifyComposingPreview() {
+        Editable value = getText();
+        int start = BaseInputConnection.getComposingSpanStart(value);
+        int end = BaseInputConnection.getComposingSpanEnd(value);
+        String preview = (start >= 0 && end > start && end <= value.length())
+                ? value.subSequence(start, end).toString() : "";
+        if (!preview.equals(lastComposingPreview)) {
+            lastComposingPreview = preview;
+            if (composingListener != null) composingListener.accept(preview);
+        }
+    }
     private void resetContext() {
         generation++;batches=0;main.removeCallbacks(synchronize);resetting=true;
         // EditText.setText replaces the buffer and internally restarts the IME,
         // even while paused. Clear in place so only the explicit restart below
         // can renew the input connection.
         enterPending=false;sent=committed="";BaseInputConnection.removeComposingSpans(getText());getText().clear();setSelection(0);resetting=false;
+        notifyComposingPreview();
         if(accepting&&hasFocus())getContext().getSystemService(InputMethodManager.class).restartInput(this);
     }
     private void schedule() { if(!resetting&&accepting){main.removeCallbacks(synchronize);main.post(synchronize);} }
@@ -100,6 +125,7 @@ final class RemoteKeyboardInput extends EditText {
         // Another composition can start in the same batch, before the posted flush.
         if (applied) {
             if (!composing()) committed = getText().toString();
+            notifyComposingPreview();
             schedule();
         }
         return applied;

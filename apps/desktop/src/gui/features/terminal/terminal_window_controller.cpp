@@ -1,6 +1,7 @@
 #include "features/terminal/terminal_window_controller.h"
 
 #include "application/window_presentation.h"
+#include "ui/ui_localization.h"
 #include "ui/ui_theme.h"
 
 #if defined(__APPLE__)
@@ -114,22 +115,21 @@ bool IsWordChar(const std::string& utf8) {
   return std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '/' || c == ':' || c == '@';
 }
 
-// Per-host editor shell index: 0=inherit(""), 1..11=presets, 12=custom.
+// Per-host editor shell index: 0=auto(""), 1..10=presets, 11=custom (Decision 3A: no dangling global SSH shell).
 constexpr const char* kEditorShellPresets[] = {
-    "", "auto", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish",
-    "sh",
+    "", "system", "pwsh", "powershell", "cmd", "wsl", "git-bash", "zsh", "bash", "fish", "sh",
 };
-constexpr int kEditorShellCustomIndex = 12;
+constexpr int kEditorShellCustomIndex = 11;
 
 void ApplyShellSpecToEditor(const slint::ComponentHandle<ui::TerminalWindow>& window,
                             const std::string& spec) {
   const std::string trimmed = ssh_term::TrimShellSpec(spec);
-  if (trimmed.empty()) {
+  const std::string lower = ssh_term::ToLowerAscii(trimmed);
+  if (lower.empty() || lower == "auto") {
     window->set_edit_shell_index(0);
     window->set_edit_shell_custom(S(""));
     return;
   }
-  const std::string lower = ssh_term::ToLowerAscii(trimmed);
   for (int i = 1; i < kEditorShellCustomIndex; ++i) {
     if (lower == kEditorShellPresets[i]) {
       window->set_edit_shell_index(i);
@@ -146,6 +146,44 @@ std::string ReadShellSpecFromEditor(const slint::ComponentHandle<ui::TerminalWin
   if (idx <= 0) return {};
   if (idx < kEditorShellCustomIndex) return kEditorShellPresets[idx];
   return ssh_term::TrimShellSpec(std::string(window->get_edit_shell_custom()));
+}
+
+bool IsValidRemoteLeafName(const std::string& name) {
+  if (name.empty() || name == "." || name == "..") return false;
+  for (char c : name) {
+    if (c == '/' || c == '\\' || c == '\0') return false;
+  }
+  return true;
+}
+
+bool IsStandaloneModifierKey(const std::string& t) {
+  if (t.size() == 1) {
+    const unsigned char b = static_cast<unsigned char>(t[0]);
+    if (b >= 0x10 && b <= 0x18) return true;  // Slint Shift/Control/Alt/Meta/CapsLock codes
+  }
+  // Slint Private-Use modifier keys U+F72F..U+F74F (UTF-8: EF 9C AF .. EF 9D 8F)
+  if (t.size() == 3 && static_cast<unsigned char>(t[0]) == 0xEF) {
+    const unsigned char b1 = static_cast<unsigned char>(t[1]);
+    const unsigned char b2 = static_cast<unsigned char>(t[2]);
+    if ((b1 == 0x9C && b2 >= 0xAF) || (b1 == 0x9D && b2 <= 0x8F)) return true;
+  }
+  return false;
+}
+
+int DigitFromShiftedKey(char c) {
+  if (c >= '1' && c <= '9') return c - '1';
+  switch (c) {
+    case '!': return 0;
+    case '@': return 1;
+    case '#': return 2;
+    case '$': return 3;
+    case '%': return 4;
+    case '^': return 5;
+    case '&': return 6;
+    case '*': return 7;
+    case '(': return 8;
+    default: return -1;
+  }
 }
 
 }  // namespace
@@ -177,7 +215,8 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
       const std::string key = device_id.empty() ? active_p2p_device_id_ : device_id;
       if (auto it = p2p_bindings_.find(key); it != p2p_bindings_.end()) {
         fn = it->second.send_frame;
-      } else if (!p2p_bindings_.empty()) {
+      } else if (device_id.empty() && !p2p_bindings_.empty()) {
+        // Only fall back when caller explicitly did not scope a device_id (never cross-route!).
         fn = p2p_bindings_.begin()->second.send_frame;
       }
     }
@@ -191,13 +230,23 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
       const std::string key = device_id.empty() ? active_p2p_device_id_ : device_id;
       if (auto it = p2p_bindings_.find(key); it != p2p_bindings_.end()) {
         fn = it->second.send_signal;
-      } else if (!p2p_bindings_.empty()) {
+      } else if (device_id.empty() && !p2p_bindings_.empty()) {
         fn = p2p_bindings_.begin()->second.send_signal;
       }
     }
     if (fn) fn(term_num, sig);
   };
+  cbs.on_p2p_list_updated = [this, alive = alive_](const std::string&) {
+    if (!alive->load()) return;
+    PostUiTask([this, alive] {
+      if (!alive->load()) return;
+      SyncP2pSessionsModel();
+    });
+  };
   mgr_.SetCallbacks(std::move(cbs));
+
+  last_scale_factor_ = std::max(1.0f, window_->window().scale_factor());
+  renderer_.ConfigureFont(font_size_px_, last_scale_factor_);
 
   window_->window().window_handle().register_font_from_data(
       fa_solid_900_ttf, fa_solid_900_ttf_len);
@@ -213,6 +262,17 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
   window_->set_active_grid_size(S(std::to_string(last_cols_) + "×" + std::to_string(last_rows_)));
   window_->window().on_close_requested([this] {
     PersistUiPrefs();
+    // Cancel any pending headless P2P negotiation so the window never pops back up 12s later!
+    if (pending_headless_.has_value()) {
+      const std::string pending_id = pending_headless_->device_id;
+      pending_headless_.reset();
+      window_->set_headless_connecting_label(S(""));
+      if (lookup_session_ && close_headless_p2p_) {
+        if (auto s = lookup_session_(pending_id); s && s->terminal_only_.load()) {
+          close_headless_p2p_(s->remote_id_);
+        }
+      }
+    }
     show_pending_ = false;
     window_->hide();
     ScheduleHeadlessP2pCloseIfIdle(false);
@@ -258,12 +318,76 @@ void TerminalWindowController::SetTheme(ThemePreference preference) {
   ConfigureWindowsWindowIcons(window_->window().win32_hwnd());
   ConfigureWindowsNativeTitlebar(window_);
 #endif
+  renderer_.InvalidateCache();
   RenderActiveGrid(true);
+}
+
+void TerminalWindowController::SetLanguage(int language_index) {
+  ui_localization::ApplyTerminalWindowStrings(window_, language_index);
 }
 
 void TerminalWindowController::SetDefaultShell(std::string shell) {
   const std::string trimmed = ssh_term::TrimShellSpec(shell);
   default_shell_ = trimmed.empty() ? "auto" : trimmed;
+}
+
+void TerminalWindowController::SetFileDialogHandlers(OpenFileDialogFn open_fn,
+                                                     SaveFileDialogFn save_fn) {
+  open_file_dialog_ = std::move(open_fn);
+  save_file_dialog_ = std::move(save_fn);
+}
+
+void TerminalWindowController::PickOpenFileAsync(const std::string& title,
+                                                 std::function<void(std::string)> done) {
+  if (open_file_dialog_) {
+    auto alive = alive_;
+    open_file_dialog_(title, [this, alive, done = std::move(done)](std::string path) mutable {
+      if (!alive->load()) return;
+      PostUiTask([alive, done = std::move(done), path = std::move(path)]() mutable {
+        if (!alive->load()) return;
+        done(std::move(path));
+      });
+    });
+    return;
+  }
+  auto alive = alive_;
+  std::thread([this, alive, title, done = std::move(done)]() mutable {
+    const char* p = tinyfd_openFileDialog(title.c_str(), "", 0, nullptr, nullptr, 0);
+    std::string result = p ? p : "";
+    if (!alive->load()) return;
+    PostUiTask([alive, done = std::move(done), result = std::move(result)]() mutable {
+      if (!alive->load()) return;
+      done(std::move(result));
+    });
+  }).detach();
+}
+
+void TerminalWindowController::PickSaveFileAsync(const std::string& title,
+                                                 const std::string& default_name,
+                                                 std::function<void(std::string)> done) {
+  if (save_file_dialog_) {
+    auto alive = alive_;
+    save_file_dialog_(title, default_name,
+                      [this, alive, done = std::move(done)](std::string path) mutable {
+                        if (!alive->load()) return;
+                        PostUiTask([alive, done = std::move(done), path = std::move(path)]() mutable {
+                          if (!alive->load()) return;
+                          done(std::move(path));
+                        });
+                      });
+    return;
+  }
+  auto alive = alive_;
+  std::thread([this, alive, title, default_name, done = std::move(done)]() mutable {
+    const char* p =
+        tinyfd_saveFileDialog(title.c_str(), default_name.c_str(), 0, nullptr, nullptr);
+    std::string result = p ? p : "";
+    if (!alive->load()) return;
+    PostUiTask([alive, done = std::move(done), result = std::move(result)]() mutable {
+      if (!alive->load()) return;
+      done(std::move(result));
+    });
+  }).detach();
 }
 
 std::string TerminalWindowController::EffectiveP2pShellForController() const {
@@ -303,11 +427,25 @@ void TerminalWindowController::ScheduleHeadlessP2pCloseIfIdle(bool wait_for_remo
     pending_headless_close_at_.reset();
     return;
   }
-  const auto remaining = mgr_.ListTabs();
-  const bool any_p2p = std::any_of(remaining.begin(), remaining.end(), [](const auto& t) {
-    return t.track == ssh_term::TerminalTrackKind::P2p;
-  });
-  if (any_p2p) {
+  // Check per-device idleness rather than blocking cleanup whenever ANY other P2P tab exists!
+  std::unordered_set<std::string> active_p2p_devices;
+  for (const auto& t : mgr_.ListTabs()) {
+    if (t.track == ssh_term::TerminalTrackKind::P2p) {
+      active_p2p_devices.insert(t.p2p_device_id);
+    }
+  }
+  bool any_idle_headless = false;
+  {
+    std::lock_guard lock(p2p_mutex_);
+    for (const auto& [dev_id, binding] : p2p_bindings_) {
+      if (active_p2p_devices.count(dev_id)) continue;
+      if (auto s = binding.session.lock(); s && s->terminal_only_.load()) {
+        any_idle_headless = true;
+        break;
+      }
+    }
+  }
+  if (!any_idle_headless) {
     pending_headless_close_at_.reset();
     return;
   }
@@ -398,10 +536,13 @@ void TerminalWindowController::ToggleDrawer() {
 
 void TerminalWindowController::RecalculateViewportGrid(bool immediate) {
   if (last_viewport_w_ < 80 || last_viewport_h_ < 60) return;
-  const double char_w = std::max(6.0, font_size_px_ * 0.61);
-  const double line_h = std::max(14.0, static_cast<double>(font_size_px_ + 5));
-  const int cols = std::clamp(static_cast<int>((last_viewport_w_ - 24) / char_w), 24, 260);
-  const int rows = std::clamp(static_cast<int>((last_viewport_h_ - 24) / line_h), 8, 100);
+  const float sf = std::max(0.75f, window_->window().scale_factor());
+  if (renderer_.ConfigureFont(font_size_px_, sf)) {
+    last_scale_factor_ = sf;
+  }
+  int cols = 80;
+  int rows = 24;
+  renderer_.ComputeGridDimensions(last_viewport_w_, last_viewport_h_, cols, rows);
   window_->set_active_grid_size(S(std::to_string(cols) + "×" + std::to_string(rows)));
   if (cols == last_cols_ && rows == last_rows_ && !has_pending_resize_) return;
   if (immediate || !initial_resize_applied_) {
@@ -468,13 +609,72 @@ void TerminalWindowController::CopySelectionOrViewport() {
 }
 
 bool TerminalWindowController::CellFromPixel(float px, float py, int& row_out, int& col_out) const {
-  const float char_w = std::max(6.0f, font_size_px_ * 0.61f);
-  const float line_h = std::max(14.0f, static_cast<float>(font_size_px_ + 5));
-  const int col = static_cast<int>(std::floor((px - 12.0f) / char_w));
-  const int row = static_cast<int>(std::floor((py - 12.0f) / line_h));
-  row_out = std::clamp(row, 0, std::max(0, last_rows_ - 1));
-  col_out = std::clamp(col, 0, std::max(0, last_cols_ - 1));
+  renderer_.CellFromLogicalPixel(px, py, last_cols_, last_rows_, row_out, col_out);
   return true;
+}
+
+void TerminalWindowController::ClearHoverUrl() {
+  if (!hover_url_active_) return;
+  hover_url_active_ = false;
+  hover_url_row_ = -1;
+  hover_url_start_col_ = 0;
+  hover_url_end_col_ = -1;
+  hover_url_.clear();
+  window_->set_hover_url_active(false);
+  RenderActiveGrid(true);
+}
+
+bool TerminalWindowController::DetectUrlAtCell(const ssh_term::VtGridSnapshot& snap,
+                                               int row, int col,
+                                               int& start_col_out, int& end_col_out,
+                                               std::string& url_out) const {
+  if (row < 0 || row >= snap.rows || col < 0 || col >= snap.cols) return false;
+  std::string line;
+  std::vector<int> byte_to_col;
+  line.reserve(static_cast<std::size_t>(snap.cols));
+  byte_to_col.reserve(static_cast<std::size_t>(snap.cols));
+  const int base = row * snap.cols;
+  for (int c = 0; c < snap.cols; ++c) {
+    const auto& cell = snap.cells[static_cast<std::size_t>(base + c)];
+    if (cell.width == 0) continue;
+    const std::string& ch = cell.utf8.empty() ? std::string(" ") : cell.utf8;
+    for (std::size_t k = 0; k < ch.size(); ++k) {
+      line.push_back(ch[k]);
+      byte_to_col.push_back(c);
+    }
+  }
+  auto search_scheme = [&](const char* scheme) -> bool {
+    std::size_t pos = 0;
+    while ((pos = line.find(scheme, pos)) != std::string::npos) {
+      std::size_t end = pos;
+      while (end < line.size()) {
+        const unsigned char ch = static_cast<unsigned char>(line[end]);
+        if (ch <= 0x20 || ch == 0x7F || ch == '<' || ch == '>' || ch == '"' || ch == '\'' ||
+            ch == '`' || ch == '{' || ch == '}' || ch == '[' || ch == ']') {
+          break;
+        }
+        ++end;
+      }
+      while (end > pos &&
+             (line[end - 1] == '.' || line[end - 1] == ',' || line[end - 1] == ';' ||
+              line[end - 1] == ')' || line[end - 1] == ':')) {
+        --end;
+      }
+      if (end > pos + std::strlen(scheme)) {
+        const int sc = byte_to_col[pos];
+        const int ec = byte_to_col[end - 1];
+        if (col >= sc && col <= ec) {
+          start_col_out = sc;
+          end_col_out = ec;
+          url_out = line.substr(pos, end - pos);
+          return true;
+        }
+      }
+      pos = end;
+    }
+    return false;
+  };
+  return search_scheme("https://") || search_scheme("http://");
 }
 
 void TerminalWindowController::SetHeadlessP2pHandlers(StartHeadlessP2pFn start_fn,
@@ -545,15 +745,15 @@ void TerminalWindowController::HandleInboundP2pFrame(const std::string& device_i
 }
 
 void TerminalWindowController::ClearP2pSessionIfMatches(const gui_detail::RemoteSession* session) {
-  bool changed = false;
+  std::vector<std::string> removed_devices;
   {
     std::lock_guard lock(p2p_mutex_);
     for (auto it = p2p_bindings_.begin(); it != p2p_bindings_.end();) {
       auto cur = it->second.session.lock();
       if (!cur || cur.get() == session) {
+        removed_devices.push_back(it->first);
         if (active_p2p_device_id_ == it->first) active_p2p_device_id_.clear();
         it = p2p_bindings_.erase(it);
-        changed = true;
       } else {
         ++it;
       }
@@ -562,7 +762,11 @@ void TerminalWindowController::ClearP2pSessionIfMatches(const gui_detail::Remote
       active_p2p_device_id_ = p2p_bindings_.begin()->first;
     }
   }
-  if (changed) {
+  if (!removed_devices.empty()) {
+    for (const auto& dev_id : removed_devices) {
+      mgr_.MarkP2pDeviceDisconnected(dev_id, "远端主机 P2P 连接已断开");
+    }
+    tabs_dirty_.store(true);
     SyncP2pAvailability();
     SyncP2pSessionsModel();
   }
@@ -571,6 +775,17 @@ void TerminalWindowController::ClearP2pSessionIfMatches(const gui_detail::Remote
 void TerminalWindowController::OpenForDevice(
     const std::string& device_id, const std::string& device_name,
     const std::shared_ptr<gui_detail::RemoteSession>& active_session) {
+  // Cancel any stale pending headless P2P negotiation for a different device
+  if (pending_headless_.has_value() && pending_headless_->device_id != device_id) {
+    const std::string stale_id = pending_headless_->device_id;
+    pending_headless_.reset();
+    window_->set_headless_connecting_label(S(""));
+    if (lookup_session_ && close_headless_p2p_) {
+      if (auto s = lookup_session_(stale_id); s && s->terminal_only_.load()) {
+        close_headless_p2p_(s->remote_id_);
+      }
+    }
+  }
   const auto fb = store_.FindFallbackForDevice(device_id);
   if (fb && fb->prefer_ssh) {
     OpenSshHostRecord(*fb);
@@ -587,10 +802,11 @@ void TerminalWindowController::OpenForDevice(
       window_->set_active_drawer(S(""));
       window_->set_headless_connecting_label(S(""));
       Show(false);
+      window_->invoke_focus_terminal();
       mgr_.RequestP2pSessionList(device_id);
       return;
     }
-    if (fb && fb->auto_fallback) {
+    if (fb && fb->auto_fallback && !fb->host.empty()) {
       OpenSshHostRecord(*fb);
       ShowToast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道");
       return;
@@ -613,7 +829,7 @@ void TerminalWindowController::OpenForDevice(
     return;
   }
 
-  if (fb && fb->auto_fallback) {
+  if (fb && fb->auto_fallback && !fb->host.empty()) {
     OpenSshHostRecord(*fb);
     ShowToast("P2P 不可达，已自动切换至 SSH 通道");
     return;
@@ -629,7 +845,10 @@ void TerminalWindowController::SyncJumpHostOptions(const std::string& exclude_id
   model->push_back(S("直连（无跳板机）"));
   int sel_idx = 0;
   for (const auto& h : store_.StandaloneHosts()) {
-    if (!exclude_id.empty() && h.id == exclude_id) continue;
+    if (!exclude_id.empty() &&
+        (h.id == exclude_id || store_.WouldCreateJumpCycle(exclude_id, h.id))) {
+      continue;
+    }
     edit_jump_ids_.push_back(h.id);
     model->push_back(S(h.DisplayName() + " (" + h.EndpointSummary() + ")"));
     if (!selected_jump_id.empty() && h.id == selected_jump_id) {
@@ -697,6 +916,7 @@ void TerminalWindowController::OpenSshHostRecord(const DesktopSshHost& record) {
     window_->set_editor_open(false);
     window_->set_active_drawer(S(""));
     Show(false);
+    window_->invoke_focus_terminal();
   }
 }
 
@@ -756,6 +976,9 @@ void TerminalWindowController::BindWindowCallbacks() {
   });
 
   window_->on_close_tab([this](int id, bool terminate_remote) {
+    if (sftp_transfer_tab_id_ == id && sftp_transfer_cancel_) {
+      sftp_transfer_cancel_->store(true);
+    }
     mgr_.CloseTab(id, terminate_remote);
     scroll_offsets_.erase(id);
     tab_host_ids_.erase(id);
@@ -764,6 +987,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ == id) {
       active_tab_id_ = 0;
       ClearSelection();
+      ClearHoverUrl();
     }
     SyncTabsModel();
     SyncP2pAvailability();
@@ -880,14 +1104,43 @@ void TerminalWindowController::BindWindowCallbacks() {
   });
 
   window_->on_canvas_theme_changed([this] {
-    PersistUiPrefs();
+    renderer_.InvalidateCache();
+    RenderActiveGrid(true);
+  });
+
+  window_->on_cursor_blink_changed([this] {
     RenderActiveGrid(true);
   });
 
   window_->on_terminal_focus_changed([this](bool focused) {
     if (active_tab_id_ > 0) {
       mgr_.SendFocus(active_tab_id_, focused);
+      RenderActiveGrid(true);
     }
+  });
+
+  window_->on_ime_commit([this](slint::SharedString utf8_s) {
+    if (active_tab_id_ <= 0) return;
+    const std::string text(utf8_s);
+    if (text.empty()) return;
+    scroll_offsets_[active_tab_id_] = 0;
+    window_->set_scroll_offset(0);
+    ClearSelection();
+    ClearHoverUrl();
+    mgr_.SendText(active_tab_id_, text, ssh_term::kModNone);
+  });
+
+  window_->on_scroll_to_offset([this](int target) {
+    if (active_tab_id_ <= 0) return;
+    const auto snap = mgr_.SnapshotGrid(active_tab_id_, scroll_offsets_[active_tab_id_]);
+    if (!snap) return;
+    const int clamped = std::clamp(target, 0, std::max(0, snap->scrollback_lines));
+    if (clamped == scroll_offsets_[active_tab_id_]) return;
+    scroll_offsets_[active_tab_id_] = clamped;
+    window_->set_scroll_offset(clamped);
+    ClearSelection();
+    ClearHoverUrl();
+    RenderActiveGrid(true);
   });
 
   window_->on_viewport_resized([this](int w, int h) {
@@ -927,14 +1180,25 @@ void TerminalWindowController::BindWindowCallbacks() {
     window_->set_status_overlay_dismissed(true);
   });
 
-  // Canvas mouse selection & TUI mouse forwarding
-  window_->on_canvas_pointer_down([this](float px, float py, int button, bool shift) {
+  // Canvas mouse selection, URL Cmd/Ctrl+Click, & 1-based TUI mouse forwarding
+  window_->on_canvas_pointer_down([this](float px, float py, int button, bool shift, bool link_mod) {
     if (active_tab_id_ <= 0) return;
     int row = 0, col = 0;
     CellFromPixel(px, py, row, col);
     const auto snap = mgr_.SnapshotGrid(active_tab_id_, scroll_offsets_[active_tab_id_]);
+
+    if (button == 0 && link_mod && snap) {
+      int u_start = 0, u_end = -1;
+      std::string url;
+      if (DetectUrlAtCell(*snap, row, col, u_start, u_end, url)) {
+        OpenExternalUrlSafe(url);
+        return;
+      }
+    }
+
     if (snap && snap->mouse_mode > 0 && !shift) {
-      mgr_.SendMouseEvent(active_tab_id_, row, col, button, true);
+      // libvterm expects 1-based mouse buttons (1=left, 2=middle, 3=right).
+      mgr_.SendMouseEvent(active_tab_id_, row, col, button + 1, true);
       return;
     }
     if (button == 1) {
@@ -953,15 +1217,28 @@ void TerminalWindowController::BindWindowCallbacks() {
     last_click_at_ = now;
 
     if (click_streak_ == 2 && snap && row < snap->rows) {
-      // Double-click: select contiguous word
-      int c_start = col;
-      int c_end = col;
-      const auto cell_at = [&](int c) -> const std::string& {
-        return snap->cells[static_cast<std::size_t>(row * snap->cols + c)].utf8;
+      // Double-click: select contiguous word, handling width==0 CJK continuation cells cleanly!
+      const int row_base = row * snap->cols;
+      auto is_word_col = [&](int c) -> bool {
+        if (c < 0 || c >= snap->cols) return false;
+        const auto& cell = snap->cells[static_cast<std::size_t>(row_base + c)];
+        if (cell.width == 0) {
+          return c > 0 && IsWordChar(snap->cells[static_cast<std::size_t>(row_base + c - 1)].utf8);
+        }
+        return IsWordChar(cell.utf8);
       };
-      if (col < snap->cols && IsWordChar(cell_at(col))) {
-        while (c_start > 0 && IsWordChar(cell_at(c_start - 1))) --c_start;
-        while (c_end + 1 < snap->cols && IsWordChar(cell_at(c_end + 1))) ++c_end;
+      int anchor = col;
+      if (anchor > 0 && snap->cells[static_cast<std::size_t>(row_base + anchor)].width == 0) {
+        --anchor;
+      }
+      int c_start = anchor;
+      int c_end = anchor;
+      if (is_word_col(anchor)) {
+        while (c_start > 0 && is_word_col(c_start - 1)) --c_start;
+        while (c_end + 1 < snap->cols && is_word_col(c_end + 1)) ++c_end;
+      } else if (anchor + 1 < snap->cols &&
+                 snap->cells[static_cast<std::size_t>(row_base + anchor)].width == 2) {
+        c_end = anchor + 1;
       }
       selecting_ = false;
       sel_anchor_row_ = row;
@@ -998,12 +1275,30 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
   });
 
-  window_->on_canvas_pointer_move([this](float px, float py, bool shift) {
+  window_->on_canvas_pointer_move([this](float px, float py, bool shift, bool link_mod) {
     if (active_tab_id_ <= 0) return;
     int row = 0, col = 0;
     CellFromPixel(px, py, row, col);
     if (!selecting_) {
       const auto snap = mgr_.SnapshotGrid(active_tab_id_, scroll_offsets_[active_tab_id_]);
+      if (link_mod && snap) {
+        int us = 0, ue = -1;
+        std::string url;
+        if (DetectUrlAtCell(*snap, row, col, us, ue, url)) {
+          if (!hover_url_active_ || hover_url_row_ != row || hover_url_start_col_ != us ||
+              hover_url_end_col_ != ue) {
+            hover_url_active_ = true;
+            hover_url_row_ = row;
+            hover_url_start_col_ = us;
+            hover_url_end_col_ = ue;
+            hover_url_ = std::move(url);
+            window_->set_hover_url_active(true);
+            RenderActiveGrid(true);
+          }
+          return;
+        }
+      }
+      ClearHoverUrl();
       if (snap && snap->mouse_mode > 0 && !shift) {
         mgr_.SendMouseMove(active_tab_id_, row, col);
       }
@@ -1017,13 +1312,13 @@ void TerminalWindowController::BindWindowCallbacks() {
     RenderActiveGrid(true);
   });
 
-  window_->on_canvas_pointer_up([this](float px, float py, int button, bool shift) {
+  window_->on_canvas_pointer_up([this](float px, float py, int button, bool shift, bool) {
     if (active_tab_id_ <= 0) return;
     int row = 0, col = 0;
     CellFromPixel(px, py, row, col);
     const auto snap = mgr_.SnapshotGrid(active_tab_id_, scroll_offsets_[active_tab_id_]);
     if (snap && snap->mouse_mode > 0 && !shift && !selecting_) {
-      mgr_.SendMouseEvent(active_tab_id_, row, col, button, false);
+      mgr_.SendMouseEvent(active_tab_id_, row, col, button + 1, false);
       return;
     }
     selecting_ = false;
@@ -1033,7 +1328,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ <= 0) return;
     const auto snap = mgr_.SnapshotGrid(active_tab_id_, scroll_offsets_[active_tab_id_]);
     if (!snap) return;
-    const float line_h = std::max(14.0f, static_cast<float>(font_size_px_ + 5));
+    const float line_h = renderer_.LogicalCellHeight();
     scroll_px_accum_ += delta_y;
     const int lines = static_cast<int>(scroll_px_accum_ / line_h);
     if (lines == 0) return;
@@ -1055,6 +1350,7 @@ void TerminalWindowController::BindWindowCallbacks() {
       scroll_offsets_[active_tab_id_] = next;
       window_->set_scroll_offset(next);
       ClearSelection();
+      ClearHoverUrl();
       RenderActiveGrid(true);
     }
   });
@@ -1168,19 +1464,24 @@ void TerminalWindowController::BindWindowCallbacks() {
     ShowToast("已解析连接目标，请补充认证凭据后连接");
   });
 
-  // Full keyboard routing (Desktop Shortcuts + macOS Cmd guard + VT / xterm / 0ms OOB SIGINT)
+  // Full keyboard routing (macOS Slint Cmd<->Ctrl fix + modifier key filter + VT / 0ms OOB SIGINT)
   window_->on_key_input([this](slint::SharedString text_s, bool ctrl, bool alt, bool shift, bool meta) {
     const std::string t(text_s);
-    if (t.empty()) return;
+    if (t.empty() || IsStandaloneModifierKey(t)) return;
 
 #if defined(__APPLE__)
-    const bool app_mod = meta && !ctrl && !alt;
-    const bool zoom_mod = meta && !ctrl && !alt;
-    const bool tab_num_mod = meta && !ctrl && !alt;
+    // CRITICAL: Slint on macOS maps Command (⌘) -> modifiers.control and Control (⌃) -> modifiers.meta!
+    const bool cmd_key = ctrl;
+    const bool ctrl_key = meta;
+    const bool app_mod = cmd_key && !ctrl_key && !alt;
+    const bool zoom_mod = cmd_key && !ctrl_key && !alt;
+    const bool tab_num_mod = cmd_key && !ctrl_key && !alt;
 #else
-    const bool app_mod = ctrl && shift && !alt;
-    const bool zoom_mod = ctrl && !alt;
-    const bool tab_num_mod = (ctrl && shift && !alt) || (alt && !ctrl && !meta);
+    const bool cmd_key = meta;
+    const bool ctrl_key = ctrl;
+    const bool app_mod = ctrl_key && shift && !alt && !cmd_key;
+    const bool zoom_mod = ctrl_key && shift && !alt && !cmd_key;
+    const bool tab_num_mod = ctrl_key && shift && !alt && !cmd_key;
 #endif
 
     if (app_mod && (t == "t" || t == "T")) {
@@ -1214,28 +1515,30 @@ void TerminalWindowController::BindWindowCallbacks() {
       window_->invoke_adjust_font_size(-1);
       return;
     }
-    if (zoom_mod && t == "0") {
+    if (zoom_mod && (t == "0" || t == ")")) {
       window_->invoke_reset_font_size();
       return;
     }
-    if (tab_num_mod && t.size() == 1 && t[0] >= '1' && t[0] <= '9') {
-      const auto tabs = mgr_.ListTabs();
-      const std::size_t idx = static_cast<std::size_t>(t[0] - '1');
-      if (idx < tabs.size()) {
-        window_->invoke_select_tab(tabs[idx].tab_id);
+    if (tab_num_mod && t.size() == 1) {
+      const int idx = DigitFromShiftedKey(t[0]);
+      if (idx >= 0) {
+        const auto tabs = mgr_.ListTabs();
+        if (static_cast<std::size_t>(idx) < tabs.size()) {
+          window_->invoke_select_tab(tabs[static_cast<std::size_t>(idx)].tab_id);
+        }
+        return;
       }
-      return;
     }
-    // Copy: Cmd+C (when text selected) or Cmd+Shift+C / Ctrl+Shift+C (selection or full viewport)
+    // Copy: macOS Cmd+C (when selection exists) or Cmd+Shift+C / Win+Linux Ctrl+Shift+C
 #if defined(__APPLE__)
-    if (meta && !ctrl && !alt && (t == "c" || t == "C")) {
+    if (cmd_key && !ctrl_key && !alt && (t == "c" || t == "C")) {
       if (active_tab_id_ > 0 && (has_selection_ || shift)) {
         CopySelectionOrViewport();
       }
       return;
     }
 #endif
-    if (ctrl && shift && (t == "c" || t == "C")) {
+    if (ctrl_key && shift && !alt && !cmd_key && (t == "c" || t == "C")) {
       if (active_tab_id_ > 0) CopySelectionOrViewport();
       return;
     }
@@ -1243,24 +1546,26 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ <= 0) return;
 
     // Platform paste shortcut
-    if ((meta && (t == "v" || t == "V")) || (ctrl && shift && (t == "v" || t == "V"))) {
+    if ((cmd_key && !ctrl_key && !alt && (t == "v" || t == "V")) ||
+        (ctrl_key && shift && !alt && !cmd_key && (t == "v" || t == "V"))) {
       window_->invoke_paste_clipboard();
       return;
     }
 
     // Never leak unhandled Command/Super shortcuts (Cmd+Q/H/M/S/etc.) into remote shell!
-    if (meta) return;
+    if (cmd_key) return;
 
     scroll_offsets_[active_tab_id_] = 0;
     window_->set_scroll_offset(0);
     ClearSelection();
+    ClearHoverUrl();
 
     uint32_t mods = 0;
     if (shift) mods |= ssh_term::kModShift;
     if (alt) mods |= ssh_term::kModAlt;
-    if (ctrl) mods |= ssh_term::kModCtrl;
+    if (ctrl_key) mods |= ssh_term::kModCtrl;
 
-    if (ctrl && (t == "c" || t == "C" || t == "\x03")) {
+    if (ctrl_key && !alt && (t == "c" || t == "C" || t == "\x03")) {
       mgr_.SendSignal(active_tab_id_, 2);  // 0ms OOB SIGINT on P2P, 0x03 on SSH
       return;
     }
@@ -1272,12 +1577,13 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     if (t == "\x1b") { mgr_.SendSpecialKey(active_tab_id_, SK::Escape, mods); return; }
     if (t == "\t") { mgr_.SendSpecialKey(active_tab_id_, shift ? SK::ShiftTab : SK::Tab, mods); return; }
-    if (t == "\x08" || t == "\x7f") { mgr_.SendSpecialKey(active_tab_id_, SK::Backspace, mods); return; }
+    if (t == "\x19") { mgr_.SendSpecialKey(active_tab_id_, SK::ShiftTab, mods); return; }  // Slint Key.Backtab
+    if (t == "\x08") { mgr_.SendSpecialKey(active_tab_id_, SK::Backspace, mods); return; }
+    if (t == "\x7f" || t == "\xef\x9c\xa8") { mgr_.SendSpecialKey(active_tab_id_, SK::Delete, mods); return; }
     if (t == "\xef\x9c\x80") { mgr_.SendSpecialKey(active_tab_id_, SK::Up, mods); return; }
     if (t == "\xef\x9c\x81") { mgr_.SendSpecialKey(active_tab_id_, SK::Down, mods); return; }
     if (t == "\xef\x9c\x82") { mgr_.SendSpecialKey(active_tab_id_, SK::Left, mods); return; }
     if (t == "\xef\x9c\x83") { mgr_.SendSpecialKey(active_tab_id_, SK::Right, mods); return; }
-    if (t == "\xef\x9c\xa8") { mgr_.SendSpecialKey(active_tab_id_, SK::Delete, mods); return; }
     if (t == "\xef\x9c\xa9") { mgr_.SendSpecialKey(active_tab_id_, SK::Home, mods); return; }
     if (t == "\xef\x9c\xab") { mgr_.SendSpecialKey(active_tab_id_, SK::End, mods); return; }
     if (t == "\xef\x9c\xac") { mgr_.SendSpecialKey(active_tab_id_, SK::PageUp, mods); return; }
@@ -1377,20 +1683,23 @@ void TerminalWindowController::BindWindowCallbacks() {
   });
 
   window_->on_browse_pem_file([this] {
-    if (const char* path = tinyfd_openFileDialog("选择 SSH 私钥文件", "", 0, nullptr, nullptr, 0)) {
-      std::ifstream in(path, std::ios::binary);
+    PickOpenFileAsync("选择 SSH 私钥文件", [this](std::string path) {
+      if (path.empty()) return;
+      std::ifstream in(std::filesystem::path(path), std::ios::binary);
       if (in.is_open()) {
         std::ostringstream ss;
         ss << in.rdbuf();
         window_->set_edit_pem(S(ss.str()));
         window_->set_edit_pem_path(S(path));
+      } else {
+        ShowToast("无法读取私钥文件：" + path);
       }
-    }
+    });
   });
 
   window_->on_reset_editor_fingerprint([this] { window_->set_edit_pinned_fp(S("")); });
 
-  auto collect_draft = [this](std::string& validation_error) -> std::optional<DesktopSshHost> {
+  auto collect_draft = [this](std::string& validation_error, bool allow_p2p_only) -> std::optional<DesktopSshHost> {
     DesktopSshHost h;
     const std::string existing_id = std::string(window_->get_edit_host_id());
     if (!existing_id.empty()) {
@@ -1404,22 +1713,28 @@ void TerminalWindowController::BindWindowCallbacks() {
     h.name = ssh_term::TrimShellSpec(std::string(window_->get_edit_name()));
     h.host = ssh_term::TrimShellSpec(std::string(window_->get_edit_host()));
     h.username = ssh_term::TrimShellSpec(std::string(window_->get_edit_username()));
-    if (h.host.empty() || h.username.empty()) {
+    h.prefer_ssh = window_->get_edit_prefer_ssh();
+    h.auto_fallback = window_->get_edit_auto_fallback();
+    const bool p2p_only_policy =
+        allow_p2p_only && !h.linked_device_id.empty() && !h.prefer_ssh && !h.auto_fallback;
+    if (!p2p_only_policy && (h.host.empty() || h.username.empty())) {
       validation_error = "请填写主机地址与用户名";
       return std::nullopt;
     }
     const std::string port_str = ssh_term::TrimShellSpec(std::string(window_->get_edit_port()));
-    try {
-      std::size_t consumed = 0;
-      const int p = std::stoi(port_str, &consumed);
-      if (consumed != port_str.size() || p < 1 || p > 65535) {
+    if (!port_str.empty() || !p2p_only_policy) {
+      try {
+        std::size_t consumed = 0;
+        const int p = std::stoi(port_str, &consumed);
+        if (consumed != port_str.size() || p < 1 || p > 65535) {
+          validation_error = "端口必须为 1–65535 之间的整数";
+          return std::nullopt;
+        }
+        h.port = static_cast<uint16_t>(p);
+      } catch (...) {
         validation_error = "端口必须为 1–65535 之间的整数";
         return std::nullopt;
       }
-      h.port = static_cast<uint16_t>(p);
-    } catch (...) {
-      validation_error = "端口必须为 1–65535 之间的整数";
-      return std::nullopt;
     }
     const int ak = window_->get_edit_auth_kind();
     switch (ak) {
@@ -1435,24 +1750,27 @@ void TerminalWindowController::BindWindowCallbacks() {
     h.jump_host_id = (jidx > 0 && static_cast<std::size_t>(jidx) < edit_jump_ids_.size())
                          ? edit_jump_ids_[static_cast<std::size_t>(jidx)]
                          : std::string{};
+    if (!h.id.empty() && !h.jump_host_id.empty() &&
+        store_.WouldCreateJumpCycle(h.id, h.jump_host_id)) {
+      validation_error = "所选跳板机会形成循环跳转，请重新选择";
+      return std::nullopt;
+    }
     h.pinned_fingerprint_sha256 = std::string(window_->get_edit_pinned_fp());
-    h.prefer_ssh = window_->get_edit_prefer_ssh();
-    h.auto_fallback = window_->get_edit_auto_fallback();
     return h;
   };
 
   window_->on_test_editor_connection([this, collect_draft] {
     std::string verr;
-    const auto draft = collect_draft(verr);
+    const auto draft = collect_draft(verr, /*allow_p2p_only=*/false);
     if (!draft) {
       window_->set_edit_test_ok(false);
       window_->set_edit_test_result(S(verr));
       return;
     }
+    // Pass empty accept_fingerprint so TOFU checks draft->pinned_fingerprint_sha256 cleanly.
     const auto cfg = store_.BuildConnectConfig(
         *draft, std::string(window_->get_edit_password()), std::string(window_->get_edit_pem()),
-        std::string(window_->get_edit_passphrase()), draft->pinned_fingerprint_sha256, 80, 24,
-        default_shell_);
+        std::string(window_->get_edit_passphrase()), "", 80, 24, default_shell_);
     window_->set_edit_testing(true);
     window_->set_edit_test_result(S("正在测试 SSH 握手与认证…"));
     auto alive = alive_;
@@ -1471,17 +1789,22 @@ void TerminalWindowController::BindWindowCallbacks() {
                                           std::to_string(res.latency_ms) + " ms (" + res.algorithm +
                                           ")"));
         } else if (res.host_key_prompt.has_value()) {
+          const auto& prompt = *res.host_key_prompt;
           window_->set_edit_test_ok(false);
-          if (res.host_key_prompt->is_changed) {
-            // Never silently overwrite a changed host key fingerprint during test!
-            window_->set_edit_test_result(S("⚠ 主机公钥指纹已变更 (" +
-                                            res.host_key_prompt->algorithm +
+          if (prompt.jump_hop_index >= 0) {
+            // NEVER write a jump hop's fingerprint into the target host's edit_pinned_fp!
+            window_->set_edit_test_result(S(
+                "⚠ 跳板机 #" + std::to_string(prompt.jump_hop_index + 1) + " (" + prompt.host +
+                ":" + std::to_string(prompt.port) + ") " +
+                (prompt.is_changed ? "公钥指纹已变更" : "尚未信任公钥指纹") +
+                "，请先单独测试/连接该跳板机或在保存后通过 TOFU 弹窗核对"));
+          } else if (prompt.is_changed) {
+            window_->set_edit_test_result(S("⚠ 主机公钥指纹已变更 (" + prompt.algorithm +
                                             ")，如需信任请先点击上方「重置」指纹或保存后在 TOFU 弹窗核对"));
           } else {
-            window_->set_edit_pinned_fp(S(res.host_key_prompt->fingerprint_sha256));
-            window_->set_edit_test_result(S("已首次获取主机指纹 (" +
-                                            res.host_key_prompt->algorithm +
-                                            ")，核对无误后请再次点击测试或直接保存连接"));
+            window_->set_edit_test_result(S("首次发现目标主机指纹 (" + prompt.algorithm + " · " +
+                                            prompt.fingerprint_sha256 +
+                                            ")，请保存后连接并在 TOFU 弹窗核对确认"));
           }
         } else {
           window_->set_edit_test_ok(false);
@@ -1493,7 +1816,7 @@ void TerminalWindowController::BindWindowCallbacks() {
 
   window_->on_save_editor_host([this, collect_draft](bool connect_now) {
     std::string verr;
-    auto draft_opt = collect_draft(verr);
+    auto draft_opt = collect_draft(verr, /*allow_p2p_only=*/!connect_now);
     if (!draft_opt) {
       window_->set_edit_test_ok(false);
       window_->set_edit_test_result(S(verr));
@@ -1510,14 +1833,12 @@ void TerminalWindowController::BindWindowCallbacks() {
     const bool uses_pwd = (draft.auth_kind == ssh_term::SshAuthKind::Password ||
                            draft.auth_kind == ssh_term::SshAuthKind::KeyboardInteractive);
     const bool uses_pem = (draft.auth_kind == ssh_term::SshAuthKind::PrivateKey);
-    // Do not wipe previously saved credentials when temporarily switching auth kinds;
-    // only update the active auth kind's secrets.
     store_.UpsertHost(draft, uses_pwd ? std::optional(pwd) : std::nullopt,
                       uses_pem ? std::optional(pem) : std::nullopt,
                       uses_pem ? std::optional(pass) : std::nullopt);
     SyncHostsModel();
     window_->set_editor_open(false);
-    if (connect_now) {
+    if (connect_now && !draft.host.empty()) {
       OpenSshHostRecord(draft);
     } else {
       if (draft.IsStandalone()) {
@@ -1527,12 +1848,26 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
   });
 
-  // TOFU callbacks (supports both target host & ProxyJump hop pinning)
+  // TOFU callbacks (resolves exact jump hop ID via ResolveJumpChain instead of FindByEndpoint!)
   window_->on_tofu_accept([this] {
     if (pending_tofu_tab_id_ > 0 && !pending_tofu_fp_.empty()) {
       if (pending_tofu_jump_idx_ >= 0) {
-        if (auto jump_rec = store_.FindByEndpoint(pending_tofu_host_, pending_tofu_port_)) {
-          store_.PinFingerprint(jump_rec->id, pending_tofu_fp_);
+        std::string jump_host_id;
+        if (auto it = tab_host_ids_.find(pending_tofu_tab_id_); it != tab_host_ids_.end()) {
+          if (auto target_rec = store_.FindById(it->second)) {
+            const auto chain = store_.ResolveJumpChain(*target_rec);
+            if (static_cast<std::size_t>(pending_tofu_jump_idx_) < chain.size()) {
+              jump_host_id = chain[static_cast<std::size_t>(pending_tofu_jump_idx_)].id;
+            }
+          }
+        }
+        if (jump_host_id.empty()) {
+          if (auto fallback_rec = store_.FindByEndpoint(pending_tofu_host_, pending_tofu_port_)) {
+            jump_host_id = fallback_rec->id;
+          }
+        }
+        if (!jump_host_id.empty()) {
+          store_.PinFingerprint(jump_host_id, pending_tofu_fp_);
           SyncHostsModel();
         }
       } else if (auto it = tab_host_ids_.find(pending_tofu_tab_id_); it != tab_host_ids_.end()) {
@@ -1553,20 +1888,21 @@ void TerminalWindowController::BindWindowCallbacks() {
     SyncTabsModel();
   });
 
-  // 2FA / Keyboard-Interactive Auth Challenge callbacks
-  window_->on_submit_auth_challenge([this](slint::SharedString a1, slint::SharedString a2) {
-    if (pending_auth_tab_id_ <= 0) return;
-    std::vector<std::string> answers;
-    answers.push_back(std::string(a1));
-    if (pending_auth_prompt_count_ >= 2) {
-      answers.push_back(std::string(a2));
-    }
-    mgr_.SubmitAuthChallenge(pending_auth_tab_id_, std::move(answers));
-    window_->set_auth_answer_1(S(""));
-    window_->set_auth_answer_2(S(""));
-    window_->set_auth_challenge_visible(false);
-    pending_auth_tab_id_ = 0;
-  });
+  // 2FA / Keyboard-Interactive Auth Challenge callbacks (supports up to 3 prompts)
+  window_->on_submit_auth_challenge(
+      [this](slint::SharedString a1, slint::SharedString a2, slint::SharedString a3) {
+        if (pending_auth_tab_id_ <= 0) return;
+        std::vector<std::string> answers;
+        answers.push_back(std::string(a1));
+        if (pending_auth_prompt_count_ >= 2) answers.push_back(std::string(a2));
+        if (pending_auth_prompt_count_ >= 3) answers.push_back(std::string(a3));
+        mgr_.SubmitAuthChallenge(pending_auth_tab_id_, std::move(answers));
+        window_->set_auth_answer_1(S(""));
+        window_->set_auth_answer_2(S(""));
+        window_->set_auth_answer_3(S(""));
+        window_->set_auth_challenge_visible(false);
+        pending_auth_tab_id_ = 0;
+      });
 
   window_->on_cancel_auth_challenge([this] {
     if (pending_auth_tab_id_ > 0) {
@@ -1574,6 +1910,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     window_->set_auth_answer_1(S(""));
     window_->set_auth_answer_2(S(""));
+    window_->set_auth_answer_3(S(""));
     window_->set_auth_challenge_visible(false);
     pending_auth_tab_id_ = 0;
   });
@@ -1602,114 +1939,123 @@ void TerminalWindowController::BindWindowCallbacks() {
 
   window_->on_sftp_upload([this, run_sftp_list] {
     if (active_tab_id_ <= 0 || window_->get_sftp_transfer_active()) return;
-    const char* local = tinyfd_openFileDialog("选择要通过 SFTP 上传的文件", "", 0, nullptr, nullptr, 0);
-    if (!local || !*local) return;
-    const std::string local_path(local);
-    const std::string dir(window_->get_sftp_path());
-    const std::string fname = std::filesystem::path(local_path).filename().string();
-    const std::string remote_path = (!dir.empty() && dir.back() == '/') ? (dir + fname) : (dir + "/" + fname);
     const int32_t tab_id = active_tab_id_;
-    auto cancel = std::make_shared<std::atomic<bool>>(false);
-    sftp_transfer_cancel_ = cancel;
-    auto alive = alive_;
-    window_->set_sftp_error(S(""));
-    window_->set_sftp_transfer_active(true);
-    window_->set_sftp_transfer_label(S("上传 " + fname));
-    window_->set_sftp_transfer_pct(0);
-    std::thread([this, alive, cancel, tab_id, local_path, remote_path, fname, dir, run_sftp_list] {
-      std::string err;
-      auto last_ui = std::chrono::steady_clock::now();
-      const bool ok = mgr_.SftpUploadFile(
-          tab_id, local_path, remote_path,
-          [this, alive, fname, &last_ui](const ssh_term::SftpTransferProgress& p) {
-            const auto now = std::chrono::steady_clock::now();
-            if (p.transferred < p.total &&
-                (now - last_ui) < std::chrono::milliseconds(80)) {
-              return;
-            }
-            last_ui = now;
-            const int pct = p.total > 0
-                                ? static_cast<int>((p.transferred * 100) / p.total)
-                                : 0;
-            const std::string lbl = "上传 " + fname + " (" + FormatBytes(p.transferred) +
-                                    "/" + FormatBytes(p.total) + ")";
-            PostUiTask([this, alive, pct, lbl] {
-              if (!alive->load()) return;
-              window_->set_sftp_transfer_label(S(lbl));
-              window_->set_sftp_transfer_pct(std::clamp(pct, 0, 100));
-            });
-          },
-          cancel.get(), err);
-      if (!alive->load()) return;
-      PostUiTask([this, alive, ok, err, dir, run_sftp_list] {
+    const std::string dir(window_->get_sftp_path());
+    PickOpenFileAsync("选择要通过 SFTP 上传的文件", [this, tab_id, dir, run_sftp_list](std::string local_path) {
+      if (local_path.empty() || tab_id != active_tab_id_ || window_->get_sftp_transfer_active()) return;
+      const std::string fname = std::filesystem::path(local_path).filename().string();
+      const std::string remote_path = (!dir.empty() && dir.back() == '/') ? (dir + fname) : (dir + "/" + fname);
+      auto cancel = std::make_shared<std::atomic<bool>>(false);
+      sftp_transfer_cancel_ = cancel;
+      sftp_transfer_tab_id_ = tab_id;
+      auto alive = alive_;
+      window_->set_sftp_error(S(""));
+      window_->set_sftp_transfer_active(true);
+      window_->set_sftp_transfer_label(S("上传 " + fname));
+      window_->set_sftp_transfer_pct(0);
+      std::thread([this, alive, cancel, tab_id, local_path, remote_path, fname, dir, run_sftp_list] {
+        std::string err;
+        auto last_ui = std::chrono::steady_clock::now();
+        const bool ok = mgr_.SftpUploadFile(
+            tab_id, local_path, remote_path,
+            [this, alive, fname, &last_ui](const ssh_term::SftpTransferProgress& p) {
+              const auto now = std::chrono::steady_clock::now();
+              if (p.transferred < p.total &&
+                  (now - last_ui) < std::chrono::milliseconds(80)) {
+                return;
+              }
+              last_ui = now;
+              const int pct = p.total > 0
+                                  ? static_cast<int>((p.transferred * 100) / p.total)
+                                  : 0;
+              const std::string lbl = "上传 " + fname + " (" + FormatBytes(p.transferred) +
+                                      "/" + FormatBytes(p.total) + ")";
+              PostUiTask([this, alive, pct, lbl] {
+                if (!alive->load()) return;
+                window_->set_sftp_transfer_label(S(lbl));
+                window_->set_sftp_transfer_pct(std::clamp(pct, 0, 100));
+              });
+            },
+            cancel.get(), err);
         if (!alive->load()) return;
-        window_->set_sftp_transfer_active(false);
-        sftp_transfer_cancel_.reset();
-        if (ok) {
-          ShowToast("SFTP 上传完成");
-          run_sftp_list(dir);
-        } else {
-          window_->set_sftp_error(S(err.empty() ? "上传失败" : err));
-        }
-      });
-    }).detach();
+        PostUiTask([this, alive, tab_id, ok, err, dir, run_sftp_list] {
+          if (!alive->load()) return;
+          window_->set_sftp_transfer_active(false);
+          sftp_transfer_cancel_.reset();
+          sftp_transfer_tab_id_ = 0;
+          if (ok) {
+            ShowToast("SFTP 上传完成");
+            if (tab_id == active_tab_id_) run_sftp_list(dir);
+          } else if (tab_id == active_tab_id_) {
+            window_->set_sftp_error(S(err.empty() ? "上传失败" : err));
+          }
+        });
+      }).detach();
+    });
   });
 
   window_->on_sftp_download([this](slint::SharedString remote_path, slint::SharedString name) {
     if (active_tab_id_ <= 0 || window_->get_sftp_transfer_active()) return;
-    const std::string fname(name);
-    const char* dest = tinyfd_saveFileDialog("保存 SFTP 下载文件", fname.c_str(), 0, nullptr, nullptr);
-    if (!dest || !*dest) return;
     const int32_t tab_id = active_tab_id_;
     const std::string rpath(remote_path);
-    const std::string lpath(dest);
-    auto cancel = std::make_shared<std::atomic<bool>>(false);
-    sftp_transfer_cancel_ = cancel;
-    auto alive = alive_;
-    window_->set_sftp_error(S(""));
-    window_->set_sftp_transfer_active(true);
-    window_->set_sftp_transfer_label(S("下载 " + fname));
-    window_->set_sftp_transfer_pct(0);
-    std::thread([this, alive, cancel, tab_id, rpath, lpath, fname] {
-      std::string err;
-      auto last_ui = std::chrono::steady_clock::now();
-      const bool ok = mgr_.SftpDownloadFile(
-          tab_id, rpath, lpath,
-          [this, alive, fname, &last_ui](const ssh_term::SftpTransferProgress& p) {
-            const auto now = std::chrono::steady_clock::now();
-            if (p.transferred < p.total &&
-                (now - last_ui) < std::chrono::milliseconds(80)) {
-              return;
-            }
-            last_ui = now;
-            const int pct = p.total > 0
-                                ? static_cast<int>((p.transferred * 100) / p.total)
-                                : 0;
-            const std::string lbl = "下载 " + fname + " (" + FormatBytes(p.transferred) +
-                                    "/" + FormatBytes(p.total) + ")";
-            PostUiTask([this, alive, pct, lbl] {
-              if (!alive->load()) return;
-              window_->set_sftp_transfer_label(S(lbl));
-              window_->set_sftp_transfer_pct(std::clamp(pct, 0, 100));
-            });
-          },
-          cancel.get(), err);
-      if (!alive->load()) return;
-      PostUiTask([this, alive, ok, err] {
+    const std::string fname(name);
+    PickSaveFileAsync("保存 SFTP 下载文件", fname, [this, tab_id, rpath, fname](std::string lpath) {
+      if (lpath.empty() || tab_id != active_tab_id_ || window_->get_sftp_transfer_active()) return;
+      auto cancel = std::make_shared<std::atomic<bool>>(false);
+      sftp_transfer_cancel_ = cancel;
+      sftp_transfer_tab_id_ = tab_id;
+      auto alive = alive_;
+      window_->set_sftp_error(S(""));
+      window_->set_sftp_transfer_active(true);
+      window_->set_sftp_transfer_label(S("下载 " + fname));
+      window_->set_sftp_transfer_pct(0);
+      std::thread([this, alive, cancel, tab_id, rpath, lpath, fname] {
+        std::string err;
+        auto last_ui = std::chrono::steady_clock::now();
+        const bool ok = mgr_.SftpDownloadFile(
+            tab_id, rpath, lpath,
+            [this, alive, fname, &last_ui](const ssh_term::SftpTransferProgress& p) {
+              const auto now = std::chrono::steady_clock::now();
+              if (p.transferred < p.total &&
+                  (now - last_ui) < std::chrono::milliseconds(80)) {
+                return;
+              }
+              last_ui = now;
+              const int pct = p.total > 0
+                                  ? static_cast<int>((p.transferred * 100) / p.total)
+                                  : 0;
+              const std::string lbl = "下载 " + fname + " (" + FormatBytes(p.transferred) +
+                                      "/" + FormatBytes(p.total) + ")";
+              PostUiTask([this, alive, pct, lbl] {
+                if (!alive->load()) return;
+                window_->set_sftp_transfer_label(S(lbl));
+                window_->set_sftp_transfer_pct(std::clamp(pct, 0, 100));
+              });
+            },
+            cancel.get(), err);
         if (!alive->load()) return;
-        window_->set_sftp_transfer_active(false);
-        sftp_transfer_cancel_.reset();
-        if (ok) ShowToast("SFTP 下载完成");
-        else window_->set_sftp_error(S(err.empty() ? "下载失败" : err));
-      });
-    }).detach();
+        PostUiTask([this, alive, tab_id, ok, err] {
+          if (!alive->load()) return;
+          window_->set_sftp_transfer_active(false);
+          sftp_transfer_cancel_.reset();
+          sftp_transfer_tab_id_ = 0;
+          if (ok) ShowToast("SFTP 下载完成");
+          else if (tab_id == active_tab_id_) window_->set_sftp_error(S(err.empty() ? "下载失败" : err));
+        });
+      }).detach();
+    });
   });
 
   window_->on_sftp_mkdir([this, run_sftp_list](slint::SharedString name) {
     if (active_tab_id_ <= 0 || name.empty()) return;
+    const std::string leaf = ssh_term::TrimShellSpec(std::string(name));
+    if (!IsValidRemoteLeafName(leaf)) {
+      window_->set_sftp_error(S("文件夹名不能包含 /、\\ 或 .."));
+      return;
+    }
     const std::string dir(window_->get_sftp_path());
-    const std::string target = (!dir.empty() && dir.back() == '/') ? (dir + std::string(name))
-                                                                    : (dir + "/" + std::string(name));
+    const std::string target = (!dir.empty() && dir.back() == '/') ? (dir + leaf)
+                                                                    : (dir + "/" + leaf);
     const int32_t tab_id = active_tab_id_;
     auto alive = alive_;
     window_->set_sftp_mkdir_name(S(""));
@@ -1730,7 +2076,10 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ <= 0) return;
     const std::string old_path(old_path_s);
     const std::string new_name = ssh_term::TrimShellSpec(std::string(new_name_s));
-    if (old_path.empty() || new_name.empty()) return;
+    if (old_path.empty() || !IsValidRemoteLeafName(new_name)) {
+      window_->set_sftp_error(S("新名称不能包含 /、\\ 或 .."));
+      return;
+    }
     const std::string dir = ParentPath(old_path);
     const std::string new_path = (dir == "/") ? ("/" + new_name) : (dir + "/" + new_name);
     const std::string cur_dir(window_->get_sftp_path());
@@ -1977,14 +2326,15 @@ void TerminalWindowController::SyncTabsModel() {
     window_->set_tofu_visible(false);
   }
 
-  // Live 2FA / Keyboard-Interactive Auth Challenge modal
+  // Live 2FA / Keyboard-Interactive Auth Challenge modal (supports up to 3 prompts + auto-focus)
   if (active_info->state == ssh_term::TerminalTabState::AuthChallenge &&
       active_info->auth_challenge.has_value()) {
     const auto& ch = *active_info->auth_challenge;
     const bool new_challenge =
         (!window_->get_auth_challenge_visible() || pending_auth_tab_id_ != active_info->tab_id);
     pending_auth_tab_id_ = active_info->tab_id;
-    pending_auth_prompt_count_ = static_cast<int>(std::min<std::size_t>(2, std::max<std::size_t>(1, ch.prompts.size())));
+    pending_auth_prompt_count_ =
+        static_cast<int>(std::min<std::size_t>(3, std::max<std::size_t>(1, ch.prompts.size())));
     window_->set_auth_challenge_host(S(ch.host + ":" + std::to_string(ch.port)));
     window_->set_auth_challenge_title(S(ch.name.empty() ? "交互式身份验证 (2FA)" : ch.name));
     window_->set_auth_challenge_instruction(S(ch.instruction));
@@ -2003,11 +2353,22 @@ void TerminalWindowController::SyncTabsModel() {
       window_->set_auth_prompt_2_label(S(""));
       window_->set_auth_prompt_2_echo(false);
     }
+    if (ch.prompts.size() >= 3) {
+      window_->set_auth_prompt_3_label(S(ch.prompts[2].text.empty() ? "第三因子" : ch.prompts[2].text));
+      window_->set_auth_prompt_3_echo(ch.prompts[2].echo);
+    } else {
+      window_->set_auth_prompt_3_label(S(""));
+      window_->set_auth_prompt_3_echo(false);
+    }
     if (new_challenge) {
       window_->set_auth_answer_1(S(""));
       window_->set_auth_answer_2(S(""));
+      window_->set_auth_answer_3(S(""));
     }
     window_->set_auth_challenge_visible(true);
+    if (new_challenge) {
+      window_->invoke_focus_auth_input();
+    }
   } else {
     window_->set_auth_challenge_visible(false);
     pending_auth_tab_id_ = 0;
@@ -2114,119 +2475,76 @@ void TerminalWindowController::SyncP2pSessionsModel() {
 
 void TerminalWindowController::RenderActiveGrid(bool force) {
   if (active_tab_id_ <= 0) {
-    window_->set_rows(std::make_shared<slint::VectorModel<ui::TermRow>>());
+    window_->set_terminal_frame(slint::Image{});
+    window_->set_scrollback_lines(0);
+    window_->set_active_mouse_mode(0);
     last_rendered_tab_id_ = 0;
     return;
   }
+  const float sf = std::max(0.75f, window_->window().scale_factor());
+  if (renderer_.ConfigureFont(font_size_px_, sf)) {
+    last_scale_factor_ = sf;
+    force = true;
+    RecalculateViewportGrid(true);
+  }
   const int32_t offset = scroll_offsets_[active_tab_id_];
   const bool light_canvas = window_->get_canvas_light();
+  const bool focused = window_->get_stage_focused();
+  const bool cursor_dim = window_->get_cursor_blink_dim();
   const auto snap = mgr_.SnapshotGrid(active_tab_id_, offset, light_canvas);
   if (!snap) return;
+
+  window_->set_scrollback_lines(snap->scrollback_lines);
+  window_->set_active_rows(snap->rows);
+  window_->set_active_mouse_mode(snap->mouse_mode);
+
+  // Sync transparent CJK IME TextInput position with live cursor coordinates
+  const float cw = renderer_.LogicalCellWidth();
+  const float ch = renderer_.LogicalCellHeight();
+  const float pad = TerminalPixelRenderer::kStagePaddingLogical;
+  window_->set_ime_cursor_x(pad + static_cast<float>(std::clamp(snap->cursor_col, 0, std::max(0, snap->cols - 1))) * cw);
+  window_->set_ime_cursor_y(pad + static_cast<float>(std::clamp(snap->cursor_row, 0, std::max(0, snap->rows - 1))) * ch);
+  window_->set_ime_cursor_h(ch);
+
+  const int view_w = last_viewport_w_ > 0 ? last_viewport_w_ : std::max(320, static_cast<int>(std::ceil(snap->cols * cw + pad * 2.0f)));
+  const int view_h = last_viewport_h_ > 0 ? last_viewport_h_ : std::max(200, static_cast<int>(std::ceil(snap->rows * ch + pad * 2.0f)));
+
   if (!force && active_tab_id_ == last_rendered_tab_id_ &&
       snap->revision == last_rendered_revision_ &&
       snap->scroll_offset == last_rendered_scroll_ &&
-      light_canvas == last_rendered_light_) {
+      light_canvas == last_rendered_light_ &&
+      focused == last_rendered_focused_ &&
+      cursor_dim == last_rendered_cursor_dim_ &&
+      std::fabs(sf - last_scale_factor_) < 0.01f) {
     return;
   }
+  const bool force_full = (active_tab_id_ != last_rendered_tab_id_ ||
+                           light_canvas != last_rendered_light_ ||
+                           std::fabs(sf - last_scale_factor_) >= 0.01f);
   last_rendered_tab_id_ = active_tab_id_;
   last_rendered_revision_ = snap->revision;
   last_rendered_scroll_ = snap->scroll_offset;
   last_rendered_light_ = light_canvas;
+  last_rendered_focused_ = focused;
+  last_rendered_cursor_dim_ = cursor_dim;
+  last_scale_factor_ = sf;
 
-  const uint32_t default_fg = light_canvas ? 0xFF1C2940u : 0xFFECEDEFu;
-  const uint32_t default_bg = light_canvas ? 0xFFFFFFFFu : 0xFF111214u;
-  const uint32_t sel_bg = light_canvas ? 0x553564E3u : 0x882B60C2u;
+  TerminalRenderOptions opts;
+  opts.light_canvas = light_canvas;
+  opts.focused = focused;
+  opts.cursor_dim = cursor_dim;
+  opts.has_selection = has_selection_;
+  opts.sel_start_row = sel_anchor_row_;
+  opts.sel_start_col = sel_anchor_col_;
+  opts.sel_end_row = sel_end_row_;
+  opts.sel_end_col = sel_end_col_;
+  opts.has_hover_url = hover_url_active_;
+  opts.hover_url_row = hover_url_row_;
+  opts.hover_url_start_col = hover_url_start_col_;
+  opts.hover_url_end_col = hover_url_end_col_;
 
-  int sr0 = 0, sc0 = 0, sr1 = -1, sc1 = -1;
-  if (has_selection_) {
-    sr0 = sel_anchor_row_;
-    sc0 = sel_anchor_col_;
-    sr1 = sel_end_row_;
-    sc1 = sel_end_col_;
-    if (sr0 > sr1 || (sr0 == sr1 && sc0 > sc1)) {
-      std::swap(sr0, sr1);
-      std::swap(sc0, sc1);
-    }
-  }
-  auto is_cell_selected = [&](int r, int c) -> bool {
-    if (!has_selection_) return false;
-    if (r < sr0 || r > sr1) return false;
-    if (r == sr0 && c < sc0) return false;
-    if (r == sr1 && c > sc1) return false;
-    return true;
-  };
-
-  auto rows_model = std::make_shared<slint::VectorModel<ui::TermRow>>();
-  for (int r = 0; r < snap->rows; ++r) {
-    auto runs_model = std::make_shared<slint::VectorModel<ui::TermRun>>();
-    std::string run_text;
-    uint32_t run_fg = 0;
-    uint32_t run_bg = 0;
-    bool run_bold = false;
-    bool run_italic = false;
-    bool run_underline = false;
-    bool run_strike = false;
-    bool run_cursor = false;
-    bool has_run = false;
-
-    auto flush = [&] {
-      if (!has_run || run_text.empty()) return;
-      runs_model->push_back(ui::TermRun{
-          S(run_text), ArgbColor(run_fg), ArgbColor(run_bg),
-          run_bold, run_italic, run_underline, run_strike,
-          run_cursor, snap->cursor_shape,
-      });
-      run_text.clear();
-      has_run = false;
-    };
-
-    const int row_base = r * snap->cols;
-    for (int c = 0; c < snap->cols; ++c) {
-      const auto& cell = snap->cells[static_cast<std::size_t>(row_base + c)];
-      if (cell.width == 0) continue;
-
-      const bool reverse = (cell.attrs & ssh_term::kAttrReverse) != 0;
-      const bool bold = (cell.attrs & ssh_term::kAttrBold) != 0;
-      const bool italic = (cell.attrs & ssh_term::kAttrItalic) != 0;
-      const bool underline = (cell.attrs & ssh_term::kAttrUnderline) != 0;
-      const bool strike = (cell.attrs & ssh_term::kAttrStrike) != 0;
-      uint32_t fg = (cell.fg_argb == 0 || cell.fg_argb == ssh_term::VtEngine::kDefaultFgArgb)
-                        ? default_fg
-                        : cell.fg_argb;
-      uint32_t bg = cell.bg_argb;
-      if (reverse) {
-        const uint32_t tmp = fg;
-        fg = bg ? bg : default_bg;
-        bg = tmp;
-      }
-      if (is_cell_selected(r, c)) {
-        bg = sel_bg;
-      }
-      const bool is_cursor = snap->cursor_visible && snap->scroll_offset == 0 &&
-                             r == snap->cursor_row && c == snap->cursor_col;
-
-      if (has_run && (fg != run_fg || bg != run_bg || bold != run_bold || italic != run_italic ||
-                      underline != run_underline || strike != run_strike ||
-                      is_cursor != run_cursor)) {
-        flush();
-      }
-      if (!has_run) {
-        run_fg = fg;
-        run_bg = bg;
-        run_bold = bold;
-        run_italic = italic;
-        run_underline = underline;
-        run_strike = strike;
-        run_cursor = is_cursor;
-        has_run = true;
-      }
-      run_text += cell.utf8.empty() ? " " : cell.utf8;
-      if (is_cursor) flush();
-    }
-    flush();
-    rows_model->push_back(ui::TermRow{runs_model});
-  }
-  window_->set_rows(rows_model);
+  window_->set_terminal_frame(
+      renderer_.Render(*snap, view_w, view_h, sf, opts, force_full));
 }
 
 void TerminalWindowController::TickPendingHeadlessP2p() {
@@ -2274,6 +2592,7 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
                                        last_cols_, last_rows_, true, pending.device_id);
       window_->set_active_drawer(S(""));
       Show(false);
+      window_->invoke_focus_terminal();
       mgr_.RequestP2pSessionList(pending.device_id);
       return;
     }

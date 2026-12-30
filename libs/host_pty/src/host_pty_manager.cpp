@@ -30,9 +30,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #if defined(__APPLE__)
+#include <crt_externs.h>
 #include <util.h>
 #else
 #include <pty.h>
+extern char** environ;
 #endif
 #endif
 
@@ -50,9 +52,11 @@ struct HostPtyManager::PtySession {
 
   std::map<std::string, ViewerAttachment> viewers;
   std::vector<std::string> pending_osc_clips;
+  std::vector<std::string> pending_dsr_replies;
   std::atomic<bool> alive{false};
   std::atomic<bool> stop_requested{false};
   std::mutex stop_mutex;
+  std::mutex handle_mutex;
   std::thread reader_thread;
 
 #if defined(_WIN32)
@@ -63,27 +67,32 @@ struct HostPtyManager::PtySession {
   DWORD pid = 0;
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
   int master_fd = -1;
-  pid_t child_pid = -1;
+  std::atomic<pid_t> child_pid{-1};
 #endif
 
   void StopAndJoin() {
     stop_requested.store(true);
+    alive.store(false);
     std::thread to_join;
     {
       std::lock_guard<std::mutex> lock(stop_mutex);
 #if defined(_WIN32)
-      // Close the pseudo console and terminate the child first so any blocking
-      // ReadFile() on out_read unblocks cleanly before we join reader_thread.
-      if (hpc) {
-        ClosePseudoConsole(hpc);
-        hpc = nullptr;
-      }
-      if (proc_handle != INVALID_HANDLE_VALUE) {
-        TerminateProcess(proc_handle, 0);
+      {
+        std::lock_guard<std::mutex> hlock(handle_mutex);
+        // Close the pseudo console and terminate the child first so any blocking
+        // ReadFile() on out_read unblocks cleanly before we join reader_thread.
+        if (hpc) {
+          ClosePseudoConsole(hpc);
+          hpc = nullptr;
+        }
+        if (proc_handle != INVALID_HANDLE_VALUE) {
+          TerminateProcess(proc_handle, 0);
+        }
       }
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
-      if (child_pid > 0) {
-        kill(-child_pid, SIGHUP);
+      const pid_t pid = child_pid.load();
+      if (pid > 0) {
+        kill(-pid, SIGHUP);
       }
 #endif
       if (reader_thread.joinable()) {
@@ -98,13 +107,17 @@ struct HostPtyManager::PtySession {
       to_join.join();
     }
 
-    // Reader thread has exited (or detached); safe to close OS handles and
-    // detach VT callbacks without racing against poll()/read()/ReadFile().
+    // Reader thread has exited (or detached); detach VT callbacks under io_mutex
+    // and close OS handles under handle_mutex so no concurrent caller can race.
     std::lock_guard<std::mutex> lock(stop_mutex);
-    if (vt) {
-      vt->SetCallbacks(nullptr, nullptr, nullptr, nullptr);
-      vt->SetCwdCallback(nullptr);
+    {
+      std::lock_guard<std::mutex> iolock(io_mutex);
+      if (vt) {
+        vt->SetCallbacks(nullptr, nullptr, nullptr, nullptr);
+        vt->SetCwdCallback(nullptr);
+      }
     }
+    std::lock_guard<std::mutex> hlock(handle_mutex);
 #if defined(_WIN32)
     if (in_write != INVALID_HANDLE_VALUE) {
       CloseHandle(in_write);
@@ -123,13 +136,16 @@ struct HostPtyManager::PtySession {
       close(master_fd);
       master_fd = -1;
     }
-    if (child_pid > 0) {
+    const pid_t pid = child_pid.exchange(-1);
+    if (pid > 0) {
       int status = 0;
-      if (waitpid(child_pid, &status, WNOHANG) == 0) {
-        kill(-child_pid, SIGKILL);
-        waitpid(child_pid, &status, WNOHANG);
+      if (waitpid(pid, &status, WNOHANG) == 0) {
+        kill(-pid, SIGKILL);
+        for (int attempt = 0; attempt < 20; ++attempt) {
+          if (waitpid(pid, &status, WNOHANG) != 0) break;
+          std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
       }
-      child_pid = -1;
     }
 #endif
   }
@@ -137,11 +153,12 @@ struct HostPtyManager::PtySession {
   ~PtySession() { StopAndJoin(); }
 
   bool WriteInput(const char* data, std::size_t len) {
-    if (!data || len == 0 || !alive.load()) return false;
+    if (!data || len == 0 || !alive.load() || stop_requested.load()) return false;
 #if defined(_WIN32)
-    if (in_write == INVALID_HANDLE_VALUE) return false;
+    std::lock_guard<std::mutex> hlock(handle_mutex);
+    if (in_write == INVALID_HANDLE_VALUE || stop_requested.load()) return false;
     std::size_t total = 0;
-    while (total < len) {
+    while (total < len && !stop_requested.load()) {
       DWORD written = 0;
       const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(len - total, 65536));
       if (!WriteFile(in_write, data + total, chunk, &written, nullptr) || written == 0) {
@@ -149,21 +166,32 @@ struct HostPtyManager::PtySession {
       }
       total += written;
     }
-    return true;
+    return total == len;
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
-    if (master_fd < 0) return false;
     std::size_t total = 0;
-    while (total < len) {
-      const ssize_t n = write(master_fd, data + total, len - total);
+    int eagain_retries = 0;
+    while (total < len && !stop_requested.load() && alive.load()) {
+      ssize_t n = -1;
+      int err = 0;
+      {
+        std::lock_guard<std::mutex> hlock(handle_mutex);
+        if (master_fd < 0 || stop_requested.load()) return false;
+        n = write(master_fd, data + total, len - total);
+        if (n < 0) err = errno;
+      }
       if (n > 0) {
         total += static_cast<std::size_t>(n);
-      } else if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
+        eagain_retries = 0;
+      } else if (n < 0 && err == EINTR) {
+        continue;
+      } else if (n < 0 && (err == EAGAIN || err == EWOULDBLOCK)) {
+        if (++eagain_retries > 200) return false;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       } else {
         return false;
       }
     }
-    return true;
+    return total == len;
 #else
     return false;
 #endif
@@ -171,10 +199,11 @@ struct HostPtyManager::PtySession {
 
   void ResizePty(uint16_t cols, uint16_t rows) {
     cols = std::clamp<uint16_t>(cols, 4, 1000);
-    rows = std::clamp<uint16_t>(rows, 4, 500);
+    rows = std::clamp<uint16_t>(rows, 2, 500);
     summary.cols = cols;
     summary.rows = rows;
     if (vt) vt->Resize(cols, rows);
+    std::lock_guard<std::mutex> hlock(handle_mutex);
 #if defined(_WIN32)
     if (hpc) {
       COORD sz{static_cast<SHORT>(cols), static_cast<SHORT>(rows)};
@@ -191,29 +220,35 @@ struct HostPtyManager::PtySession {
   }
 
   void SendSignal(int32_t sig_code) {
-    if (!alive.load()) return;
+    if (!alive.load() || stop_requested.load()) return;
 #if defined(_WIN32)
     if (sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Int)) {
       const char ctrl_c = 0x03;
       WriteInput(&ctrl_c, 1);
     } else if (sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Kill) ||
                sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Term)) {
+      std::lock_guard<std::mutex> hlock(handle_mutex);
       if (proc_handle != INVALID_HANDLE_VALUE) {
         TerminateProcess(proc_handle, 130);
       }
     }
 #elif defined(CROSSDESK_HAS_POSIX_PTY)
-    if (child_pid > 0) {
+    const pid_t pid = child_pid.load();
+    if (pid > 0) {
       int posix_sig = SIGINT;
       if (sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Hup)) posix_sig = SIGHUP;
       else if (sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Kill)) posix_sig = SIGKILL;
       else if (sig_code == static_cast<int32_t>(terminal_wire::SignalCode::Term)) posix_sig = SIGTERM;
       // Deliver to the foreground process group of the PTY slave if available.
-      pid_t fg = tcgetpgrp(master_fd);
+      pid_t fg = -1;
+      {
+        std::lock_guard<std::mutex> hlock(handle_mutex);
+        if (master_fd >= 0) fg = tcgetpgrp(master_fd);
+      }
       if (fg > 0) {
         kill(-fg, posix_sig);
       } else {
-        kill(-child_pid, posix_sig);
+        kill(-pid, posix_sig);
       }
     }
 #endif
@@ -286,8 +321,14 @@ std::string WideToUtf8(std::wstring_view ws) {
   return out;
 }
 
+struct WinEnvCaseInsensitiveLess {
+  bool operator()(const std::wstring& a, const std::wstring& b) const {
+    return _wcsicmp(a.c_str(), b.c_str()) < 0;
+  }
+};
+
 std::vector<wchar_t> BuildWindowsConPtyEnvBlock(const std::string& session_id) {
-  std::map<std::wstring, std::wstring> env_map;
+  std::map<std::wstring, std::wstring, WinEnvCaseInsensitiveLess> env_map;
   if (wchar_t* env_block = GetEnvironmentStringsW()) {
     const wchar_t* p = env_block;
     while (*p != L'\0') {
@@ -430,19 +471,25 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
                                   const std::string& host_default_shell,
                                   std::string& error_out) {
   const uint16_t cols = std::clamp<uint16_t>(req.cols, 4, 1000);
-  const uint16_t rows = std::clamp<uint16_t>(req.rows, 4, 500);
+  const uint16_t rows = std::clamp<uint16_t>(req.rows, 2, 500);
   session.summary.cols = cols;
   session.summary.rows = rows;
   session.summary.persistent = req.persistent;
   session.vt = std::make_unique<ssh_term::VtEngine>(cols, rows);
 
 #if defined(_WIN32)
+  session.vt->SetConPtyMode(true);
   HANDLE in_read = INVALID_HANDLE_VALUE;
   HANDLE in_write = INVALID_HANDLE_VALUE;
   HANDLE out_read = INVALID_HANDLE_VALUE;
   HANDLE out_write = INVALID_HANDLE_VALUE;
-  if (!CreatePipe(&in_read, &in_write, nullptr, 0) ||
-      !CreatePipe(&out_read, &out_write, nullptr, 0)) {
+  if (!CreatePipe(&in_read, &in_write, nullptr, 0)) {
+    error_out = "CreatePipe failed";
+    return false;
+  }
+  if (!CreatePipe(&out_read, &out_write, nullptr, 0)) {
+    CloseHandle(in_read);
+    CloseHandle(in_write);
     error_out = "CreatePipe failed";
     return false;
   }
@@ -566,10 +613,49 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
   }
   argv_ptrs.push_back(nullptr);
 
-  const char* cur_lang = std::getenv("LANG");
-  const char* cur_lc_ctype = std::getenv("LC_CTYPE");
-  const bool need_lang = (!cur_lang || cur_lang[0] == '\0');
-  const bool need_lc_ctype = (!cur_lc_ctype || cur_lc_ctype[0] == '\0');
+  // Build complete envp array BEFORE forkpty() so the child performs ZERO
+  // non-async-signal-safe calls (no setenv/malloc) after forking.
+  std::map<std::string, std::string> env_map;
+#if defined(__APPLE__)
+  char** host_env = *_NSGetEnviron();
+#else
+  char** host_env = environ;
+#endif
+  if (host_env) {
+    for (char** ep = host_env; *ep != nullptr; ++ep) {
+      std::string_view entry(*ep);
+      const auto eq = entry.find('=');
+      if (eq != std::string_view::npos && eq > 0) {
+        env_map[std::string(entry.substr(0, eq))] = std::string(entry.substr(eq + 1));
+      }
+    }
+  }
+  env_map["TERM"] = "xterm-256color";
+  env_map["COLORTERM"] = "truecolor";
+  if (env_map.find("LANG") == env_map.end() || env_map["LANG"].empty()) {
+    env_map["LANG"] = "en_US.UTF-8";
+  }
+  if (env_map.find("LC_CTYPE") == env_map.end() || env_map["LC_CTYPE"].empty()) {
+#if defined(__APPLE__)
+    env_map["LC_CTYPE"] = "UTF-8";
+#else
+    env_map["LC_CTYPE"] = "en_US.UTF-8";
+#endif
+  }
+  std::vector<std::string> env_storage;
+  env_storage.reserve(env_map.size());
+  for (const auto& [k, v] : env_map) {
+    env_storage.push_back(k + "=" + v);
+  }
+  std::vector<char*> envp_ptrs;
+  envp_ptrs.reserve(env_storage.size() + 1);
+  for (auto& s : env_storage) {
+    envp_ptrs.push_back(s.data());
+  }
+  envp_ptrs.push_back(nullptr);
+
+  char fallback_argv0[] = "-sh";
+  char* fallback_argv[] = {fallback_argv0, nullptr};
   const char* cwd_cstr = cwd.empty() ? nullptr : cwd.c_str();
   const char* shell_cstr = shell_path.c_str();
   const long max_fd = std::clamp<long>(sysconf(_SC_OPEN_MAX), 64, 4096);
@@ -584,23 +670,24 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
     return false;
   }
   if (pid == 0) {
-    // Child process inside fresh PTY session: avoid C++ heap allocations.
+    // Child process inside fresh PTY session: async-signal-safe calls only!
+    signal(SIGPIPE, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    signal(SIGQUIT, SIG_DFL);
+    sigset_t empty_mask;
+    sigemptyset(&empty_mask);
+    sigprocmask(SIG_SETMASK, &empty_mask, nullptr);
+
     for (int fd = 3; fd < static_cast<int>(max_fd); ++fd) {
       close(fd);
     }
-    setenv("TERM", "xterm-256color", 1);
-    setenv("COLORTERM", "truecolor", 1);
-    if (need_lang) setenv("LANG", "en_US.UTF-8", 1);
-#if defined(__APPLE__)
-    if (need_lc_ctype) setenv("LC_CTYPE", "UTF-8", 1);
-#else
-    if (need_lc_ctype) setenv("LC_CTYPE", "en_US.UTF-8", 1);
-#endif
     if (cwd_cstr) {
       (void)chdir(cwd_cstr);
     }
-    execv(shell_cstr, argv_ptrs.data());
-    execlp("/bin/sh", "-sh", static_cast<char*>(nullptr));
+    execve(shell_cstr, argv_ptrs.data(), envp_ptrs.data());
+    execve("/bin/sh", fallback_argv, envp_ptrs.data());
     _exit(127);
   }
 
@@ -609,7 +696,7 @@ bool HostPtyManager::SpawnHostPty(HostPtyManager::PtySession& session,
   fcntl(master_fd, F_SETFD, FD_CLOEXEC);
 
   session.master_fd = master_fd;
-  session.child_pid = pid;
+  session.child_pid.store(pid);
   session.summary.shell = shell_path;
   session.summary.cwd = cwd;
   const auto slash = shell_path.find_last_of('/');
@@ -833,27 +920,68 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
       ack.error = "Maximum concurrent terminal sessions reached";
     } else {
       session = std::make_shared<PtySession>();
-      const uint16_t num = next_term_num_++;
-      if (next_term_num_ == 0) next_term_num_ = 1;
-      session->summary.term_num = num;
-      session->summary.term_id = "term-" + std::to_string(next_id_seq_++);
-
-      std::string spawn_err;
-      if (!SpawnHostPty(*session, *req, default_shell_, spawn_err)) {
+      uint16_t num = 0;
+      for (int tries = 0; tries < 65535; ++tries) {
+        uint16_t cand = next_term_num_++;
+        if (next_term_num_ == 0) next_term_num_ = 1;
+        if (cand == 0) continue;
+        if (sessions_.find(cand) == sessions_.end()) {
+          num = cand;
+          break;
+        }
+      }
+      if (num == 0) {
         session.reset();
         ack.ok = false;
-        ack.error = spawn_err;
+        ack.error = "No available terminal slot";
       } else {
-        ViewerAttachment att;
-        att.viewer_id = viewer_id;
-        att.sent_offset = 0;
-        att.acked_offset = 0;
-        att.window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
-        session->viewers[viewer_id] = att;
+        session->summary.term_num = num;
+        session->summary.term_id = "term-" + std::to_string(next_id_seq_++);
 
-        sessions_[num] = session;
-        ack.ok = true;
-        ack.summary = session->summary;
+        std::string spawn_err;
+        if (!SpawnHostPty(*session, *req, default_shell_, spawn_err)) {
+          session.reset();
+          ack.ok = false;
+          ack.error = spawn_err;
+        } else {
+          // Wire VT callbacks BEFORE publishing session into sessions_ so concurrent
+          // callers (e.g. ShutdownAll / HandleClose) can never race on setup.
+          // DSR replies are queued under io_mutex and flushed after io_mutex unlocks.
+          PtySession* raw_session = session.get();
+          session->vt->SetCallbacks(
+              [raw_session](std::string_view reply) {
+                if (!reply.empty()) {
+                  raw_session->pending_dsr_replies.emplace_back(reply.data(), reply.size());
+                }
+              },
+              [raw_session](std::string_view clip) {
+                if (!clip.empty()) {
+                  raw_session->pending_osc_clips.emplace_back(clip.data(), clip.size());
+                }
+              },
+              [raw_session](std::string_view new_title) {
+                if (!new_title.empty()) {
+                  raw_session->summary.dynamic_title.assign(new_title.data(), new_title.size());
+                }
+              },
+              nullptr);
+          session->vt->SetCwdCallback([raw_session](std::string_view new_cwd) {
+            if (!new_cwd.empty()) {
+              raw_session->summary.cwd.assign(new_cwd.data(), new_cwd.size());
+            }
+          });
+
+          ViewerAttachment att;
+          att.viewer_id = viewer_id;
+          att.sent_offset = 0;
+          att.acked_offset = 0;
+          att.window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
+          session->viewers[viewer_id] = att;
+
+          sessions_[num] = session;
+          ack.ok = true;
+          ack.summary = session->summary;
+        }
       }
     }
   }
@@ -866,39 +994,19 @@ void HostPtyManager::HandleOpenReq(const std::string& viewer_id,
     return;
   }
 
-  // Wire OSC clipboard, dynamic title, CWD (OSC 7), and host-side DSR replies
-  // (answers ConPTY ESC[6n] when detached so Windows PowerShell never stalls).
-  PtySession* raw_session = session.get();
-  session->vt->SetCallbacks(
-      [raw_session](std::string_view reply) {
-        if (!reply.empty()) {
-          raw_session->WriteInput(reply.data(), reply.size());
-        }
-      },
-      [raw_session](std::string_view clip) {
-        if (!clip.empty()) {
-          raw_session->pending_osc_clips.emplace_back(clip.data(), clip.size());
-        }
-      },
-      [raw_session](std::string_view new_title) {
-        if (!new_title.empty()) {
-          raw_session->summary.dynamic_title.assign(new_title.data(), new_title.size());
-        }
-      },
-      nullptr);
-  session->vt->SetCwdCallback([raw_session](std::string_view new_cwd) {
-    if (!new_cwd.empty()) {
-      raw_session->summary.cwd.assign(new_cwd.data(), new_cwd.size());
-    }
-  });
-
   terminal_wire::Frame resp;
   resp.opcode = terminal_wire::Opcode::OpenAck;
   resp.term_num = ack.summary.term_num;
   resp.payload = terminal_wire::EncodeOpenAck(ack);
   EmitFrame(viewer_id, resp);
 
-  session->reader_thread = std::thread([this, session]() { ReaderLoop(session); });
+  // Start reader_thread under stop_mutex so StopAndJoin() never races on assignment.
+  {
+    std::lock_guard<std::mutex> slock(session->stop_mutex);
+    if (!session->stop_requested.load()) {
+      session->reader_thread = std::thread([this, session]() { ReaderLoop(session); });
+    }
+  }
 }
 
 void HostPtyManager::HandleAttachReq(const std::string& viewer_id,
@@ -1193,14 +1301,15 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
     const int pr = poll(&pfd, 1, 100);
     if (pr == 0) {
       int status = 0;
-      if (session->child_pid > 0 && waitpid(session->child_pid, &status, WNOHANG) == session->child_pid) {
+      const pid_t pid = session->child_pid.load();
+      if (pid > 0 && waitpid(pid, &status, WNOHANG) == pid) {
         if (WIFEXITED(status)) {
           exit_code = WEXITSTATUS(status);
         } else if (WIFSIGNALED(status)) {
           exit_code = 128 + WTERMSIG(status);
           exit_reason = "Terminated by signal " + std::to_string(WTERMSIG(status));
         }
-        session->child_pid = -1;
+        session->child_pid.store(-1);
         // Drain any remaining buffered output in master_fd before exiting.
         n = read(session->master_fd, buf, sizeof(buf));
         if (n <= 0) break;
@@ -1214,15 +1323,28 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
       n = read(session->master_fd, buf, sizeof(buf));
       if (n <= 0) {
         if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-        int status = 0;
-        if (session->child_pid > 0 && waitpid(session->child_pid, &status, 0) == session->child_pid) {
-          if (WIFEXITED(status)) {
-            exit_code = WEXITSTATUS(status);
-          } else if (WIFSIGNALED(status)) {
-            exit_code = 128 + WTERMSIG(status);
-            exit_reason = "Terminated by signal " + std::to_string(WTERMSIG(status));
+        // Bounded non-blocking reap so StopAndJoin() never stalls on a lingering grandchild.
+        const pid_t pid = session->child_pid.load();
+        if (pid > 0) {
+          int status = 0;
+          for (int attempt = 0; attempt < 30 && !session->stop_requested.load(); ++attempt) {
+            const pid_t wr = waitpid(pid, &status, WNOHANG);
+            if (wr == pid) {
+              if (WIFEXITED(status)) {
+                exit_code = WEXITSTATUS(status);
+              } else if (WIFSIGNALED(status)) {
+                exit_code = 128 + WTERMSIG(status);
+                exit_reason = "Terminated by signal " + std::to_string(WTERMSIG(status));
+              }
+              session->child_pid.store(-1);
+              break;
+            }
+            if (wr < 0) {
+              session->child_pid.store(-1);
+              break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
           }
-          session->child_pid = -1;
         }
         break;
       }
@@ -1233,10 +1355,14 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
 
     if (n > 0) {
       std::vector<PendingFrame> out_frames;
+      std::vector<std::string> dsr_replies;
       {
         std::lock_guard<std::mutex> lock(session->io_mutex);
         if (session->vt) {
           session->vt->Feed(std::string_view(buf, static_cast<std::size_t>(n)));
+        }
+        if (!session->pending_dsr_replies.empty()) {
+          dsr_replies.swap(session->pending_dsr_replies);
         }
         if (!session->pending_osc_clips.empty()) {
           const uint16_t tnum = session->summary.term_num;
@@ -1263,6 +1389,10 @@ void HostPtyManager::ReaderLoop(std::shared_ptr<PtySession> session) {
         for (auto& [_, att] : session->viewers) {
           FlushViewerOutputLocked(*session, att, out_frames);
         }
+      }
+      for (const auto& reply : dsr_replies) {
+        if (session->stop_requested.load()) break;
+        session->WriteInput(reply.data(), reply.size());
       }
       if (!session->stop_requested.load()) {
         EmitFrames(out_frames);

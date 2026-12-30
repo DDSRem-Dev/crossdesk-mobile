@@ -18,6 +18,7 @@ namespace crossdesk::ssh_term {
 struct SshTransportCallbacks {
   std::function<void(std::string_view)> on_output;
   std::function<void(const std::string& fingerprint_sha256, const std::string& algorithm)> on_connected;
+  std::function<void(bool remote_is_windows)> on_remote_os_detected;
   std::function<void(const SshHostKeyPrompt& prompt)> on_host_key_prompt;
   std::function<void(const std::string& reason)> on_disconnected;
   std::function<void(std::optional<int32_t> exit_code, const std::string& reason)> on_exited;
@@ -41,6 +42,7 @@ class SshTransport {
 
   void Disconnect();
   bool IsConnected() const;
+  bool ProbeAlive();
 
   void SendInput(std::string_view bytes);
   void Resize(int cols, int rows);
@@ -94,7 +96,7 @@ class SshTransport {
 
  private:
   struct Impl;
-  std::unique_ptr<Impl> impl_;
+  std::shared_ptr<Impl> impl_;
 };
 
 }  // namespace crossdesk::ssh_term

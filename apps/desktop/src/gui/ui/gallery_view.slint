@@ -218,8 +218,10 @@ export component GalleryView inherits Rectangle {
     private property <bool> adding-ip;
     callback add-device(string, string, string, bool, bool) -> bool;
     callback import-recent(string) -> bool;
+    in property <string> terminal-label: "Open host terminal";
     callback edit-alias(string, string);
     callback edit-groups(string, string, string);
+    callback open-terminal(string, string);
     callback remove-device(string);
     background: UiTheme.surface;
     changed adding => { if root.adding { root.action("release", ""); } }
@@ -571,7 +573,9 @@ export component GalleryView inherits Rectangle {
                 if tile-touch.has-hover && !root.dragging && !root.resizing && !root.batch && !root.simplified: DeviceCardActions {
                     x: parent.width - self.width; y: parent.height - 23px;
                     remove-label: GalleryStrings.texts[168];
+                    terminal-label: root.terminal-label;
                     connected: tile.connected;
+                    open-terminal => { root.action("release", ""); root.open-terminal(tile.id, tile.name); }
                     edit-alias => { root.action("release", ""); root.edit-alias(tile.id, tile.name); }
                     edit-groups => { root.edit-groups(tile.id, tile.name, tile.endpoint); }
                     remove-device => { root.action("release", ""); root.remove-device(tile.id); }

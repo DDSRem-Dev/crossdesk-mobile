@@ -4,6 +4,7 @@
 #include "crossdesk_ui.h"
 #include "config_center.h"
 #include "features/terminal/desktop_ssh_store.h"
+#include "features/terminal/terminal_pixel_renderer.h"
 #include "runtime/remote_session.h"
 
 #include <ssh_terminal/terminal_session_manager.h>
@@ -31,6 +32,11 @@ class TerminalWindowController {
   using LookupSessionFn =
       std::function<std::shared_ptr<gui_detail::RemoteSession>(const std::string& device_id)>;
   using CloseHeadlessP2pFn = std::function<void(const std::string& device_id)>;
+  using OpenFileDialogFn =
+      std::function<void(const std::string& title, std::function<void(std::string)> done)>;
+  using SaveFileDialogFn =
+      std::function<void(const std::string& title, const std::string& default_name,
+                         std::function<void(std::string)> done)>;
 
   explicit TerminalWindowController(std::filesystem::path config_dir);
   ~TerminalWindowController();
@@ -38,8 +44,10 @@ class TerminalWindowController {
   void SetHeadlessP2pHandlers(StartHeadlessP2pFn start_fn,
                               LookupSessionFn lookup_fn,
                               CloseHeadlessP2pFn close_fn);
+  void SetFileDialogHandlers(OpenFileDialogFn open_fn, SaveFileDialogFn save_fn);
 
   void SetTheme(ThemePreference preference);
+  void SetLanguage(int language_index);
   void SetDefaultShell(std::string shell);
   void Show(bool focus_hosts = false);
   bool Visible() const;
@@ -102,15 +110,24 @@ class TerminalWindowController {
   void ClearSelection();
   void CopySelectionOrViewport();
   bool CellFromPixel(float px, float py, int& row_out, int& col_out) const;
+  bool DetectUrlAtCell(const ssh_term::VtGridSnapshot& snap, int row, int col,
+                       int& start_col_out, int& end_col_out, std::string& url_out) const;
+  void ClearHoverUrl();
+  void PickOpenFileAsync(const std::string& title, std::function<void(std::string)> done);
+  void PickSaveFileAsync(const std::string& title, const std::string& default_name,
+                         std::function<void(std::string)> done);
 
   DesktopSshStore store_;
   ssh_term::TerminalSessionManager mgr_;
+  TerminalPixelRenderer renderer_;
   slint::ComponentHandle<ui::TerminalWindow> window_ = ui::TerminalWindow::create();
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 
   StartHeadlessP2pFn start_headless_p2p_;
   LookupSessionFn lookup_session_;
   CloseHeadlessP2pFn close_headless_p2p_;
+  OpenFileDialogFn open_file_dialog_;
+  SaveFileDialogFn save_file_dialog_;
   std::optional<PendingHeadlessP2p> pending_headless_;
 
   std::mutex ui_tasks_mutex_;
@@ -138,6 +155,16 @@ class TerminalWindowController {
   int32_t last_rendered_tab_id_ = 0;
   int32_t last_rendered_scroll_ = -1;
   bool last_rendered_light_ = false;
+  bool last_rendered_focused_ = false;
+  bool last_rendered_cursor_dim_ = false;
+  float last_scale_factor_ = 1.0f;
+
+  // Hover URL state (Cmd/Ctrl + hover)
+  bool hover_url_active_ = false;
+  int hover_url_row_ = -1;
+  int hover_url_start_col_ = 0;
+  int hover_url_end_col_ = -1;
+  std::string hover_url_;
 
   // Canvas mouse selection & scroll accumulator
   bool selecting_ = false;
@@ -162,6 +189,7 @@ class TerminalWindowController {
   std::string sftp_filter_;
   std::string snippet_filter_;
   int32_t sftp_loaded_tab_id_ = 0;
+  int32_t sftp_transfer_tab_id_ = 0;
   std::vector<ssh_term::SftpEntry> all_sftp_entries_;
   std::shared_ptr<std::atomic<bool>> sftp_transfer_cancel_;
 

@@ -131,6 +131,7 @@ struct ParsedSshTarget {
   std::string username;
   std::string host;
   uint16_t port = 22;
+  std::string identity_file;
 };
 
 struct OpenSshConfigHost {
@@ -215,6 +216,10 @@ inline std::optional<ParsedSshTarget> ParseSshQuickTarget(std::string_view raw) 
         out.username = std::string(tokens[++k]);
       } else if (tok.size() > 2 && tok.substr(0, 2) == "-l") {
         out.username = std::string(tok.substr(2));
+      } else if (tok == "-i" && k + 1 < tokens.size()) {
+        out.identity_file = std::string(tokens[++k]);
+      } else if (tok.size() > 2 && tok.substr(0, 2) == "-i") {
+        out.identity_file = std::string(tok.substr(2));
       } else if (takes_value(tok)) {
         if (k + 1 < tokens.size()) ++k;  // Skip option argument cleanly
       } else if (!tok.empty() && tok[0] == '-') {
@@ -353,12 +358,14 @@ inline std::vector<OpenSshConfigHost> ParseOpenSshConfig(std::string_view conten
       for (std::size_t idx : active_indices) {
         auto& h = out[idx];
         if (key == "hostname") {
-          h.hostname = val;
+          if (h.hostname == h.alias) h.hostname = val;
         } else if (key == "user") {
           if (h.user.empty()) h.user = val;
         } else if (key == "port") {
-          int p = std::atoi(val.c_str());
-          if (p > 0 && p <= 65535) h.port = static_cast<uint16_t>(p);
+          if (h.port == 22) {
+            int p = std::atoi(val.c_str());
+            if (p > 0 && p <= 65535) h.port = static_cast<uint16_t>(p);
+          }
         } else if (key == "identityfile") {
           if (h.identity_file.empty()) h.identity_file = ExpandHomePath(val);
         } else if (key == "proxyjump") {
@@ -394,7 +401,11 @@ inline std::vector<std::string> SplitShellCommandArgs(std::string_view raw) {
   bool has_token = false;
   for (std::size_t i = 0; i < raw.size(); ++i) {
     const char c = raw[i];
-    if (c == '\'' && !in_double) {
+    if (c == '\\' && !in_single && i + 1 < raw.size() &&
+        (raw[i + 1] == ' ' || raw[i + 1] == '\t' || raw[i + 1] == '"' || raw[i + 1] == '\'')) {
+      cur.push_back(raw[++i]);
+      has_token = true;
+    } else if (c == '\'' && !in_double) {
       in_single = !in_single;
       has_token = true;
     } else if (c == '"' && !in_single) {

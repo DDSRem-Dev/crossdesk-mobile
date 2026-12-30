@@ -112,6 +112,7 @@ struct TerminalTabModel: Codable, Identifiable, Equatable {
     let subtitle: String
     let remoteTermId: String
     let remoteTermNum: UInt16
+    let p2pDeviceId: String
     let streamOffset: UInt64
     let fingerprintSha256: String
     let algorithm: String
@@ -122,7 +123,7 @@ struct TerminalTabModel: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case tabId, track, state, title, dynamicTitle, cwd, subtitle, remoteTermId, remoteTermNum,
-             streamOffset, fingerprintSha256, algorithm, lastError, exitCode, hostKeyPrompt, authChallenge
+             p2pDeviceId, streamOffset, fingerprintSha256, algorithm, lastError, exitCode, hostKeyPrompt, authChallenge
     }
 
     init(from decoder: Decoder) throws {
@@ -136,6 +137,7 @@ struct TerminalTabModel: Codable, Identifiable, Equatable {
         subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
         remoteTermId = try c.decodeIfPresent(String.self, forKey: .remoteTermId) ?? ""
         remoteTermNum = try c.decodeIfPresent(UInt16.self, forKey: .remoteTermNum) ?? 0
+        p2pDeviceId = try c.decodeIfPresent(String.self, forKey: .p2pDeviceId) ?? ""
         streamOffset = try c.decodeIfPresent(UInt64.self, forKey: .streamOffset) ?? 0
         fingerprintSha256 = try c.decodeIfPresent(String.self, forKey: .fingerprintSha256) ?? ""
         algorithm = try c.decodeIfPresent(String.self, forKey: .algorithm) ?? ""
@@ -312,6 +314,23 @@ enum TerminalHaptics {
     }
 }
 
+/// Isolated ObservableObject for SFTP transfer progress so 11Hz progress ticks
+/// ONLY invalidate the SFTP progress UI and never re-render UuTerminalController observers.
+@MainActor
+final class SftpTransferState: ObservableObject {
+    @Published var activeTransferId: Int32? = nil
+    @Published var label: String = ""
+    @Published var fraction: Double = 0
+    @Published var bytesText: String = ""
+
+    func reset() {
+        activeTransferId = nil
+        label = ""
+        fraction = 0
+        bytesText = ""
+    }
+}
+
 @MainActor
 final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegate {
     static let shared = UuTerminalController()
@@ -320,6 +339,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     private static let keepAwakeDefaultsKey = "crossdesk.mobile.terminal.keep-awake"
 
     let bridge = UuSshBridge()
+    let sftpTransfer = SftpTransferState()
     weak var remoteSession: RemoteSessionModel?
     /// Direct UIKit redraw target so high-FPS terminal output NEVER triggers SwiftUI body invalidations
     /// across ContentView, menus, sheets, swipe-to-delete lists, or the extra-key bar.
@@ -372,14 +392,9 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     @Published private(set) var p2pSessions: [P2pRemoteSessionInfo] = []
     @Published private(set) var portForwards: [PortForwardStatusModel] = []
 
-    // Tracked SFTP transfer state
-    @Published private(set) var activeSftpTransferId: Int32? = nil
-    @Published private(set) var sftpTransferLabel: String = ""
-    @Published private(set) var sftpTransferFraction: Double = 0
-    @Published private(set) var sftpTransferBytesText: String = ""
-
     /// Maps tabId -> saved SshHostRecord.id so accepted TOFU fingerprints persist automatically.
     private var tabHostRecordIds: [Int32: String] = [:]
+    private var foregroundObserver: NSObjectProtocol?
     /// Active CrossDesk device ID bound to the live P2P terminal transport (for cross-channel switching).
     @Published private(set) var linkedP2pDeviceID: String? = nil
     private var lastGridCols: Int32 = {
@@ -429,6 +444,21 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     override init() {
         super.init()
         bridge.delegate = self
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.tabs.isEmpty else { return }
+                self.bridge.probeSshAlive()
+            }
+        }
+    }
+
+    private var activeP2pDeviceId: String {
+        if let rid = remoteSession?.currentRemoteID, !rid.isEmpty { return rid }
+        return linkedP2pDeviceID ?? ""
     }
 
     func attachToRemoteSession(_ session: RemoteSessionModel) {
@@ -454,27 +484,17 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         if isP2pAvailable != nowAvailable { isP2pAvailable = nowAvailable }
         let nowName = session.currentHostDisplayName
         if remoteDeviceDisplayName != nowName { remoteDeviceDisplayName = nowName }
-        session.onReceiveTerminalFrame = { [weak self] data in
-            let isListResp: Bool
-            if data.count >= 18 {
-                let b = data.startIndex
-                isListResp = data[b] == 0x54 && data[b + 1] == 0x58 && data[b + 2] == 0x01 && data[b + 3] == 0x0B
-            } else {
-                isListResp = false
+        session.onP2pConnectionDropped = { [weak self] deviceID, reason in
+            guard let self else { return }
+            self.bridge.markP2pDisconnected(forDevice: deviceID, reason: reason)
+            self.reloadTabs()
+            if self.linkedP2pDeviceID == deviceID {
+                self.p2pSessions = []
             }
-            self?.bridge.handleInboundP2pFrame(data)
-            // Only decode & refresh the P2P session list when a HostListResp frame arrives,
-            // never on every stdout data frame (which caused severe swipe & menu stutter!).
-            guard isListResp else { return }
-            if Thread.isMainThread {
-                MainActor.assumeIsolated {
-                    self?.refreshP2pSessions(fromHostListResp: true)
-                }
-            } else {
-                Task { @MainActor [weak self] in
-                    self?.refreshP2pSessions(fromHostListResp: true)
-                }
-            }
+        }
+        session.onReceiveTerminalFrame = { [weak self, weak session] data in
+            let devId = session?.currentRemoteID ?? ""
+            self?.bridge.handleInboundP2pFrame(data, forDevice: devId)
         }
         session.onTerminalOnlyReady = { [weak self] deviceID, displayName in
             guard let self else { return }
@@ -589,14 +609,16 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     @discardableResult
     func openP2pTerminal(title: String = "远程终端", shell: String = "", cwd: String = "", persistent: Bool = true) -> Int32 {
         cancelPendingHeadlessDisconnect()
-        if let rid = remoteSession?.currentRemoteID, !rid.isEmpty {
-            linkedP2pDeviceID = rid
+        let devId = activeP2pDeviceId
+        if !devId.isEmpty {
+            linkedP2pDeviceID = devId
         }
         let effectiveShell = shell.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? SshHostStore.shared.effectiveP2pShellForController
             : shell
         let tabId = bridge.openP2pTab(
-            withTitle: title,
+            forDevice: devId,
+            title: title,
             shell: effectiveShell,
             cwd: cwd,
             cols: lastGridCols,
@@ -614,8 +636,10 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     @discardableResult
     func attachP2pSession(_ info: P2pRemoteSessionInfo) -> Int32 {
         cancelPendingHeadlessDisconnect()
+        let devId = activeP2pDeviceId
         let tabId = bridge.attachP2pTab(
-            withRemoteId: info.termId,
+            forDevice: devId,
+            remoteId: info.termId,
             termNum: info.termNum,
             title: info.title.isEmpty ? "P2P #\(info.termNum)" : info.title,
             knownOffset: 0,
@@ -630,13 +654,13 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     func requestP2pSessionList() {
-        bridge.requestP2pSessionList()
+        bridge.requestP2pSessionList(forDevice: activeP2pDeviceId)
     }
 
     func terminateRemoteP2pSession(_ info: P2pRemoteSessionInfo) {
         awaitingCloseAckTermNums.insert(info.termNum)
         let affectsOpenTab = tabs.contains { $0.isP2p && $0.remoteTermNum == info.termNum }
-        bridge.terminateRemoteP2pSession(info.termNum)
+        bridge.terminateRemoteP2pSession(info.termNum, forDevice: activeP2pDeviceId)
         p2pSessions.removeAll { $0.termNum == info.termNum }
         if affectsOpenTab {
             reloadTabs()
@@ -650,9 +674,10 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         let targets = p2pSessions.filter { !attachedNums.contains($0.termNum) }
         guard !targets.isEmpty else { return }
         let removedNums = Set(targets.map(\.termNum))
+        let devId = activeP2pDeviceId
         for item in targets {
             awaitingCloseAckTermNums.insert(item.termNum)
-            bridge.terminateRemoteP2pSession(item.termNum)
+            bridge.terminateRemoteP2pSession(item.termNum, forDevice: devId)
         }
         p2pSessions.removeAll { removedNums.contains($0.termNum) }
         reloadTabs()
@@ -660,7 +685,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     func refreshP2pSessions(fromHostListResp: Bool = false) {
-        let json = bridge.p2pSessionsJSON()
+        let json = bridge.p2pSessionsJSON(forDevice: activeP2pDeviceId)
         if let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([P2pRemoteSessionInfo].self, from: data) {
             if p2pSessions != decoded {
@@ -749,22 +774,36 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
             _ = bridge.reconnectSshTab(tab.tabId, acceptFingerprint: nil)
             reloadTabs()
         } else if tab.isP2p {
-            if !tab.remoteTermId.isEmpty && !tab.isExited {
-                _ = bridge.attachP2pTab(
-                    withRemoteId: tab.remoteTermId,
-                    termNum: tab.remoteTermNum,
-                    title: tab.title,
-                    knownOffset: tab.streamOffset,
-                    cols: lastGridCols,
-                    rows: lastGridRows
-                )
-                reloadTabs()
-            } else if remoteSession?.isConnected == true && remoteSession?.supportsRemoteTerminal == true {
-                let oldId = tab.tabId
-                _ = openP2pTerminal(title: tab.title.isEmpty ? "P2P 终端" : tab.title)
-                closeTab(oldId, terminateRemote: false)
+            let devId = !tab.p2pDeviceId.isEmpty ? tab.p2pDeviceId : activeP2pDeviceId
+            let connectedSameHost = remoteSession?.isConnected == true
+                && remoteSession?.supportsRemoteTerminal == true
+                && (devId.isEmpty || remoteSession?.currentRemoteID == devId)
+            if connectedSameHost {
+                if !tab.remoteTermId.isEmpty && !tab.isExited {
+                    _ = bridge.attachP2pTab(
+                        forDevice: devId,
+                        remoteId: tab.remoteTermId,
+                        termNum: tab.remoteTermNum,
+                        title: tab.title,
+                        knownOffset: tab.streamOffset,
+                        cols: lastGridCols,
+                        rows: lastGridRows
+                    )
+                    reloadTabs()
+                } else {
+                    let oldId = tab.tabId
+                    _ = openP2pTerminal(title: tab.title.isEmpty ? "P2P 终端" : tab.title)
+                    closeTab(oldId, terminateRemote: false)
+                }
+            } else if let session = remoteSession, !devId.isEmpty,
+                      let recent = session.recentConnections.first(where: { $0.remoteID == devId }),
+                      let savedPassword = session.savedCredential(for: recent.id),
+                      session.canStartConnection {
+                session.remoteID = recent.remoteID
+                session.connect(password: savedPassword, rememberPassword: true, viewOnly: false, terminalOnly: true, saved: true)
+                showToast("正在重新建立 P2P 终端通道…")
             } else {
-                showToast("远端 P2P 会话未连接")
+                showToast("远端 P2P 会话未连接，请先在首页重新连接该主机")
             }
         }
     }
@@ -866,6 +905,12 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     func sendFocus(_ focused: Bool) {
         guard let tabId = activeTabId else { return }
         _ = bridge.sendFocus(focused, forTab: tabId)
+    }
+
+    func sendMouseClick(row: Int32, col: Int32, button: Int32 = 1) {
+        guard let tabId = activeTabId else { return }
+        _ = bridge.sendMouseEvent(forTab: tabId, row: row, col: col, button: button, pressed: true, mods: 0)
+        _ = bridge.sendMouseEvent(forTab: tabId, row: row, col: col, button: button, pressed: false, mods: 0)
     }
 
     func sendMouseWheel(up: Bool, row: Int32, col: Int32, steps: Int = 1) {
@@ -1039,7 +1084,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     // MARK: - Async SFTP Helpers (Tracked Progress + Cancel)
 
     func cancelActiveSftpTransfer() {
-        guard let tid = activeSftpTransferId else { return }
+        guard let tid = sftpTransfer.activeTransferId else { return }
         _ = bridge.sftpCancelTransfer(tid)
         showToast("正在取消 SFTP 传输…")
     }
@@ -1049,15 +1094,15 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         return Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 90_000_000)
-                guard let self, self.activeSftpTransferId == transferId else { break }
+                guard let self, self.sftpTransfer.activeTransferId == transferId else { break }
                 let json = bridgeRef.sftpTransferProgressJSON(transferId)
                 if let data = json.data(using: .utf8),
                    let p = try? JSONDecoder().decode(SftpTransferProgressModel.self, from: data) {
                     if p.total > 0 {
-                        self.sftpTransferFraction = min(1.0, Double(p.transferred) / Double(p.total))
+                        self.sftpTransfer.fraction = min(1.0, Double(p.transferred) / Double(p.total))
                         let doneStr = ByteCountFormatter.string(fromByteCount: Int64(p.transferred), countStyle: .file)
                         let totStr = ByteCountFormatter.string(fromByteCount: Int64(p.total), countStyle: .file)
-                        self.sftpTransferBytesText = "\(doneStr) / \(totStr)"
+                        self.sftpTransfer.bytesText = "\(doneStr) / \(totStr)"
                     }
                     if !p.active { break }
                 }
@@ -1082,17 +1127,25 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     func sftpDownload(remotePath: String, fileName: String) async -> (URL?, String?) {
         guard let tabId = activeTabId else { return (nil, "无活跃 SSH 会话") }
+        guard sftpTransfer.activeTransferId == nil else { return (nil, "当前已有 SFTP 传输正在进行") }
+        let safeLeaf = (fileName as NSString).lastPathComponent
+        guard !safeLeaf.isEmpty, safeLeaf != ".", safeLeaf != ".." else {
+            return (nil, "无效的文件名")
+        }
         let bridgeRef = bridge
         let destDir = FileManager.default.temporaryDirectory.appendingPathComponent("CrossDeskSFTP", isDirectory: true)
         try? FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
-        let destURL = destDir.appendingPathComponent(fileName)
+        let destURL = destDir.appendingPathComponent(safeLeaf).standardizedFileURL
+        guard destURL.path.hasPrefix(destDir.standardizedFileURL.path + "/") else {
+            return (nil, "非法目标路径")
+        }
         try? FileManager.default.removeItem(at: destURL)
 
         let tid = bridgeRef.sftpBeginTransfer()
-        activeSftpTransferId = tid
-        sftpTransferLabel = "下载 \(fileName)"
-        sftpTransferFraction = 0
-        sftpTransferBytesText = ""
+        sftpTransfer.activeTransferId = tid
+        sftpTransfer.label = "下载 \(safeLeaf)"
+        sftpTransfer.fraction = 0
+        sftpTransfer.bytesText = ""
         let pollTask = pollSftpProgress(transferId: tid)
 
         let resp: SftpSimpleResponse = await Task.detached(priority: .userInitiated) {
@@ -1105,10 +1158,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         }.value
 
         pollTask.cancel()
-        activeSftpTransferId = nil
-        sftpTransferLabel = ""
-        sftpTransferFraction = 0
-        sftpTransferBytesText = ""
+        sftpTransfer.reset()
         return resp.ok ? (destURL, nil) : (nil, resp.error)
     }
 
@@ -1116,23 +1166,47 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         guard let tabId = activeTabId else {
             return SftpSimpleResponse(ok: false, error: "无活跃 SSH 会话")
         }
+        guard sftpTransfer.activeTransferId == nil else {
+            return SftpSimpleResponse(ok: false, error: "当前已有 SFTP 传输正在进行")
+        }
         let bridgeRef = bridge
         let fileName = localURL.lastPathComponent
         let remotePath = remoteDir.hasSuffix("/")
             ? (remoteDir + fileName)
             : (remoteDir + "/" + fileName)
 
+        // Acquire security-scoped bookmark synchronously before detaching off main actor.
+        let scoped = localURL.startAccessingSecurityScopedResource()
         let tid = bridgeRef.sftpBeginTransfer()
-        activeSftpTransferId = tid
-        sftpTransferLabel = "上传 \(fileName)"
-        sftpTransferFraction = 0
-        sftpTransferBytesText = ""
+        sftpTransfer.activeTransferId = tid
+        sftpTransfer.label = "上传 \(fileName)"
+        sftpTransfer.fraction = 0
+        sftpTransfer.bytesText = ""
         let pollTask = pollSftpProgress(transferId: tid)
 
         let resp: SftpSimpleResponse = await Task.detached(priority: .userInitiated) {
-            let scoped = localURL.startAccessingSecurityScopedResource()
             defer { if scoped { localURL.stopAccessingSecurityScopedResource() } }
-            let json = bridgeRef.sftpUploadTracked(tid, local: localURL.path, toRemote: remotePath, forTab: tabId)
+            var coordError: NSError?
+            var uploadPath = localURL.path
+            var tempCopy: URL? = nil
+            NSFileCoordinator().coordinate(readingItemAt: localURL, options: .withoutChanges, error: &coordError) { readableURL in
+                let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("CrossDeskSFTPUpload", isDirectory: true)
+                try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+                let staged = tmpDir.appendingPathComponent("\(UUID().uuidString)_\(fileName)")
+                if (try? FileManager.default.copyItem(at: readableURL, to: staged)) != nil {
+                    uploadPath = staged.path
+                    tempCopy = staged
+                } else {
+                    uploadPath = readableURL.path
+                }
+            }
+            defer {
+                if let tempCopy { try? FileManager.default.removeItem(at: tempCopy) }
+            }
+            if let coordError, tempCopy == nil {
+                return SftpSimpleResponse(ok: false, error: "读取云端/本地文件失败：\(coordError.localizedDescription)")
+            }
+            let json = bridgeRef.sftpUploadTracked(tid, local: uploadPath, toRemote: remotePath, forTab: tabId)
             if let data = json.data(using: .utf8),
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
@@ -1141,10 +1215,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         }.value
 
         pollTask.cancel()
-        activeSftpTransferId = nil
-        sftpTransferLabel = ""
-        sftpTransferFraction = 0
-        sftpTransferBytesText = ""
+        sftpTransfer.reset()
         return resp
     }
 
@@ -1218,27 +1289,53 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         }
     }
 
-    nonisolated func sshBridge(_ bridge: Any, sendP2pFrame frameData: Data) {
+    nonisolated func sshBridge(_ bridge: Any, sendP2pFrame frameData: Data, forDevice deviceId: String) {
+        let deliver: @MainActor () -> Void = { [weak self] in
+            guard let self, let session = self.remoteSession, session.isConnected else { return }
+            if !deviceId.isEmpty && !session.currentRemoteID.isEmpty && session.currentRemoteID != deviceId {
+                return
+            }
+            session.sendTerminalFrame(frameData)
+        }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { deliver() }
+        } else {
+            Task { @MainActor in deliver() }
+        }
+    }
+
+    nonisolated func sshBridge(_ bridge: Any, sendP2pOobSignal signalCode: Int32, termNum: UInt16, forDevice deviceId: String) {
+        let deliver: @MainActor () -> Void = { [weak self] in
+            guard let self, let session = self.remoteSession, session.isConnected else { return }
+            if !deviceId.isEmpty && !session.currentRemoteID.isEmpty && session.currentRemoteID != deviceId {
+                return
+            }
+            session.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
+        }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { deliver() }
+        } else {
+            Task { @MainActor in deliver() }
+        }
+    }
+
+    nonisolated func sshBridge(_ bridge: Any, p2pListDidUpdateForDevice deviceId: String) {
         if Thread.isMainThread {
             MainActor.assumeIsolated {
-                self.remoteSession?.sendTerminalFrame(frameData)
+                self.refreshP2pSessions(fromHostListResp: true)
             }
         } else {
             Task { @MainActor in
-                self.remoteSession?.sendTerminalFrame(frameData)
+                self.refreshP2pSessions(fromHostListResp: true)
             }
         }
     }
 
+    nonisolated func sshBridge(_ bridge: Any, sendP2pFrame frameData: Data) {
+        sshBridge(bridge, sendP2pFrame: frameData, forDevice: "")
+    }
+
     nonisolated func sshBridge(_ bridge: Any, sendP2pOobSignal signalCode: Int32, termNum: UInt16) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                self.remoteSession?.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
-            }
-        } else {
-            Task { @MainActor in
-                self.remoteSession?.sendTerminalOobSignal(termNum: termNum, signalCode: signalCode)
-            }
-        }
+        sshBridge(bridge, sendP2pOobSignal: signalCode, termNum: termNum, forDevice: "")
     }
 }

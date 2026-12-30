@@ -44,7 +44,6 @@ struct DesktopSnippet {
 };
 
 struct TerminalUiPrefs {
-  bool canvas_light = false;
   int font_size_px = 14;
   int window_width = 1080;
   int window_height = 700;
@@ -82,6 +81,9 @@ class DesktopSshStore {
   void SaveSecret(const std::string& host_id, const std::string& kind,
                   const std::string& value) const;
 
+  std::vector<DesktopSshHost> ResolveJumpChain(const DesktopSshHost& record) const;
+  bool WouldCreateJumpCycle(const std::string& host_id, const std::string& candidate_jump_id) const;
+
   ssh_term::SshConnectConfig BuildConnectConfig(
       const DesktopSshHost& record,
       const std::optional<std::string>& password_override = std::nullopt,
@@ -100,7 +102,6 @@ class DesktopSshStore {
 
  private:
   std::string SecretKey(const std::string& host_id, const std::string& kind) const;
-  std::vector<DesktopSshHost> ResolveJumpChain(const DesktopSshHost& record) const;
 
   std::filesystem::path file_path_;
   std::vector<DesktopSshHost> hosts_;

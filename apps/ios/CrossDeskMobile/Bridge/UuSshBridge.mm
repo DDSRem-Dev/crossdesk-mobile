@@ -1,6 +1,54 @@
 #import "UuSshBridge.h"
 #include "ssh_terminal/c_api.h"
 
+#include <cstring>
+#include <memory>
+#include <mutex>
+
+namespace {
+
+struct BridgeCallbackState {
+  std::mutex mutex;
+  bool alive = true;
+  __weak UuSshBridge *owner = nil;
+};
+
+NSString *DecodeLossyUTF8(const char *raw, size_t len) {
+  if (!raw || len == 0) return @"";
+  NSString *str = [[NSString alloc] initWithBytes:raw length:len encoding:NSUTF8StringEncoding];
+  if (str) return str;
+  // Lossy decode fallback so malformed bytes from remote shells never turn into nil / empty.
+  NSString *converted = nil;
+  NSData *data = [NSData dataWithBytesNoCopy:const_cast<char *>(raw) length:len freeWhenDone:NO];
+  [NSString stringEncodingForData:data
+                  encodingOptions:@{
+                    NSStringEncodingDetectionSuggestedEncodingsKey: @[@(NSUTF8StringEncoding)],
+                    NSStringEncodingDetectionAllowLossyKey: @YES,
+                  }
+                  convertedString:&converted
+              usedLossyConversion:NULL];
+  if (converted) return converted;
+  NSString *latin1 =
+      [[NSString alloc] initWithBytes:raw length:len encoding:NSISOLatin1StringEncoding];
+  return latin1 ?: @"";
+}
+
+NSString *DecodeLossyCString(const char *raw) {
+  if (!raw || raw[0] == '\0') return @"";
+  return DecodeLossyUTF8(raw, std::strlen(raw));
+}
+
+UuSshBridge *LockOwner(void *user) {
+  if (!user) return nil;
+  auto *sp = static_cast<std::shared_ptr<BridgeCallbackState> *>(user);
+  if (!sp || !(*sp)) return nil;
+  std::lock_guard<std::mutex> lock((*sp)->mutex);
+  if (!(*sp)->alive) return nil;
+  return (*sp)->owner;
+}
+
+}  // namespace
+
 @interface UuTermGridSnapshot ()
 @property(nonatomic, readwrite) NSInteger cols;
 @property(nonatomic, readwrite) NSInteger rows;
@@ -22,13 +70,13 @@
 
 static NSString *ConsumeCString(char *raw) {
   if (!raw) return @"";
-  NSString *str = [NSString stringWithUTF8String:raw] ?: @"";
+  NSString *str = DecodeLossyCString(raw);
   cd_term_free_string(raw);
   return str;
 }
 
 static void OnGridDirty(void *user, int32_t tabId) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge) return;
   __weak UuSshBridge *weakSelf = bridge;
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -40,9 +88,10 @@ static void OnGridDirty(void *user, int32_t tabId) {
 }
 
 static void OnTabUpdated(void *user, const char *tabJson) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge || !tabJson) return;
-  NSString *jsonCopy = [NSString stringWithUTF8String:tabJson] ?: @"{}";
+  NSString *jsonCopy = DecodeLossyCString(tabJson);
+  if (jsonCopy.length == 0) jsonCopy = @"{}";
   __weak UuSshBridge *weakSelf = bridge;
   dispatch_async(dispatch_get_main_queue(), ^{
     UuSshBridge *strongSelf = weakSelf;
@@ -53,9 +102,9 @@ static void OnTabUpdated(void *user, const char *tabJson) {
 }
 
 static void OnClipboard(void *user, int32_t tabId, const char *utf8) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge || !utf8) return;
-  NSString *text = [NSString stringWithUTF8String:utf8] ?: @"";
+  NSString *text = DecodeLossyCString(utf8);
   __weak UuSshBridge *weakSelf = bridge;
   dispatch_async(dispatch_get_main_queue(), ^{
     UuSshBridge *strongSelf = weakSelf;
@@ -66,7 +115,7 @@ static void OnClipboard(void *user, int32_t tabId, const char *utf8) {
 }
 
 static void OnBell(void *user, int32_t tabId) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge) return;
   __weak UuSshBridge *weakSelf = bridge;
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -77,43 +126,86 @@ static void OnBell(void *user, int32_t tabId) {
   });
 }
 
-static void OnSendP2pFrame(void *user, const char *data, size_t len) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+static void OnSendP2pFrameForDevice(void *user, const char *deviceId, const char *data, size_t len) {
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge || !data || len == 0) return;
   NSData *payload = [NSData dataWithBytes:data length:len];
-  if ([bridge.delegate respondsToSelector:@selector(sshBridge:sendP2pFrame:)]) {
-    [bridge.delegate sshBridge:bridge sendP2pFrame:payload];
+  NSString *dev = DecodeLossyCString(deviceId);
+  id<UuSshBridgeDelegate> delegate = bridge.delegate;
+  if ([delegate respondsToSelector:@selector(sshBridge:sendP2pFrame:forDevice:)]) {
+    [delegate sshBridge:bridge sendP2pFrame:payload forDevice:dev];
+  } else if ([delegate respondsToSelector:@selector(sshBridge:sendP2pFrame:)]) {
+    [delegate sshBridge:bridge sendP2pFrame:payload];
   }
 }
 
-static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
-  UuSshBridge *bridge = (__bridge UuSshBridge *)user;
+static void OnSendP2pSignalForDevice(void *user, const char *deviceId,
+                                     uint16_t termNum, int32_t sigCode) {
+  UuSshBridge *bridge = LockOwner(user);
   if (!bridge) return;
-  if ([bridge.delegate respondsToSelector:@selector(sshBridge:sendP2pOobSignal:termNum:)]) {
-    [bridge.delegate sshBridge:bridge sendP2pOobSignal:sigCode termNum:termNum];
+  NSString *dev = DecodeLossyCString(deviceId);
+  id<UuSshBridgeDelegate> delegate = bridge.delegate;
+  if ([delegate respondsToSelector:@selector(sshBridge:sendP2pOobSignal:termNum:forDevice:)]) {
+    [delegate sshBridge:bridge sendP2pOobSignal:sigCode termNum:termNum forDevice:dev];
+  } else if ([delegate respondsToSelector:@selector(sshBridge:sendP2pOobSignal:termNum:)]) {
+    [delegate sshBridge:bridge sendP2pOobSignal:sigCode termNum:termNum];
   }
+}
+
+static void OnP2pListUpdated(void *user, const char *deviceId) {
+  UuSshBridge *bridge = LockOwner(user);
+  if (!bridge) return;
+  NSString *dev = DecodeLossyCString(deviceId);
+  __weak UuSshBridge *weakSelf = bridge;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UuSshBridge *strongSelf = weakSelf;
+    if (strongSelf &&
+        [strongSelf.delegate respondsToSelector:@selector(sshBridge:p2pListDidUpdateForDevice:)]) {
+      [strongSelf.delegate sshBridge:strongSelf p2pListDidUpdateForDevice:dev];
+    }
+  });
 }
 
 @implementation UuSshBridge {
   CdTermHandle *_handle;
+  std::shared_ptr<BridgeCallbackState> *_cbCtx;
 }
 
 - (instancetype)init {
   self = [super init];
   if (self) {
+    auto state = std::make_shared<BridgeCallbackState>();
+    state->owner = self;
+    _cbCtx = new std::shared_ptr<BridgeCallbackState>(std::move(state));
     _handle = cd_term_create();
-    cd_term_set_callbacks(_handle, (__bridge void *)self,
+    cd_term_set_callbacks(_handle, _cbCtx,
                           OnGridDirty, OnTabUpdated, OnClipboard, OnBell,
-                          OnSendP2pFrame, OnSendP2pSignal);
+                          NULL, NULL);
+    cd_term_set_p2p_device_callbacks(_handle, _cbCtx,
+                                     OnSendP2pFrameForDevice,
+                                     OnSendP2pSignalForDevice,
+                                     OnP2pListUpdated);
   }
   return self;
 }
 
 - (void)dealloc {
+  if (_cbCtx && *_cbCtx) {
+    std::lock_guard<std::mutex> lock((*_cbCtx)->mutex);
+    (*_cbCtx)->alive = false;
+    (*_cbCtx)->owner = nil;
+  }
   if (_handle) {
     cd_term_set_callbacks(_handle, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+    cd_term_set_p2p_device_callbacks(_handle, NULL, NULL, NULL, NULL);
+    // cd_term_destroy joins all background SSH workers before returning,
+    // guaranteeing no callback can dereference _cbCtx afterwards.
     cd_term_destroy(_handle);
     _handle = NULL;
+  }
+  if (_cbCtx) {
+    delete _cbCtx;
+    _cbCtx = nullptr;
   }
 }
 
@@ -139,8 +231,25 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
                           cols:(int32_t)cols
                           rows:(int32_t)rows
                     persistent:(BOOL)persistent {
-  return cd_term_open_p2p(_handle, title.UTF8String, shell.UTF8String, cwd.UTF8String,
-                          cols, rows, persistent ? 1 : 0);
+  return [self openP2pTabForDevice:@""
+                             title:title
+                             shell:shell
+                               cwd:cwd
+                              cols:cols
+                              rows:rows
+                        persistent:persistent];
+}
+
+- (int32_t)openP2pTabForDevice:(NSString *)deviceId
+                         title:(NSString *)title
+                         shell:(NSString *)shell
+                           cwd:(NSString *)cwd
+                          cols:(int32_t)cols
+                          rows:(int32_t)rows
+                    persistent:(BOOL)persistent {
+  return cd_term_open_p2p_for_device(_handle, deviceId.UTF8String, title.UTF8String,
+                                     shell.UTF8String, cwd.UTF8String,
+                                     cols, rows, persistent ? 1 : 0);
 }
 
 - (int32_t)attachP2pTabWithRemoteId:(NSString *)remoteTermId
@@ -149,25 +258,66 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
                         knownOffset:(uint64_t)knownOffset
                                cols:(int32_t)cols
                                rows:(int32_t)rows {
-  return cd_term_attach_p2p(_handle, remoteTermId.UTF8String, termNum, title.UTF8String,
-                            knownOffset, cols, rows);
+  return [self attachP2pTabForDevice:@""
+                            remoteId:remoteTermId
+                             termNum:termNum
+                               title:title
+                         knownOffset:knownOffset
+                                cols:cols
+                                rows:rows];
+}
+
+- (int32_t)attachP2pTabForDevice:(NSString *)deviceId
+                        remoteId:(NSString *)remoteTermId
+                         termNum:(uint16_t)termNum
+                           title:(NSString *)title
+                     knownOffset:(uint64_t)knownOffset
+                            cols:(int32_t)cols
+                            rows:(int32_t)rows {
+  return cd_term_attach_p2p_for_device(_handle, deviceId.UTF8String, remoteTermId.UTF8String,
+                                       termNum, title.UTF8String, knownOffset, cols, rows);
 }
 
 - (void)requestP2pSessionList {
-  cd_term_request_p2p_list(_handle);
+  [self requestP2pSessionListForDevice:@""];
+}
+
+- (void)requestP2pSessionListForDevice:(NSString *)deviceId {
+  cd_term_request_p2p_list_for_device(_handle, deviceId.UTF8String);
 }
 
 - (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum {
-  cd_term_terminate_p2p_session(_handle, remoteTermNum);
+  [self terminateRemoteP2pSession:remoteTermNum forDevice:@""];
+}
+
+- (void)terminateRemoteP2pSession:(uint16_t)remoteTermNum forDevice:(NSString *)deviceId {
+  cd_term_terminate_p2p_session_for_device(_handle, deviceId.UTF8String, remoteTermNum);
 }
 
 - (void)handleInboundP2pFrame:(NSData *)frameData {
+  [self handleInboundP2pFrame:frameData forDevice:@""];
+}
+
+- (void)handleInboundP2pFrame:(NSData *)frameData forDevice:(NSString *)deviceId {
   if (frameData.length == 0) return;
-  cd_term_handle_p2p_frame(_handle, static_cast<const char *>(frameData.bytes), frameData.length);
+  cd_term_handle_p2p_frame_for_device(_handle, deviceId.UTF8String,
+                                      static_cast<const char *>(frameData.bytes), frameData.length);
+}
+
+- (void)markP2pDisconnectedForDevice:(NSString *)deviceId reason:(NSString *)reason {
+  cd_term_mark_p2p_disconnected(_handle, deviceId.UTF8String, reason.UTF8String);
 }
 
 - (NSString *)p2pSessionsJSON {
-  return ConsumeCString(cd_term_copy_p2p_sessions_json(_handle));
+  return [self p2pSessionsJSONForDevice:@""];
+}
+
+- (NSString *)p2pSessionsJSONForDevice:(NSString *)deviceId {
+  return ConsumeCString(cd_term_copy_p2p_sessions_json_for_device(_handle, deviceId.UTF8String));
+}
+
+- (void)probeSshAlive {
+  cd_term_probe_ssh_alive(_handle);
 }
 
 - (void)closeTab:(int32_t)tabId terminateRemote:(BOOL)terminateRemote {
@@ -218,6 +368,13 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
   return cd_term_send_mouse_event(_handle, tabId, row, col, button, pressed ? 1 : 0, mods) != 0;
 }
 
+- (BOOL)sendMouseMoveForTab:(int32_t)tabId
+                        row:(int32_t)row
+                        col:(int32_t)col
+                       mods:(uint32_t)mods {
+  return cd_term_send_mouse_move(_handle, tabId, row, col, mods) != 0;
+}
+
 - (BOOL)sendFocus:(BOOL)focused forTab:(int32_t)tabId {
   return cd_term_send_focus(_handle, tabId, focused ? 1 : 0) != 0;
 }
@@ -230,29 +387,42 @@ static void OnSendP2pSignal(void *user, uint16_t termNum, int32_t sigCode) {
                                        scrollOffset:(int32_t)scrollOffset
                                          lightTheme:(BOOL)lightTheme {
   CdTermGridHeader hdr{};
-  const int32_t needed = cd_term_copy_packed_grid_ex(_handle, tabId, scrollOffset,
-                                                     lightTheme ? 1 : 0, &hdr, NULL, 0);
-  if (needed <= 0) return nil;
-  NSMutableData *buf = [NSMutableData dataWithLength:static_cast<NSUInteger>(needed) * sizeof(CdTermPackedCell)];
-  const int32_t written = cd_term_copy_packed_grid_ex(
-      _handle, tabId, scrollOffset, lightTheme ? 1 : 0, &hdr,
-      static_cast<CdTermPackedCell *>(buf.mutableBytes), needed);
-  if (written <= 0) return nil;
-  UuTermGridSnapshot *snap = [[UuTermGridSnapshot alloc] init];
-  snap.cols = hdr.cols;
-  snap.rows = hdr.rows;
-  snap.cursorRow = hdr.cursor_row;
-  snap.cursorCol = hdr.cursor_col;
-  snap.cursorVisible = hdr.cursor_visible != 0;
-  snap.cursorShape = hdr.cursor_shape;
-  snap.altScreen = hdr.alt_screen != 0;
-  snap.bracketedPaste = hdr.bracketed_paste != 0;
-  snap.scrollbackLines = hdr.scrollback_lines;
-  snap.scrollOffset = hdr.scroll_offset;
-  snap.mouseMode = hdr.mouse_mode;
-  snap.revision = hdr.revision;
-  snap.cellsData = buf;
-  return snap;
+  int32_t cap = cd_term_copy_packed_grid_ex(_handle, tabId, scrollOffset,
+                                            lightTheme ? 1 : 0, &hdr, NULL, 0);
+  if (cap <= 0) return nil;
+  // Retry up to 3 times if a concurrent resize changed grid dimensions between
+  // the size query and the cell copy so hdr.cols * hdr.rows ALWAYS matches cellsData.
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    NSMutableData *buf =
+        [NSMutableData dataWithLength:static_cast<NSUInteger>(cap) * sizeof(CdTermPackedCell)];
+    CdTermGridHeader snapHdr{};
+    const int32_t written = cd_term_copy_packed_grid_ex(
+        _handle, tabId, scrollOffset, lightTheme ? 1 : 0, &snapHdr,
+        static_cast<CdTermPackedCell *>(buf.mutableBytes), cap);
+    if (written <= 0) return nil;
+    const int32_t expected = snapHdr.cols * snapHdr.rows;
+    if (expected > 0 && written == expected) {
+      buf.length = static_cast<NSUInteger>(expected) * sizeof(CdTermPackedCell);
+      UuTermGridSnapshot *snap = [[UuTermGridSnapshot alloc] init];
+      snap.cols = snapHdr.cols;
+      snap.rows = snapHdr.rows;
+      snap.cursorRow = snapHdr.cursor_row;
+      snap.cursorCol = snapHdr.cursor_col;
+      snap.cursorVisible = snapHdr.cursor_visible != 0;
+      snap.cursorShape = snapHdr.cursor_shape;
+      snap.altScreen = snapHdr.alt_screen != 0;
+      snap.bracketedPaste = snapHdr.bracketed_paste != 0;
+      snap.scrollbackLines = snapHdr.scrollback_lines;
+      snap.scrollOffset = snapHdr.scroll_offset;
+      snap.mouseMode = snapHdr.mouse_mode;
+      snap.revision = snapHdr.revision;
+      snap.cellsData = buf;
+      return snap;
+    }
+    if (expected <= 0) return nil;
+    cap = expected;
+  }
+  return nil;
 }
 
 - (NSString *)extractTextForTab:(int32_t)tabId

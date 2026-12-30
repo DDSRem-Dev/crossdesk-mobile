@@ -17,7 +17,7 @@ struct UuFileTransferModalView: View {
     let onClose: () -> Void
 
     private struct RemoteEntry: Identifiable {
-        var id: String { path.isEmpty ? name : path }
+        let id: String
         let name: String
         let path: String
         let kind: String // "drive", "dir", "file"
@@ -853,7 +853,7 @@ struct UuFileTransferModalView: View {
                 let winSep = currentRemotePath.contains("\\")
                     || (currentRemotePath.count >= 2 && currentRemotePath[currentRemotePath.index(after: currentRemotePath.startIndex)] == ":")
                 let sep = winSep ? "\\" : "/"
-                remoteEntries = rawEntries.map { item in
+                remoteEntries = rawEntries.enumerated().map { idx, item in
                     let name = item["name"] as? String ?? ""
                     var fullPath = item["path"] as? String ?? ""
                     if fullPath.isEmpty && !name.isEmpty {
@@ -865,6 +865,10 @@ struct UuFileTransferModalView: View {
                             fullPath = currentRemotePath + sep + name
                         }
                     }
+                    let wireId = (item["id"] as? String)
+                        ?? (item["id"] as? NSNumber)?.stringValue
+                        ?? ""
+                    let entryId = !wireId.isEmpty ? wireId : (!fullPath.isEmpty ? "\(fullPath)#\(idx)" : "\(name)#\(idx)")
                     let rawKind = (item["kind"] as? String ?? "").lowercased()
                     let isDir = (item["directory"] as? Bool ?? false)
                         || (item["is_dir"] as? Bool ?? false)
@@ -874,6 +878,7 @@ struct UuFileTransferModalView: View {
                     let sizeVal = (item["size"] as? NSNumber)?.int64Value
                         ?? (item["sizeBytes"] as? NSNumber)?.int64Value ?? -1
                     return RemoteEntry(
+                        id: entryId,
                         name: name,
                         path: fullPath,
                         kind: resolvedKind,
@@ -943,6 +948,20 @@ private struct UuPhotoVideoPickerSheet: UIViewControllerRepresentable {
             let stageDir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("UuPickedMedia", isDirectory: true)
             try? FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
+            // Purge stale staged media files older than 30 minutes so temporary storage does not grow unbounded.
+            if let existing = try? FileManager.default.contentsOfDirectory(
+                at: stageDir,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: .skipsHiddenFiles
+            ) {
+                let cutoff = Date().addingTimeInterval(-1800)
+                for url in existing {
+                    if let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                       mtime < cutoff {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                }
+            }
 
             for (index, provider) in providers.enumerated() {
                 group.enter()

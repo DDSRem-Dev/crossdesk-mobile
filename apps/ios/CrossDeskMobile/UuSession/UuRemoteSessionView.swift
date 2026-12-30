@@ -164,9 +164,11 @@ struct UuRemoteSessionView: View {
                     }
 
                     // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
+                    // Offset below NetworkStatusHUD on portrait so narrow screens never collide.
                     let bannerCutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 16)
+                    let hudTopOffset: CGFloat = (prefs.showNetworkHud && !isLandscape) ? 34 : 0
                     topStatusBanners
-                        .padding(.top, max(6, bannerCutout.top - 2))
+                        .padding(.top, max(6, bannerCutout.top - 2) + hudTopOffset)
                         .padding(.leading, bannerCutout.leading)
                         .padding(.trailing, bannerCutout.trailing)
                         .frame(width: containerSize.width, alignment: .top)

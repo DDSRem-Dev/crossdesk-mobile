@@ -44,7 +44,7 @@ function setup_platform_settings()
         add_defines("NOMINMAX")
         add_links("Shell32", "dwmapi", "User32", "kernel32",
             "gdi32", "winmm", "setupapi", "version",
-            "Imm32", "iphlpapi", "d3d11", "dxgi")
+            "Imm32", "iphlpapi", "d3d11", "dxgi", "dwrite")
         add_cxflags("/WX")
         set_runtimes("MT")
     elseif is_os("linux") then
@@ -59,7 +59,7 @@ function setup_platform_settings()
         add_requires("libyuv")
         add_syslinks("pthread", "dl")
         add_links("asound", "X11", "Xext", "Xrender", "Xft", "Xtst", "Xi",
-            "Xrandr", "Xfixes", "Xcursor")
+            "Xrandr", "Xfixes", "Xcursor", "freetype", "fontconfig")
         add_existing_include_dirs({
             "/usr/include/freetype2",
             "/usr/local/include/freetype2"
@@ -108,7 +108,7 @@ function setup_platform_settings()
         add_cxflags("-Wno-unused-variable")
     elseif is_os("macosx") then
         add_cxflags("-Wno-unused-variable")
-        add_frameworks("Cocoa", "CoreGraphics", "ColorSync", "Metal", "QuartzCore", "IOKit",
+        add_frameworks("Cocoa", "CoreGraphics", "CoreText", "ColorSync", "Metal", "QuartzCore", "IOKit",
             "IOSurface",
             "ScreenCaptureKit", "AVFoundation", "CoreMedia", "CoreVideo",
             "CoreAudio", "AudioToolbox")

@@ -14,6 +14,8 @@ final class AppUpdateChecker: ObservableObject {
     @Published private(set) var availableVersion = ""
     @Published private(set) var releaseURL: URL?
     @Published private(set) var requiredOSVersion = ""
+    @Published private(set) var packageSizeBytes: Int64 = 0
+    @Published private(set) var packageSha256 = ""
     var appStoreURL: URL? { releaseURL }
     var updateAvailable: Bool { !availableVersion.isEmpty && releaseURL != nil }
     let currentVersion: String
@@ -100,6 +102,8 @@ final class AppUpdateChecker: ObservableObject {
                 } else if newer {
                     self.availableVersion = release.displayVersion
                     self.releaseURL = release.releaseURL
+                    self.packageSizeBytes = release.sizeBytes
+                    self.packageSha256 = release.sha256
                     self.status = .available
                 } else {
                     self.status = .upToDate
@@ -113,6 +117,8 @@ final class AppUpdateChecker: ObservableObject {
         availableVersion = ""
         releaseURL = nil
         requiredOSVersion = ""
+        packageSizeBytes = 0
+        packageSha256 = ""
     }
 
     struct RepoRelease: Equatable {
@@ -121,6 +127,8 @@ final class AppUpdateChecker: ObservableObject {
         let build: Int
         let minimumOsVersion: String
         let releaseURL: URL
+        let sizeBytes: Int64
+        let sha256: String
     }
 
     private struct ManifestPayload: Decodable {
@@ -137,6 +145,8 @@ final class AppUpdateChecker: ObservableObject {
         let build: Int?
         let minimum_os_version: String?
         let release_url: String?
+        let size: Int64?
+        let sha256: String?
     }
 
     enum LookupResult: Equatable {
@@ -179,7 +189,9 @@ final class AppUpdateChecker: ObservableObject {
             versionName: versionName,
             build: ios.build ?? 0,
             minimumOsVersion: minimumOsVersion,
-            releaseURL: url
+            releaseURL: url,
+            sizeBytes: max(0, ios.size ?? 0),
+            sha256: (ios.sha256 ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         ))
     }
 

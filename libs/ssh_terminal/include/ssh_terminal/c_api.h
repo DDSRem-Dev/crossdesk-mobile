@@ -42,6 +42,11 @@ typedef void (*CdTermClipboardCb)(void* user, int32_t tab_id, const char* utf8_t
 typedef void (*CdTermBellCb)(void* user, int32_t tab_id);
 typedef void (*CdTermSendP2pFrameCb)(void* user, const char* data, size_t len);
 typedef void (*CdTermSendP2pSignalCb)(void* user, uint16_t term_num, int32_t signal_code);
+typedef void (*CdTermSendP2pFrameForDeviceCb)(void* user, const char* device_id,
+                                              const char* data, size_t len);
+typedef void (*CdTermSendP2pSignalForDeviceCb)(void* user, const char* device_id,
+                                               uint16_t term_num, int32_t signal_code);
+typedef void (*CdTermP2pListUpdatedCb)(void* user, const char* device_id);
 
 CdTermHandle* cd_term_create(void);
 void cd_term_destroy(CdTermHandle* h);
@@ -54,6 +59,11 @@ void cd_term_set_callbacks(CdTermHandle* h, void* user,
                            CdTermSendP2pFrameCb on_send_p2p_frame,
                            CdTermSendP2pSignalCb on_send_p2p_signal);
 
+void cd_term_set_p2p_device_callbacks(CdTermHandle* h, void* user,
+                                      CdTermSendP2pFrameForDeviceCb on_send_p2p_frame_for_device,
+                                      CdTermSendP2pSignalForDeviceCb on_send_p2p_signal_for_device,
+                                      CdTermP2pListUpdatedCb on_p2p_list_updated);
+
 // JSON config for SSH tab (host, port, username, authKind, password, privateKeyPem, passphrase,
 // expectedFingerprint, acceptFingerprint, startupCommand, cols, rows, jumpHops[], portForwards[]).
 int32_t cd_term_open_ssh_json(CdTermHandle* h, const char* title, const char* config_json);
@@ -64,12 +74,27 @@ int cd_term_cancel_auth_challenge(CdTermHandle* h, int32_t tab_id);
 // Track B: Zero-SSH P2P terminal
 int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
                          const char* cwd, int32_t cols, int32_t rows, int persistent);
+int32_t cd_term_open_p2p_for_device(CdTermHandle* h, const char* device_id,
+                                    const char* title, const char* shell,
+                                    const char* cwd, int32_t cols, int32_t rows, int persistent);
 int32_t cd_term_attach_p2p(CdTermHandle* h, const char* remote_term_id, uint16_t remote_term_num,
                            const char* title, uint64_t known_offset, int32_t cols, int32_t rows);
+int32_t cd_term_attach_p2p_for_device(CdTermHandle* h, const char* device_id,
+                                      const char* remote_term_id, uint16_t remote_term_num,
+                                      const char* title, uint64_t known_offset,
+                                      int32_t cols, int32_t rows);
 void cd_term_request_p2p_list(CdTermHandle* h);
+void cd_term_request_p2p_list_for_device(CdTermHandle* h, const char* device_id);
 void cd_term_terminate_p2p_session(CdTermHandle* h, uint16_t remote_term_num);
+void cd_term_terminate_p2p_session_for_device(CdTermHandle* h, const char* device_id,
+                                              uint16_t remote_term_num);
 void cd_term_handle_p2p_frame(CdTermHandle* h, const char* data, size_t len);
+void cd_term_handle_p2p_frame_for_device(CdTermHandle* h, const char* device_id,
+                                         const char* data, size_t len);
+void cd_term_mark_p2p_disconnected(CdTermHandle* h, const char* device_id, const char* reason);
 char* cd_term_copy_p2p_sessions_json(CdTermHandle* h);
+char* cd_term_copy_p2p_sessions_json_for_device(CdTermHandle* h, const char* device_id);
+void cd_term_probe_ssh_alive(CdTermHandle* h);
 
 void cd_term_close_tab(CdTermHandle* h, int32_t tab_id, int terminate_remote);
 char* cd_term_copy_tabs_json(CdTermHandle* h);
@@ -84,6 +109,8 @@ void cd_term_resize(CdTermHandle* h, int32_t tab_id, int32_t cols, int32_t rows)
 void cd_term_clear(CdTermHandle* h, int32_t tab_id);
 int cd_term_send_mouse_event(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
                              int32_t button, int pressed, uint32_t mods);
+int cd_term_send_mouse_move(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
+                            uint32_t mods);
 int cd_term_send_focus(CdTermHandle* h, int32_t tab_id, int focused);
 
 // High-speed packed grid copy: writes header + (rows*cols) CdTermPackedCell into caller buffer.

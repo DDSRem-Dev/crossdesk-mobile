@@ -90,11 +90,12 @@ final class AppUpdateInstaller {
     }
 
     void stop() {
-        cancelDownload();
+        // Keep an active APK update download alive when backgrounding briefly; close() cancels on destroy.
         if (installSession != -1 && !confirmationOpened) finishInstall(Status.IDLE, true);
     }
 
     void close() {
+        cancelDownload();
         stop();
         if (result != null) result.cancel();
     }
@@ -135,9 +136,10 @@ final class AppUpdateInstaller {
         }
         installSession = session;
         int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        // Bind the result to this activity, including the system confirmation intent.
+        // Android 14+ (API 34+) requires an explicit Intent when using FLAG_MUTABLE!
         try (PackageInstaller.Session staged = installer.openSession(session)) {
-            result = activity.createPendingResult(INSTALL_RESULT, new Intent(), flags | PendingIntent.FLAG_CANCEL_CURRENT);
+            Intent callbackIntent = new Intent(activity, MainActivity.class);
+            result = activity.createPendingResult(INSTALL_RESULT, callbackIntent, flags | PendingIntent.FLAG_CANCEL_CURRENT);
             if (result == null) throw new IOException("No install result callback");
             staged.commit(result.getIntentSender());
             setStatus(Status.INSTALLING);

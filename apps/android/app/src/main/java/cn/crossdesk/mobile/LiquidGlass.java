@@ -387,7 +387,8 @@ final class LiquidGlass {
         private final RectF rect = new RectF();
         private Shader baseGradient;
         private Shader blob0, blob1, blob2, topGlow, borderShader;
-        private Object agslShader; // RuntimeShader on API 33+
+        private Object agslShader; // Cached RuntimeShader on API 33+ (compiled once, uniforms updated on resize!)
+        private boolean agslAttempted = false;
 
         AuroraDrawable(AuroraPreset preset, float cornerRadiusPx, boolean topLitBorder, boolean lightMode) {
             this.preset = preset;
@@ -412,45 +413,50 @@ final class LiquidGlass {
 
             if (Build.VERSION.SDK_INT >= 33) {
                 try {
-                    String sksl = lightMode
-                            ? "uniform float2 resolution;" +
-                              "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
-                              "half4 main(float2 fragCoord) {" +
-                              "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                              "  half3 base = mix(half3(0.969, 0.984, 1.000), half3(0.902, 0.941, 0.976), half(uv.y));" +
-                              "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
-                              "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
-                              "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
-                              "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
-                              "  half3 col = mix(base, c0.rgb, half(exp(-d0 * d0 * 2.6) * 0.19));" +
-                              "  col = mix(col, c1.rgb, half(exp(-d1 * d1 * 3.0) * 0.16));" +
-                              "  col = mix(col, c2.rgb, half(exp(-d2 * d2 * 3.1) * 0.12));" +
-                              "  col = mix(col, glow.rgb, half(exp(-dg * dg * 3.8) * 0.12));" +
-                              "  return half4(col, 1.0);" +
-                              "}"
-                            : "uniform float2 resolution;" +
-                              "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
-                              "half4 main(float2 fragCoord) {" +
-                              "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                              "  half3 base = mix(half3(0.027, 0.051, 0.090), half3(0.035, 0.067, 0.118), half(uv.y));" +
-                              "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
-                              "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
-                              "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
-                              "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
-                              "  float a0 = exp(-d0 * d0 * 2.7) * 0.28;" +
-                              "  float a1 = exp(-d1 * d1 * 3.1) * 0.21;" +
-                              "  float a2 = exp(-d2 * d2 * 3.1) * 0.19;" +
-                              "  float ag = exp(-dg * dg * 4.0) * 0.18;" +
-                              "  half3 col = base + c0.rgb * half(a0) + c1.rgb * half(a1) + c2.rgb * half(a2) + glow.rgb * half(ag);" +
-                              "  return half4(col, 1.0);" +
-                              "}";
-                    RuntimeShader rs = new RuntimeShader(sksl);
-                    rs.setFloatUniform("resolution", w, h);
-                    setColorUniform(rs, "c0", preset.stop0);
-                    setColorUniform(rs, "c1", preset.stop1);
-                    setColorUniform(rs, "c2", preset.stop2);
-                    setColorUniform(rs, "glow", preset.radialAccent);
-                    agslShader = rs;
+                    if (!agslAttempted) {
+                        agslAttempted = true;
+                        String sksl = lightMode
+                                ? "uniform float2 resolution;" +
+                                  "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
+                                  "half4 main(float2 fragCoord) {" +
+                                  "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                                  "  half3 base = mix(half3(0.969, 0.984, 1.000), half3(0.902, 0.941, 0.976), half(uv.y));" +
+                                  "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
+                                  "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
+                                  "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
+                                  "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
+                                  "  half3 col = mix(base, c0.rgb, half(exp(-d0 * d0 * 2.6) * 0.19));" +
+                                  "  col = mix(col, c1.rgb, half(exp(-d1 * d1 * 3.0) * 0.16));" +
+                                  "  col = mix(col, c2.rgb, half(exp(-d2 * d2 * 3.1) * 0.12));" +
+                                  "  col = mix(col, glow.rgb, half(exp(-dg * dg * 3.8) * 0.12));" +
+                                  "  return half4(col, 1.0);" +
+                                  "}"
+                                : "uniform float2 resolution;" +
+                                  "uniform half4 c0; uniform half4 c1; uniform half4 c2; uniform half4 glow;" +
+                                  "half4 main(float2 fragCoord) {" +
+                                  "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                                  "  half3 base = mix(half3(0.027, 0.051, 0.090), half3(0.035, 0.067, 0.118), half(uv.y));" +
+                                  "  float d0 = length((uv - float2(0.14, 0.06)) * float2(1.05, 1.30));" +
+                                  "  float d1 = length((uv - float2(0.88, 0.16)) * float2(1.05, 1.40));" +
+                                  "  float d2 = length((uv - float2(0.48, 0.92)) * float2(0.92, 1.50));" +
+                                  "  float dg = length((uv - float2(0.50, -0.02)) * float2(1.10, 1.75));" +
+                                  "  float a0 = exp(-d0 * d0 * 2.7) * 0.28;" +
+                                  "  float a1 = exp(-d1 * d1 * 3.1) * 0.21;" +
+                                  "  float a2 = exp(-d2 * d2 * 3.1) * 0.19;" +
+                                  "  float ag = exp(-dg * dg * 4.0) * 0.18;" +
+                                  "  half3 col = base + c0.rgb * half(a0) + c1.rgb * half(a1) + c2.rgb * half(a2) + glow.rgb * half(ag);" +
+                                  "  return half4(col, 1.0);" +
+                                  "}";
+                        RuntimeShader rs = new RuntimeShader(sksl);
+                        setColorUniform(rs, "c0", preset.stop0);
+                        setColorUniform(rs, "c1", preset.stop1);
+                        setColorUniform(rs, "c2", preset.stop2);
+                        setColorUniform(rs, "glow", preset.radialAccent);
+                        agslShader = rs;
+                    }
+                    if (agslShader instanceof RuntimeShader) {
+                        ((RuntimeShader) agslShader).setFloatUniform("resolution", w, h);
+                    }
                 } catch (Throwable ignored) {
                     agslShader = null;
                 }
@@ -573,7 +579,8 @@ final class LiquidGlass {
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private Shader featherShader, tintShader, specularShader, borderShader;
-        private Object agslGlassShader; // API 33+ Fresnel & diagonal specular optical Liquid Glass shader
+        private Object agslGlassShader; // Cached API 33+ Fresnel & diagonal specular optical Liquid Glass shader
+        private boolean agslGlassAttempted = false;
 
         GlassShellDrawable(float radiusPx, float strokePx,
                            float startOpacity, float floorOpacity,
@@ -600,53 +607,58 @@ final class LiquidGlass {
             float h = Math.max(1f, b.height());
             float r = Math.min(radiusPx, Math.min(w, h) * 0.5f);
 
-            // API 33+: procedural AGSL Fresnel rim + curved specular lens catchlight + chromatic glacier sheen
-            agslGlassShader = null;
+            // API 33+: compile AGSL shader ONCE per drawable, only update resolution/radius uniforms on resize!
             if (Build.VERSION.SDK_INT >= 33) {
                 try {
-                    String sksl =
-                            "uniform float2 resolution;" +
-                            "uniform float radius;" +
-                            "uniform float startA; uniform float floorA;" +
-                            "uniform float lightMode;" +
-                            "uniform half4 tintCol; uniform float tintA;" +
-                            "float sdRoundBox(float2 p, float2 b, float r) {" +
-                            "  float2 q = abs(p) - b + float2(r);" +
-                            "  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;" +
-                            "}" +
-                            "half4 main(float2 fragCoord) {" +
-                            "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
-                            "  float2 center = resolution * 0.5;" +
-                            "  float d = sdRoundBox(fragCoord - center, center, radius);" +
-                            "  float edgeDist = max(0.0, -d);" +
-                            "  float rimBand = max(3.0, min(resolution.x, resolution.y) * 0.14);" +
-                            "  float fresnel = pow(clamp(1.0 - edgeDist / rimBand, 0.0, 1.0), 2.4);" +
-                            "  float topLight = clamp(1.15 - (uv.x * 0.55 + uv.y * 0.95), 0.0, 1.0);" +
-                            "  float diagSheen = exp(-pow((uv.x * 0.42 + uv.y * 0.90) - 0.12, 2.0) * 14.0);" +
-                            "  float s = uv.y * uv.y * (3.0 - 2.0 * uv.y);" +
-                            "  float alpha = mix(startA, floorA, s);" +
-                            "  half3 base = lightMode > 0.5 ? half3(0.976, 0.992, 1.000) : half3(0.031, 0.067, 0.122);" +
-                            "  half3 specCol = lightMode > 0.5 ? half3(1.000, 1.000, 1.000) : half3(0.840, 0.955, 1.000);" +
-                            "  float glowD = length((uv - float2(0.22, 0.0)) * float2(1.0, 1.35));" +
-                            "  float tintMix = exp(-glowD * glowD * 2.6) * tintA;" +
-                            "  half3 col = mix(base, tintCol.rgb, half(tintMix));" +
-                            "  float sheenAmt = (lightMode > 0.5 ? 0.42 : 0.13) * diagSheen;" +
-                            "  float rimAmt = (lightMode > 0.5 ? 0.52 : 0.24) * fresnel * (0.35 + 0.65 * topLight);" +
-                            "  col = mix(col, specCol, half(clamp(sheenAmt + rimAmt, 0.0, 0.72)));" +
-                            "  float outA = clamp(alpha + rimAmt * 0.22, 0.0, 0.98);" +
-                            "  return half4(col * half(outA), half(outA));" +
-                            "}";
-                    RuntimeShader rs = new RuntimeShader(sksl);
-                    rs.setFloatUniform("resolution", w, h);
-                    rs.setFloatUniform("radius", r);
-                    rs.setFloatUniform("startA", startOpacity);
-                    rs.setFloatUniform("floorA", floorOpacity);
-                    rs.setFloatUniform("lightMode", lightMode ? 1f : 0f);
-                    int tc = tintColor != 0 ? tintColor : ACCENT_BLUE;
-                    rs.setFloatUniform("tintCol",
-                            Color.red(tc) / 255f, Color.green(tc) / 255f, Color.blue(tc) / 255f, 1f);
-                    rs.setFloatUniform("tintA", lightMode ? tintAlpha * 0.60f : tintAlpha * 1.15f);
-                    agslGlassShader = rs;
+                    if (!agslGlassAttempted) {
+                        agslGlassAttempted = true;
+                        String sksl =
+                                "uniform float2 resolution;" +
+                                "uniform float radius;" +
+                                "uniform float startA; uniform float floorA;" +
+                                "uniform float lightMode;" +
+                                "uniform half4 tintCol; uniform float tintA;" +
+                                "float sdRoundBox(float2 p, float2 b, float r) {" +
+                                "  float2 q = abs(p) - b + float2(r);" +
+                                "  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;" +
+                                "}" +
+                                "half4 main(float2 fragCoord) {" +
+                                "  float2 uv = fragCoord / max(resolution, float2(1.0));" +
+                                "  float2 center = resolution * 0.5;" +
+                                "  float d = sdRoundBox(fragCoord - center, center, radius);" +
+                                "  float edgeDist = max(0.0, -d);" +
+                                "  float rimBand = max(3.0, min(resolution.x, resolution.y) * 0.14);" +
+                                "  float fresnel = pow(clamp(1.0 - edgeDist / rimBand, 0.0, 1.0), 2.4);" +
+                                "  float topLight = clamp(1.15 - (uv.x * 0.55 + uv.y * 0.95), 0.0, 1.0);" +
+                                "  float diagSheen = exp(-pow((uv.x * 0.42 + uv.y * 0.90) - 0.12, 2.0) * 14.0);" +
+                                "  float s = uv.y * uv.y * (3.0 - 2.0 * uv.y);" +
+                                "  float alpha = mix(startA, floorA, s);" +
+                                "  half3 base = lightMode > 0.5 ? half3(0.976, 0.992, 1.000) : half3(0.031, 0.067, 0.122);" +
+                                "  half3 specCol = lightMode > 0.5 ? half3(1.000, 1.000, 1.000) : half3(0.840, 0.955, 1.000);" +
+                                "  float glowD = length((uv - float2(0.22, 0.0)) * float2(1.0, 1.35));" +
+                                "  float tintMix = exp(-glowD * glowD * 2.6) * tintA;" +
+                                "  half3 col = mix(base, tintCol.rgb, half(tintMix));" +
+                                "  float sheenAmt = (lightMode > 0.5 ? 0.42 : 0.13) * diagSheen;" +
+                                "  float rimAmt = (lightMode > 0.5 ? 0.52 : 0.24) * fresnel * (0.35 + 0.65 * topLight);" +
+                                "  col = mix(col, specCol, half(clamp(sheenAmt + rimAmt, 0.0, 0.72)));" +
+                                "  float outA = clamp(alpha + rimAmt * 0.22, 0.0, 0.98);" +
+                                "  return half4(col * half(outA), half(outA));" +
+                                "}";
+                        RuntimeShader rs = new RuntimeShader(sksl);
+                        rs.setFloatUniform("startA", startOpacity);
+                        rs.setFloatUniform("floorA", floorOpacity);
+                        rs.setFloatUniform("lightMode", lightMode ? 1f : 0f);
+                        int tc = tintColor != 0 ? tintColor : ACCENT_BLUE;
+                        rs.setFloatUniform("tintCol",
+                                Color.red(tc) / 255f, Color.green(tc) / 255f, Color.blue(tc) / 255f, 1f);
+                        rs.setFloatUniform("tintA", lightMode ? tintAlpha * 0.60f : tintAlpha * 1.15f);
+                        agslGlassShader = rs;
+                    }
+                    if (agslGlassShader instanceof RuntimeShader) {
+                        RuntimeShader rs = (RuntimeShader) agslGlassShader;
+                        rs.setFloatUniform("resolution", w, h);
+                        rs.setFloatUniform("radius", r);
+                    }
                 } catch (Throwable ignored) {
                     agslGlassShader = null;
                 }
@@ -1177,6 +1189,19 @@ final class LiquidGlass {
         }
     }
 
+    /** ScrollView capped at 56% viewport height so GlassDialog footer buttons never clip in landscape/IME. */
+    private static final class MaxHeightScrollView extends ScrollView {
+        MaxHeightScrollView(Context ctx) { super(ctx); }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxH = Math.max(dp(getContext(), 140),
+                    Math.round(getResources().getDisplayMetrics().heightPixels * 0.56f));
+            int capped = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec, capped);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Unified Floating Aurora Modal Dialog
     // -------------------------------------------------------------------------
@@ -1194,6 +1219,7 @@ final class LiquidGlass {
         private Runnable positiveAction, negativeAction, neutralAction;
         private boolean positiveAutoDismiss = true;
         private boolean cancelable = true;
+        private boolean secure = false;
         private Dialog.OnDismissListener dismissListener;
 
         interface ItemClickListener {
@@ -1232,6 +1258,7 @@ final class LiquidGlass {
             this.neutralLabel = label; this.neutralAction = action; return this;
         }
         GlassDialog setCancelable(boolean c) { this.cancelable = c; return this; }
+        GlassDialog setSecure(boolean s) { this.secure = s; return this; }
         GlassDialog setOnDismissListener(Dialog.OnDismissListener l) { this.dismissListener = l; return this; }
 
         Dialog show() {
@@ -1316,7 +1343,7 @@ final class LiquidGlass {
                     });
                     listCard.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
-                ScrollView sv = new ScrollView(ctx);
+                ScrollView sv = new MaxHeightScrollView(ctx);
                 sv.addView(listCard, new ScrollView.LayoutParams(-1, -2));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.topMargin = dp(ctx, 14);
@@ -1324,9 +1351,18 @@ final class LiquidGlass {
             }
 
             if (customView != null) {
+                ScrollView wrap = new MaxHeightScrollView(ctx);
+                wrap.setFillViewport(false);
+                if (customView instanceof ScrollView && ((ScrollView) customView).getChildCount() == 1) {
+                    View inner = ((ScrollView) customView).getChildAt(0);
+                    ((ScrollView) customView).removeViewAt(0);
+                    wrap.addView(inner, new ScrollView.LayoutParams(-1, -2));
+                } else {
+                    wrap.addView(customView, new ScrollView.LayoutParams(-1, -2));
+                }
                 LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
                 vp.topMargin = dp(ctx, 14);
-                shell.addView(customView, vp);
+                shell.addView(wrap, vp);
             }
 
             boolean hasButtons = positiveLabel != null || negativeLabel != null || neutralLabel != null;
@@ -1382,6 +1418,7 @@ final class LiquidGlass {
             dialog.setContentView(shell);
             Window w = dialog.getWindow();
             if (w != null) {
+                if (secure) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 w.setBackgroundDrawableResource(android.R.color.transparent);
                 w.setDimAmount(lightTheme ? 0.30f : 0.52f);
                 if (Build.VERSION.SDK_INT >= 31) {

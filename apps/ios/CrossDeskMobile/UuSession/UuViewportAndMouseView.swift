@@ -481,7 +481,8 @@ struct UuVirtualMousePanelView: View {
                     } label: {
                         UuIconView(name: "uu_ic_chevron_down", size: 15, tint: UuColors.textSecondaryDark)
                             .rotationEffect(.degrees(collapsed ? 180 : 0))
-                            .frame(width: 22, height: 22)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
                     }
                     Button {
                         releaseAllButtons()
@@ -489,7 +490,8 @@ struct UuVirtualMousePanelView: View {
                         controller.onVirtualMouseHidden()
                     } label: {
                         UuIconView(name: "uu_ic_close", size: 14, tint: UuColors.textSecondaryDark)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
                     }
                 }
                 .padding(.horizontal, 8)
@@ -615,7 +617,7 @@ struct UuVirtualMousePanelView: View {
     private func holdableMouseButton(title: String, slot: Int, ledgerCode: Int) -> some View {
         Text(title)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(heldButtons[slot] ? LGColors.onPrimaryGlassButton : .white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)

@@ -340,6 +340,7 @@ private func platformAccentColor(for platform: RemoteHostPlatform) -> Color {
 private struct MainHomeShellView: View {
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
+    @ObservedObject private var terminalController = UuTerminalController.shared
     let navigate: (HomeDestination) -> Void
 
     @AppStorage("crossdesk.mobile.home_device_view_cards") private var deviceViewCards = false
@@ -402,7 +403,8 @@ private struct MainHomeShellView: View {
                             }
                         )
                         ZStack(alignment: .bottomTrailing) {
-                            activeTabBody(isWide: true, windowWidth: proxy.size.width - 216, bottomInset: 20)
+                            let tabletInset: CGFloat = terminalController.tabs.isEmpty ? 20 : 68
+                            activeTabBody(isWide: true, windowWidth: proxy.size.width - 216, bottomInset: tabletInset)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             ReturnToTerminalFloatingPill()
                                 .padding(.bottom, 18)
@@ -410,7 +412,8 @@ private struct MainHomeShellView: View {
                     }
                 } else {
                     ZStack(alignment: .bottom) {
-                        activeTabBody(isWide: false, windowWidth: proxy.size.width, bottomInset: 92)
+                        let phoneInset: CGFloat = terminalController.tabs.isEmpty ? 92 : 140
+                        activeTabBody(isWide: false, windowWidth: proxy.size.width, bottomInset: phoneInset)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         VStack(spacing: 10) {
@@ -427,13 +430,9 @@ private struct MainHomeShellView: View {
                 }
             }
 
-            if session.isConnecting {
+            if session.isEstablishingConnection {
                 connectionProgressOverlay
             }
-        }
-        .background {
-            KeyboardDismissTapView { }
-                .allowsHitTesting(false)
         }
         .sheet(isPresented: $passwordPromptVisible) {
             PasswordPromptView(remoteID: promptRemoteID,
@@ -984,6 +983,7 @@ private struct DevicesTabView: View {
 
     @FocusState private var searchFocused: Bool
     @State private var confirmDeleteSshHost: SshHostRecord? = nil
+    @State private var confirmDeleteDevice: RecentConnection? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     private var recentGroups: [String] {
@@ -1308,7 +1308,7 @@ private struct DevicesTabView: View {
                                 editGroups: { editGroups(connection) },
                                 editPassword: { editPassword(connection, $0) },
                                 openDeviceSettings: { openDeviceSettings(connection) },
-                                delete: { deleteDevice(connection) }
+                                delete: { confirmDeleteDevice = connection }
                             )
                         }
                         ForEach(sshHosts) { host in
@@ -1343,14 +1343,14 @@ private struct DevicesTabView: View {
                             editGroups: { editGroups(connection) },
                             editPassword: { editPassword(connection, $0) },
                             openDeviceSettings: { openDeviceSettings(connection) },
-                            delete: { deleteDevice(connection) }
+                            delete: { confirmDeleteDevice = connection }
                         )
                         .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
-                                deleteDevice(connection)
+                                confirmDeleteDevice = connection
                             } label: {
                                 Label(NSLocalizedString("删除", comment: ""), systemImage: "trash")
                             }
@@ -1411,6 +1411,25 @@ private struct DevicesTabView: View {
         } message: {
             if let h = confirmDeleteSshHost {
                 Text("将同时移除「\(h.displayName)」在 Keychain 中保存的认证凭据。")
+            }
+        }
+        .alert(
+            NSLocalizedString("确认删除此设备记录？", comment: ""),
+            isPresented: Binding(
+                get: { confirmDeleteDevice != nil },
+                set: { if !$0 { confirmDeleteDevice = nil } }
+            )
+        ) {
+            Button(NSLocalizedString("取消", comment: ""), role: .cancel) { confirmDeleteDevice = nil }
+            Button(NSLocalizedString("删除", comment: ""), role: .destructive) {
+                if let device = confirmDeleteDevice {
+                    deleteDevice(device)
+                }
+                confirmDeleteDevice = nil
+            }
+        } message: {
+            if let device = confirmDeleteDevice {
+                Text(String(format: NSLocalizedString("将从最近连接列表移除「%1$@」，并清除其本地保存密码。", comment: ""), device.displayName))
             }
         }
     }
@@ -1630,7 +1649,14 @@ private struct CompactDeviceRow: View {
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .padding(.vertical, 10)
-        .lgInsetSurface(cornerRadius: LGRadius.lg)
+        .background(
+            RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+                .fill(MobileTheme.opaqueSurface)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+                .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
+        }
         .contextMenu { menuActions }
     }
 
@@ -1758,7 +1784,14 @@ private struct CompactSshHostRow: View {
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .padding(.vertical, 10)
-        .lgInsetSurface(cornerRadius: LGRadius.lg)
+        .background(
+            RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+                .fill(MobileTheme.opaqueSurface)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous)
+                .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
+        }
         .contextMenu { menuActions }
     }
 
@@ -1833,8 +1866,8 @@ private struct SshHostCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minWidth: 28, minHeight: 20)
-                .background(LGCapsuleGlassBackground(feather: .dock))
-                .environment(\.colorScheme, .dark)
+                .background(Color.black.opacity(0.55), in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
                 .overlay {
@@ -2691,127 +2724,126 @@ private struct RecentConnectionCard: View {
         let statusAccent = isLAN ? LGColors.blue : (online ? LGColors.emerald : LGColors.inkTertiary)
         let statusLabel = isLAN ? "IP" : (online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: ""))
 
-        Button(action: connect) {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    if let thumbnail {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                            .saturation(isAvailable ? 1.0 : 0.22)
-                            .brightness(isAvailable ? 0.0 : -0.08)
-                            .opacity(isAvailable ? 1.0 : 0.62)
-                            .overlay {
-                                if !isAvailable {
-                                    Color(red: 0.04, green: 0.07, blue: 0.12).opacity(0.32)
-                                }
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .saturation(isAvailable ? 1.0 : 0.22)
+                        .brightness(isAvailable ? 0.0 : -0.08)
+                        .opacity(isAvailable ? 1.0 : 0.62)
+                        .overlay {
+                            if !isAvailable {
+                                Color(red: 0.04, green: 0.07, blue: 0.12).opacity(0.32)
                             }
-                    } else {
-                        LinearGradient(
-                            colors: isAvailable ? platformColors : [
-                                Color(red: 0.12, green: 0.17, blue: 0.24),
-                                Color(red: 0.08, green: 0.11, blue: 0.16)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        VStack(spacing: 4) {
-                            Image(systemName: platformSymbol(for: connection.platform))
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(.white.opacity(isAvailable ? 0.92 : 0.48))
-                            Text(connection.platform.displayName)
-                                .font(.caption.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .foregroundStyle(.white.opacity(isAvailable ? 0.85 : 0.45))
                         }
-                        .padding(8)
-                        .accessibilityLabel(String(format: NSLocalizedString("被控端平台：%1$@", comment: ""), String(describing: connection.platform.displayName)))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .clipped()
-                .overlay(alignment: .topLeading) {
-                    // Floating translucent glass presence pill over top-left of preview
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(isAvailable ? statusAccent : Color.white.opacity(0.45))
-                            .frame(width: 5.5, height: 5.5)
-                        Text(statusLabel)
-                            .font(LGFonts.micro(10))
-                            .tracking(0.3)
-                            .foregroundStyle(.white.opacity(isAvailable ? 0.96 : 0.72))
-                    }
-                    .padding(.horizontal, 7)
-                    .frame(height: 20)
-                    .background(Color.black.opacity(0.48), in: Capsule(style: .continuous))
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                } else {
+                    LinearGradient(
+                        colors: isAvailable ? platformColors : [
+                            Color(red: 0.12, green: 0.17, blue: 0.24),
+                            Color(red: 0.08, green: 0.11, blue: 0.16)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    VStack(spacing: 4) {
+                        Image(systemName: platformSymbol(for: connection.platform))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white.opacity(isAvailable ? 0.92 : 0.48))
+                        Text(connection.platform.displayName)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(.white.opacity(isAvailable ? 0.85 : 0.45))
                     }
                     .padding(8)
+                    .accessibilityLabel(String(format: NSLocalizedString("被控端平台：%1$@", comment: ""), String(describing: connection.platform.displayName)))
                 }
+            }
+            .frame(maxWidth: .infinity)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipped()
+            .overlay(alignment: .topLeading) {
+                // Floating translucent glass presence pill over top-left of preview
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(isAvailable ? statusAccent : Color.white.opacity(0.45))
+                        .frame(width: 5.5, height: 5.5)
+                    Text(statusLabel)
+                        .font(LGFonts.micro(10))
+                        .tracking(0.3)
+                        .foregroundStyle(.white.opacity(isAvailable ? 0.96 : 0.72))
+                }
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(Color.black.opacity(0.48), in: Capsule(style: .continuous))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                }
+                .padding(8)
+            }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Text(connection.displayName)
-                            .font(LGFonts.headline(12.5))
-                            .tracking(-0.1)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        if connection.favorite {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 9))
-                                .foregroundStyle(LGColors.amber)
-                        }
-                        Spacer(minLength: 2)
-                        if connection.remembersPassword {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(LGColors.blue)
-                                .accessibilityLabel(NSLocalizedString("已保存密码", comment: ""))
-                        }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(connection.displayName)
+                        .font(LGFonts.headline(12.5))
+                        .tracking(-0.1)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if connection.favorite {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(LGColors.amber)
                     }
-                    HStack(spacing: 4) {
-                        Text(connection.remoteID.contains(":") ? connection.remoteID : formatGroupedID(connection.remoteID))
-                            .font(LGFonts.mono(10.5))
-                            .monospacedDigit()
+                    Spacer(minLength: 2)
+                    if connection.remembersPassword {
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(LGColors.blue)
+                            .accessibilityLabel(NSLocalizedString("已保存密码", comment: ""))
+                    }
+                }
+                HStack(spacing: 4) {
+                    Text(connection.remoteID.contains(":") ? connection.remoteID : formatGroupedID(connection.remoteID))
+                        .font(LGFonts.mono(10.5))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                    if !connection.groups.isEmpty {
+                        Text("· " + connection.groups.joined(separator: " / "))
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.80)
-                        if !connection.groups.isEmpty {
-                            Text("· " + connection.groups.joined(separator: " / "))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 2)
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            openTerminal()
-                        } label: {
-                            Text(">_")
-                                .font(LGFonts.mono(10.5, bold: true))
-                                .foregroundStyle(hasSshFallback ? LGColors.cyan : LGColors.emerald)
-                                .padding(.horizontal, 7)
-                                .frame(minWidth: 30, minHeight: 24)
-                                .background(
-                                    (hasSshFallback ? LGColors.cyan : LGColors.emerald).opacity(0.16),
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                )
-                                .contentShape(Rectangle().inset(by: -6))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("打开主机终端", comment: ""))
                     }
+                    Spacer(minLength: 2)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        openTerminal()
+                    } label: {
+                        Text(">_")
+                            .font(LGFonts.mono(10.5, bold: true))
+                            .foregroundStyle(hasSshFallback ? LGColors.cyan : LGColors.emerald)
+                            .padding(.horizontal, 7)
+                            .frame(minWidth: 30, minHeight: 24)
+                            .background(
+                                (hasSshFallback ? LGColors.cyan : LGColors.emerald).opacity(0.16),
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .contentShape(Rectangle().inset(by: -6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(NSLocalizedString("打开主机终端", comment: ""))
                 }
-                .padding(10)
             }
-            .lgInsetSurface(cornerRadius: LGRadius.lg)
-            .clipShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
+            .padding(10)
         }
-        .buttonStyle(LGTactileScaleButtonStyle(scale: 0.985))
+        .lgInsetSurface(cornerRadius: LGRadius.lg)
+        .clipShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: LGRadius.lg, style: .continuous))
+        .onTapGesture(perform: connect)
         .contextMenu { actions }
         .overlay(alignment: .topTrailing) {
             Image(systemName: "ellipsis")
@@ -2819,8 +2851,8 @@ private struct RecentConnectionCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minWidth: 28, minHeight: 20)
-                .background(LGCapsuleGlassBackground(feather: .dock))
-                .environment(\.colorScheme, .dark)
+                .background(Color.black.opacity(0.55), in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
                 .overlay {

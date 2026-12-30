@@ -20,6 +20,7 @@ struct UuTerminalSessionView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var focusTrigger = 0
     @State private var resignTrigger = 0
     @State private var keyboardVisible = false
@@ -29,6 +30,7 @@ struct UuTerminalSessionView: View {
     @State private var dismissedOverlayTabIds: Set<Int32> = []
     @State private var authAnswers: [String] = []
     @State private var lastAuthChallengeKey: String = ""
+    @FocusState private var focusedAuthPrompt: Int?
 
     private var isLight: Bool { colorScheme == .light }
     private var canvasBgColor: Color {
@@ -53,6 +55,12 @@ struct UuTerminalSessionView: View {
             }
             .onAppear(perform: handleAppear)
             .onDisappear(perform: handleDisappear)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if !keyboardVisible { keyboardVisible = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                if keyboardVisible { keyboardVisible = false }
+            }
             .sheet(item: $activeSheet, onDismiss: handleSheetDismiss) { sheet in
                 sheetContent(for: sheet)
             }
@@ -97,46 +105,68 @@ struct UuTerminalSessionView: View {
 
     @ViewBuilder
     private var mainContent: some View {
-        ZStack {
-            canvasBgColor
-                .ignoresSafeArea()
+        GeometryReader { safeProxy in
+            let safeInsets = safeProxy.safeAreaInsets
+            let cutout = LGCutoutInsets.resolve(
+                safeInsets: safeInsets,
+                containerSize: CGSize(
+                    width: safeProxy.size.width + safeInsets.leading + safeInsets.trailing,
+                    height: safeProxy.size.height + safeInsets.top + safeInsets.bottom
+                ),
+                baseHorizontal: 10
+            )
+            let edgeLead = cutout.isLandscape ? cutout.leading : 10
+            let edgeTrail = cutout.isLandscape ? cutout.trailing : 10
+            let stageLead = cutout.isLandscape ? (cutout.cutoutOnRight ? 0 : safeInsets.leading) : 0
+            let stageTrail = cutout.isLandscape ? (cutout.cutoutOnRight ? safeInsets.trailing : 0) : 0
 
-            VStack(spacing: 0) {
-                topBar
+            ZStack {
+                canvasBgColor
+                    .ignoresSafeArea()
 
-                terminalStageView
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    topBar(leadingInset: edgeLead, trailingInset: edgeTrail)
 
-                UuTerminalExtraKeyBar(
-                    isLight: isLight,
-                    ctrlState: controller.ctrlState,
-                    altState: controller.altState,
-                    keyboardVisible: keyboardVisible,
-                    onSendSpecial: { controller.sendSpecialKey($0) },
-                    onSendText: { controller.sendText($0) },
-                    onSendCtrlC: { controller.sendCtrlC() },
-                    onTapCtrl: { controller.tapCtrl() },
-                    onTapAlt: { controller.tapAlt() },
-                    onPaste: { controller.pasteFromClipboard() },
-                    onOpenSnippets: {
-                        activeSheet = .snippets
-                    },
-                    onToggleKeyboard: {
-                        if keyboardVisible {
-                            resignTrigger += 1
-                        } else {
-                            focusTrigger += 1
+                    terminalStageView
+                        .padding(.leading, stageLead)
+                        .padding(.trailing, stageTrail)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    UuTerminalExtraKeyBar(
+                        isLight: isLight,
+                        ctrlState: controller.ctrlState,
+                        altState: controller.altState,
+                        keyboardVisible: keyboardVisible,
+                        leadingInset: max(6, edgeLead),
+                        trailingInset: max(6, edgeTrail),
+                        onSendSpecial: { controller.sendSpecialKey($0) },
+                        onSendText: { controller.sendText($0) },
+                        onSendCtrlC: { controller.sendCtrlC() },
+                        onTapCtrl: { controller.tapCtrl() },
+                        onTapAlt: { controller.tapAlt() },
+                        onPaste: { controller.pasteFromClipboard() },
+                        onOpenSnippets: {
+                            activeSheet = .snippets
+                        },
+                        onToggleKeyboard: {
+                            if keyboardVisible {
+                                resignTrigger += 1
+                            } else {
+                                focusTrigger += 1
+                            }
                         }
-                    }
-                )
-            }
+                    )
+                }
+                .ignoresSafeArea(edges: cutout.isLandscape ? [.leading, .trailing] : [])
 
-            if let tab = controller.activeTab, let prompt = tab.hostKeyPrompt, tab.isAwaitingHostKey {
-                tofuOverlay(tabId: tab.tabId, prompt: prompt)
-            }
+                if let tab = controller.activeTab, let prompt = tab.hostKeyPrompt, tab.isAwaitingHostKey {
+                    tofuOverlay(tabId: tab.tabId, prompt: prompt)
+                }
 
-            if let tab = controller.activeTab, let challenge = tab.authChallenge, tab.isAwaitingAuthChallenge {
-                authChallengeOverlay(tabId: tab.tabId, challenge: challenge)
+                if let tab = controller.activeTab, let challenge = tab.authChallenge, tab.isAwaitingAuthChallenge {
+                    authChallengeOverlay(tabId: tab.tabId, challenge: challenge)
+                        .id(lastAuthChallengeKey)
+                }
             }
         }
     }
@@ -151,11 +181,7 @@ struct UuTerminalSessionView: View {
                     fontSize: controller.fontSize,
                     focusTrigger: focusTrigger,
                     resignTrigger: resignTrigger,
-                    onFirstResponderChanged: { active in
-                        if keyboardVisible != active {
-                            keyboardVisible = active
-                        }
-                    }
+                    onFirstResponderChanged: { _ in }
                 )
 
                 if tab.isConnecting {
@@ -254,6 +280,14 @@ struct UuTerminalSessionView: View {
 
     private var topHudStack: some View {
         VStack(spacing: 6) {
+            SftpMiniTransferBanner(
+                sftpTransfer: controller.sftpTransfer,
+                isLight: isLight,
+                hiddenWhileSheetOpen: activeSheet == .sftp,
+                onOpenSheet: { activeSheet = .sftp },
+                onCancel: { controller.cancelActiveSftpTransfer() }
+            )
+
             if let hud = controller.fontSizeHudText {
                 Text("字号 \(hud)")
                     .font(LGFonts.mono(12, bold: true))
@@ -305,12 +339,23 @@ struct UuTerminalSessionView: View {
         }
         if newState == 1, let id = controller.activeTabId {
             dismissedOverlayTabIds.remove(id)
+            if activeSheet == nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    if controller.activeTab?.isConnected == true && activeSheet == nil {
+                        focusTrigger += 1
+                    }
+                }
+            }
         }
         if newState == 5, let tab = controller.activeTab, let ch = tab.authChallenge {
-            let key = "\(tab.tabId):\(ch.name):\(ch.prompts.count)"
+            let promptSig = ch.prompts.map(\.text).joined(separator: "|")
+            let key = "\(tab.tabId):\(ch.name):\(ch.instruction):\(promptSig)"
             if lastAuthChallengeKey != key {
                 lastAuthChallengeKey = key
                 authAnswers = Array(repeating: "", count: max(1, ch.prompts.count))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    focusedAuthPrompt = 0
+                }
             }
         }
     }
@@ -329,10 +374,7 @@ struct UuTerminalSessionView: View {
 
     private func handleDisappear() {
         UIApplication.shared.isIdleTimerDisabled = false
-        let desktopActive = (controller.remoteSession?.isConnected == true && controller.remoteSession?.terminalOnly == false)
-        if !desktopActive {
-            AppOrientation.endSession()
-        }
+        AppOrientation.endTerminalRotation()
         controller.scheduleHeadlessDisconnectIfIdle()
     }
 
@@ -428,17 +470,19 @@ struct UuTerminalSessionView: View {
 
     // MARK: - Top Tab & Tool Bar
 
-    private var topBar: some View {
-        HStack(spacing: 6) {
+    private func topBar(leadingInset: CGFloat, trailingInset: CGFloat) -> some View {
+        HStack(spacing: 4) {
             Button {
                 TerminalHaptics.light()
                 onDismiss()
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(barFgColor)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 34, height: 34)
                     .background((isLight ? Color.black : Color.white).opacity(0.08), in: Circle())
+                    .frame(width: 44, height: 40)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("返回")
@@ -455,17 +499,19 @@ struct UuTerminalSessionView: View {
                         activeSheet = .newHostPicker
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(LGColors.blue)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 32, height: 32)
                             .background(LGColors.blue.opacity(0.15), in: Circle())
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("新建终端标签")
                 }
             }
 
-            // Right Action Buttons
+            // Right Action Buttons (44pt minimum hit areas)
             if let tab = controller.activeTab {
                 if tab.isSsh {
                     topIconBtn(icon: "folder.fill", tint: LGColors.blue, label: "SFTP") {
@@ -492,15 +538,17 @@ struct UuTerminalSessionView: View {
                 activeSheet = .moreMenu
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16.5, weight: .semibold))
                     .foregroundStyle(barFgColor.opacity(0.85))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("终端更多设置")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.leading, max(6, leadingInset))
+        .padding(.trailing, max(6, trailingInset))
+        .padding(.vertical, 4)
         .background(barBgColor)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -567,8 +615,10 @@ struct UuTerminalSessionView: View {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 30, height: 30)
+                .frame(width: 34, height: 34)
                 .background((isLight ? Color.black : Color.white).opacity(0.08), in: Circle())
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -693,21 +743,39 @@ struct UuTerminalSessionView: View {
                     }
 
                     HStack(spacing: 10) {
-                        Button {
-                            controller.closeTab(tabId, terminateRemote: false)
-                        } label: {
-                            Text(prompt.isChanged ? "断开（推荐）" : "取消")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(LGSecondaryGlassButtonStyle(accent: prompt.isChanged ? LGColors.blue : nil))
+                        if prompt.isChanged {
+                            Button {
+                                controller.closeTab(tabId, terminateRemote: false)
+                            } label: {
+                                Text("断开（推荐）")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGPrimaryGlassButtonStyle())
 
-                        Button {
-                            controller.acceptHostKeyAndReconnect(tabId: tabId, prompt: prompt)
-                        } label: {
-                            Text(prompt.isChanged ? "接受风险并更新" : "信任并连接")
-                                .frame(maxWidth: .infinity)
+                            Button(role: .destructive) {
+                                controller.acceptHostKeyAndReconnect(tabId: tabId, prompt: prompt)
+                            } label: {
+                                Text("接受风险并更新")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle(accent: LGColors.coral))
+                        } else {
+                            Button {
+                                controller.closeTab(tabId, terminateRemote: false)
+                            } label: {
+                                Text("取消")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGSecondaryGlassButtonStyle())
+
+                            Button {
+                                controller.acceptHostKeyAndReconnect(tabId: tabId, prompt: prompt)
+                            } label: {
+                                Text("信任并连接")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(LGPrimaryGlassButtonStyle())
                         }
-                        .buttonStyle(LGPrimaryGlassButtonStyle())
                     }
                 }
                 .padding(20)
@@ -786,6 +854,18 @@ struct UuTerminalSessionView: View {
                                     SecureField("请输入口令 / 密码", text: binding)
                                 }
                             }
+                            .focused($focusedAuthPrompt, equals: idx)
+                            .submitLabel(idx == promptCount - 1 ? .done : .next)
+                            .onSubmit {
+                                if idx < promptCount - 1 {
+                                    focusedAuthPrompt = idx + 1
+                                } else {
+                                    let payload = (0..<promptCount).map { $0 < authAnswers.count ? authAnswers[$0] : "" }
+                                    controller.submitAuthChallenge(tabId: tabId, answers: payload)
+                                    authAnswers = []
+                                    lastAuthChallengeKey = ""
+                                }
+                            }
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .font(LGFonts.mono(14))
@@ -797,6 +877,11 @@ struct UuTerminalSessionView: View {
                                 RoundedRectangle(cornerRadius: 10)
                                     .strokeBorder(LGColors.cyan.opacity(0.45), lineWidth: 0.7)
                             )
+                        }
+                    }
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            focusedAuthPrompt = 0
                         }
                     }
 
@@ -856,11 +941,73 @@ private struct InAppSafariView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }
 
+// MARK: - Compact SFTP Mini Transfer Banner (shown on terminal stage when SFTP sheet is dismissed mid-transfer)
+
+private struct SftpMiniTransferBanner: View {
+    @ObservedObject var sftpTransfer: SftpTransferState
+    let isLight: Bool
+    let hiddenWhileSheetOpen: Bool
+    let onOpenSheet: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        if !hiddenWhileSheetOpen, sftpTransfer.activeTransferId != nil {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(LGColors.blue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sftpTransfer.label)
+                        .font(LGFonts.micro(11, bold: true))
+                        .foregroundStyle(isLight ? Color(red: 0.11, green: 0.16, blue: 0.25) : .white)
+                        .lineLimit(1)
+                    ProgressView(value: sftpTransfer.fraction)
+                        .tint(LGColors.blue)
+                        .frame(width: 120)
+                }
+                if !sftpTransfer.bytesText.isEmpty {
+                    Text(sftpTransfer.bytesText)
+                        .font(LGFonts.mono(10))
+                        .foregroundStyle(isLight ? Color(red: 0.25, green: 0.34, blue: 0.45) : Color.white.opacity(0.76))
+                }
+                Button {
+                    onCancel()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(LGColors.coral)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isLight
+                          ? Color(red: 0.96, green: 0.98, blue: 1.0).opacity(0.96)
+                          : Color(red: 0.08, green: 0.14, blue: 0.24).opacity(0.96))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(LGColors.blue.opacity(0.45), lineWidth: 0.7)
+            )
+            .shadow(color: Color.black.opacity(isLight ? 0.14 : 0.36), radius: 8, y: 3)
+            .onTapGesture { onOpenSheet() }
+        }
+    }
+}
+
 // MARK: - SFTP File Manager Sheet (Glacier Mist + Canonical Path + Live Progress/Cancel + Confirm Delete)
 
 private struct SftpBrowserSheet: View {
     @ObservedObject var controller: UuTerminalController
+    @ObservedObject private var sftpTransfer: SftpTransferState
     @Environment(\.dismiss) private var dismiss
+
+    init(controller: UuTerminalController) {
+        self.controller = controller
+        self._sftpTransfer = ObservedObject(wrappedValue: controller.sftpTransfer)
+    }
 
     @State private var currentPath = "~"
     @State private var entries: [SftpEntryModel] = []
@@ -920,15 +1067,15 @@ private struct SftpBrowserSheet: View {
                 .padding(.vertical, 10)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
 
-                // Live Tracked SFTP Progress Bar with Cancel
-                if controller.activeSftpTransferId != nil {
+                // Live Tracked SFTP Progress Bar with Cancel (isolated observable state!)
+                if sftpTransfer.activeTransferId != nil {
                     VStack(spacing: 6) {
                         HStack {
-                            Text(controller.sftpTransferLabel)
+                            Text(sftpTransfer.label)
                                 .font(LGFonts.micro(12, bold: true))
                                 .lineLimit(1)
                             Spacer()
-                            Text(controller.sftpTransferBytesText)
+                            Text(sftpTransfer.bytesText)
                                 .font(LGFonts.mono(11))
                                 .foregroundStyle(.secondary)
                             Button("取消", role: .destructive) {
@@ -936,7 +1083,7 @@ private struct SftpBrowserSheet: View {
                             }
                             .font(.caption.bold())
                         }
-                        ProgressView(value: controller.sftpTransferFraction)
+                        ProgressView(value: sftpTransfer.fraction)
                             .tint(LGColors.blue)
                     }
                     .padding(.horizontal, 14)
@@ -990,7 +1137,7 @@ private struct SftpBrowserSheet: View {
                             .onTapGesture {
                                 if entry.isDir {
                                     Task { await loadDir(entry.path) }
-                                } else if controller.activeSftpTransferId == nil {
+                                } else if sftpTransfer.activeTransferId == nil {
                                     Task { await downloadAndShare(entry) }
                                 }
                             }
@@ -999,6 +1146,7 @@ private struct SftpBrowserSheet: View {
                                     Button {
                                         Task { await downloadAndShare(entry) }
                                     } label: { Label("下载并分享", systemImage: "square.and.arrow.down") }
+                                    .disabled(sftpTransfer.activeTransferId != nil)
                                 }
                                 Button {
                                     renameTarget = entry
@@ -1008,11 +1156,14 @@ private struct SftpBrowserSheet: View {
                                     deleteTarget = entry
                                 } label: { Label("删除", systemImage: "trash") }
                             }
+                            .listRowBackground(MobileTheme.opaqueSurface)
                         }
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .searchable(text: $searchQuery, prompt: "筛选当前目录")
             .navigationTitle("SFTP 文件管理")
             .navigationBarTitleDisplayMode(.inline)
@@ -1023,7 +1174,7 @@ private struct SftpBrowserSheet: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { mkdirAlert = true } label: { Image(systemName: "folder.badge.plus") }
                     Button { uploadingPicker = true } label: { Image(systemName: "arrow.up.doc") }
-                        .disabled(controller.activeSftpTransferId != nil)
+                        .disabled(sftpTransfer.activeTransferId != nil)
                 }
             }
             .task { await loadDir(currentPath) }
@@ -1210,6 +1361,7 @@ private struct PortForwardsSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 Section("动态新增隧道") {
                     TextField("备注标签（可选）", text: $label)
@@ -1255,8 +1407,11 @@ private struct PortForwardsSheet: View {
                         }
                         .buttonStyle(.bordered)
                     }
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .navigationTitle("端口转发 (-L)")
             .navigationBarTitleDisplayMode(.inline)
             .task {
@@ -1347,6 +1502,7 @@ private struct SnippetsSheet: View {
                                 .buttonStyle(.bordered)
                         }
                     }
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
 
                 Section("点击即发送") {
@@ -1389,9 +1545,12 @@ private struct SnippetsSheet: View {
                                 .tint(LGColors.blue)
                             }
                         }
+                        .listRowBackground(MobileTheme.opaqueSurface)
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .searchable(text: $searchQuery, prompt: "搜索片段标题或命令")
             .navigationTitle("命令片段库")
             .navigationBarTitleDisplayMode(.inline)
@@ -1458,6 +1617,7 @@ private struct P2pSessionsSheet: View {
                             Label("清理未打开的后台会话 (\(detachedCount))", systemImage: "trash")
                         }
                     }
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
 
                 Section {
@@ -1476,7 +1636,10 @@ private struct P2pSessionsSheet: View {
                         Text("点击会话可重新接入；左滑可终止并移除远端后台 Shell。")
                     }
                 }
+                .listRowBackground(MobileTheme.opaqueSurface)
             }
+            .scrollContentBackground(.hidden)
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .navigationTitle("远端 P2P 持久化会话")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -1629,6 +1792,7 @@ private struct TerminalMoreSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MobileTheme.opaqueSurface)
 
                 Section("会话操作") {
                     Button {
@@ -1653,7 +1817,10 @@ private struct TerminalMoreSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MobileTheme.opaqueSurface)
             }
+            .scrollContentBackground(.hidden)
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .navigationTitle("终端选项")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1697,6 +1864,7 @@ private struct NewTerminalHostPickerSheet: View {
                             }
                         }
                     }
+                    .listRowBackground(MobileTheme.opaqueSurface)
                 }
 
                 Section("SSH 主机列表") {
@@ -1723,7 +1891,10 @@ private struct NewTerminalHostPickerSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MobileTheme.opaqueSurface)
             }
+            .scrollContentBackground(.hidden)
+            .background(LGAuroraBackground(preset: .substageIndigo))
             .navigationTitle("新建终端标签")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

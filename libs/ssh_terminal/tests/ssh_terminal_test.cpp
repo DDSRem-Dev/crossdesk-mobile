@@ -83,6 +83,22 @@ void TestWireAndProtocol() {
   Check(hdec.has_value() && hdec->ok && hdec->hydrate_mode == "vt_snapshot" &&
             hdec->summary.term_id == "term-9" && hdec->data == hack.data,
         "HydrateAck raw binary round-trip");
+
+  // P0 regression: 32-bit unsigned integer overflow in DecodeHydrateAck (meta_len = 0xFFFFFFFD)
+  {
+    std::string malicious("\xFF\xFF\xFF\xFD" "abcd", 8);
+    Check(!DecodeHydrateAck(malicious).has_value(),
+          "DecodeHydrateAck rejects 0xFFFFFFFD meta_len overflow");
+  }
+
+  // P0 regression: invalid UTF-8 bytes in OpenAck never throw from nlohmann::json::dump()
+  {
+    OpenAck bad_utf8;
+    bad_utf8.ok = false;
+    bad_utf8.error = std::string("bad \xFF\xFE utf8", 11);
+    const std::string encoded_bad = EncodeOpenAck(bad_utf8);
+    Check(!encoded_bad.empty(), "EncodeOpenAck handles invalid UTF-8 via replace without throwing");
+  }
 }
 
 void TestVtEngine() {
@@ -122,19 +138,38 @@ void TestVtEngine() {
   Check(last_cwd == "/home/rem/my proj" && vt.Cwd() == "/home/rem/my proj",
         "OSC 7 CWD decoded cleanly");
 
-  // Light vs Dark ANSI-16 contrast resolution & OnSbPopLine color preservation
+  // Light vs Dark ANSI-16 contrast resolution (including dark explicit bg in Light Mode)
   VtEngine color_vt(30, 5);
-  color_vt.Feed("\x1b[97mBRIGHT\x1b[0m plain\r\n");
+  color_vt.Feed("\x1b[97mBRIGHT\x1b[0m \x1b[97;44mTUI\x1b[0m\r\n");
   for (int i = 0; i < 8; ++i) color_vt.Feed("row-" + std::to_string(i) + "\r\n");
   const auto dark_s = color_vt.Snapshot(color_vt.ScrollbackCount(), false);
   const auto light_s = color_vt.Snapshot(color_vt.ScrollbackCount(), true);
   Check(dark_s.cells[0].fg_argb == 0xFFF8FAFCu, "Dark canvas keeps bright white ANSI-15");
-  Check(light_s.cells[0].fg_argb == 0xFF334155u, "Light canvas remaps ANSI-15 to high-contrast slate");
+  Check(light_s.cells[0].fg_argb == 0xFF334155u, "Light canvas remaps ANSI-15 on default bg to dark slate");
+  Check(light_s.cells[7].fg_argb == 0xFFF8FAFCu && light_s.cells[7].bg_argb != 0xFFF8FAFCu,
+        "Light canvas keeps light ink on explicit dark ANSI background (htop/tmux/vim readability)");
   // Resize taller -> pops lines from scrollback via OnSbPopLine; default fg/bg must NOT become #000000
   color_vt.Resize(30, 12);
   const auto popped = color_vt.Snapshot(0, false);
   Check(popped.cells[0].fg_argb != 0xFF000000u && popped.cells[0].bg_argb != 0xFF000000u,
         "OnSbPopLine preserves colors instead of zeroing to black-on-black");
+
+  // P0 regression: CJK wide character reflow split + sb_popline must NEVER infinite loop!
+  {
+    VtEngine cjk_vt(10, 4);
+    for (int i = 0; i < 12; ++i) {
+      cjk_vt.Feed("A\xe4\xb8\xad\xe6\x96\x87\xe6\xb5\x8b\xe8\xaf\x95\xe5\xad\x97\xe7\xac\xa6\r\n");
+    }
+    // Shrink width so CJK pairs sit right on odd column boundaries, push into scrollback,
+    // then expand height & width to trigger sb_popline reflow!
+    cjk_vt.Resize(7, 3);
+    cjk_vt.Resize(5, 2);
+    cjk_vt.Resize(9, 12);
+    cjk_vt.Resize(16, 20);
+    const auto after_reflow = cjk_vt.Snapshot(0, false);
+    Check(after_reflow.cols == 16 && after_reflow.rows == 20,
+          "CJK wide-char reflow + sb_popline finishes cleanly without hang");
+  }
 
   const auto snap = vt.Snapshot(0);
   Check(snap.cols == 40 && snap.rows == 10, "Grid dimensions");
@@ -148,20 +183,29 @@ void TestVtEngine() {
   }
   Check(vt.ScrollbackCount() > 5, "Scrollback lines accumulated");
 
-  // Windows ConPTY scrollback preservation: CSI 2 J, CSI N S (N >= rows), and post-Resize CSI 3 J
+  // POSIX mode (Decision 4A): CSI 2 J & CSI H + CSI 0 J must NOT pollute scrollback
+  {
+    VtEngine posix_vt(40, 6);
+    Check(!posix_vt.ConPtyMode(), "Default VtEngine starts in POSIX mode");
+    posix_vt.Feed("posix-1\r\nposix-2\r\nposix-3");
+    posix_vt.Feed("\x1b[H\x1b[0Jrewritten");
+    Check(posix_vt.ScrollbackCount() == 0, "POSIX CSI H + CSI 0 J does not pollute scrollback");
+    posix_vt.Feed("\x1b[3J\x1b[2J\x1b[Hclean");
+    Check(posix_vt.ScrollbackCount() == 0, "POSIX clear (CSI 3J + 2J) leaves scrollback empty");
+  }
+
+  // Windows ConPTY mode (Decision 4A): CSI 2 J preserves non-blank rows when not after CSI 3 J
   {
     VtEngine conpty_vt(40, 6);
+    conpty_vt.SetConPtyMode(true);
     conpty_vt.Feed("win-row-1\r\nwin-row-2\r\nwin-row-3\r\nwin-row-4");
     Check(conpty_vt.ScrollbackCount() == 0, "Before clear/scroll, rows fit on viewport");
     // 1. ConPTY CSI 2 J full-screen repaint preserves non-empty visible rows into scrollback
     conpty_vt.Feed("\x1b[2J\x1b[Hafter-2j-1\r\nafter-2j-2");
-    Check(conpty_vt.ScrollbackCount() == 4, "CSI 2 J pushes non-blank primary rows into scrollback");
-    // 1b. ConPTY CSI H + CSI 0 J (erase from top-left to end) also preserves visible rows
-    conpty_vt.Feed("\x1b[H\x1b[0Jafter-0j-1\r\nafter-0j-2");
-    Check(conpty_vt.ScrollbackCount() == 6, "CSI H + CSI 0 J pushes non-blank primary rows into scrollback");
+    Check(conpty_vt.ScrollbackCount() == 4, "ConPTY CSI 2 J pushes non-blank primary rows into scrollback");
     // 2. ConPTY CSI N S with N >= rows pushes non-empty rows instead of dropping them
     conpty_vt.Feed("\x1b[10S");
-    Check(conpty_vt.ScrollbackCount() == 8, "CSI N S (N >= rows) preserves visible rows in scrollback");
+    Check(conpty_vt.ScrollbackCount() == 6, "CSI N S (N >= rows) preserves visible rows in scrollback");
     // 3. ConPTY spurious CSI 3 J right after Resize (e.g., mobile keyboard toggle) keeps scrollback
     conpty_vt.Resize(40, 10);
     conpty_vt.Feed("\x1b[2J\x1b[3J\x1b[Hprompt> ");
@@ -182,14 +226,20 @@ void TestVtEngine() {
           "Mouse wheel down (button 5) emits SGR <65;col;rowM");
   }
 
-  // Alternate screen (?1049h)
-  vt.Feed("\x1b[?1049h\x1b[HALT_VIEW");
+  // Alternate screen (?1049h) + mouse mode preservation during SerializeAnsiSnapshot
+  vt.Feed("\x1b[?1049h\x1b[?1002;1006h\x1b[HALT_VIEW");
   Check(vt.AltScreen(), "Alt screen entered");
   const std::string ansi_snap = vt.SerializeAnsiSnapshot(50);
   VtEngine hydrated(40, 10);
+  hydrated.Feed("PRIMARY_KEEP\r\n");
   hydrated.Feed(ansi_snap);
   Check(hydrated.AltScreen(), "Hydrated snapshot restores alt screen");
+  Check(hydrated.MouseMode() > 0, "Hydrated snapshot restores mouse reporting mode");
   Check(hydrated.ExtractText(0, 0, 0, 0, 7) == "ALT_VIEW", "Hydrated snapshot preserves screen text");
+  // Exiting alt screen must still show primary screen intact (not wiped by alt snapshot!)
+  hydrated.Feed("\x1b[?1049l");
+  Check(hydrated.ExtractText(0, 0, 0, 0, 11) == "PRIMARY_KEEP",
+        "Alt-screen SerializeAnsiSnapshot switches to ?1049h BEFORE CSI 2J");
 
   // Key encoding (Shift+Enter for AI CLI, Ctrl+C, Alt+b)
   Check(vt.EncodeSpecialKey(SpecialKey::ShiftEnter) == "\x1b[13;2u", "Shift+Enter CSI u sequence");
@@ -208,14 +258,17 @@ void TestSshParsingAndTofu() {
   Check(p3 && p3->username.empty() && p3->host == "192.168.1.9" && p3->port == 22,
         "Parse bare IP default port 22");
   const auto p4 = ParseSshQuickTarget("ssh -p2222 -i ~/.ssh/id_ed25519 -A ops@10.2.3.4");
-  Check(p4 && p4->username == "ops" && p4->host == "10.2.3.4" && p4->port == 2222,
-        "Parse ssh with -p2222 and -i value flag");
+  Check(p4 && p4->username == "ops" && p4->host == "10.2.3.4" && p4->port == 2222 &&
+            p4->identity_file == "~/.ssh/id_ed25519",
+        "Parse ssh with -p2222 and -i value flag including identity_file");
 
   const auto cfg_hosts = ParseOpenSshConfig(
       "Host prod staging\n"
       "  HostName 10.0.1.9\n"
+      "  HostName 10.9.9.9\n"
       "  User deploy\n"
       "  Port 2200\n"
+      "  Port 2299\n"
       "  IdentityFile ~/.ssh/id_ed25519\n"
       "  ProxyJump bastion\n"
       "Host *\n"
@@ -223,7 +276,7 @@ void TestSshParsingAndTofu() {
   Check(cfg_hosts.size() == 2 && cfg_hosts[0].alias == "prod" &&
             cfg_hosts[0].hostname == "10.0.1.9" && cfg_hosts[0].user == "deploy" &&
             cfg_hosts[0].port == 2200 && cfg_hosts[0].proxy_jump == "bastion",
-        "ParseOpenSshConfig parses non-wildcard host blocks");
+        "ParseOpenSshConfig parses non-wildcard host blocks with first-match-wins");
 
   const std::string fp = SshTransport::ComputeHostKeyFingerprintSha256("test-host-key-bytes", 19);
   Check(fp.rfind("SHA256:", 0) == 0 && fp.size() == 7 + 43, "SHA256 OpenSSH fingerprint format");
@@ -284,9 +337,10 @@ void TestSshParsingAndTofu() {
     Check(!s.value.empty() && !s.label.empty(), "Detected host shell has non-empty value and label");
   }
 
-  const auto split = SplitShellCommandArgs("\"/opt/my shell/fish\" -l --init 'echo hi'");
-  Check(split.size() == 4 && split[0] == "/opt/my shell/fish" && split[3] == "echo hi",
-        "SplitShellCommandArgs handles quotes");
+  const auto split = SplitShellCommandArgs("\"/opt/my shell/fish\" -l /path\\ with\\ space 'echo hi'");
+  Check(split.size() == 4 && split[0] == "/opt/my shell/fish" &&
+            split[2] == "/path with space" && split[3] == "echo hi",
+        "SplitShellCommandArgs handles quotes and backslash escapes");
 }
 
 void TestP2pPersistentPtyLoopback() {
@@ -297,12 +351,16 @@ void TestP2pPersistentPtyLoopback() {
         client.HandleInboundP2pFrame(encoded.data(), encoded.size());
       });
 
+  bool p2p_list_cb_fired = false;
   TerminalManagerCallbacks cbs;
   cbs.on_send_p2p_frame = [&](const std::vector<char>& encoded) {
     host.HandleInboundFrame("viewer-1", false, encoded.data(), encoded.size());
   };
   cbs.on_send_p2p_oob_signal = [&](uint16_t term_num, int32_t sig_code) {
     host.HandleOutOfBandSignal("viewer-1", false, term_num, sig_code);
+  };
+  cbs.on_p2p_list_updated = [&](const std::string&) {
+    p2p_list_cb_fired = true;
   };
   client.SetCallbacks(std::move(cbs));
 
@@ -373,12 +431,35 @@ void TestP2pPersistentPtyLoopback() {
   const int32_t dup_attach = client.AttachP2pTab(term_id, term_num, "Dup", 0, 80, 24);
   Check(dup_attach == tab2, "AttachP2pTab returns existing tab_id instead of creating duplicate");
 
-  // Verify C ABI packed grid export works on active tab
+  // P1 regression: MarkP2pDeviceDisconnected -> AttachP2pTab must re-send AttachReq & reconnect!
+  client.MarkP2pDeviceDisconnected("", "network drop");
+  {
+    const auto dropped = client.GetTabInfo(tab2);
+    Check(dropped.has_value() && dropped->state == TerminalTabState::Disconnected,
+          "MarkP2pDeviceDisconnected transitions P2P tab to Disconnected");
+  }
+  const int32_t reconnected_tab = client.AttachP2pTab(term_id, term_num, "Reattached", 0, 80, 24);
+  Check(reconnected_tab == tab2, "Reconnect reuses existing tab_id");
+  {
+    const auto rec = client.GetTabInfo(tab2);
+    Check(rec.has_value() && rec->state == TerminalTabState::Connected,
+          "AttachP2pTab re-sends AttachReq and reconnects Disconnected tab");
+  }
+
+  // Verify RequestP2pSessionList triggers on_p2p_list_updated callback
+  client.RequestP2pSessionList();
+  Check(p2p_list_cb_fired, "on_p2p_list_updated callback fired on ListResp");
+
+  // Verify C ABI packed grid guard & quick-target parser
   CdTermHandle* c_handle = cd_term_create();
-  char* parsed_json = cd_term_parse_quick_target_json("ssh -p 2202 ops@10.1.2.3");
-  Check(parsed_json && std::string(parsed_json).find("2202") != std::string::npos,
-        "C ABI parse_quick_target_json");
+  char* parsed_json = cd_term_parse_quick_target_json("ssh -p 2202 -i ~/.ssh/id_ed25519 ops@10.1.2.3");
+  Check(parsed_json && std::string(parsed_json).find("2202") != std::string::npos &&
+            std::string(parsed_json).find("id_ed25519") != std::string::npos,
+        "C ABI parse_quick_target_json includes port and identityFile");
   cd_term_free_string(parsed_json);
+  CdTermPackedCell dummy_cell{};
+  Check(cd_term_copy_packed_grid_ex(c_handle, 999, 0, 0, nullptr, &dummy_cell, -5) == 0,
+        "C ABI copy_packed_grid_ex safely rejects negative max_cells");
   cd_term_destroy(c_handle);
 
   // Close local tab without terminating remote -> background session persists -> delete remotely!

@@ -1180,7 +1180,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         descCard.setOrientation(LinearLayout.VERTICAL);
         descCard.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 12));
         descCard.setBackground(LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
-        TextView descTv = UuTheme.label(ctx, descriptions[onboardingStep], 13.5f, 0xE6FFFFFF, false);
+        TextView descTv = UuTheme.label(ctx, descriptions[onboardingStep], 13.5f, LiquidGlass.INK_PRIMARY, false);
         descTv.setLineSpacing(UuTheme.dpF(ctx, 4.5f), 1f);
         descCard.addView(descTv);
         LinearLayout.LayoutParams dcLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1199,7 +1199,8 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         for (int i = 0; i < 3; i++) {
             View dot = new View(ctx);
             boolean active = (i == onboardingStep);
-            dot.setBackground(UuTheme.roundRect(active ? UuTheme.BRAND_BLUE : 0x55FFFFFF, UuTheme.dpF(ctx, 4), 0, 0));
+            int inactiveDot = LiquidGlass.isLightTheme() ? 0x380C1929 : 0x55FFFFFF;
+            dot.setBackground(UuTheme.roundRect(active ? UuTheme.BRAND_BLUE : inactiveDot, UuTheme.dpF(ctx, 4), 0, 0));
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                     UuTheme.dp(ctx, active ? 18 : 7), UuTheme.dp(ctx, 7));
             dLp.rightMargin = UuTheme.dp(ctx, 6);
@@ -1230,11 +1231,15 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         bottomRow.addView(nextBtn);
         card.addView(bottomRow);
 
+        android.widget.ScrollView scrollWrap = new android.widget.ScrollView(ctx);
+        scrollWrap.setFillViewport(false);
+        scrollWrap.addView(card, new android.widget.ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LayoutParams cLp = new LayoutParams(
                 Math.min(UuTheme.dp(ctx, 520), Math.max(UuTheme.dp(ctx, 320), getWidth() - UuTheme.dp(ctx, 48))),
                 LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER);
-        onboardingOverlay.addView(card, cLp);
+        onboardingOverlay.addView(scrollWrap, cLp);
     }
 
     @Override

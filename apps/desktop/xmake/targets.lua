@@ -794,7 +794,9 @@ function setup_targets()
             "apps/desktop/src/platform/common/gui/service_status_runtime.cpp",
             "apps/desktop/src/gui/features/devices/*.cpp", "apps/desktop/src/gui/features/input/*.cpp",
             "apps/desktop/src/gui/features/clipboard/*.cpp", "apps/desktop/src/gui/features/file_transfer/*.cpp",
-            "apps/desktop/src/gui/features/terminal/*.cpp",
+            "apps/desktop/src/gui/features/terminal/desktop_ssh_store.cpp",
+            "apps/desktop/src/gui/features/terminal/terminal_pixel_renderer.cpp",
+            "apps/desktop/src/gui/features/terminal/terminal_window_controller.cpp",
             "apps/desktop/src/gui/features/settings/*.cpp", "apps/desktop/src/gui/features/gallery/*.cpp")
         -- Only these translation units consume the application version. Keep
         -- version changes out of the flags for media and the rest of the GUI.
@@ -823,6 +825,7 @@ function setup_targets()
             add_syslinks("Wtsapi32", "Shell32", "Ole32")
             add_links("opengl32")
             add_syslinks("Comctl32", "Iphlpapi", "Ws2_32", "Advapi32", {public = true})
+            add_files("apps/desktop/src/gui/features/terminal/terminal_glyph_atlas_win.cpp")
             add_files("apps/desktop/src/platform/windows/gui/tray/win_tray.cpp",
                 "apps/desktop/src/platform/windows/gui/slint_backend.cpp",
                 "apps/desktop/src/platform/windows/gui/d3d11_opengl_video.cpp",
@@ -857,6 +860,7 @@ function setup_targets()
                 "apps/desktop/src/platform/macos/gui/metal_video_renderer.mm",
                 "apps/desktop/src/platform/macos/gui/video_frame_scheduler.mm",
                 "apps/desktop/src/platform/macos/gui/video_renderer_factory_metal.mm")
+            add_files("apps/desktop/src/gui/features/terminal/terminal_glyph_atlas_mac.mm")
             add_files("apps/desktop/src/platform/macos/gui/window_drag_mac.mm",
                 "apps/desktop/src/platform/macos/gui/native_cursor_mac.mm")
             add_mxxflags("-fobjc-arc")
@@ -873,6 +877,7 @@ function setup_targets()
                 "apps/desktop/src/platform/linux/device_cli.cpp")
             add_syslinks("systemd", {public = true})
             remove_files("apps/desktop/src/gui/features/devices/virtual_microphone.cpp")
+            add_files("apps/desktop/src/gui/features/terminal/terminal_glyph_atlas_linux.cpp")
             add_files("apps/desktop/src/platform/linux/virtual_microphone/crossdesk_microphone.cpp",
                 "apps/desktop/src/platform/linux/gui/tray/linux_tray.cpp",
                 "apps/desktop/src/platform/linux/gui/wayland_activation.cpp",

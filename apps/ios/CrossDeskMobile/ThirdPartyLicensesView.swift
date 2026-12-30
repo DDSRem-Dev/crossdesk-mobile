@@ -94,8 +94,19 @@ struct ThirdPartyLicensesView: View {
                             UpdateDot()
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(String(format: NSLocalizedString("新版本可用：v%1$@", comment: ""), appUpdates.availableVersion))
-                                Text("前往 GitHub Release 下载更新")
+                                Text(NSLocalizedString("前往 GitHub Release 下载未签名 IPA 并重新签名安装", comment: ""))
                                     .font(.caption).foregroundStyle(MobileTheme.secondary)
+                                if appUpdates.packageSizeBytes > 0 || !appUpdates.packageSha256.isEmpty {
+                                    let sizePart = appUpdates.packageSizeBytes > 0
+                                        ? ByteCountFormatter.string(fromByteCount: appUpdates.packageSizeBytes, countStyle: .file)
+                                        : ""
+                                    let shaPart = appUpdates.packageSha256.isEmpty
+                                        ? ""
+                                        : "SHA256 \(appUpdates.packageSha256.prefix(12))…"
+                                    Text([sizePart, shaPart].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(LGFonts.mono(10.5))
+                                        .foregroundStyle(MobileTheme.secondary)
+                                }
                             }
                             Spacer()
                             Image(systemName: "arrow.up.right")

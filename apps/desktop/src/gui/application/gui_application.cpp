@@ -2375,6 +2375,16 @@ void GuiApplication::InitializeUi() {
       std::filesystem::path(cache_path_));
   ui_->terminal_window->SetTheme(config_center_->GetThemePreference());
   ui_->terminal_window->SetDefaultShell("auto");
+#if defined(__APPLE__)
+  ui_->terminal_window->SetFileDialogHandlers(
+      [](const std::string& title, std::function<void(std::string)> done) {
+        OpenNativeFileDialog(title, std::move(done));
+      },
+      [](const std::string& title, const std::string& filename,
+         std::function<void(std::string)> done) {
+        SaveNativeFileDialog(title, filename, std::move(done));
+      });
+#endif
   ui_->terminal_window->SetHeadlessP2pHandlers(
       [this](const std::string& device_id) -> bool {
         if (server_switching_ || device_id.empty()) return false;
@@ -5540,6 +5550,7 @@ void GuiApplication::UpdateLocalization() {
   }
   for (auto& [_, browser] : ui_->file_browsers)
     browser->UpdateActionLabels(language);
+  if (ui_->terminal_window) ui_->terminal_window->SetLanguage(language);
   ui_->localized_language = language;
 }
 
@@ -9177,6 +9188,8 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   enable_self_hosted_ = config_center_->IsSelfHosted();
   enable_autostart_ = config_center_->IsEnableAutostart();
   enable_daemon_ = config_center_->IsEnableDaemon();
+  terminal_runtime_.SetEnabled(config_center_->IsAllowRemoteTerminal());
+  terminal_runtime_.SetDefaultShell(config_center_->GetDefaultTerminalShell());
   SyncPrivacyScreenSettings();
   const auto path = config_center_->GetFileTransferSavePath();
   std::snprintf(file_transfer_save_path_buf_, sizeof(file_transfer_save_path_buf_), "%s", path.c_str());

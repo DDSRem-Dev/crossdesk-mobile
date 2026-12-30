@@ -20,7 +20,7 @@ final class BackgroundSession implements NativeSession.Listener {
     RemoteVideoSettings videoSettings;
     RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     int signalState, selectedDisplay, width, height;
-    boolean muted, remoteServiceAvailable, background, ended;
+    boolean muted, remoteServiceAvailable, background, ended, terminalOnly;
 
     BackgroundSession(Context context, NativeSession session, String host, int port, String remote) {
         this.context = context.getApplicationContext();

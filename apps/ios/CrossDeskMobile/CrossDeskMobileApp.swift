@@ -53,6 +53,7 @@ enum SessionOrientation: String, Codable {
 @MainActor
 enum AppOrientation {
     private static var sessionOrientation: SessionOrientation?
+    private static var terminalRotationActive = false
     private static var motion: CMMotionManager?
 
     nonisolated static func setSessionOrientation(_ orientation: SessionOrientation) {
@@ -79,6 +80,7 @@ enum AppOrientation {
     /// starting a 10Hz main-thread CMMotionManager accelerometer polling loop.
     nonisolated static func allowTerminalRotation() {
         DispatchQueue.main.async {
+            terminalRotationActive = true
             guard UIDevice.current.userInterfaceIdiom != .pad else { return }
             suspend()
             CrossDeskAppDelegate.supportedOrientations = .allButUpsideDown
@@ -89,6 +91,14 @@ enum AppOrientation {
                     $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
                 }
             }
+        }
+    }
+
+    nonisolated static func endTerminalRotation() {
+        DispatchQueue.main.async {
+            guard terminalRotationActive else { return }
+            terminalRotationActive = false
+            update()
         }
     }
 
@@ -111,6 +121,18 @@ enum AppOrientation {
     private static func update() {
         // iPad keeps every orientation available, including in resizable windows.
         guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+        if terminalRotationActive {
+            suspend()
+            CrossDeskAppDelegate.supportedOrientations = .allButUpsideDown
+            guard UIApplication.shared.applicationState == .active else { return }
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+                where scene.activationState == .foregroundActive && scene.session.role == .windowApplication {
+                scene.windows.forEach {
+                    $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                }
+            }
+            return
+        }
         guard sessionOrientation == .automatic, UIDevice.current.userInterfaceIdiom == .phone else {
             suspend()
             apply(to: sessionOrientation?.mask ?? .portrait)

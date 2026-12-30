@@ -122,21 +122,22 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         if (sizeChanged) {
             lp.width = targetW;
             lp.height = targetH;
-            surfaceView.setLayoutParams(lp);
-        }
-        // Guard against Android swallowing requestLayout() when applyViewport runs inside onSizeChanged/inLayout
-        if (isInLayout() || surfaceView.getWidth() != targetW || surfaceView.getHeight() != targetH) {
-            surfaceView.post(() -> {
-                ViewGroup.LayoutParams cur = surfaceView.getLayoutParams();
-                if (cur != null && (cur.width != targetW || cur.height != targetH
-                        || surfaceView.getWidth() != targetW || surfaceView.getHeight() != targetH)) {
-                    cur.width = targetW;
-                    cur.height = targetH;
-                    surfaceView.setLayoutParams(cur);
-                    surfaceView.requestLayout();
-                    requestLayout();
-                }
-            });
+            if (isInLayout()) {
+                // Defer single layout pass if currently inside onLayout/onSizeChanged (avoids double setLayoutParams).
+                surfaceView.post(() -> {
+                    ViewGroup.LayoutParams cur = surfaceView.getLayoutParams();
+                    int latestW = Math.max(1, Math.round(this.frameWidth));
+                    int latestH = Math.max(1, Math.round(this.frameHeight));
+                    if (cur != null && (cur.width != latestW || cur.height != latestH
+                            || surfaceView.getWidth() != latestW || surfaceView.getHeight() != latestH)) {
+                        cur.width = latestW;
+                        cur.height = latestH;
+                        surfaceView.setLayoutParams(cur);
+                    }
+                });
+            } else {
+                surfaceView.setLayoutParams(lp);
+            }
         }
         surfaceView.setTranslationX(fLeft);
         surfaceView.setTranslationY(fTop);
@@ -1097,7 +1098,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             header.addView(title, titleLp);
 
             ImageView collapseBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_chevron_down, UuTheme.TEXT_SECONDARY_DARK, 18);
-            int hitPad = UuTheme.dp(ctx, 3);
+            int hitPad = UuTheme.dp(ctx, 8);
             collapseBtn.setPadding(hitPad, hitPad, hitPad, hitPad);
             collapseBtn.setOnClickListener(v -> {
                 collapsed = !collapsed;
@@ -1106,7 +1107,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 collapseBtn.setRotation(collapsed ? 180f : 0f);
                 post(() -> clampToParent(UuViewportCanvasView.this.getWidth(), UuViewportCanvasView.this.getHeight()));
             });
-            header.addView(collapseBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 22), UuTheme.dp(ctx, 22)));
+            header.addView(collapseBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 34), UuTheme.dp(ctx, 34)));
 
             ImageView closeBtn = UuTheme.iconView(ctx, R.drawable.uu_ic_close, UuTheme.TEXT_SECONDARY_DARK, 18);
             closeBtn.setPadding(hitPad, hitPad, hitPad, hitPad);
@@ -1115,7 +1116,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 setVirtualMouseVisible(false);
                 if (onVirtualMouseClosedByUser != null) onVirtualMouseClosedByUser.run();
             });
-            header.addView(closeBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 22), UuTheme.dp(ctx, 22)));
+            header.addView(closeBtn, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 34), UuTheme.dp(ctx, 34)));
 
             // Drag header to reposition card
             header.setOnTouchListener(new OnTouchListener() {

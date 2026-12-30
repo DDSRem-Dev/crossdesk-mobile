@@ -58,6 +58,7 @@ struct UuVkOverlayAndEditorsContainer: View {
                     safeInsets: safeInsets,
                     onClose: { modalMode = .none }
                 )
+                .environment(\.colorScheme, .dark)
                 .zIndex(60)
             }
         }
@@ -934,6 +935,8 @@ private struct UuVkPlanLibraryModalView: View {
     @State private var showGlobalSettings = false
     @State private var showImportAlert = false
     @State private var importJsonText = ""
+    @State private var pendingDeletePlanId = ""
+    @State private var pendingDeletePlanName = ""
 
     private var isCompactWidth: Bool { containerSize.width < 560 }
 
@@ -1106,15 +1109,32 @@ private struct UuVkPlanLibraryModalView: View {
                         onEditPlan(pPlan)
                     },
                     onDelete: previewIsBuiltin ? nil : {
-                        let pid = pPlan["plan_id"] as? String ?? ""
-                        prefs.deleteUserVkPlan(id: pid)
-                        controller.loadActivePlanFromPrefs()
-                        controller.showToast("方案已删除")
-                        previewPlan = nil
+                        pendingDeletePlanId = pPlan["plan_id"] as? String ?? ""
+                        pendingDeletePlanName = ((pPlan["config_info"] as? [String: Any])?["name"] as? String) ?? "未命名方案"
                     }
                 )
                 .zIndex(90)
             }
+        }
+        .alert("确认删除自定义方案？", isPresented: Binding(
+            get: { !pendingDeletePlanId.isEmpty },
+            set: { if !$0 { pendingDeletePlanId = ""; pendingDeletePlanName = "" } }
+        )) {
+            Button("取消", role: .cancel) {
+                pendingDeletePlanId = ""
+                pendingDeletePlanName = ""
+            }
+            Button("删除", role: .destructive) {
+                let pid = pendingDeletePlanId
+                pendingDeletePlanId = ""
+                pendingDeletePlanName = ""
+                prefs.deleteUserVkPlan(id: pid)
+                controller.loadActivePlanFromPrefs()
+                controller.showToast("方案已删除")
+                previewPlan = nil
+            }
+        } message: {
+            Text("将永久删除「\(pendingDeletePlanName)」，此操作不可撤销。")
         }
         .sheet(isPresented: $showGlobalSettings) {
             globalSettingsSheet
@@ -1512,7 +1532,7 @@ private struct UuVkPlanLibraryModalView: View {
     private func pill(_ text: String, primary: Bool) -> some View {
         Text(text)
             .font(.system(size: 12.5, weight: .bold))
-            .foregroundStyle(primary ? Color.white : LGColors.inkPrimary)
+            .foregroundStyle(primary ? LGColors.onPrimaryGlassButton : LGColors.inkPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(primary ? LGColors.blue : LGColors.chipSurface,
@@ -1655,7 +1675,7 @@ private struct UuVkPlanPreviewModal: View {
                     Button(action: onApply) {
                         Label(isActive ? "使用中" : "应用", systemImage: "checkmark")
                             .font(.system(size: 12.5, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(isActive ? Color.white : LGColors.onPrimaryGlassButton)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(isActive ? LGColors.emerald : LGColors.blue, in: RoundedRectangle(cornerRadius: 8))

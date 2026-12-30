@@ -123,6 +123,8 @@ class VtEngine {
   void Resize(int cols, int rows);
   void ClearScreen();  // Clears scrollback & visible screen while preserving VT private modes
   void Reset();        // Hard reset (also resets private modes)
+  void SetConPtyMode(bool enabled);
+  bool ConPtyMode() const;
 
   int Cols() const;
   int Rows() const;
@@ -208,6 +210,10 @@ class VtEngine {
   std::deque<ScrollRow> scrollback_;
   bool has_resized_ = false;
   std::chrono::steady_clock::time_point last_resize_at_{};
+  bool conpty_mode_ = false;
+  bool sgr_mouse_ = false;
+  std::chrono::steady_clock::time_point last_sb_clear_at_{};
+  std::chrono::steady_clock::time_point last_ed2_at_{};
 
   // Active event batch collected while mutex_ is locked inside Feed/SendMouse/SendFocus
   // and dispatched strictly AFTER mutex_ is released (prevents AB-BA deadlocks).

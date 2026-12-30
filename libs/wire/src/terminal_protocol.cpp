@@ -48,9 +48,18 @@ uint64_t ReadU64LE(const char* src) {
   return v;
 }
 
-uint16_t ClampDim(uint16_t v, uint16_t fallback) {
+std::string SafeDump(const json& j) {
+  return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+uint16_t ClampCols(uint16_t v, uint16_t fallback) {
   if (v == 0) return fallback;
   return std::min<uint16_t>(std::max<uint16_t>(v, 4), 1000);
+}
+
+uint16_t ClampRows(uint16_t v, uint16_t fallback) {
+  if (v == 0) return fallback;
+  return std::min<uint16_t>(std::max<uint16_t>(v, 2), 500);
 }
 
 json SummaryToJson(const SessionSummary& s) {
@@ -81,8 +90,8 @@ SessionSummary SummaryFromJson(const json& j) {
   s.dynamic_title = j.value("dynamic_title", std::string{});
   s.cwd = j.value("cwd", std::string{});
   s.shell = j.value("shell", std::string{});
-  s.cols = ClampDim(static_cast<uint16_t>(j.value("cols", 80)), 80);
-  s.rows = ClampDim(static_cast<uint16_t>(j.value("rows", 24)), 24);
+  s.cols = ClampCols(static_cast<uint16_t>(j.value("cols", 80)), 80);
+  s.rows = ClampRows(static_cast<uint16_t>(j.value("rows", 24)), 24);
   s.state = j.value("state", std::string{"running"});
   s.persistent = j.value("persistent", true);
   s.stream_offset = j.value("stream_offset", uint64_t{0});
@@ -135,15 +144,15 @@ std::optional<Frame> DecodeFrame(const char* data, std::size_t size) {
 }
 
 std::string EncodeOpenRequest(const OpenRequest& req) {
-  return json{
+  return SafeDump(json{
       {"request_id", req.request_id},
       {"custom_title", req.custom_title},
       {"shell", req.shell},
       {"cwd", req.cwd},
-      {"cols", ClampDim(req.cols, 80)},
-      {"rows", ClampDim(req.rows, 24)},
+      {"cols", ClampCols(req.cols, 80)},
+      {"rows", ClampRows(req.rows, 24)},
       {"persistent", req.persistent},
-  }.dump();
+  });
 }
 
 std::optional<OpenRequest> DecodeOpenRequest(std::string_view payload) {
@@ -155,8 +164,8 @@ std::optional<OpenRequest> DecodeOpenRequest(std::string_view payload) {
     r.custom_title = j.value("custom_title", std::string{});
     r.shell = j.value("shell", std::string{});
     r.cwd = j.value("cwd", std::string{});
-    r.cols = ClampDim(static_cast<uint16_t>(j.value("cols", 80)), 80);
-    r.rows = ClampDim(static_cast<uint16_t>(j.value("rows", 24)), 24);
+    r.cols = ClampCols(static_cast<uint16_t>(j.value("cols", 80)), 80);
+    r.rows = ClampRows(static_cast<uint16_t>(j.value("rows", 24)), 24);
     r.persistent = j.value("persistent", true);
     return r;
   } catch (...) {
@@ -165,12 +174,12 @@ std::optional<OpenRequest> DecodeOpenRequest(std::string_view payload) {
 }
 
 std::string EncodeOpenAck(const OpenAck& ack) {
-  return json{
+  return SafeDump(json{
       {"request_id", ack.request_id},
       {"ok", ack.ok},
       {"error", ack.error},
       {"summary", SummaryToJson(ack.summary)},
-  }.dump();
+  });
 }
 
 std::optional<OpenAck> DecodeOpenAck(std::string_view payload) {
@@ -191,13 +200,13 @@ std::optional<OpenAck> DecodeOpenAck(std::string_view payload) {
 }
 
 std::string EncodeAttachRequest(const AttachRequest& req) {
-  return json{
+  return SafeDump(json{
       {"term_id", req.term_id},
       {"known_offset", req.known_offset},
       {"window_bytes", req.window_bytes},
       {"cols", req.cols},
       {"rows", req.rows},
-  }.dump();
+  });
 }
 
 std::optional<AttachRequest> DecodeAttachRequest(std::string_view payload) {
@@ -217,12 +226,12 @@ std::optional<AttachRequest> DecodeAttachRequest(std::string_view payload) {
 }
 
 std::string EncodeHydrateAck(const HydrateAck& ack) {
-  const std::string meta = json{
+  const std::string meta = SafeDump(json{
       {"ok", ack.ok},
       {"error", ack.error},
       {"hydrate_mode", ack.hydrate_mode},
       {"summary", SummaryToJson(ack.summary)},
-  }.dump();
+  });
   std::string out(4 + meta.size() + ack.data.size(), '\0');
   WriteU32LE(out.data(), static_cast<uint32_t>(meta.size()));
   std::memcpy(out.data() + 4, meta.data(), meta.size());
@@ -235,7 +244,7 @@ std::string EncodeHydrateAck(const HydrateAck& ack) {
 std::optional<HydrateAck> DecodeHydrateAck(std::string_view payload) {
   if (payload.size() < 4) return std::nullopt;
   const uint32_t meta_len = ReadU32LE(payload.data());
-  if (meta_len == 0 || 4u + meta_len > payload.size()) return std::nullopt;
+  if (meta_len == 0 || static_cast<std::size_t>(meta_len) > payload.size() - 4) return std::nullopt;
   try {
     const auto j = json::parse(payload.data() + 4, payload.data() + 4 + meta_len);
     if (!j.is_object()) return std::nullopt;
@@ -246,7 +255,7 @@ std::optional<HydrateAck> DecodeHydrateAck(std::string_view payload) {
     if (j.contains("summary") && j["summary"].is_object()) {
       ack.summary = SummaryFromJson(j["summary"]);
     }
-    const std::size_t data_off = 4u + meta_len;
+    const std::size_t data_off = static_cast<std::size_t>(4) + static_cast<std::size_t>(meta_len);
     if (data_off < payload.size()) {
       ack.data.assign(payload.data() + data_off, payload.size() - data_off);
     }
@@ -259,7 +268,7 @@ std::optional<HydrateAck> DecodeHydrateAck(std::string_view payload) {
 std::string EncodeListResponse(const std::vector<SessionSummary>& sessions) {
   json arr = json::array();
   for (const auto& s : sessions) arr.push_back(SummaryToJson(s));
-  return arr.dump();
+  return SafeDump(arr);
 }
 
 std::optional<std::vector<SessionSummary>> DecodeListResponse(std::string_view payload) {
@@ -279,16 +288,16 @@ std::optional<std::vector<SessionSummary>> DecodeListResponse(std::string_view p
 
 std::string EncodeResize(uint16_t cols, uint16_t rows) {
   std::string out(4, '\0');
-  WriteU16LE(out.data() + 0, ClampDim(cols, 80));
-  WriteU16LE(out.data() + 2, ClampDim(rows, 24));
+  WriteU16LE(out.data() + 0, ClampCols(cols, 80));
+  WriteU16LE(out.data() + 2, ClampRows(rows, 24));
   return out;
 }
 
 std::optional<ResizePayload> DecodeResize(std::string_view payload) {
   if (payload.size() != 4) return std::nullopt;
   ResizePayload r;
-  r.cols = ClampDim(ReadU16LE(payload.data() + 0), 80);
-  r.rows = ClampDim(ReadU16LE(payload.data() + 2), 24);
+  r.cols = ClampCols(ReadU16LE(payload.data() + 0), 80);
+  r.rows = ClampRows(ReadU16LE(payload.data() + 2), 24);
   return r;
 }
 
@@ -321,7 +330,7 @@ std::optional<int32_t> DecodeSignal(std::string_view payload) {
 std::string EncodeExited(std::optional<int32_t> exit_code, std::string_view reason) {
   json j = {{"reason", std::string(reason)}};
   if (exit_code.has_value()) j["exit_code"] = *exit_code;
-  return j.dump();
+  return SafeDump(j);
 }
 
 bool DecodeExited(std::string_view payload, std::optional<int32_t>& exit_code, std::string& reason) {

@@ -285,7 +285,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
     private func headerActionPill(_ text: String, primary: Bool) -> some View {
         Text(text)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(primary ? LGColors.onPrimaryGlassButton : .white)
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
             .background(primary ? UuColors.brandBlue : UuColors.cardDarkElevated,
@@ -604,7 +604,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                             } label: {
                                 Text(p == 0 ? "主键盘按键 (1/2)" : "功能与符号键 (2/2)")
                                     .font(.system(size: 12, weight: sel ? .bold : .medium))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 6)
                                     .background(sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
@@ -628,7 +628,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                                 } label: {
                                     Text(label)
                                         .font(.system(size: 11, weight: sel ? .bold : .medium))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.65)
                                         .frame(maxWidth: .infinity)
@@ -792,7 +792,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             } label: {
                 Text(comboOn ? "组合键:开" : "组合键")
                     .font(.system(size: 11.5, weight: comboOn ? .bold : .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(comboOn ? LGColors.onPrimaryGlassButton : .white)
                     .padding(.horizontal, 9)
                     .frame(height: 33)
                     .background(
@@ -813,7 +813,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
                 Text(text)
                     .font(LGFonts.mono(11.5, bold: latched || locked))
-                    .foregroundStyle(.white)
+                    .foregroundStyle((latched || locked) ? LGColors.onPrimaryGlassButton : .white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 33)
                     .background(
@@ -932,7 +932,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         } label: {
                             Text(title)
                                 .font(.system(size: 11, weight: sel ? .bold : .regular))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
@@ -948,7 +948,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         } label: {
                             Text(title)
                                 .font(.system(size: 11, weight: sel ? .bold : .regular))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(sel ? UuColors.brandBlue : UuColors.cardDarkElevated,
@@ -1228,7 +1228,7 @@ private struct UuScreenKeyCapView: View {
     var body: some View {
         Text(label)
             .font(LGFonts.mono(11.5, bold: !isSpecial))
-            .foregroundStyle(.white)
+            .foregroundStyle(isPressed ? LGColors.onPrimaryGlassButton : .white)
             .lineLimit(1)
             .minimumScaleFactor(0.65)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

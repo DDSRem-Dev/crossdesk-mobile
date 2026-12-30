@@ -65,7 +65,6 @@ void DesktopSshStore::Reload() {
     json root = json::parse(in);
     if (root.contains("uiPrefs") && root["uiPrefs"].is_object()) {
       const auto& p = root["uiPrefs"];
-      prefs_.canvas_light = p.value("canvasLight", false);
       prefs_.font_size_px = std::clamp(p.value("fontSizePx", 14), 11, 24);
       prefs_.window_width = std::clamp(p.value("windowWidth", 1080), 760, 3840);
       prefs_.window_height = std::clamp(p.value("windowHeight", 700), 480, 2160);
@@ -128,7 +127,6 @@ void DesktopSshStore::Save() {
   std::filesystem::create_directories(file_path_.parent_path(), ec);
   json root;
   root["uiPrefs"] = {
-      {"canvasLight", prefs_.canvas_light},
       {"fontSizePx", prefs_.font_size_px},
       {"windowWidth", prefs_.window_width},
       {"windowHeight", prefs_.window_height},
@@ -184,7 +182,6 @@ void DesktopSshStore::Save() {
 }
 
 void DesktopSshStore::SaveUiPrefs(const TerminalUiPrefs& prefs) {
-  prefs_.canvas_light = prefs.canvas_light;
   prefs_.font_size_px = std::clamp(prefs.font_size_px, 11, 24);
   prefs_.window_width = std::clamp(prefs.window_width, 760, 3840);
   prefs_.window_height = std::clamp(prefs.window_height, 480, 2160);
@@ -366,6 +363,22 @@ std::vector<DesktopSshHost> DesktopSshStore::ResolveJumpChain(const DesktopSshHo
   }
   std::reverse(chain.begin(), chain.end());
   return chain;
+}
+
+bool DesktopSshStore::WouldCreateJumpCycle(const std::string& host_id,
+                                           const std::string& candidate_jump_id) const {
+  if (host_id.empty() || candidate_jump_id.empty()) return false;
+  if (host_id == candidate_jump_id) return true;
+  std::set<std::string> visited{host_id};
+  std::string cursor = candidate_jump_id;
+  for (int depth = 0; depth < 16 && !cursor.empty(); ++depth) {
+    if (visited.count(cursor)) return true;
+    visited.insert(cursor);
+    auto hop = FindById(cursor);
+    if (!hop) break;
+    cursor = hop->jump_host_id;
+  }
+  return false;
 }
 
 ssh_term::SshConnectConfig DesktopSshStore::BuildConnectConfig(

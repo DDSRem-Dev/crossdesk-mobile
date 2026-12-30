@@ -31,7 +31,7 @@ constexpr uint32_t kAnsi16DarkPalette[16] = {
     0xFFF8FAFC,  // 15 bright white
 };
 
-// High-contrast light-canvas 16-color ANSI palette over #FFFFFF / #F8FAFC (WCAG AA >= 4.5:1).
+// High-contrast light-canvas 16-color ANSI foreground palette over white paper (WCAG AA >= 4.5:1).
 constexpr uint32_t kAnsi16LightPalette[16] = {
     0xFF1C2940,  // 0 black
     0xFFC81E1E,  // 1 red
@@ -50,6 +50,35 @@ constexpr uint32_t kAnsi16LightPalette[16] = {
     0xFF0891B2,  // 14 bright cyan
     0xFF334155,  // 15 bright white (deep slate on paper)
 };
+
+// Light-canvas 16-color ANSI background palette: keeps ANSI 7/15 light so TUI status bars
+// using black-on-white or white-on-black stay high-contrast in Light Mode.
+constexpr uint32_t kAnsi16LightBgPalette[16] = {
+    0xFF1E293B,  // 0 black
+    0xFFDC2626,  // 1 red
+    0xFF059669,  // 2 green
+    0xFFD97706,  // 3 yellow
+    0xFF2563EB,  // 4 blue
+    0xFF9333EA,  // 5 magenta
+    0xFF0891B2,  // 6 cyan
+    0xFFE2E8F0,  // 7 white (light slate paper)
+    0xFF475569,  // 8 bright black
+    0xFFFECACA,  // 9 bright red
+    0xFFA7F3D0,  // 10 bright green
+    0xFFFDE68A,  // 11 bright yellow
+    0xFFBFDBFE,  // 12 bright blue
+    0xFFE9D5FF,  // 13 bright magenta
+    0xFFA5F3FC,  // 14 bright cyan
+    0xFFFFFFFF,  // 15 bright white
+};
+
+bool IsDarkArgb(uint32_t argb) {
+  const double r = static_cast<double>((argb >> 16) & 0xFF) / 255.0;
+  const double g = static_cast<double>((argb >> 8) & 0xFF) / 255.0;
+  const double b = static_cast<double>(argb & 0xFF) / 255.0;
+  const double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum < 0.38;
+}
 
 void AppendUtf8(uint32_t cp, std::string& out) {
   if (cp == 0) return;
@@ -282,19 +311,28 @@ uint32_t VtEngine::AnsiColor(int index, bool light_theme) {
 }
 
 uint32_t VtEngine::ResolveCellFg(const VtCell& cell, bool light_theme) {
-  if (cell.fg_ansi == -2) {
-    return light_theme ? kLightDefaultFgArgb : kDefaultFgArgb;
+  if (light_theme) {
+    const uint32_t bg = ResolveCellBg(cell, true);
+    const bool has_explicit_bg = (bg != 0);
+    const bool dark_bg = has_explicit_bg && IsDarkArgb(bg);
+    if (dark_bg) {
+      if (cell.fg_ansi == -2) return kDefaultFgArgb;
+      if (cell.fg_ansi >= 0 && cell.fg_ansi < 16) return kAnsi16DarkPalette[cell.fg_ansi];
+      return cell.fg_argb;
+    }
+    if (cell.fg_ansi == -2) return kLightDefaultFgArgb;
+    if (cell.fg_ansi >= 0 && cell.fg_ansi < 16) return kAnsi16LightPalette[cell.fg_ansi];
+    return cell.fg_argb;
   }
-  if (cell.fg_ansi >= 0 && cell.fg_ansi < 16) {
-    return AnsiColor(cell.fg_ansi, light_theme);
-  }
+  if (cell.fg_ansi == -2) return kDefaultFgArgb;
+  if (cell.fg_ansi >= 0 && cell.fg_ansi < 16) return kAnsi16DarkPalette[cell.fg_ansi];
   return cell.fg_argb;
 }
 
 uint32_t VtEngine::ResolveCellBg(const VtCell& cell, bool light_theme) {
   if (cell.bg_ansi == -2) return 0x00000000u;
   if (cell.bg_ansi >= 0 && cell.bg_ansi < 16) {
-    return AnsiColor(cell.bg_ansi, light_theme);
+    return light_theme ? kAnsi16LightBgPalette[cell.bg_ansi] : kAnsi16DarkPalette[cell.bg_ansi];
   }
   return cell.bg_argb;
 }
@@ -377,7 +415,16 @@ struct VtVTermGlue {
     self->scrollback_.pop_back();
     for (int i = 0; i < cols; ++i) {
       if (i < static_cast<int>(row.cells.size())) {
-        cells[i] = ToVTermCell(row.cells[i]);
+        VTermScreenCell c = ToVTermCell(row.cells[i]);
+        // Guard against orphaned CJK continuation cells (width == 0) which would otherwise
+        // stall libvterm's resize_buffer backfill loop.
+        if (c.width == 0 && (i == 0 || cells[i - 1].width != 2)) {
+          std::memset(&c, 0, sizeof(VTermScreenCell));
+          c.width = 1;
+          c.fg.type = VTERM_COLOR_DEFAULT_FG;
+          c.bg.type = VTERM_COLOR_DEFAULT_BG;
+        }
+        cells[i] = c;
       } else {
         std::memset(&cells[i], 0, sizeof(VTermScreenCell));
         cells[i].width = 1;
@@ -390,10 +437,12 @@ struct VtVTermGlue {
 
   static int OnSbClear(void* user) {
     auto* self = static_cast<VtEngine*>(user);
-    // Windows ConPTY emits spurious CSI 3 J after ResizePseudoConsole (e.g., mobile keyboard toggle).
-    // Preserve scrollback during the post-resize window so history is not wiped on layout changes.
-    if (self->has_resized_) {
-      const auto elapsed = std::chrono::steady_clock::now() - self->last_resize_at_;
+    self->last_sb_clear_at_ = std::chrono::steady_clock::now();
+    // Windows ConPTY emits spurious CSI 3 J right after ResizePseudoConsole.
+    // Only suppress during the post-resize window when ConPTY mode is active so
+    // explicit `clear` on macOS/Linux works immediately even right after resizing.
+    if (self->conpty_mode_ && self->has_resized_) {
+      const auto elapsed = self->last_sb_clear_at_ - self->last_resize_at_;
       if (elapsed < std::chrono::milliseconds(2500)) {
         return 1;
       }
@@ -568,14 +617,35 @@ void VtEngine::ParseOscAndPrivateModesLocked(std::string_view bytes) {
             if (tok == "2004") bracketed_paste_ = enable;
             else if (tok == "1") app_cursor_keys_ = enable;
             else if (tok == "1004") focus_reporting_ = enable;
+            else if (tok == "1006") sgr_mouse_ = enable;
             if (semi == std::string::npos) break;
             pos = semi + 1;
+          }
+        } else if (ch == 'J') {
+          const auto now = std::chrono::steady_clock::now();
+          if (esc_scratch_ == "3") {
+            last_sb_clear_at_ = now;
+            if (screen_) vterm_screen_set_preserve_ed2_scrollback(screen_, 0);
+          } else if (esc_scratch_ == "2") {
+            // Decision 4A: Only preserve primary-screen rows on CSI 2 J for confirmed
+            // Windows ConPTY sessions, and never right after CSI 3 J (`clear`) or during
+            // rapid TUI repaints (>4 Hz).
+            const bool recent_clear =
+                last_sb_clear_at_ != std::chrono::steady_clock::time_point{} &&
+                (now - last_sb_clear_at_) < std::chrono::milliseconds(250);
+            const bool rapid_repaint =
+                last_ed2_at_ != std::chrono::steady_clock::time_point{} &&
+                (now - last_ed2_at_) < std::chrono::milliseconds(250);
+            const bool allow_preserve = conpty_mode_ && !alt_screen_ && !recent_clear && !rapid_repaint;
+            if (screen_) vterm_screen_set_preserve_ed2_scrollback(screen_, allow_preserve ? 1 : 0);
+            last_ed2_at_ = now;
           }
         } else if (ch == 'p' && esc_scratch_ == "!") {
           // DECSTR soft terminal reset
           bracketed_paste_ = false;
           app_cursor_keys_ = false;
           focus_reporting_ = false;
+          sgr_mouse_ = false;
         }
         in_csi_ = false;
         esc_scratch_.clear();
@@ -601,6 +671,7 @@ void VtEngine::ParseOscAndPrivateModesLocked(std::string_view bytes) {
         bracketed_paste_ = false;
         app_cursor_keys_ = false;
         focus_reporting_ = false;
+        sgr_mouse_ = false;
         mouse_mode_ = 0;
       }
       continue;
@@ -657,6 +728,7 @@ void VtEngine::Resize(int cols, int rows) {
 void VtEngine::ClearScreen() {
   std::lock_guard<std::mutex> lock(mutex_);
   if (vt_ && screen_) {
+    vterm_screen_set_preserve_ed2_scrollback(screen_, 0);
     constexpr const char kClearSeq[] = "\x1b[2J\x1b[H";
     vterm_input_write(vt_, kClearSeq, sizeof(kClearSeq) - 1);
     vterm_screen_flush_damage(screen_);
@@ -672,16 +744,33 @@ void VtEngine::Reset() {
   app_cursor_keys_ = false;
   mouse_mode_ = 0;
   focus_reporting_ = false;
+  sgr_mouse_ = false;
   has_resized_ = false;
+  last_sb_clear_at_ = {};
+  last_ed2_at_ = {};
   in_osc_ = false;
   in_csi_ = false;
   saw_esc_ = false;
   esc_scratch_.clear();
   if (screen_) {
+    vterm_screen_set_preserve_ed2_scrollback(screen_, 0);
     vterm_screen_reset(screen_, 1);
   }
   scrollback_.clear();
   revision_++;
+}
+
+void VtEngine::SetConPtyMode(bool enabled) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  conpty_mode_ = enabled;
+  if (screen_ && !enabled) {
+    vterm_screen_set_preserve_ed2_scrollback(screen_, 0);
+  }
+}
+
+bool VtEngine::ConPtyMode() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return conpty_mode_;
 }
 
 int VtEngine::Cols() const {
@@ -880,10 +969,12 @@ std::string VtEngine::SerializeAnsiSnapshot(int max_scrollback_tail) const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::string out;
   out.reserve(static_cast<std::size_t>(rows_) * cols_ * 4);
-  if (!alt_screen_) {
-    out += "\x1b[?1049l";
+  if (alt_screen_) {
+    // Enter alt-screen BEFORE clearing so primary screen & scrollback are never wiped.
+    out += "\x1b[?1049h\x1b[0m\x1b[2J\x1b[H";
+  } else {
+    out += "\x1b[?1049l\x1b[0m\x1b[2J\x1b[H";
   }
-  out += "\x1b[0m\x1b[2J\x1b[H";
 
   auto row_is_blank = [](const std::vector<VtCell>& row_cells) -> bool {
     for (const auto& cell : row_cells) {
@@ -971,10 +1062,6 @@ std::string VtEngine::SerializeAnsiSnapshot(int max_scrollback_tail) const {
     }
   }
 
-  if (alt_screen_) {
-    out += "\x1b[?1049h\x1b[2J\x1b[H";
-  }
-
   if (screen_) {
     std::vector<std::vector<VtCell>> screen_rows(static_cast<std::size_t>(rows_),
                                                  std::vector<VtCell>(static_cast<std::size_t>(cols_)));
@@ -1004,6 +1091,10 @@ std::string VtEngine::SerializeAnsiSnapshot(int max_scrollback_tail) const {
   if (bracketed_paste_) out += "\x1b[?2004h";
   if (app_cursor_keys_) out += "\x1b[?1h";
   if (focus_reporting_) out += "\x1b[?1004h";
+  if (mouse_mode_ == VTERM_PROP_MOUSE_CLICK) out += "\x1b[?1000h";
+  else if (mouse_mode_ == VTERM_PROP_MOUSE_DRAG) out += "\x1b[?1002h";
+  else if (mouse_mode_ == VTERM_PROP_MOUSE_MOVE) out += "\x1b[?1003h";
+  if (sgr_mouse_ && mouse_mode_ > 0) out += "\x1b[?1006h";
   if (!title_.empty()) {
     out += "\x1b]2;";
     out += title_;

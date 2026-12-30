@@ -20,6 +20,9 @@ struct SshJniContext {
   jmethodID on_bell = nullptr;
   jmethodID on_send_p2p_frame = nullptr;
   jmethodID on_send_p2p_signal = nullptr;
+  jmethodID on_send_p2p_frame_for_device = nullptr;
+  jmethodID on_send_p2p_signal_for_device = nullptr;
+  jmethodID on_p2p_list_updated = nullptr;
   CdTermHandle* handle = nullptr;
   std::atomic<bool> destroyed{false};
 };
@@ -48,17 +51,126 @@ SshJniContext* Ctx(jlong ptr) {
   return reinterpret_cast<SshJniContext*>(ptr);
 }
 
+// Standard UTF-8 <-> UTF-16 conversion: Android ART NewStringUTF requires Modified UTF-8
+// and SIGABRTs on any 4-byte UTF-8 sequence (e.g. Emoji in Starship / Claude Code / SFTP).
+std::vector<jchar> Utf8ToUtf16(const char* src, size_t len) {
+  std::vector<jchar> out;
+  if (!src || len == 0) return out;
+  out.reserve(len);
+  size_t i = 0;
+  while (i < len) {
+    const uint8_t b0 = static_cast<uint8_t>(src[i]);
+    uint32_t cp = 0xFFFD;
+    if (b0 < 0x80) {
+      cp = b0;
+      i += 1;
+    } else if ((b0 & 0xE0) == 0xC0 && i + 1 < len) {
+      const uint8_t b1 = static_cast<uint8_t>(src[i + 1]);
+      if ((b1 & 0xC0) == 0x80) {
+        uint32_t v = ((b0 & 0x1Fu) << 6) | (b1 & 0x3Fu);
+        if (v >= 0x80) {
+          cp = v;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      } else {
+        i += 1;
+      }
+    } else if ((b0 & 0xF0) == 0xE0 && i + 2 < len) {
+      const uint8_t b1 = static_cast<uint8_t>(src[i + 1]);
+      const uint8_t b2 = static_cast<uint8_t>(src[i + 2]);
+      if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
+        uint32_t v = ((b0 & 0x0Fu) << 12) | ((b1 & 0x3Fu) << 6) | (b2 & 0x3Fu);
+        if (v >= 0x800 && !(v >= 0xD800 && v <= 0xDFFF)) {
+          cp = v;
+          i += 3;
+        } else {
+          i += 1;
+        }
+      } else {
+        i += 1;
+      }
+    } else if ((b0 & 0xF8) == 0xF0 && i + 3 < len) {
+      const uint8_t b1 = static_cast<uint8_t>(src[i + 1]);
+      const uint8_t b2 = static_cast<uint8_t>(src[i + 2]);
+      const uint8_t b3 = static_cast<uint8_t>(src[i + 3]);
+      if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80) {
+        uint32_t v = ((b0 & 0x07u) << 18) | ((b1 & 0x3Fu) << 12) |
+                     ((b2 & 0x3Fu) << 6) | (b3 & 0x3Fu);
+        if (v >= 0x10000 && v <= 0x10FFFF) {
+          cp = v;
+          i += 4;
+        } else {
+          i += 1;
+        }
+      } else {
+        i += 1;
+      }
+    } else {
+      i += 1;
+    }
+    if (cp <= 0xFFFF) {
+      out.push_back(static_cast<jchar>(cp));
+    } else {
+      cp -= 0x10000;
+      out.push_back(static_cast<jchar>(0xD800u | (cp >> 10)));
+      out.push_back(static_cast<jchar>(0xDC00u | (cp & 0x3FFu)));
+    }
+  }
+  return out;
+}
+
+jstring NewUtf8String(JNIEnv* env, const char* s) {
+  if (!s || s[0] == '\0') return env->NewString(nullptr, 0);
+  const auto u16 = Utf8ToUtf16(s, std::strlen(s));
+  return env->NewString(u16.data(), static_cast<jsize>(u16.size()));
+}
+
 std::string JStr(JNIEnv* env, jstring s) {
   if (!s) return {};
-  const char* chars = env->GetStringUTFChars(s, nullptr);
-  std::string out = chars ? chars : "";
-  if (chars) env->ReleaseStringUTFChars(s, chars);
+  const jsize len = env->GetStringLength(s);
+  if (len <= 0) return {};
+  const jchar* chars = env->GetStringChars(s, nullptr);
+  if (!chars) return {};
+  std::string out;
+  out.reserve(static_cast<size_t>(len) * 2);
+  for (jsize i = 0; i < len; ++i) {
+    uint32_t cp = chars[i];
+    if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < len) {
+      const uint32_t low = chars[i + 1];
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
+        ++i;
+      } else {
+        cp = 0xFFFD;
+      }
+    } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+      cp = 0xFFFD;
+    }
+    if (cp < 0x80) {
+      out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+      out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+      out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else if (cp < 0x10000) {
+      out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+      out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+      out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else {
+      out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+      out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+      out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+      out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+  }
+  env->ReleaseStringChars(s, chars);
   return out;
 }
 
 jstring ConsumeCString(JNIEnv* env, char* raw) {
-  if (!raw) return env->NewStringUTF("");
-  jstring out = env->NewStringUTF(raw);
+  if (!raw) return NewUtf8String(env, "");
+  jstring out = NewUtf8String(env, raw);
   cd_term_free_string(raw);
   return out;
 }
@@ -77,7 +189,7 @@ void CbTabUpdated(void* user, const char* tab_json) {
   if (!ctx || ctx->destroyed.load() || !ctx->on_tab_updated) return;
   ScopedJniEnv scope(ctx->vm);
   if (!scope.env) return;
-  jstring jstr = scope.env->NewStringUTF(tab_json ? tab_json : "{}");
+  jstring jstr = NewUtf8String(scope.env, tab_json ? tab_json : "{}");
   scope.env->CallVoidMethod(ctx->java_owner, ctx->on_tab_updated, jstr);
   if (jstr) scope.env->DeleteLocalRef(jstr);
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
@@ -88,7 +200,7 @@ void CbClipboard(void* user, int32_t tab_id, const char* utf8_text) {
   if (!ctx || ctx->destroyed.load() || !ctx->on_clipboard) return;
   ScopedJniEnv scope(ctx->vm);
   if (!scope.env) return;
-  jstring jstr = scope.env->NewStringUTF(utf8_text ? utf8_text : "");
+  jstring jstr = NewUtf8String(scope.env, utf8_text ? utf8_text : "");
   scope.env->CallVoidMethod(ctx->java_owner, ctx->on_clipboard, static_cast<jint>(tab_id), jstr);
   if (jstr) scope.env->DeleteLocalRef(jstr);
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
@@ -103,39 +215,56 @@ void CbBell(void* user, int32_t tab_id) {
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
 }
 
-void CbSendP2pFrame(void* user, const char* data, size_t len) {
+void CbSendP2pFrameForDevice(void* user, const char* device_id, const char* data, size_t len) {
   auto* ctx = static_cast<SshJniContext*>(user);
-  if (!ctx || ctx->destroyed.load() || !ctx->on_send_p2p_frame || !data || len == 0) return;
+  if (!ctx || ctx->destroyed.load() || !data || len == 0) return;
   ScopedJniEnv scope(ctx->vm);
   if (!scope.env) return;
   jbyteArray arr = scope.env->NewByteArray(static_cast<jsize>(len));
   if (!arr) return;
   scope.env->SetByteArrayRegion(arr, 0, static_cast<jsize>(len),
                                 reinterpret_cast<const jbyte*>(data));
-  scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_frame, arr);
+  if (ctx->on_send_p2p_frame_for_device) {
+    jstring jdev = NewUtf8String(scope.env, device_id ? device_id : "");
+    scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_frame_for_device, jdev, arr);
+    if (jdev) scope.env->DeleteLocalRef(jdev);
+  } else if (ctx->on_send_p2p_frame) {
+    scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_frame, arr);
+  }
   scope.env->DeleteLocalRef(arr);
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
 }
 
-void CbSendP2pSignal(void* user, uint16_t term_num, int32_t signal_code) {
+void CbSendP2pSignalForDevice(void* user, const char* device_id,
+                              uint16_t term_num, int32_t signal_code) {
   auto* ctx = static_cast<SshJniContext*>(user);
-  if (!ctx || ctx->destroyed.load() || !ctx->on_send_p2p_signal) return;
+  if (!ctx || ctx->destroyed.load()) return;
   ScopedJniEnv scope(ctx->vm);
   if (!scope.env) return;
-  scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_signal,
-                            static_cast<jint>(term_num), static_cast<jint>(signal_code));
+  if (ctx->on_send_p2p_signal_for_device) {
+    jstring jdev = NewUtf8String(scope.env, device_id ? device_id : "");
+    scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_signal_for_device, jdev,
+                              static_cast<jint>(term_num), static_cast<jint>(signal_code));
+    if (jdev) scope.env->DeleteLocalRef(jdev);
+  } else if (ctx->on_send_p2p_signal) {
+    scope.env->CallVoidMethod(ctx->java_owner, ctx->on_send_p2p_signal,
+                              static_cast<jint>(term_num), static_cast<jint>(signal_code));
+  }
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
 }
 
-jint CopyPackedGridImpl(JNIEnv* env, jlong ptr, jint tab_id, jint scroll_offset,
-                        jboolean light_theme, jintArray out_header, jintArray out_cells) {
-  auto* ctx = Ctx(ptr);
-  if (!ctx || !ctx->handle || !out_header) return 0;
-  CdTermGridHeader hdr{};
-  const int32_t count = cd_term_copy_packed_grid_ex(ctx->handle, tab_id, scroll_offset,
-                                                    light_theme ? 1 : 0, &hdr, nullptr, 0);
-  if (count <= 0) return 0;
+void CbP2pListUpdated(void* user, const char* device_id) {
+  auto* ctx = static_cast<SshJniContext*>(user);
+  if (!ctx || ctx->destroyed.load() || !ctx->on_p2p_list_updated) return;
+  ScopedJniEnv scope(ctx->vm);
+  if (!scope.env) return;
+  jstring jdev = NewUtf8String(scope.env, device_id ? device_id : "");
+  scope.env->CallVoidMethod(ctx->java_owner, ctx->on_p2p_list_updated, jdev);
+  if (jdev) scope.env->DeleteLocalRef(jdev);
+  if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
+}
 
+void WriteHeaderToJava(JNIEnv* env, jintArray out_header, const CdTermGridHeader& hdr) {
   jint hbuf[13] = {
       hdr.cols,
       hdr.rows,
@@ -157,18 +286,48 @@ jint CopyPackedGridImpl(JNIEnv* env, jlong ptr, jint tab_id, jint scroll_offset,
   } else if (hlen >= 12) {
     env->SetIntArrayRegion(out_header, 0, 12, hbuf);
   }
-  if (!out_cells) return count;
+}
+
+jint CopyPackedGridImpl(JNIEnv* env, jlong ptr, jint tab_id, jint scroll_offset,
+                        jboolean light_theme, jintArray out_header, jintArray out_cells) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle || !out_header) return 0;
+
+  if (!out_cells) {
+    CdTermGridHeader hdr{};
+    const int32_t count = cd_term_copy_packed_grid_ex(ctx->handle, tab_id, scroll_offset,
+                                                      light_theme ? 1 : 0, &hdr, nullptr, 0);
+    if (count <= 0) return 0;
+    WriteHeaderToJava(env, out_header, hdr);
+    return count;
+  }
 
   const int32_t cap = env->GetArrayLength(out_cells) / 4;
-  if (cap < count) return -count;
+  if (cap <= 0) {
+    CdTermGridHeader hdr{};
+    const int32_t count = cd_term_copy_packed_grid_ex(ctx->handle, tab_id, scroll_offset,
+                                                      light_theme ? 1 : 0, &hdr, nullptr, 0);
+    if (count > 0) WriteHeaderToJava(env, out_header, hdr);
+    return count > 0 ? -count : 0;
+  }
 
-  std::vector<CdTermPackedCell> cells(static_cast<size_t>(count));
+  // Single-pass atomic snapshot into caller-sized buffer; if grid grew larger than cap,
+  // return -expected so Java grows out_cells and retries without ever tearing rows*cols.
+  std::vector<CdTermPackedCell> cells(static_cast<size_t>(cap));
+  CdTermGridHeader hdr{};
   const int32_t written = cd_term_copy_packed_grid_ex(
-      ctx->handle, tab_id, scroll_offset, light_theme ? 1 : 0, &hdr, cells.data(), count);
+      ctx->handle, tab_id, scroll_offset, light_theme ? 1 : 0, &hdr, cells.data(), cap);
   if (written <= 0) return 0;
+  const int32_t expected = hdr.cols * hdr.rows;
+  if (expected <= 0) return 0;
+  if (cap < expected || written < expected) {
+    WriteHeaderToJava(env, out_header, hdr);
+    return -expected;
+  }
 
-  std::vector<jint> packed(static_cast<size_t>(written) * 4);
-  for (int32_t i = 0; i < written; ++i) {
+  WriteHeaderToJava(env, out_header, hdr);
+  std::vector<jint> packed(static_cast<size_t>(expected) * 4);
+  for (int32_t i = 0; i < expected; ++i) {
     const auto& c = cells[static_cast<size_t>(i)];
     packed[static_cast<size_t>(i) * 4 + 0] = static_cast<jint>(c.codepoint);
     packed[static_cast<size_t>(i) * 4 + 1] = static_cast<jint>(c.fg_argb);
@@ -176,8 +335,8 @@ jint CopyPackedGridImpl(JNIEnv* env, jlong ptr, jint tab_id, jint scroll_offset,
     packed[static_cast<size_t>(i) * 4 + 3] =
         static_cast<jint>(static_cast<uint32_t>(c.attrs) | (static_cast<uint32_t>(c.width) << 16));
   }
-  env->SetIntArrayRegion(out_cells, 0, written * 4, packed.data());
-  return written;
+  env->SetIntArrayRegion(out_cells, 0, expected * 4, packed.data());
+  return expected;
 }
 
 }  // namespace
@@ -197,11 +356,31 @@ JNIEXPORT jlong JNICALL SSH_JNI(nCreate)(JNIEnv* env, jobject thiz) {
   ctx->on_bell = env->GetMethodID(cls, "onNativeBell", "(I)V");
   ctx->on_send_p2p_frame = env->GetMethodID(cls, "onNativeSendP2pFrame", "([B)V");
   ctx->on_send_p2p_signal = env->GetMethodID(cls, "onNativeSendP2pOobSignal", "(II)V");
+  ctx->on_send_p2p_frame_for_device =
+      env->GetMethodID(cls, "onNativeSendP2pFrameForDevice", "(Ljava/lang/String;[B)V");
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    ctx->on_send_p2p_frame_for_device = nullptr;
+  }
+  ctx->on_send_p2p_signal_for_device =
+      env->GetMethodID(cls, "onNativeSendP2pOobSignalForDevice", "(Ljava/lang/String;II)V");
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    ctx->on_send_p2p_signal_for_device = nullptr;
+  }
+  ctx->on_p2p_list_updated =
+      env->GetMethodID(cls, "onNativeP2pListUpdated", "(Ljava/lang/String;)V");
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    ctx->on_p2p_list_updated = nullptr;
+  }
   env->DeleteLocalRef(cls);
 
   ctx->handle = cd_term_create();
   cd_term_set_callbacks(ctx->handle, ctx, CbGridDirty, CbTabUpdated, CbClipboard, CbBell,
-                        CbSendP2pFrame, CbSendP2pSignal);
+                        nullptr, nullptr);
+  cd_term_set_p2p_device_callbacks(ctx->handle, ctx, CbSendP2pFrameForDevice,
+                                   CbSendP2pSignalForDevice, CbP2pListUpdated);
   return reinterpret_cast<jlong>(ctx);
 }
 
@@ -262,6 +441,16 @@ JNIEXPORT jint JNICALL SSH_JNI(nOpenP2p)(JNIEnv* env, jclass, jlong ptr, jstring
                           JStr(env, cwd).c_str(), cols, rows, persistent ? 1 : 0);
 }
 
+JNIEXPORT jint JNICALL SSH_JNI(nOpenP2pForDevice)(JNIEnv* env, jclass, jlong ptr, jstring device_id,
+                                                  jstring title, jstring shell, jstring cwd,
+                                                  jint cols, jint rows, jboolean persistent) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return 0;
+  return cd_term_open_p2p_for_device(ctx->handle, JStr(env, device_id).c_str(),
+                                     JStr(env, title).c_str(), JStr(env, shell).c_str(),
+                                     JStr(env, cwd).c_str(), cols, rows, persistent ? 1 : 0);
+}
+
 JNIEXPORT jint JNICALL SSH_JNI(nAttachP2p)(JNIEnv* env, jclass, jlong ptr, jstring remote_id,
                                            jint term_num, jstring title, jlong known_offset,
                                            jint cols, jint rows) {
@@ -272,13 +461,40 @@ JNIEXPORT jint JNICALL SSH_JNI(nAttachP2p)(JNIEnv* env, jclass, jlong ptr, jstri
                             static_cast<uint64_t>(known_offset), cols, rows);
 }
 
+JNIEXPORT jint JNICALL SSH_JNI(nAttachP2pForDevice)(JNIEnv* env, jclass, jlong ptr,
+                                                    jstring device_id, jstring remote_id,
+                                                    jint term_num, jstring title,
+                                                    jlong known_offset, jint cols, jint rows) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return 0;
+  return cd_term_attach_p2p_for_device(ctx->handle, JStr(env, device_id).c_str(),
+                                       JStr(env, remote_id).c_str(),
+                                       static_cast<uint16_t>(term_num), JStr(env, title).c_str(),
+                                       static_cast<uint64_t>(known_offset), cols, rows);
+}
+
 JNIEXPORT void JNICALL SSH_JNI(nRequestP2pList)(JNIEnv*, jclass, jlong ptr) {
   if (auto* ctx = Ctx(ptr); ctx && ctx->handle) cd_term_request_p2p_list(ctx->handle);
+}
+
+JNIEXPORT void JNICALL SSH_JNI(nRequestP2pListForDevice)(JNIEnv* env, jclass, jlong ptr,
+                                                         jstring device_id) {
+  if (auto* ctx = Ctx(ptr); ctx && ctx->handle) {
+    cd_term_request_p2p_list_for_device(ctx->handle, JStr(env, device_id).c_str());
+  }
 }
 
 JNIEXPORT void JNICALL SSH_JNI(nTerminateP2pSession)(JNIEnv*, jclass, jlong ptr, jint term_num) {
   if (auto* ctx = Ctx(ptr); ctx && ctx->handle && term_num > 0) {
     cd_term_terminate_p2p_session(ctx->handle, static_cast<uint16_t>(term_num));
+  }
+}
+
+JNIEXPORT void JNICALL SSH_JNI(nTerminateP2pSessionForDevice)(JNIEnv* env, jclass, jlong ptr,
+                                                              jstring device_id, jint term_num) {
+  if (auto* ctx = Ctx(ptr); ctx && ctx->handle && term_num > 0) {
+    cd_term_terminate_p2p_session_for_device(ctx->handle, JStr(env, device_id).c_str(),
+                                             static_cast<uint16_t>(term_num));
   }
 }
 
@@ -294,10 +510,45 @@ JNIEXPORT void JNICALL SSH_JNI(nHandleP2pFrame)(JNIEnv* env, jclass, jlong ptr, 
   }
 }
 
+JNIEXPORT void JNICALL SSH_JNI(nHandleP2pFrameForDevice)(JNIEnv* env, jclass, jlong ptr,
+                                                         jstring device_id, jbyteArray data) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle || !data) return;
+  const jsize len = env->GetArrayLength(data);
+  if (len <= 0) return;
+  std::vector<char> buf(static_cast<size_t>(len));
+  env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(buf.data()));
+  if (!env->ExceptionCheck()) {
+    cd_term_handle_p2p_frame_for_device(ctx->handle, JStr(env, device_id).c_str(), buf.data(),
+                                        buf.size());
+  }
+}
+
+JNIEXPORT void JNICALL SSH_JNI(nMarkP2pDisconnected)(JNIEnv* env, jclass, jlong ptr,
+                                                     jstring device_id, jstring reason) {
+  if (auto* ctx = Ctx(ptr); ctx && ctx->handle) {
+    cd_term_mark_p2p_disconnected(ctx->handle, JStr(env, device_id).c_str(),
+                                  JStr(env, reason).c_str());
+  }
+}
+
+JNIEXPORT void JNICALL SSH_JNI(nProbeSshAlive)(JNIEnv*, jclass, jlong ptr) {
+  if (auto* ctx = Ctx(ptr); ctx && ctx->handle) cd_term_probe_ssh_alive(ctx->handle);
+}
+
 JNIEXPORT jstring JNICALL SSH_JNI(nP2pSessionsJson)(JNIEnv* env, jclass, jlong ptr) {
   auto* ctx = Ctx(ptr);
   return ctx && ctx->handle ? ConsumeCString(env, cd_term_copy_p2p_sessions_json(ctx->handle))
-                            : env->NewStringUTF("[]");
+                            : NewUtf8String(env, "[]");
+}
+
+JNIEXPORT jstring JNICALL SSH_JNI(nP2pSessionsJsonForDevice)(JNIEnv* env, jclass, jlong ptr,
+                                                             jstring device_id) {
+  auto* ctx = Ctx(ptr);
+  return ctx && ctx->handle
+             ? ConsumeCString(env, cd_term_copy_p2p_sessions_json_for_device(
+                                       ctx->handle, JStr(env, device_id).c_str()))
+             : NewUtf8String(env, "[]");
 }
 
 JNIEXPORT void JNICALL SSH_JNI(nCloseTab)(JNIEnv*, jclass, jlong ptr, jint tab_id,
@@ -368,6 +619,15 @@ JNIEXPORT jboolean JNICALL SSH_JNI(nSendMouseEvent)(JNIEnv*, jclass, jlong ptr, 
   if (!ctx || !ctx->handle) return JNI_FALSE;
   return cd_term_send_mouse_event(ctx->handle, tab_id, row, col, button, pressed ? 1 : 0,
                                   static_cast<uint32_t>(mods)) != 0
+             ? JNI_TRUE
+             : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL SSH_JNI(nSendMouseMove)(JNIEnv*, jclass, jlong ptr, jint tab_id,
+                                                   jint row, jint col, jint mods) {
+  auto* ctx = Ctx(ptr);
+  if (!ctx || !ctx->handle) return JNI_FALSE;
+  return cd_term_send_mouse_move(ctx->handle, tab_id, row, col, static_cast<uint32_t>(mods)) != 0
              ? JNI_TRUE
              : JNI_FALSE;
 }

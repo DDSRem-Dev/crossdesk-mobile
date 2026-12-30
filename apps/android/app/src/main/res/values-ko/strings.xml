@@ -554,4 +554,242 @@
     <string name="text_c25686ae83767293" formatted="false">"업데이트 패키지를 검증하지 못했습니다. 공식 웹사이트에서 다운로드해 설치하세요."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk에서 출처를 알 수 없는 앱을 설치하도록 허용한 뒤 돌아와 다시 시도하세요."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH 호스트"</string>
+    <string name="text_c098fa71c67bd3d4" formatted="false">"CrossDesk 호스트"</string>
+    <string name="text_b6d4c490a35deb95" formatted="false">"CrossDesk 터미널 유지"</string>
+    <string name="text_e85de87722768aa6" formatted="false">"직접 SSH"</string>
+    <string name="text_2839f689060c223b" formatted="false">"SSH 터미널 / 포트 포워딩이 백그라운드에서 실행 중"</string>
+    <string name="text_b3017343a8009898" formatted="false">"자동은 Windows 연결 시 PowerShell 7(pwsh)을 우선 실행하고(미설치 시 Windows PowerShell), Linux/macOS에서는 기본 셸을 유지합니다. 호스트별 개별 설정 가능."</string>
+    <string name="text_69167075edb5650d" formatted="false">"업로드 실패: "</string>
+    <string name="text_715ce81251a45319" formatted="false">"릴레이"</string>
+    <string name="text_c79fd3b833044d91" formatted="false">"일회성 빠른 연결(자격 증명 미저장). 개인 키, 2FA, 점프 호스트 또는 호스트 저장은 아래 전체 설정을 사용하세요."</string>
+    <string name="text_5e84ea61e8386af7" formatted="false">"프록시"</string>
+    <string name="text_84dada05d8d5231d" formatted="false">"전송 방식"</string>
+    <string name="text_84bd3b614686b6bd" formatted="false">"저장 실패: "</string>
+    <string name="text_e097dde62a8ec711" formatted="false">"기기에 비밀번호 저장"</string>
+    <string name="text_6e584e3d5ce64aa0" formatted="false">"설정 저장"</string>
+    <string name="text_9369a8c764127b38" formatted="false">"시그널링 서버 및 프록시"</string>
+    <string name="text_8c8e412fc9a3b753" formatted="false">"중지"</string>
+    <string name="text_5c55a67935af8f45" formatted="false">"전체"</string>
+    <string name="text_12e4ccda58d82c42" formatted="false">"정보 및 업데이트"</string>
+    <string name="text_b5ad72e249dfb393" formatted="false">"정보 및 업데이트 (새 버전 있음)"</string>
+    <string name="text_914664fecd365c34" formatted="false">"목록 보기로 전환"</string>
+    <string name="text_7551fc3b76207f30" formatted="false">"카드 보기로 전환"</string>
+    <string name="text_2588b5b9bacc1df6" formatted="false">"균형"</string>
+    <string name="text_86a63f23a076b11e" formatted="false">"외관"</string>
+    <string name="text_83e1c723452a6b3e" formatted="false">"신뢰할 수 있는 페어링"</string>
+    <string name="text_9d112eb72e9926ed" formatted="false">"원격에 업로드되었습니다"</string>
+    <string name="text_95505e5f990604c6" formatted="false">"로컬에 저장됨: "</string>
+    <string name="text_a6ad992f863641d2" formatted="false">"화면 잠금 명령을 전송했습니다"</string>
+    <string name="text_9b8a013cb96d8d83" formatted="false">"연결 해제 시 잠금이 켜져 있습니다. 연결을 끊기 전에 원격 화면을 잠급니다."</string>
+    <string name="text_d1ca98b09660c9eb" formatted="false">"기본 단축키로 복원되었습니다"</string>
+    <string name="text_5e02dec3ecbb25ce" formatted="false">"마우스가 캡처되었습니다. Ctrl+Alt+Enter로 해제하세요."</string>
+    <string name="text_aa5ef3d3882a0665" formatted="false">"마우스 캡처가 해제되었습니다"</string>
+    <string name="text_b485fc0f5f7014f2" formatted="false">"사용자 지정 적용"</string>
+    <string name="text_927ad5917e85b553" formatted="false">"키보드 표시"</string>
+    <string name="text_c7ba09921f6174c3" formatted="false">"플로팅"</string>
+    <string name="text_b062aa0acc2b911b" formatted="false">"선택한 파일은 유효한 PEM 개인 키가 아닙니다"</string>
+    <string name="text_7a599821e6a1d8cf" formatted="false">"호스트 터미널 열기"</string>
+    <string name="text_b1839c8ffe654efc" formatted="false">"SSH 없는 터미널 열기 →"</string>
+    <string name="text_9994c53c3134d806" formatted="false">"기기, SSH 호스트 또는 IP 검색"</string>
+    <string name="text_5359a05eb2d6108c" formatted="false">"제어 및 화면"</string>
+    <string name="text_d6bd0bae92742344" formatted="false">"9자리 기기 ID, LAN IP:포트 또는 도메인 지원"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"즐겨찾기"</string>
+    <string name="text_4b446de3efe72365" formatted="false">"파일 선택기를 열 수 없습니다"</string>
+    <string name="text_c4156fe88264158f" formatted="false">"개인 키 파일을 읽을 수 없습니다"</string>
+    <string name="text_8e6e0518795b691f" formatted="false">"SSH나 영상 스트리밍 없이 CrossDesk 암호화 터널로 호스트 영구 셸에 바로 연결합니다."</string>
+    <string name="text_daedea385864a290" formatted="false">"업데이트"</string>
+    <string name="text_6b3d5ddb2f7ee300" formatted="false">"기기 ID가 복사되었습니다"</string>
+    <string name="text_ea5ef13452ae1a50" formatted="false">"이 기기의 ID"</string>
+    <string name="text_60bdaf0d8da347f4" formatted="false">"로컬 페어링 지문"</string>
+    <string name="text_c423c36984d86b32" formatted="false">"이 기기는 제어 전용으로 사용되며 액세스 비밀번호가 없습니다."</string>
+    <string name="text_10b8094406eae11d" formatted="false">"아래 공개 키 지문을 확인한 뒤 비밀번호를 다시 입력하세요."</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"데스크톱"</string>
+    <string name="text_8d12eb181c10aeb9" formatted="false">"입력 중: "</string>
+    <string name="text_04485798ff3ae770" formatted="false">"일치하는 기기 또는 SSH 호스트가 없습니다"</string>
+    <string name="text_6e704afcd7adfd23" formatted="false">"부드러움"</string>
+    <string name="text_aa0819dfc4d8d782" formatted="false">"라이트"</string>
+    <string name="text_a6b75d0680322a61" formatted="false">"다크"</string>
+    <string name="text_08c22632b2e70a72" formatted="false">"SSH 호스트 추가"</string>
+    <string name="text_ee32f25f70508f9c" formatted="false">"검색 지우기"</string>
+    <string name="text_daee2e7e974cc834" formatted="false">"개인정보 동의 후 기기 ID 받기"</string>
+    <string name="text_2d326d295655f18b" formatted="false">"비워 두면 저장된 비밀번호를 사용하거나 연결 시 입력합니다"</string>
+    <string name="text_34f23819e75f7da6" formatted="false">"터치"</string>
+    <string name="text_b06325c5660f0c29" formatted="false">"직접"</string>
+    <string name="text_05ac66be7337fd35" formatted="false">"개인 키 파일이 너무 큽니다 (64 KB 초과)"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"지금 연결"</string>
+    <string name="text_c472138863ae6fe5" formatted="false">"연결 →"</string>
+    <string name="text_c9ece0215b4cde8c" formatted="false">"시스템 IME 준비 완료. 입력한 텍스트가 원격 PC로 직접 전송됩니다."</string>
+    <string name="text_711316b8f4e2140e" formatted="false">"터미널"</string>
+    <string name="text_e2a76ef1f12e147f" formatted="false">"터미널"</string>
+    <string name="text_d3b41fd7421462b8" formatted="false">"네트워크 및 서버"</string>
+    <string name="text_daa33584003096ce" formatted="false">"네트워크 진단"</string>
+    <string name="text_6acc45682b156485" formatted="false">"네트워크 설정이 저장되었습니다"</string>
+    <string name="text_7eb336e42cb5076b" formatted="false">"자동"</string>
+    <string name="text_857be64561580c76" formatted="false">"원격 호스트가 이 문자의 직접 입력을 지원하지 않습니다"</string>
+    <string name="text_e0f7482935a734c1" formatted="false">"트랙패드"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"기기"</string>
+    <string name="text_9a44ab80c123036b" formatted="false">"호스트 ID가 변경되었습니다"</string>
+    <string name="text_61862c4c901b9003" formatted="false">"액세스 비밀번호 (선택)"</string>
+    <string name="text_6fa276213696c5a0" formatted="false">"개인 키 읽기 실패: "</string>
+    <string name="text_d3f281cf71d2db0e" formatted="false">"크로스 플랫폼 저지연 원격 데스크톱 클라이언트"</string>
+    <string name="text_576bad3620c9318a" formatted="false">"터미널"</string>
+    <string name="text_e84d7620233ac00e" formatted="false">"아직 기기나 SSH 호스트가 없습니다"</string>
+    <string name="text_3ff77be070b2e2a9" formatted="false">"원격 제어"</string>
+    <string name="text_d565ae5e371128f7" formatted="false">"모든 원격 데스크톱과 SSH 호스트를 한곳에서 관리하며 원탭 연결, 점프 호스트 및 영구 터미널을 지원합니다."</string>
+    <string name="text_9809eb6827a1626a" formatted="false">"원격 터미널 및 SSH"</string>
+    <string name="text_5aba838d9f76c89f" formatted="false">"원격 터미널이 백그라운드에서 실행 중입니다. 탭하여 돌아가세요."</string>
+    <string name="text_d9232c66062974d5" formatted="false">"원격 호스트에서 SSH 없는 원격 터미널이 꺼져 있습니다. 보안 설정에서 켜거나 SSH 채널을 설정하세요."</string>
+    <string name="text_bbd5050be8483a8d" formatted="false">"원격 호스트에서 SSH 없는 터미널이 활성화되어 있지 않습니다(호스트 설정에서 켜거나 SSH 구성)."</string>
+    <string name="text_40781b5ae18a7791" formatted="false">"적용 범위"</string>
+    <string name="text_13a431e59b658d16" formatted="false">"필터 초기화"</string>
+    <string name="text_58e6ce61a628a1b2" formatted="false">"개인정보 및 보안"</string>
+    <string name="text_80cc7426e9e2d2c5" formatted="false">"미리보기 끔"</string>
+    <string name="text_003536be3f2e5b8f" formatted="false">"미리보기 켬"</string>
+    <string name="text_40ab0013082f8076" formatted="false">"HD"</string>
+    <string name="text_9520969dbe5a218a" formatted="false">"기본 셸이 업데이트되었습니다"</string>
+    <string name="text_c97236f8a05a2d77" formatted="false">"기본 터미널 셸"</string>
+    <string name="text_5b99186169b0080b" formatted="false">"기본 노드"</string>
+    <string name="text_5f0bf7b8ba97215d" formatted="false">"원격 터미널"</string>
+    <string name="text_28120c86bff7deca" formatted="false">"새 터미널 탭"</string>
+    <string name="text_b4dedf67197a2c70" formatted="false">"새 P2P 터미널"</string>
+    <string name="text_f4ae7cc87250b4a1" formatted="false">"새 P2P 세션"</string>
+    <string name="text_58e21b8737ccbc49" formatted="false">"새 세션"</string>
+    <string name="text_8abbafde5ee63dbc" formatted="false">"SSH 호스트 연결"</string>
+    <string name="text_1f1079ff7e1d2f3b" formatted="false">"+ 새 SSH 호스트"</string>
+    <string name="text_40064cf122fc7235" formatted="false">"열린 터미널 탭이 없습니다"</string>
+    <string name="text_2d7023ec1a57a2ea" formatted="false">"아래에서 새 SSH 또는 SSH 없는 P2P 터미널을 시작하세요"</string>
+    <string name="text_5e399b923861f649" formatted="false">"터미널 연결 중…"</string>
+    <string name="text_3ed3cf9b588af9f7" formatted="false">"터미널 연결 실패 / 연결 끊김"</string>
+    <string name="text_3c735fef996c7d0a" formatted="false">"네트워크 또는 인증 정보를 확인하세요"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"다시 연결"</string>
+    <string name="text_c35d0d95039aa679" formatted="false">"SSH 다시 연결"</string>
+    <string name="text_6d49093e966b33a6" formatted="false">"다시 연결 / 새 P2P 세션"</string>
+    <string name="text_89bbf862f01ed4ce" formatted="false">"원격 데스크톱 화면으로 전환"</string>
+    <string name="text_8413957fccdea20e" formatted="false">"터미널 옵션"</string>
+    <string name="text_12ca3951134162da" formatted="false">"A- 작게"</string>
+    <string name="text_d8d8328a05cb1708" formatted="false">"A+ 크게"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"화면 지우기"</string>
+    <string name="text_9f3310be7f89bf81" formatted="false">"화면 켜짐 유지: 켜짐"</string>
+    <string name="text_4a33eca8a5740ec8" formatted="false">"화면 켜짐 유지: 꺼짐"</string>
+    <string name="text_6d42f96d610df233" formatted="false">"화면 켜짐 유지가 켜졌습니다"</string>
+    <string name="text_51536e36aad96d6d" formatted="false">"화면 켜짐 유지가 꺼졌습니다"</string>
+    <string name="text_0917c50d7e9ac506" formatted="false">"뒤로가기를 한 번 더 누르면 터미널을 숨깁니다 (세션은 유지됨)"</string>
+    <string name="text_3f0ec7625ed57bd6" formatted="false">"전체 복사"</string>
+    <string name="text_a2639495cb4d8d6d" formatted="false">"링크 열기"</string>
+    <string name="text_6274652a691b5769" formatted="false">"선택 영역이 복사되었습니다"</string>
+    <string name="text_d5f3a5a137574f79" formatted="false">"화면 텍스트가 복사되었습니다"</string>
+    <string name="text_150696d9b94625f3" formatted="false">"OSC 52를 통해 원격 클립보드가 동기화되었습니다"</string>
+    <string name="text_62b92f9ff457f7a4" formatted="false">"클립보드가 비어 있습니다"</string>
+    <string name="text_908e56fe5ed8ba83" formatted="false">"스니펫"</string>
+    <string name="text_a63280253f17d440" formatted="false">"세션"</string>
+    <string name="text_10c5f6126be5e649" formatted="false">"명령 스니펫 (탭하여 실행)"</string>
+    <string name="text_2c093925e1e5888d" formatted="false">"제목, 카테고리 또는 명령으로 스니펫 검색…"</string>
+    <string name="text_159de718f5a3579e" formatted="false">"+ 새 스니펫"</string>
+    <string name="text_5e7143bc7efb5bdc" formatted="false">"새 스니펫"</string>
+    <string name="text_ed0692d3fbc73ff2" formatted="false">"스니펫 편집"</string>
+    <string name="text_da17dc82c994c0b1" formatted="false">"사용자 지정 스니펫을 삭제할까요?"</string>
+    <string name="text_c3405f8c7d9d392a" formatted="false">"제목"</string>
+    <string name="text_c493f98dc3bd0b01" formatted="false">"셸 명령"</string>
+    <string name="text_faac875a69cef0db" formatted="false">"전송 후 자동으로 Enter 실행"</string>
+    <string name="text_b23bd8313426bcaf" formatted="false">"원격 P2P 영구 세션"</string>
+    <string name="text_ef63df969d86c490" formatted="false">"세션 목록 새로고침"</string>
+    <string name="text_e76170b10751e1ba" formatted="false">"복원 가능한 원격 영구 세션이 없습니다"</string>
+    <string name="text_d611c966554ea486" formatted="false">"원격 세션을 종료하고 삭제할까요?"</string>
+    <string name="text_b20a35a39f8bf57d" formatted="false">"백그라운드 세션을 정리할까요?"</string>
+    <string name="text_8a49392be7c2c677" formatted="false">"모두 종료"</string>
+    <string name="text_10f70080f7df2400" formatted="false">"종료"</string>
+    <string name="text_23c31c1db0114ce1" formatted="false">"터미널 탭을 닫을까요?"</string>
+    <string name="text_250394a3cb79da0b" formatted="false">"탭 닫기 (백그라운드 유지)"</string>
+    <string name="text_fde7e91c2035d42a" formatted="false">"원격 셸 종료"</string>
+    <string name="text_1c36bc58950ff244" formatted="false">"닫기 및 연결 해제"</string>
+    <string name="text_4cd1648b5821c57f" formatted="false">"로컬 포트 포워딩 (-L)"</string>
+    <string name="text_64e6164731cc00e4" formatted="false">"활성 로컬 터널이 없습니다"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"포워딩 시작"</string>
+    <string name="text_a9445b63136edc53" formatted="false">"포워딩 라벨 (선택)"</string>
+    <string name="text_6bdadcc3504b1ab9" formatted="false">"라벨 (선택, 예: AI CLI OAuth)"</string>
+    <string name="text_a4c961e03ef43789" formatted="false">"포트는 1에서 65535 사이여야 합니다"</string>
+    <string name="text_889c2534bb408b37" formatted="false">"잘못된 매개변수"</string>
+    <string name="text_e1a79e4be4d24ed3" formatted="false">"SFTP 파일 관리자"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"현재 폴더 파일 필터링…"</string>
+    <string name="text_9e07e3c0532d4976" formatted="false">"업로드"</string>
+    <string name="text_047c45a54bd1f83d" formatted="false">"+ 폴더"</string>
+    <string name="text_2d5a8e9c45578560" formatted="false">"새 원격 폴더"</string>
+    <string name="text_ae51764fbb383b8f" formatted="false">"폴더 이름"</string>
+    <string name="text_cde2cd071d25bbab" formatted="false">"만들기"</string>
+    <string name="text_14853fecd2541c59" formatted="false">"디렉터리 생성 실패"</string>
+    <string name="text_28e7266b39a279b6" formatted="false">"원격 디렉터리 불러오는 중…"</string>
+    <string name="text_3ea0e6e41518ea24" formatted="false">"빈 디렉터리"</string>
+    <string name="text_242f6176cb4314c0" formatted="false">"일치하는 파일 없음"</string>
+    <string name="text_b59fa363d984da0e" formatted="false">"전송 취소 중…"</string>
+    <string name="text_92ddb51db6c45cf7" formatted="false">"새 이름"</string>
+    <string name="text_7e18d0731e359a4b" formatted="false">"삭제하시겠습니까?"</string>
+    <string name="text_a3ea3c17b401bd2f" formatted="false">"삭제"</string>
+    <string name="text_b3f21f65eb1bd07c" formatted="false">"⚠ 호스트 공개 키 지문이 변경되었습니다!"</string>
+    <string name="text_627075e138c25b6b" formatted="false">"SSH 호스트 지문 확인"</string>
+    <string name="text_b184b0e9dd4c30ea" formatted="false">"연결 해제 (권장)"</string>
+    <string name="text_1cb9a9155f07569d" formatted="false">"위험 감수 및 업데이트"</string>
+    <string name="text_60d8fbd14c9ce47d" formatted="false">"신뢰 후 연결"</string>
+    <string name="text_d38ebd0933cae70d" formatted="false">"대화형 인증 (2FA)"</string>
+    <string name="text_97aea23c5d4893b2" formatted="false">"일회용 인증 코드 또는 응답 입력"</string>
+    <string name="text_bb015c60bafc8a96" formatted="false">"인증 코드"</string>
+    <string name="text_d2e4ba88c1a772de" formatted="false">"제출"</string>
+    <string name="text_d1d1628ba6793bb3" formatted="false">"인증 코드를 입력하세요"</string>
+    <string name="text_d408d7ef77080d7b" formatted="false">"현재 P2P 세션이 오프라인입니다. 먼저 원격 호스트에 다시 연결하세요."</string>
+    <string name="text_899df7e244729296" formatted="false">"종료됨"</string>
+    <string name="text_1f0eb99b7ed094be" formatted="false">"실행 중"</string>
+    <string name="text_6e65b625d0ac74df" formatted="false">"SSH 호스트 편집"</string>
+    <string name="text_eb6bbb2710d949b0" formatted="false">"SSH 호스트 추가"</string>
+    <string name="text_59648d47c78979f6" formatted="false">"SSH 터미널 채널 설정"</string>
+    <string name="text_53a5ba7c010efb60" formatted="false">"빠른 구문 분석"</string>
+    <string name="text_d11889af0ebe220b" formatted="false">"분석"</string>
+    <string name="text_e1da0c84bf800cde" formatted="false">"ssh -p 2222 user@host 붙여넣기"</string>
+    <string name="text_a9964e63cd92e089" formatted="false">"호스트 정보가 자동으로 채워졌습니다"</string>
+    <string name="text_93ac45692091f920" formatted="false">"분석할 수 없습니다. user@host:port 또는 ssh -p 22 user@host 형식을 사용하세요."</string>
+    <string name="text_82479cb6ca73042d" formatted="false">"연결 정보"</string>
+    <string name="text_1968cbaf31a13f0e" formatted="false">"별칭 (예: 운영 게이트웨이)"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"호스트"</string>
+    <string name="text_c51f9a9997825661" formatted="false">"호스트명 또는 IP"</string>
+    <string name="text_e71ac32b544b0ebf" formatted="false">"포트"</string>
+    <string name="text_1a3f0617d6de8e52" formatted="false">"사용자 이름"</string>
+    <string name="text_a621ab606db2a11f" formatted="false">"비밀번호"</string>
+    <string name="text_5130b6b984ae135f" formatted="false">"개인 키"</string>
+    <string name="text_faf455ef5088c1c4" formatted="false">"PEM 개인 키 내용"</string>
+    <string name="text_69e7bc724c7a7c0d" formatted="false">"키 파일 가져오기"</string>
+    <string name="text_5ae2d9b0226355fb" formatted="false">"개인 키를 가져왔습니다"</string>
+    <string name="text_f265a7b34089884e" formatted="false">"암호 문구"</string>
+    <string name="text_5a41ed923d1d8dec" formatted="false">"키 암호 문구 (미암호화 시 비워 둠)"</string>
+    <string name="text_715f811244c4da1d" formatted="false">"SSH 비밀번호 (2FA 모드는 비워 두면 연결 시 입력)"</string>
+    <string name="text_8446c5f256b1604c" formatted="false">"자격 증명 (AndroidKeyStore 하드웨어 암호화)"</string>
+    <string name="text_88c3338b7d5290dd" formatted="false">"셸, 점프 호스트 및 시작 명령"</string>
+    <string name="text_7ec5171d6e02278f" formatted="false">"기본 셸"</string>
+    <string name="text_ac5fae86e48a0955" formatted="false">"기본 셸 선택"</string>
+    <string name="text_061adf80ec7f8ee8" formatted="false">"사용자 지정 셸"</string>
+    <string name="text_1031cfcb802afd94" formatted="false">"점프 호스트"</string>
+    <string name="text_7e8b544e89545f8e" formatted="false">"직접 연결 (점프 호스트 없음)"</string>
+    <string name="text_b7bf9f3655756895" formatted="false">"점프 호스트 선택 (ProxyJump)"</string>
+    <string name="text_8b76184a7d6ee9fd" formatted="false">"시작 명령"</string>
+    <string name="text_69e5afc8c2788eaf" formatted="false">"규칙 추가"</string>
+    <string name="text_2e12ee939ff55483" formatted="false">"로컬 1455 OAuth 포워딩 규칙이 이미 존재합니다"</string>
+    <string name="text_fde6bcecf1ad4787" formatted="false">"터미널 채널 정책"</string>
+    <string name="text_ed7254b3c721ec32" formatted="false">"P2P 우선"</string>
+    <string name="text_d998de760376b77a" formatted="false">"SSH 우선"</string>
+    <string name="text_0d6f286a3dea71a4" formatted="false">"P2P 전용"</string>
+    <string name="text_fcee5133cfbbe276" formatted="false">"TOFU 지문 및 연결 테스트"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"연결 테스트"</string>
+    <string name="text_a1e1dc1bc4e12ce7" formatted="false">"SSH 핸드셰이크 및 인증 테스트 중…"</string>
+    <string name="text_b8e59846d4a574c0" formatted="false">"고정된 지문이 지워졌습니다"</string>
+    <string name="text_a0c24b72b322a35c" formatted="false">"호스트 공개 키 지문이 변경되었습니다!"</string>
+    <string name="text_4259d9a6ab4f4106" formatted="false">"첫 연결입니다. 호스트의 SHA-256 지문을 확인하세요:"</string>
+    <string name="text_2bd9fea6e8dc6fb6" formatted="false">"위험 감수 후 재테스트"</string>
+    <string name="text_a67fef9c22ac9825" formatted="false">"신뢰 후 재테스트"</string>
+    <string name="text_a217341389832587" formatted="false">"SSH 설정 삭제"</string>
+    <string name="text_8b3408ca81ad671c" formatted="false">"SSH 호스트를 삭제할까요?"</string>
+    <string name="text_df148f872d2dd317" formatted="false">"KeyStore에 암호화 저장된 비밀번호와 개인 키도 영구적으로 삭제됩니다."</string>
+    <string name="text_66dd23d760ecca65" formatted="false">"먼저 유효한 호스트, 포트 및 사용자 이름을 입력하세요"</string>
+    <string name="text_c794a75829df9dd5" formatted="false">"유효한 호스트, 포트(1–65535) 및 사용자 이름을 입력하세요"</string>
+    <string name="text_320912594b08ed83" formatted="false">"잘못된 포트 형식"</string>
+    <string name="text_2b90be8c3cdac8dd" formatted="false">"호스트는 저장되었으나 KeyStore 자격 증명 암호화에 실패했습니다"</string>
+    <string name="text_cb5d682bac3d1a2d" formatted="false">"초기화"</string>
+    <string name="text_c771248e511fbf93" formatted="false">"열기"</string>
 </resources>

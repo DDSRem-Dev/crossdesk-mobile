@@ -72,6 +72,8 @@ struct TerminalManagerCallbacks {
       on_send_p2p_frame_for_device;
   std::function<void(const std::string& device_id, uint16_t term_num, int32_t signal_code)>
       on_send_p2p_oob_signal_for_device;
+  // Optional callback fired whenever ListResp updates cached remote P2P sessions.
+  std::function<void(const std::string& device_id)> on_p2p_list_updated;
   // Optional synchronous 2FA override (if unset, uses async TerminalTabState::AuthChallenge flow).
   std::function<std::optional<std::vector<std::string>>(int32_t tab_id,
                                                         const SshAuthChallenge& challenge)>
@@ -126,6 +128,13 @@ class TerminalSessionManager {
   // Track B: Deliver an inbound binary frame received on MiniRTC kTerminalStream.
   void HandleInboundP2pFrame(const char* data, std::size_t size,
                              const std::string& device_id = {});
+
+  // Track B: Mark all active P2P tabs belonging to device_id as Disconnected when the
+  // underlying CrossDesk peer transport drops, so clients see disconnect state immediately.
+  void MarkP2pDeviceDisconnected(const std::string& device_id, const std::string& reason);
+
+  // Track A: Trigger an immediate keepalive probe on all connected SSH sessions (e.g. app resume).
+  void ProbeSshAlive();
 
   // Returns latest cached remote P2P session summaries from ListResp.
   std::vector<terminal_wire::SessionSummary> RemoteP2pSessions(
@@ -199,6 +208,8 @@ class TerminalSessionManager {
     SshConnectConfig last_ssh_config;
     uint32_t pending_open_req_id = 0;
     uint64_t p2p_last_acked_offset = 0;
+    int attach_sent_cols = 0;
+    int attach_sent_rows = 0;
 
     std::mutex auth_mutex;
     std::condition_variable auth_cv;

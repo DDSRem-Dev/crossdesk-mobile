@@ -27,10 +27,19 @@ void ZeroizeConnectConfig(SshConnectConfig& cfg) {
   }
 }
 
+bool LooksLikeWindowsShellLabel(std::string_view shell) {
+  const std::string lower = ToLowerAscii(shell);
+  return lower.find("powershell") != std::string::npos ||
+         lower.find("pwsh") != std::string::npos ||
+         lower.find("cmd.exe") != std::string::npos ||
+         lower == "cmd";
+}
+
 }  // namespace
 
 TerminalSessionManager::TabEntry::~TabEntry() {
   ZeroizeConnectConfig(last_ssh_config);
+  for (auto& a : auth_answers) ZeroizeStr(a);
 }
 
 TerminalSessionManager::TerminalSessionManager() = default;
@@ -108,6 +117,21 @@ void TerminalSessionManager::WireVtCallbacks(int32_t tab_id, TabEntry& entry) {
 void TerminalSessionManager::StartSshLocked(int32_t tab_id,
                                             const std::shared_ptr<TabEntry>& entry,
                                             SshConnectConfig config) {
+  // Wake any pending 2FA challenge and tear down the previous SSH worker BEFORE
+  // resetting auth_cancelled / launching Connect(), eliminating the 2FA reconnect deadlock.
+  {
+    std::lock_guard<std::mutex> alock(entry->auth_mutex);
+    entry->auth_cancelled = true;
+    for (auto& a : entry->auth_answers) ZeroizeStr(a);
+    entry->auth_answers.clear();
+  }
+  entry->auth_cv.notify_all();
+  if (entry->ssh) {
+    entry->ssh->Disconnect();
+  }
+
+  TerminalTabInfo connecting_snap;
+  std::function<void(const TerminalTabInfo&)> updated_cb;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     entry->last_ssh_config = config;
@@ -116,6 +140,8 @@ void TerminalSessionManager::StartSshLocked(int32_t tab_id,
     entry->info.exit_code.reset();
     entry->info.host_key_prompt.reset();
     entry->info.auth_challenge.reset();
+    connecting_snap = entry->info;
+    updated_cb = callbacks_.on_tab_updated;
   }
   {
     std::lock_guard<std::mutex> alock(entry->auth_mutex);
@@ -123,8 +149,15 @@ void TerminalSessionManager::StartSshLocked(int32_t tab_id,
     entry->auth_cancelled = false;
     entry->auth_answers.clear();
   }
+  if (updated_cb) updated_cb(connecting_snap);
 
   SshTransportCallbacks cbs;
+  cbs.on_remote_os_detected = [this, tab_id](bool remote_is_windows) {
+    auto tab = FindTab(tab_id);
+    if (tab && tab->vt) {
+      tab->vt->SetConPtyMode(remote_is_windows);
+    }
+  };
   cbs.on_output = [this, tab_id](std::string_view bytes) {
     auto tab = FindTab(tab_id);
     if (!tab) return;
@@ -240,8 +273,14 @@ void TerminalSessionManager::StartSshLocked(int32_t tab_id,
     if (updated_cb) updated_cb(snap);
 
     std::unique_lock<std::mutex> alock(tab->auth_mutex);
-    tab->auth_cv.wait(alock, [&] { return tab->auth_answered || tab->auth_cancelled; });
-    if (tab->auth_cancelled) return std::nullopt;
+    const bool ready = tab->auth_cv.wait_for(
+        alock, std::chrono::seconds(120),
+        [&] { return tab->auth_answered || tab->auth_cancelled; });
+    if (!ready || tab->auth_cancelled) {
+      for (auto& a : tab->auth_answers) ZeroizeStr(a);
+      tab->auth_answers.clear();
+      return std::nullopt;
+    }
     std::vector<std::string> answers = std::move(tab->auth_answers);
     tab->auth_answers.clear();
     alock.unlock();
@@ -285,6 +324,7 @@ bool TerminalSessionManager::CancelAuthChallenge(int32_t tab_id) {
   if (!tab) return false;
   {
     std::lock_guard<std::mutex> alock(tab->auth_mutex);
+    for (auto& a : tab->auth_answers) ZeroizeStr(a);
     tab->auth_answers.clear();
     tab->auth_cancelled = true;
   }
@@ -344,19 +384,10 @@ bool TerminalSessionManager::ReconnectSshTab(int32_t tab_id,
           hop.accept_fingerprint_sha256 = accept_fingerprint_sha256;
           hop.expected_fingerprint_sha256 = accept_fingerprint_sha256;
         } else {
-          bool matched_jump = false;
-          for (auto& hop : cfg.jump_hops) {
-            if (hop.host == p.host && hop.port == p.port) {
-              hop.accept_fingerprint_sha256 = accept_fingerprint_sha256;
-              hop.expected_fingerprint_sha256 = accept_fingerprint_sha256;
-              matched_jump = true;
-              break;
-            }
-          }
-          if (!matched_jump) {
-            cfg.accept_fingerprint_sha256 = accept_fingerprint_sha256;
-            cfg.expected_fingerprint_sha256 = accept_fingerprint_sha256;
-          }
+          // jump_hop_index < 0 always targets the destination host itself (never mutate a
+          // jump hop that happens to share host/port via port-forwarding or NAT).
+          cfg.accept_fingerprint_sha256 = accept_fingerprint_sha256;
+          cfg.expected_fingerprint_sha256 = accept_fingerprint_sha256;
         }
       } else {
         cfg.accept_fingerprint_sha256 = accept_fingerprint_sha256;
@@ -425,17 +456,62 @@ int32_t TerminalSessionManager::AttachP2pTab(const std::string& remote_term_id,
                                              uint64_t known_offset,
                                              int cols, int rows,
                                              const std::string& device_id) {
-  // If already attached to this exact (device_id, remote_term_num) tab, return existing tab!
+  cols = std::clamp(cols, 4, 1000);
+  rows = std::clamp(rows, 2, 500);
+
+  // If a tab already exists for this exact (device_id, remote_term_num):
+  // - If it is Connected, reuse it directly.
+  // - If it is Disconnected or Exited (or caller explicitly re-attaches after drop),
+  //   reset state to Connecting and re-send AttachReq so P2P reconnect actually works!
   if (remote_term_num > 0) {
     if (auto existing = FindP2pTabByNum(remote_term_num, device_id)) {
-      return existing->info.tab_id;
+      bool should_reattach = false;
+      int32_t existing_id = 0;
+      uint64_t reattach_offset = known_offset;
+      std::string term_id_to_send = remote_term_id;
+      TerminalTabInfo snap;
+      std::function<void(const TerminalTabInfo&)> updated_cb;
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        existing_id = existing->info.tab_id;
+        if (existing->info.state == TerminalTabState::Disconnected ||
+            existing->info.state == TerminalTabState::Exited) {
+          should_reattach = true;
+          existing->info.state = TerminalTabState::Connecting;
+          existing->info.last_error.clear();
+          existing->info.exit_code.reset();
+          if (term_id_to_send.empty()) term_id_to_send = existing->info.remote_term_id;
+          if (reattach_offset == 0) reattach_offset = existing->info.stream_offset;
+          existing->attach_sent_cols = cols;
+          existing->attach_sent_rows = rows;
+          snap = existing->info;
+          updated_cb = callbacks_.on_tab_updated;
+        }
+      }
+      if (!should_reattach) {
+        return existing_id;
+      }
+      existing->vt->Resize(cols, rows);
+      if (updated_cb) updated_cb(snap);
+      terminal_wire::AttachRequest req;
+      req.term_id = term_id_to_send;
+      req.known_offset = reattach_offset;
+      req.window_bytes = static_cast<uint32_t>(kTerminalWindowBytes);
+      req.cols = static_cast<uint16_t>(cols);
+      req.rows = static_cast<uint16_t>(rows);
+      terminal_wire::Frame f;
+      f.opcode = terminal_wire::Opcode::AttachReq;
+      f.term_num = remote_term_num;
+      f.payload = terminal_wire::EncodeAttachRequest(req);
+      SendP2pFrame(device_id, f);
+      return existing_id;
     }
   }
 
   auto entry = std::make_shared<TabEntry>();
-  cols = std::clamp(cols, 4, 1000);
-  rows = std::clamp(rows, 2, 500);
   entry->vt = std::make_unique<VtEngine>(cols, rows);
+  entry->attach_sent_cols = cols;
+  entry->attach_sent_rows = rows;
 
   int32_t tab_id = 0;
   TerminalTabInfo snap;
@@ -500,6 +576,10 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
       const bool needs_sync_resize =
           ack->ok && ack->summary.term_num > 0 &&
           (ack->summary.cols != local_cols || ack->summary.rows != local_rows);
+      const bool is_win_shell = ack->ok && LooksLikeWindowsShellLabel(ack->summary.shell);
+      if (is_win_shell && tab->vt) {
+        tab->vt->SetConPtyMode(true);
+      }
       {
         std::lock_guard<std::mutex> lock(mutex_);
         tab->pending_open_req_id = 0;
@@ -548,9 +628,19 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
       const bool needs_temp_size =
           should_reset_vt && ack->summary.cols >= 4 && ack->summary.rows >= 2 &&
           (ack->summary.cols != local_cols || ack->summary.rows != local_rows);
+      const bool is_win_shell = ack->ok && LooksLikeWindowsShellLabel(ack->summary.shell);
+      if (is_win_shell && tab->vt) {
+        tab->vt->SetConPtyMode(true);
+      }
+      int sent_cols = 0;
+      int sent_rows = 0;
       {
         std::lock_guard<std::mutex> lock(mutex_);
         tid = tab->info.tab_id;
+        sent_cols = tab->attach_sent_cols;
+        sent_rows = tab->attach_sent_rows;
+        tab->attach_sent_cols = 0;
+        tab->attach_sent_rows = 0;
         if (ack->ok) {
           tab->info.remote_term_id = ack->summary.term_id;
           tab->info.remote_term_num = ack->summary.term_num;
@@ -562,6 +652,9 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
                                                              : TerminalTabState::Connected;
           tab->info.exit_code = ack->summary.exit_code;
           if (!ack->summary.title.empty()) tab->info.title = ack->summary.title;
+          if (!ack->summary.shell.empty()) {
+            tab->info.subtitle = "Zero-SSH · " + ack->summary.shell;
+          }
         } else {
           tab->info.state = TerminalTabState::Disconnected;
           tab->info.last_error = ack->error;
@@ -581,9 +674,13 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
         // Reflow hydrated snapshot to client viewport.
         tab->vt->Resize(local_cols, local_rows);
       }
-      if (ack->ok && ack->summary.term_num > 0 &&
+      // Only push a follow-up Resize if client viewport actually changed AFTER AttachReq was sent;
+      // otherwise honor host's multi-viewer geometry guard in HandleAttachReq!
+      const bool viewport_changed_after_attach =
+          (sent_cols > 0 && sent_rows > 0) &&
+          (local_cols != sent_cols || local_rows != sent_rows);
+      if (ack->ok && ack->summary.term_num > 0 && viewport_changed_after_attach &&
           (ack->summary.cols != local_cols || ack->summary.rows != local_rows)) {
-        // Always sync remote PTY size on attach (both vt_snapshot and delta modes).
         terminal_wire::Frame rzf;
         rzf.opcode = terminal_wire::Opcode::Resize;
         rzf.term_num = ack->summary.term_num;
@@ -629,8 +726,13 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
     }
     case terminal_wire::Opcode::ListResp: {
       if (auto list = terminal_wire::DecodeListResponse(frame->payload)) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        remote_p2p_sessions_by_device_[device_id] = std::move(*list);
+        std::function<void(const std::string&)> list_cb;
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          remote_p2p_sessions_by_device_[device_id] = std::move(*list);
+          list_cb = callbacks_.on_p2p_list_updated;
+        }
+        if (list_cb) list_cb(device_id);
       }
       break;
     }
@@ -684,6 +786,47 @@ void TerminalSessionManager::HandleInboundP2pFrame(const char* data, std::size_t
     }
     default:
       break;
+  }
+}
+
+void TerminalSessionManager::MarkP2pDeviceDisconnected(const std::string& device_id,
+                                                       const std::string& reason) {
+  std::vector<TerminalTabInfo> updated;
+  std::function<void(const TerminalTabInfo&)> cb;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    cb = callbacks_.on_tab_updated;
+    for (auto& [_, tab] : tabs_) {
+      if (tab->info.track == TerminalTrackKind::P2p &&
+          tab->info.p2p_device_id == device_id &&
+          (tab->info.state == TerminalTabState::Connected ||
+           tab->info.state == TerminalTabState::Connecting)) {
+        tab->info.state = TerminalTabState::Disconnected;
+        tab->info.last_error = reason.empty() ? "P2P 连接已断开" : reason;
+        updated.push_back(tab->info);
+      }
+    }
+  }
+  if (cb) {
+    for (const auto& info : updated) {
+      cb(info);
+    }
+  }
+}
+
+void TerminalSessionManager::ProbeSshAlive() {
+  std::vector<std::shared_ptr<TabEntry>> ssh_tabs;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& [_, tab] : tabs_) {
+      if (tab->info.track == TerminalTrackKind::Ssh &&
+          tab->info.state == TerminalTabState::Connected && tab->ssh) {
+        ssh_tabs.push_back(tab);
+      }
+    }
+  }
+  for (const auto& tab : ssh_tabs) {
+    tab->ssh->ProbeAlive();
   }
 }
 

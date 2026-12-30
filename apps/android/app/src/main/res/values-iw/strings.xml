@@ -554,4 +554,242 @@
     <string name="text_c25686ae83767293" formatted="false">"לא ניתן היה לאמת את חבילת העדכון. אפשר להוריד אותה מהאתר הרשמי ולהתקין ידנית."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"העדכון לא הושלם. אפשר לנסות שוב או להתקין ידנית."</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ מארח SSH"</string>
+    <string name="text_c098fa71c67bd3d4" formatted="false">"מארח CrossDesk"</string>
+    <string name="text_b6d4c490a35deb95" formatted="false">"שמירת חיבור מסוף CrossDesk"</string>
+    <string name="text_e85de87722768aa6" formatted="false">"SSH ישיר"</string>
+    <string name="text_2839f689060c223b" formatted="false">"מסוף SSH / העברת פורטים פועלים ברקע"</string>
+    <string name="text_b3017343a8009898" formatted="false">"אוטומטי מעדיף PowerShell 7 (pwsh) ב-Windows (או Windows PowerShell) ושומר על מעטפת ברירת המחדל ב-Linux/macOS. ניתן לשנות לכל מארח SSH."</string>
+    <string name="text_69167075edb5650d" formatted="false">"ההעלאה נכשלה: "</string>
+    <string name="text_715ce81251a45319" formatted="false">"ממסר"</string>
+    <string name="text_c79fd3b833044d91" formatted="false">"חיבור מהיר חד-פעמי (האישורים לא נשמרים). למפתחות, 2FA, שרת קפיצה או שמירה השתמש בהגדרות המלאות למטה."</string>
+    <string name="text_5e84ea61e8386af7" formatted="false">"פרוקסי"</string>
+    <string name="text_84dada05d8d5231d" formatted="false">"תעבורה"</string>
+    <string name="text_84bd3b614686b6bd" formatted="false">"השמירה נכשלה: "</string>
+    <string name="text_e097dde62a8ec711" formatted="false">"שמור סיסמה במכשיר"</string>
+    <string name="text_6e584e3d5ce64aa0" formatted="false">"שמור הגדרות"</string>
+    <string name="text_9369a8c764127b38" formatted="false">"שרת איתות ופרוקסי"</string>
+    <string name="text_8c8e412fc9a3b753" formatted="false">"עצור"</string>
+    <string name="text_5c55a67935af8f45" formatted="false">"הכל"</string>
+    <string name="text_12e4ccda58d82c42" formatted="false">"אודות ועדכונים"</string>
+    <string name="text_b5ad72e249dfb393" formatted="false">"אודות ועדכונים (יש עדכון)"</string>
+    <string name="text_914664fecd365c34" formatted="false">"עבור לתצוגת רשימה"</string>
+    <string name="text_7551fc3b76207f30" formatted="false">"עבור לתצוגת כרטיסים"</string>
+    <string name="text_2588b5b9bacc1df6" formatted="false">"מאוזן"</string>
+    <string name="text_86a63f23a076b11e" formatted="false">"מראה"</string>
+    <string name="text_83e1c723452a6b3e" formatted="false">"צימוד מהימן"</string>
+    <string name="text_9d112eb72e9926ed" formatted="false">"הועלה למארח המרוחק"</string>
+    <string name="text_95505e5f990604c6" formatted="false">"נשמר מקומית: "</string>
+    <string name="text_a6ad992f863641d2" formatted="false">"פקודת נעילת מסך נשלחה"</string>
+    <string name="text_9b8a013cb96d8d83" formatted="false">"נעילה בניתוק מופעלת. שולחן העבודה המרוחק יינעל לפני הניתוק."</string>
+    <string name="text_d1ca98b09660c9eb" formatted="false">"קיצורי ברירת המחדל שוחזרו"</string>
+    <string name="text_5e02dec3ecbb25ce" formatted="false">"העכבר נלכד. לחץ Ctrl+Alt+Enter לשחרור."</string>
+    <string name="text_aa5ef3d3882a0665" formatted="false">"לכידת העכבר שוחררה"</string>
+    <string name="text_b485fc0f5f7014f2" formatted="false">"החל מותאם"</string>
+    <string name="text_927ad5917e85b553" formatted="false">"הצג מקלדת"</string>
+    <string name="text_c7ba09921f6174c3" formatted="false">"צפה"</string>
+    <string name="text_b062aa0acc2b911b" formatted="false">"הקובץ שנבחר אינו מפתח פרטי PEM תקין"</string>
+    <string name="text_7a599821e6a1d8cf" formatted="false">"פתח מסוף מארח"</string>
+    <string name="text_b1839c8ffe654efc" formatted="false">"פתח מסוף ללא SSH →"</string>
+    <string name="text_9994c53c3134d806" formatted="false">"חפש מכשירים, מארחי SSH או IP"</string>
+    <string name="text_5359a05eb2d6108c" formatted="false">"בקרה ותצוגה"</string>
+    <string name="text_d6bd0bae92742344" formatted="false">"תומך במזהה 9 ספרות, IP:פורט מקומי או דומיין"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"מועדפים"</string>
+    <string name="text_4b446de3efe72365" formatted="false">"לא ניתן לפתוח את בורר הקבצים"</string>
+    <string name="text_c4156fe88264158f" formatted="false">"לא ניתן לקרוא את קובץ המפתח הפרטי"</string>
+    <string name="text_8e6e0518795b691f" formatted="false">"התחבר ישירות למעטפת מתמידה דרך המנהרה המוצפנת של CrossDesk ללא SSH וללא וידאו."</string>
+    <string name="text_daedea385864a290" formatted="false">"עדכון"</string>
+    <string name="text_6b3d5ddb2f7ee300" formatted="false">"מזהה המכשיר הועתק"</string>
+    <string name="text_ea5ef13452ae1a50" formatted="false">"מזהה מכשיר זה"</string>
+    <string name="text_60bdaf0d8da347f4" formatted="false">"טביעת אצבע לצימוד מקומי"</string>
+    <string name="text_c423c36984d86b32" formatted="false">"מכשיר זה משמש כבקר בלבד ואין לו סיסמת גישה."</string>
+    <string name="text_10b8094406eae11d" formatted="false">"אמת את טביעת אצבע המפתח הציבורי למטה והזן שוב את הסיסמה."</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"שולחן עבודה"</string>
+    <string name="text_8d12eb181c10aeb9" formatted="false">"מקליד: "</string>
+    <string name="text_04485798ff3ae770" formatted="false">"אין מכשירים או מארחי SSH תואמים"</string>
+    <string name="text_6e704afcd7adfd23" formatted="false">"חלק"</string>
+    <string name="text_aa0819dfc4d8d782" formatted="false">"בהיר"</string>
+    <string name="text_a6b75d0680322a61" formatted="false">"כהה"</string>
+    <string name="text_08c22632b2e70a72" formatted="false">"הוסף מארח SSH"</string>
+    <string name="text_ee32f25f70508f9c" formatted="false">"נקה חיפוש"</string>
+    <string name="text_daee2e7e974cc834" formatted="false">"הקש לאישור פרטיות וקבלת מזהה מכשיר"</string>
+    <string name="text_2d326d295655f18b" formatted="false">"השאר ריק לשימוש בסיסמה שמורה או בקשה בחיבור"</string>
+    <string name="text_34f23819e75f7da6" formatted="false">"מגע"</string>
+    <string name="text_b06325c5660f0c29" formatted="false">"ישיר"</string>
+    <string name="text_05ac66be7337fd35" formatted="false">"קובץ המפתח הפרטי גדול מדי (מעל 64 KB)"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"התחבר עכשיו"</string>
+    <string name="text_c472138863ae6fe5" formatted="false">"התחבר →"</string>
+    <string name="text_c9ece0215b4cde8c" formatted="false">"מקלדת המערכת מוכנה. הטקסט נשלח ישירות למחשב המרוחק."</string>
+    <string name="text_711316b8f4e2140e" formatted="false">"מסוף"</string>
+    <string name="text_e2a76ef1f12e147f" formatted="false">"מסוף"</string>
+    <string name="text_d3b41fd7421462b8" formatted="false">"רשת ושרת"</string>
+    <string name="text_daa33584003096ce" formatted="false">"אבחון רשת"</string>
+    <string name="text_6acc45682b156485" formatted="false">"הגדרות הרשת נשמרו"</string>
+    <string name="text_7eb336e42cb5076b" formatted="false">"אוטומטי"</string>
+    <string name="text_857be64561580c76" formatted="false">"המארח המרוחק אינו תומך בקלט ישיר עבור תו זה"</string>
+    <string name="text_e0f7482935a734c1" formatted="false">"משטח מגע"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"מכשירים"</string>
+    <string name="text_9a44ab80c123036b" formatted="false">"זהות המארח השתנתה"</string>
+    <string name="text_61862c4c901b9003" formatted="false">"סיסמת גישה (אופציונלי)"</string>
+    <string name="text_6fa276213696c5a0" formatted="false">"שגיאה בקריאת המפתח הפרטי: "</string>
+    <string name="text_d3f281cf71d2db0e" formatted="false">"לקוח שולחן עבודה מרוחק חוצה-פלטפורמות בהשהיה נמוכה"</string>
+    <string name="text_576bad3620c9318a" formatted="false">"מסוף"</string>
+    <string name="text_e84d7620233ac00e" formatted="false">"אין עדיין מכשירים או מארחי SSH"</string>
+    <string name="text_3ff77be070b2e2a9" formatted="false">"שליטה"</string>
+    <string name="text_d565ae5e371128f7" formatted="false">"כל שולחנות העבודה המרוחקים ומארחי ה-SSH במקום אחד, עם חיבור מהיר, שרתי קפיצה ומסופים מתמידים."</string>
+    <string name="text_9809eb6827a1626a" formatted="false">"מסוף מרוחק ו-SSH"</string>
+    <string name="text_5aba838d9f76c89f" formatted="false">"המסוף המרוחק פועל ברקע. הקש כדי לחזור."</string>
+    <string name="text_d9232c66062974d5" formatted="false">"מסוף ללא SSH מושבת במארח המרוחק. הפעל אותו בהגדרות האבטחה או הגדר ערוץ SSH."</string>
+    <string name="text_bbd5050be8483a8d" formatted="false">"במארח המרוחק לא מופעל מסוף ללא SSH (הפעל בהגדרות המארח או הגדר SSH)."</string>
+    <string name="text_40781b5ae18a7791" formatted="false">"תחולה"</string>
+    <string name="text_13a431e59b658d16" formatted="false">"אפס מסננים"</string>
+    <string name="text_58e6ce61a628a1b2" formatted="false">"פרטיות ואבטחה"</string>
+    <string name="text_80cc7426e9e2d2c5" formatted="false">"תצוגה כבויה"</string>
+    <string name="text_003536be3f2e5b8f" formatted="false">"תצוגה פעילה"</string>
+    <string name="text_40ab0013082f8076" formatted="false">"HD"</string>
+    <string name="text_9520969dbe5a218a" formatted="false">"מעטפת ברירת המחדל עודכנה"</string>
+    <string name="text_c97236f8a05a2d77" formatted="false">"מעטפת מסוף ברירת מחדל"</string>
+    <string name="text_5b99186169b0080b" formatted="false">"צומת ברירת מחדל"</string>
+    <string name="text_5f0bf7b8ba97215d" formatted="false">"מסוף מרוחק"</string>
+    <string name="text_28120c86bff7deca" formatted="false">"לשונית מסוף חדשה"</string>
+    <string name="text_b4dedf67197a2c70" formatted="false">"מסוף P2P חדש"</string>
+    <string name="text_f4ae7cc87250b4a1" formatted="false">"הפעלת P2P חדשה"</string>
+    <string name="text_58e21b8737ccbc49" formatted="false">"הפעלה חדשה"</string>
+    <string name="text_8abbafde5ee63dbc" formatted="false">"התחבר למארח SSH"</string>
+    <string name="text_1f1079ff7e1d2f3b" formatted="false">"+ מארח SSH חדש"</string>
+    <string name="text_40064cf122fc7235" formatted="false">"אין לשוניות מסוף פתוחות"</string>
+    <string name="text_2d7023ec1a57a2ea" formatted="false">"פתח למטה מסוף SSH או P2P ללא SSH"</string>
+    <string name="text_5e399b923861f649" formatted="false">"מתחבר למסוף…"</string>
+    <string name="text_3ed3cf9b588af9f7" formatted="false">"חיבור המסוף נכשל / נותק"</string>
+    <string name="text_3c735fef996c7d0a" formatted="false">"בדוק את הרשת או את פרטי האימות"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"התחבר מחדש"</string>
+    <string name="text_c35d0d95039aa679" formatted="false">"חבר SSH מחדש"</string>
+    <string name="text_6d49093e966b33a6" formatted="false">"התחבר מחדש / הפעלת P2P חדשה"</string>
+    <string name="text_89bbf862f01ed4ce" formatted="false">"עבור לשולחן העבודה המרוחק"</string>
+    <string name="text_8413957fccdea20e" formatted="false">"אפשרויות מסוף"</string>
+    <string name="text_12ca3951134162da" formatted="false">"A- הקטן"</string>
+    <string name="text_d8d8328a05cb1708" formatted="false">"A+ הגדל"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"נקה מסך"</string>
+    <string name="text_9f3310be7f89bf81" formatted="false">"שמירת מסך דולק: פעיל"</string>
+    <string name="text_4a33eca8a5740ec8" formatted="false">"שמירת מסך דולק: כבוי"</string>
+    <string name="text_6d42f96d610df233" formatted="false">"שמירת מסך דולק הופעלה"</string>
+    <string name="text_51536e36aad96d6d" formatted="false">"שמירת מסך דולק כובתה"</string>
+    <string name="text_0917c50d7e9ac506" formatted="false">"לחץ שוב חזרה כדי להסתיר את המסוף (ההפעלות נשארות פעילות)"</string>
+    <string name="text_3f0ec7625ed57bd6" formatted="false">"העתק הכל"</string>
+    <string name="text_a2639495cb4d8d6d" formatted="false">"פתח קישור"</string>
+    <string name="text_6274652a691b5769" formatted="false">"הבחירה הועתקה"</string>
+    <string name="text_d5f3a5a137574f79" formatted="false">"טקסט המסך הועתק"</string>
+    <string name="text_150696d9b94625f3" formatted="false">"לוח מרוחק סונכרן דרך OSC 52"</string>
+    <string name="text_62b92f9ff457f7a4" formatted="false">"הלוח ריק"</string>
+    <string name="text_908e56fe5ed8ba83" formatted="false">"קטעים"</string>
+    <string name="text_a63280253f17d440" formatted="false">"הפעלות"</string>
+    <string name="text_10c5f6126be5e649" formatted="false">"קטעי פקודות (הקש לשליחה)"</string>
+    <string name="text_2c093925e1e5888d" formatted="false">"חפש קטעים לפי כותרת, קטגוריה או פקודה…"</string>
+    <string name="text_159de718f5a3579e" formatted="false">"+ קטע חדש"</string>
+    <string name="text_5e7143bc7efb5bdc" formatted="false">"קטע חדש"</string>
+    <string name="text_ed0692d3fbc73ff2" formatted="false">"ערוך קטע"</string>
+    <string name="text_da17dc82c994c0b1" formatted="false">"למחוק קטע מותאם?"</string>
+    <string name="text_c3405f8c7d9d392a" formatted="false">"כותרת"</string>
+    <string name="text_c493f98dc3bd0b01" formatted="false">"פקודת מעטפת"</string>
+    <string name="text_faac875a69cef0db" formatted="false">"לחץ Enter אוטומטית לאחר השליחה"</string>
+    <string name="text_b23bd8313426bcaf" formatted="false">"הפעלות P2P מרוחקות מתמידות"</string>
+    <string name="text_ef63df969d86c490" formatted="false">"רענן הפעלות"</string>
+    <string name="text_e76170b10751e1ba" formatted="false">"אין הפעלות מרוחקות מתמידות"</string>
+    <string name="text_d611c966554ea486" formatted="false">"לסיים ולהסיר את ההפעלה המרוחקת?"</string>
+    <string name="text_b20a35a39f8bf57d" formatted="false">"לנקות הפעלות רקע?"</string>
+    <string name="text_8a49392be7c2c677" formatted="false">"סיים הכל"</string>
+    <string name="text_10f70080f7df2400" formatted="false">"סיים"</string>
+    <string name="text_23c31c1db0114ce1" formatted="false">"לסגור את לשונית המסוף?"</string>
+    <string name="text_250394a3cb79da0b" formatted="false">"סגור לשונית (השאר פעיל)"</string>
+    <string name="text_fde7e91c2035d42a" formatted="false">"סיים מעטפת מרוחקת"</string>
+    <string name="text_1c36bc58950ff244" formatted="false">"סגור ונתק"</string>
+    <string name="text_4cd1648b5821c57f" formatted="false">"העברת פורטים מקומית (-L)"</string>
+    <string name="text_64e6164731cc00e4" formatted="false">"אין מנהרות מקומיות פעילות"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"הפעל העברה"</string>
+    <string name="text_a9445b63136edc53" formatted="false">"תווית העברה (אופציונלי)"</string>
+    <string name="text_6bdadcc3504b1ab9" formatted="false">"תווית (אופציונלי, כגון AI CLI OAuth)"</string>
+    <string name="text_a4c961e03ef43789" formatted="false">"הפורט חייב להיות בין 1 ל-65535"</string>
+    <string name="text_889c2534bb408b37" formatted="false">"פרמטרים לא תקינים"</string>
+    <string name="text_e1a79e4be4d24ed3" formatted="false">"מנהל קבצי SFTP"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"סנן קבצים בתיקייה הנוכחית…"</string>
+    <string name="text_9e07e3c0532d4976" formatted="false">"העלאה"</string>
+    <string name="text_047c45a54bd1f83d" formatted="false">"+ תיקייה"</string>
+    <string name="text_2d5a8e9c45578560" formatted="false">"תיקייה מרוחקת חדשה"</string>
+    <string name="text_ae51764fbb383b8f" formatted="false">"שם תיקייה"</string>
+    <string name="text_cde2cd071d25bbab" formatted="false">"צור"</string>
+    <string name="text_14853fecd2541c59" formatted="false">"יצירת התיקייה נכשלה"</string>
+    <string name="text_28e7266b39a279b6" formatted="false">"טוען תיקייה מרוחקת…"</string>
+    <string name="text_3ea0e6e41518ea24" formatted="false">"תיקייה ריקה"</string>
+    <string name="text_242f6176cb4314c0" formatted="false">"אין קבצים תואמים"</string>
+    <string name="text_b59fa363d984da0e" formatted="false">"מבטל העברה…"</string>
+    <string name="text_92ddb51db6c45cf7" formatted="false">"שם חדש"</string>
+    <string name="text_7e18d0731e359a4b" formatted="false">"לאשר מחיקה?"</string>
+    <string name="text_a3ea3c17b401bd2f" formatted="false">"מחק"</string>
+    <string name="text_b3f21f65eb1bd07c" formatted="false">"⚠ טביעת אצבע של מפתח המארח השתנתה!"</string>
+    <string name="text_627075e138c25b6b" formatted="false">"אמת טביעת אצבע של מארח SSH"</string>
+    <string name="text_b184b0e9dd4c30ea" formatted="false">"נתק (מומלץ)"</string>
+    <string name="text_1cb9a9155f07569d" formatted="false">"קבל סיכון ועדכן"</string>
+    <string name="text_60d8fbd14c9ce47d" formatted="false">"סמוך והתחבר"</string>
+    <string name="text_d38ebd0933cae70d" formatted="false">"אימות אינטראקטיבי (2FA)"</string>
+    <string name="text_97aea23c5d4893b2" formatted="false">"הזן קוד חד-פעמי או תשובה"</string>
+    <string name="text_bb015c60bafc8a96" formatted="false">"קוד אימות"</string>
+    <string name="text_d2e4ba88c1a772de" formatted="false">"שלח"</string>
+    <string name="text_d1d1628ba6793bb3" formatted="false">"נא להזין קוד אימות"</string>
+    <string name="text_d408d7ef77080d7b" formatted="false">"הפעלת ה-P2P הנוכחית אינה מקוונת. התחבר מחדש למארח תחילה."</string>
+    <string name="text_899df7e244729296" formatted="false">"הסתיים"</string>
+    <string name="text_1f0eb99b7ed094be" formatted="false">"פועל"</string>
+    <string name="text_6e65b625d0ac74df" formatted="false">"ערוך מארח SSH"</string>
+    <string name="text_eb6bbb2710d949b0" formatted="false">"הוסף מארח SSH"</string>
+    <string name="text_59648d47c78979f6" formatted="false">"הגדרות ערוץ SSH"</string>
+    <string name="text_53a5ba7c010efb60" formatted="false">"ניתוח מהיר"</string>
+    <string name="text_d11889af0ebe220b" formatted="false">"נתח"</string>
+    <string name="text_e1da0c84bf800cde" formatted="false">"הדבק ssh -p 2222 user@host"</string>
+    <string name="text_a9964e63cd92e089" formatted="false">"פרטי המארח מולאו אוטומטית"</string>
+    <string name="text_93ac45692091f920" formatted="false">"לא ניתן לנתח. השתמש בפורמט user@host:port או ssh -p 22 user@host."</string>
+    <string name="text_82479cb6ca73042d" formatted="false">"חיבור"</string>
+    <string name="text_1968cbaf31a13f0e" formatted="false">"כינוי (למשל שער ייצור)"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"מארח"</string>
+    <string name="text_c51f9a9997825661" formatted="false">"שם מארח או IP"</string>
+    <string name="text_e71ac32b544b0ebf" formatted="false">"פורט"</string>
+    <string name="text_1a3f0617d6de8e52" formatted="false">"שם משתמש"</string>
+    <string name="text_a621ab606db2a11f" formatted="false">"סיסמה"</string>
+    <string name="text_5130b6b984ae135f" formatted="false">"מפתח פרטי"</string>
+    <string name="text_faf455ef5088c1c4" formatted="false">"תוכן מפתח פרטי PEM"</string>
+    <string name="text_69e7bc724c7a7c0d" formatted="false">"ייבא קובץ מפתח"</string>
+    <string name="text_5ae2d9b0226355fb" formatted="false">"המפתח הפרטי יובא"</string>
+    <string name="text_f265a7b34089884e" formatted="false">"ביטוי סיסמה"</string>
+    <string name="text_5a41ed923d1d8dec" formatted="false">"ביטוי סיסמה למפתח (השאר ריק אם לא מוצפן)"</string>
+    <string name="text_715f811244c4da1d" formatted="false">"סיסמת SSH (השאר ריק לאימות 2FA)"</string>
+    <string name="text_8446c5f256b1604c" formatted="false">"אישורים (מוצפנים בחומרה ב-AndroidKeyStore)"</string>
+    <string name="text_88c3338b7d5290dd" formatted="false">"מעטפת, שרת קפיצה ופקודת הפעלה"</string>
+    <string name="text_7ec5171d6e02278f" formatted="false">"מעטפת ברירת מחדל"</string>
+    <string name="text_ac5fae86e48a0955" formatted="false">"בחר מעטפת ברירת מחדל"</string>
+    <string name="text_061adf80ec7f8ee8" formatted="false">"מעטפת מותאמת"</string>
+    <string name="text_1031cfcb802afd94" formatted="false">"שרת קפיצה"</string>
+    <string name="text_7e8b544e89545f8e" formatted="false">"ישיר (ללא שרת קפיצה)"</string>
+    <string name="text_b7bf9f3655756895" formatted="false">"בחר שרת קפיצה (ProxyJump)"</string>
+    <string name="text_8b76184a7d6ee9fd" formatted="false">"פקודת הפעלה"</string>
+    <string name="text_69e5afc8c2788eaf" formatted="false">"הוסף כלל"</string>
+    <string name="text_2e12ee939ff55483" formatted="false">"כלל העברת OAuth מקומי 1455 כבר קיים"</string>
+    <string name="text_fde6bcecf1ad4787" formatted="false">"מדיניות ערוץ מסוף"</string>
+    <string name="text_ed7254b3c721ec32" formatted="false">"העדף P2P"</string>
+    <string name="text_d998de760376b77a" formatted="false">"העדף SSH"</string>
+    <string name="text_0d6f286a3dea71a4" formatted="false">"P2P בלבד"</string>
+    <string name="text_fcee5133cfbbe276" formatted="false">"טביעת אצבע TOFU ובדיקת חיבור"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"בדוק חיבור"</string>
+    <string name="text_a1e1dc1bc4e12ce7" formatted="false">"בודק לחיצת יד ואימות SSH…"</string>
+    <string name="text_b8e59846d4a574c0" formatted="false">"הטביעה השמורה נמחקה"</string>
+    <string name="text_a0c24b72b322a35c" formatted="false">"טביעת אצבע של מפתח המארח השתנתה!"</string>
+    <string name="text_4259d9a6ab4f4106" formatted="false">"חיבור ראשון. אמת את טביעת ה-SHA-256 של המארח:"</string>
+    <string name="text_2bd9fea6e8dc6fb6" formatted="false">"קבל סיכון ובדוק שוב"</string>
+    <string name="text_a67fef9c22ac9825" formatted="false">"סמוך ובדוק שוב"</string>
+    <string name="text_a217341389832587" formatted="false">"מחק הגדרת SSH"</string>
+    <string name="text_8b3408ca81ad671c" formatted="false">"למחוק מארח SSH?"</string>
+    <string name="text_df148f872d2dd317" formatted="false">"סיסמאות ומפתחות מוצפנים ב-KeyStore יימחקו אף הם לצמיתות."</string>
+    <string name="text_66dd23d760ecca65" formatted="false">"הזן תחילה מארח, פורט ושם משתמש תקינים"</string>
+    <string name="text_c794a75829df9dd5" formatted="false">"הזן מארח, פורט (1–65535) ושם משתמש תקינים"</string>
+    <string name="text_320912594b08ed83" formatted="false">"פורמט פורט לא תקין"</string>
+    <string name="text_2b90be8c3cdac8dd" formatted="false">"המארח נשמר, אך הצפנת KeyStore נכשלה"</string>
+    <string name="text_cb5d682bac3d1a2d" formatted="false">"אפס"</string>
+    <string name="text_c771248e511fbf93" formatted="false">"פתח"</string>
 </resources>

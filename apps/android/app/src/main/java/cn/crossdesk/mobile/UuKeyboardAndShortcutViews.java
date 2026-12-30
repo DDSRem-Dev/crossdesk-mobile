@@ -54,7 +54,8 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     private final UuPrefs prefs;
     private final Callbacks callbacks;
 
-    private final InvisibleImeEditText imeProxyEdit;
+    private final RemoteKeyboardInput imeProxyEdit;
+    private TextView imeStatusLabel;
     private final LinearLayout dockedPanel;
     private final FrameLayout tabBodyHost;
     private final FrameLayout floatingKbCard;
@@ -104,8 +105,27 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         setClipChildren(false);
 
-        // 1x1 invisible EditText for System Soft IME (Tab 1)
-        imeProxyEdit = new InvisibleImeEditText(context);
+        // 1x1 invisible RemoteKeyboardInput for System Soft IME (Tab 1) — full grapheme diffing & non-restarting Editable buffer
+        imeProxyEdit = new RemoteKeyboardInput(context, new RemoteKeyboardInput.Sender() {
+            @Override
+            public boolean edit(int deletions, String text) {
+                if (session.textEdit(deletions, text)) return true;
+                callbacks.onToast(L10n.tr("被控端暂不支持直接输入该字符"));
+                return false;
+            }
+            @Override
+            public void key(int code) {
+                session.chord(code, new int[0], true);
+            }
+        });
+        imeProxyEdit.setPreImeListener(callbacks::onPreImeKeyEvent);
+        imeProxyEdit.setComposingListener(preview -> {
+            if (imeStatusLabel != null && panelVisible && activeTab == TAB_IME) {
+                imeStatusLabel.setText(preview == null || preview.isEmpty()
+                        ? L10n.tr("系统输入法已就绪，输入文字将直接发送至被控电脑")
+                        : (L10n.tr("正在组词：") + preview));
+            }
+        });
         LayoutParams imeLp = new LayoutParams(UuTheme.dp(context, 1), UuTheme.dp(context, 1), Gravity.BOTTOM | Gravity.LEFT);
         imeProxyEdit.setAlpha(0f);
         addView(imeProxyEdit, imeLp);
@@ -400,17 +420,17 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         View spacer = new View(ctx);
         bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        // Contextual Right Action Buttons
+        // Contextual Right Action Buttons (always-dark docked glass panel -> darkPillButton)
         if (activeTab == TAB_SHORTCUTS) {
             if (shortcutEditMode) {
-                TextView resetBtn = UuTheme.pillButton(ctx, "恢复默认", false, () -> {
+                TextView resetBtn = UuTheme.darkPillButton(ctx, L10n.tr("恢复默认"), false, () -> {
                     prefs.resetShortcuts(hostPlatform);
-                    callbacks.onToast("已恢复默认快捷键");
+                    callbacks.onToast(L10n.tr("已恢复默认快捷键"));
                     renderActivePanel();
                 });
                 bar.addView(resetBtn);
 
-                TextView doneBtn = UuTheme.pillButton(ctx, "完成", true, () -> {
+                TextView doneBtn = UuTheme.darkPillButton(ctx, L10n.tr("完成"), true, () -> {
                     shortcutEditMode = false;
                     renderActivePanel();
                 });
@@ -419,13 +439,13 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                 dLp.leftMargin = UuTheme.dp(ctx, 6);
                 bar.addView(doneBtn, dLp);
             } else {
-                bar.addView(UuTheme.pillButton(ctx, "编辑", false, () -> {
+                bar.addView(UuTheme.darkPillButton(ctx, L10n.tr("编辑"), false, () -> {
                     shortcutEditMode = true;
                     renderActivePanel();
                 }));
             }
         } else if (activeTab == TAB_PC_KEYBOARD) {
-            TextView floatBtn = UuTheme.pillButton(ctx, "悬浮键盘", false, () -> {
+            TextView floatBtn = UuTheme.darkPillButton(ctx, L10n.tr("悬浮键盘"), false, () -> {
                 prefs.setFloatingPcKeyboard(true);
                 engine.setEnhancements(prefs.longPressRightClick(), true,
                         prefs.persistentModifierLock(), prefs.virtualMouseFollowsPointer(),
@@ -448,11 +468,10 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     }
 
     // =========================================================================
-    // Tab 1: System Soft IME InputConnection Bridge
+    // Tab 1: System Soft IME InputConnection Bridge (backed by RemoteKeyboardInput)
     // =========================================================================
     private void summonSystemIme() {
-        imeProxyEdit.resetSentinel();
-        imeProxyEdit.requestFocus();
+        imeProxyEdit.start();
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
         if (imm != null) {
             imm.showSoftInput(imeProxyEdit, InputMethodManager.SHOW_IMPLICIT);
@@ -460,11 +479,11 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     }
 
     private void dismissSystemIme() {
+        imeProxyEdit.stop();
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
         if (imm != null) {
             imm.hideSoftInputFromWindow(imeProxyEdit.getWindowToken(), 0);
         }
-        imeProxyEdit.clearFocus();
     }
 
     private void buildImeTabBody(Context ctx, FrameLayout host) {
@@ -474,131 +493,16 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         int p = UuTheme.dp(ctx, 10);
         row.setPadding(p, UuTheme.dp(ctx, 8), p, UuTheme.dp(ctx, 8));
 
-        String hint = imeProxyEdit.composingPreview.isEmpty()
-                ? "系统输入法已就绪，输入文字将直接发送至被控电脑"
-                : ("正在组词：" + imeProxyEdit.composingPreview);
-        TextView status = UuTheme.label(ctx, hint, 12.5f, UuTheme.TEXT_SECONDARY_DARK, false);
-        row.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String preview = imeProxyEdit.composingPreview();
+        String hint = preview.isEmpty()
+                ? L10n.tr("系统输入法已就绪，输入文字将直接发送至被控电脑")
+                : (L10n.tr("正在组词：") + preview);
+        imeStatusLabel = UuTheme.label(ctx, hint, 12.5f, UuTheme.TEXT_SECONDARY_DARK, false);
+        row.addView(imeStatusLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView popBtn = UuTheme.pillButton(ctx, "弹出键盘", true, this::summonSystemIme);
+        TextView popBtn = UuTheme.darkPillButton(ctx, L10n.tr("弹出键盘"), true, this::summonSystemIme);
         row.addView(popBtn);
         host.addView(row);
-    }
-
-    private final class InvisibleImeEditText extends EditText {
-        private static final String SENTINEL = "\u200B\u200B\u200B\u200B";
-        String composingPreview = "";
-        private boolean resetting = false;
-
-        InvisibleImeEditText(Context ctx) {
-            super(ctx);
-            setBackground(null);
-            setSingleLine(false);
-            setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE);
-            resetSentinel();
-        }
-
-        void resetSentinel() {
-            resetting = true;
-            composingPreview = "";
-            setText(SENTINEL);
-            setSelection(SENTINEL.length());
-            resetting = false;
-        }
-
-        boolean prepareRemoteKey() {
-            if (!composingPreview.isEmpty()) return false;
-            resetSentinel();
-            return true;
-        }
-
-        @Override
-        public boolean dispatchKeyEventPreIme(KeyEvent event) {
-            if (hasFocus() && callbacks.onPreImeKeyEvent(event)) {
-                return true;
-            }
-            return super.dispatchKeyEventPreIme(event);
-        }
-
-        @Override
-        public boolean onCheckIsTextEditor() {
-            return true;
-        }
-
-        @Override
-        public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
-            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
-            InputConnection base = super.onCreateInputConnection(outAttrs);
-            if (base == null) return null;
-            return new InputConnectionWrapper(base, true) {
-                @Override
-                public boolean setComposingText(CharSequence text, int newCursorPosition) {
-                    // Buffer locally without emitting premature wire strokes!
-                    composingPreview = text == null ? "" : text.toString();
-                    if (panelVisible && activeTab == TAB_IME) {
-                        tabBodyHost.removeAllViews();
-                        buildImeTabBody(getContext(), tabBodyHost);
-                    }
-                    return super.setComposingText(text, newCursorPosition);
-                }
-
-                @Override
-                public boolean commitText(CharSequence text, int newCursorPosition) {
-                    composingPreview = "";
-                    String committed = text == null ? "" : text.toString();
-                    if ("\n".equals(committed) || "\r\n".equals(committed)) {
-                        session.chord(0x0D, new int[0], true);
-                    } else if (!committed.isEmpty()) {
-                        if (!session.textEdit(0, committed)) {
-                            callbacks.onToast("被控端暂不支持直接输入该字符");
-                        }
-                    }
-                    resetSentinel();
-                    if (panelVisible && activeTab == TAB_IME) {
-                        tabBodyHost.removeAllViews();
-                        buildImeTabBody(getContext(), tabBodyHost);
-                    }
-                    return true;
-                }
-
-                @Override
-                public boolean finishComposingText() {
-                    if (!composingPreview.isEmpty()) {
-                        String pending = composingPreview;
-                        composingPreview = "";
-                        session.textEdit(0, pending);
-                        resetSentinel();
-                    }
-                    return super.finishComposingText();
-                }
-
-                @Override
-                public boolean deleteSurroundingText(int beforeLength, int afterLength) {
-                    composingPreview = "";
-                    int delCount = Math.max(1, beforeLength);
-                    session.textEdit(delCount, "");
-                    resetSentinel();
-                    return true;
-                }
-
-                @Override
-                public boolean sendKeyEvent(KeyEvent event) {
-                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                        if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
-                            session.textEdit(1, "");
-                            resetSentinel();
-                            return true;
-                        } else if (event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
-                            session.chord(0x0D, new int[0], true);
-                            resetSentinel();
-                            return true;
-                        }
-                    }
-                    return super.sendKeyEvent(event);
-                }
-            };
-        }
     }
 
     // =========================================================================
@@ -871,7 +775,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         title.setGravity(Gravity.CENTER);
         topBar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        topBar.addView(UuTheme.pillButton(ctx, "保存", true, this::saveDraftShortcut));
+        topBar.addView(UuTheme.darkPillButton(ctx, L10n.tr("保存"), true, this::saveDraftShortcut));
         root.addView(topBar);
 
         // Input Fields: Side-by-side in Landscape, Stacked in Portrait!

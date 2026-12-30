@@ -11,9 +11,15 @@ using nlohmann::json;
 
 struct CdTermHandle {
   TerminalSessionManager mgr;
+  std::mutex cb_mutex;
+  TerminalManagerCallbacks cbs;
 };
 
 namespace {
+
+std::string SafeDump(const json& j) {
+  return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
 
 char* DupStr(const std::string& s) {
   char* out = static_cast<char*>(std::malloc(s.size() + 1));
@@ -69,12 +75,16 @@ SshConnectConfig ConfigFromJson(const json& j) {
       hop.port = static_cast<uint16_t>(h.value("port", 22));
       hop.username = h.value("username", std::string{});
       if (h.contains("authKind")) hop.auth_kind = ParseAuthKind(h["authKind"]);
+      else if (h.contains("auth_kind")) hop.auth_kind = ParseAuthKind(h["auth_kind"]);
       hop.password = h.value("password", std::string{});
-      hop.private_key_pem = h.value("privateKeyPem", std::string{});
-      hop.private_key_path = h.value("privateKeyPath", std::string{});
-      hop.private_key_passphrase = h.value("privateKeyPassphrase", std::string{});
-      hop.expected_fingerprint_sha256 = h.value("expectedFingerprint", std::string{});
-      hop.accept_fingerprint_sha256 = h.value("acceptFingerprint", std::string{});
+      hop.private_key_pem = h.value("privateKeyPem", h.value("private_key_pem", std::string{}));
+      hop.private_key_path = h.value("privateKeyPath", h.value("private_key_path", std::string{}));
+      hop.private_key_passphrase =
+          h.value("privateKeyPassphrase", h.value("private_key_passphrase", std::string{}));
+      hop.expected_fingerprint_sha256 =
+          h.value("expectedFingerprint", h.value("expected_fingerprint_sha256", std::string{}));
+      hop.accept_fingerprint_sha256 =
+          h.value("acceptFingerprint", h.value("accept_fingerprint_sha256", std::string{}));
       if (!hop.host.empty()) cfg.jump_hops.push_back(std::move(hop));
     }
   }
@@ -132,6 +142,7 @@ json TabInfoToJson(const TerminalTabInfo& t) {
       {"dynamicTitle", t.dynamic_title},
       {"cwd", t.cwd},
       {"subtitle", t.subtitle},
+      {"p2pDeviceId", t.p2p_device_id},
       {"remoteTermId", t.remote_term_id},
       {"remoteTermNum", t.remote_term_num},
       {"streamOffset", t.stream_offset},
@@ -161,35 +172,82 @@ void cd_term_set_callbacks(CdTermHandle* h, void* user,
                            CdTermSendP2pFrameCb on_send_p2p_frame,
                            CdTermSendP2pSignalCb on_send_p2p_signal) {
   if (!h) return;
-  TerminalManagerCallbacks cbs;
-  if (on_dirty) {
-    cbs.on_grid_dirty = [user, on_dirty](int32_t tab_id) { on_dirty(user, tab_id); };
+  try {
+    std::lock_guard<std::mutex> lock(h->cb_mutex);
+    h->cbs.on_grid_dirty = on_dirty
+                               ? std::function<void(int32_t)>(
+                                     [user, on_dirty](int32_t tab_id) { on_dirty(user, tab_id); })
+                               : nullptr;
+    h->cbs.on_tab_updated = on_tab_updated
+                                ? std::function<void(const TerminalTabInfo&)>(
+                                      [user, on_tab_updated](const TerminalTabInfo& tab) {
+                                        const std::string s = SafeDump(TabInfoToJson(tab));
+                                        on_tab_updated(user, s.c_str());
+                                      })
+                                : nullptr;
+    h->cbs.on_osc_clipboard =
+        on_clipboard
+            ? std::function<void(int32_t, const std::string&)>(
+                  [user, on_clipboard](int32_t tab_id, const std::string& text) {
+                    on_clipboard(user, tab_id, text.c_str());
+                  })
+            : nullptr;
+    h->cbs.on_bell = on_bell ? std::function<void(int32_t)>(
+                                   [user, on_bell](int32_t tab_id) { on_bell(user, tab_id); })
+                             : nullptr;
+    h->cbs.on_send_p2p_frame =
+        on_send_p2p_frame
+            ? std::function<void(const std::vector<char>&)>(
+                  [user, on_send_p2p_frame](const std::vector<char>& frame) {
+                    on_send_p2p_frame(user, frame.data(), frame.size());
+                  })
+            : nullptr;
+    h->cbs.on_send_p2p_oob_signal =
+        on_send_p2p_signal
+            ? std::function<void(uint16_t, int32_t)>(
+                  [user, on_send_p2p_signal](uint16_t term_num, int32_t sig) {
+                    on_send_p2p_signal(user, term_num, sig);
+                  })
+            : nullptr;
+    h->mgr.SetCallbacks(h->cbs);
+  } catch (...) {
   }
-  if (on_tab_updated) {
-    cbs.on_tab_updated = [user, on_tab_updated](const TerminalTabInfo& tab) {
-      const std::string s = TabInfoToJson(tab).dump();
-      on_tab_updated(user, s.c_str());
-    };
+}
+
+void cd_term_set_p2p_device_callbacks(CdTermHandle* h, void* user,
+                                      CdTermSendP2pFrameForDeviceCb on_send_p2p_frame_for_device,
+                                      CdTermSendP2pSignalForDeviceCb on_send_p2p_signal_for_device,
+                                      CdTermP2pListUpdatedCb on_p2p_list_updated) {
+  if (!h) return;
+  try {
+    std::lock_guard<std::mutex> lock(h->cb_mutex);
+    h->cbs.on_send_p2p_frame_for_device =
+        on_send_p2p_frame_for_device
+            ? std::function<void(const std::string&, const std::vector<char>&)>(
+                  [user, on_send_p2p_frame_for_device](const std::string& device_id,
+                                                       const std::vector<char>& frame) {
+                    on_send_p2p_frame_for_device(user, device_id.c_str(), frame.data(),
+                                                 frame.size());
+                  })
+            : nullptr;
+    h->cbs.on_send_p2p_oob_signal_for_device =
+        on_send_p2p_signal_for_device
+            ? std::function<void(const std::string&, uint16_t, int32_t)>(
+                  [user, on_send_p2p_signal_for_device](const std::string& device_id,
+                                                        uint16_t term_num, int32_t sig) {
+                    on_send_p2p_signal_for_device(user, device_id.c_str(), term_num, sig);
+                  })
+            : nullptr;
+    h->cbs.on_p2p_list_updated =
+        on_p2p_list_updated
+            ? std::function<void(const std::string&)>(
+                  [user, on_p2p_list_updated](const std::string& device_id) {
+                    on_p2p_list_updated(user, device_id.c_str());
+                  })
+            : nullptr;
+    h->mgr.SetCallbacks(h->cbs);
+  } catch (...) {
   }
-  if (on_clipboard) {
-    cbs.on_osc_clipboard = [user, on_clipboard](int32_t tab_id, const std::string& text) {
-      on_clipboard(user, tab_id, text.c_str());
-    };
-  }
-  if (on_bell) {
-    cbs.on_bell = [user, on_bell](int32_t tab_id) { on_bell(user, tab_id); };
-  }
-  if (on_send_p2p_frame) {
-    cbs.on_send_p2p_frame = [user, on_send_p2p_frame](const std::vector<char>& frame) {
-      on_send_p2p_frame(user, frame.data(), frame.size());
-    };
-  }
-  if (on_send_p2p_signal) {
-    cbs.on_send_p2p_oob_signal = [user, on_send_p2p_signal](uint16_t term_num, int32_t sig) {
-      on_send_p2p_signal(user, term_num, sig);
-    };
-  }
-  h->mgr.SetCallbacks(std::move(cbs));
 }
 
 int32_t cd_term_open_ssh_json(CdTermHandle* h, const char* title, const char* config_json) {
@@ -229,62 +287,143 @@ int cd_term_cancel_auth_challenge(CdTermHandle* h, int32_t tab_id) {
 
 int32_t cd_term_open_p2p(CdTermHandle* h, const char* title, const char* shell,
                          const char* cwd, int32_t cols, int32_t rows, int persistent) {
+  return cd_term_open_p2p_for_device(h, "", title, shell, cwd, cols, rows, persistent);
+}
+
+int32_t cd_term_open_p2p_for_device(CdTermHandle* h, const char* device_id,
+                                    const char* title, const char* shell,
+                                    const char* cwd, int32_t cols, int32_t rows, int persistent) {
   if (!h) return 0;
-  return h->mgr.OpenP2pTab(title ? title : "", shell ? shell : "", cwd ? cwd : "",
-                           cols, rows, persistent != 0);
+  try {
+    return h->mgr.OpenP2pTab(title ? title : "", shell ? shell : "", cwd ? cwd : "",
+                             cols, rows, persistent != 0, device_id ? device_id : "");
+  } catch (...) {
+    return 0;
+  }
 }
 
 int32_t cd_term_attach_p2p(CdTermHandle* h, const char* remote_term_id, uint16_t remote_term_num,
                            const char* title, uint64_t known_offset, int32_t cols, int32_t rows) {
+  return cd_term_attach_p2p_for_device(h, "", remote_term_id, remote_term_num, title,
+                                       known_offset, cols, rows);
+}
+
+int32_t cd_term_attach_p2p_for_device(CdTermHandle* h, const char* device_id,
+                                      const char* remote_term_id, uint16_t remote_term_num,
+                                      const char* title, uint64_t known_offset,
+                                      int32_t cols, int32_t rows) {
   if (!h) return 0;
-  return h->mgr.AttachP2pTab(remote_term_id ? remote_term_id : "", remote_term_num,
-                             title ? title : "", known_offset, cols, rows);
+  try {
+    return h->mgr.AttachP2pTab(remote_term_id ? remote_term_id : "", remote_term_num,
+                               title ? title : "", known_offset, cols, rows,
+                               device_id ? device_id : "");
+  } catch (...) {
+    return 0;
+  }
 }
 
 void cd_term_request_p2p_list(CdTermHandle* h) {
-  if (h) h->mgr.RequestP2pSessionList();
+  cd_term_request_p2p_list_for_device(h, "");
+}
+
+void cd_term_request_p2p_list_for_device(CdTermHandle* h, const char* device_id) {
+  if (!h) return;
+  try {
+    h->mgr.RequestP2pSessionList(device_id ? device_id : "");
+  } catch (...) {
+  }
 }
 
 void cd_term_terminate_p2p_session(CdTermHandle* h, uint16_t remote_term_num) {
-  if (h) h->mgr.TerminateRemoteP2pSession(remote_term_num);
+  cd_term_terminate_p2p_session_for_device(h, "", remote_term_num);
+}
+
+void cd_term_terminate_p2p_session_for_device(CdTermHandle* h, const char* device_id,
+                                              uint16_t remote_term_num) {
+  if (!h) return;
+  try {
+    h->mgr.TerminateRemoteP2pSession(remote_term_num, device_id ? device_id : "");
+  } catch (...) {
+  }
 }
 
 void cd_term_handle_p2p_frame(CdTermHandle* h, const char* data, size_t len) {
-  if (h && data && len > 0) h->mgr.HandleInboundP2pFrame(data, len);
+  cd_term_handle_p2p_frame_for_device(h, "", data, len);
+}
+
+void cd_term_handle_p2p_frame_for_device(CdTermHandle* h, const char* device_id,
+                                         const char* data, size_t len) {
+  if (!h || !data || len == 0) return;
+  try {
+    h->mgr.HandleInboundP2pFrame(data, len, device_id ? device_id : "");
+  } catch (...) {
+  }
+}
+
+void cd_term_mark_p2p_disconnected(CdTermHandle* h, const char* device_id, const char* reason) {
+  if (!h) return;
+  try {
+    h->mgr.MarkP2pDeviceDisconnected(device_id ? device_id : "", reason ? reason : "");
+  } catch (...) {
+  }
+}
+
+void cd_term_probe_ssh_alive(CdTermHandle* h) {
+  if (!h) return;
+  try {
+    h->mgr.ProbeSshAlive();
+  } catch (...) {
+  }
 }
 
 char* cd_term_copy_p2p_sessions_json(CdTermHandle* h) {
+  return cd_term_copy_p2p_sessions_json_for_device(h, "");
+}
+
+char* cd_term_copy_p2p_sessions_json_for_device(CdTermHandle* h, const char* device_id) {
   if (!h) return DupStr("[]");
-  json arr = json::array();
-  for (const auto& s : h->mgr.RemoteP2pSessions()) {
-    json item = {
-        {"termId", s.term_id},
-        {"termNum", s.term_num},
-        {"title", s.title},
-        {"dynamicTitle", s.dynamic_title},
-        {"cwd", s.cwd},
-        {"shell", s.shell},
-        {"cols", s.cols},
-        {"rows", s.rows},
-        {"state", s.state},
-        {"persistent", s.persistent},
-        {"streamOffset", s.stream_offset},
-    };
-    if (s.exit_code.has_value()) item["exitCode"] = *s.exit_code;
-    arr.push_back(std::move(item));
+  try {
+    json arr = json::array();
+    for (const auto& s : h->mgr.RemoteP2pSessions(device_id ? device_id : "")) {
+      json item = {
+          {"termId", s.term_id},
+          {"termNum", s.term_num},
+          {"title", s.title},
+          {"dynamicTitle", s.dynamic_title},
+          {"cwd", s.cwd},
+          {"shell", s.shell},
+          {"cols", s.cols},
+          {"rows", s.rows},
+          {"state", s.state},
+          {"persistent", s.persistent},
+          {"streamOffset", s.stream_offset},
+      };
+      if (s.exit_code.has_value()) item["exitCode"] = *s.exit_code;
+      arr.push_back(std::move(item));
+    }
+    return DupStr(SafeDump(arr));
+  } catch (...) {
+    return DupStr("[]");
   }
-  return DupStr(arr.dump());
 }
 
 void cd_term_close_tab(CdTermHandle* h, int32_t tab_id, int terminate_remote) {
-  if (h) h->mgr.CloseTab(tab_id, terminate_remote != 0);
+  if (!h) return;
+  try {
+    h->mgr.CloseTab(tab_id, terminate_remote != 0);
+  } catch (...) {
+  }
 }
 
 char* cd_term_copy_tabs_json(CdTermHandle* h) {
   if (!h) return DupStr("[]");
-  json arr = json::array();
-  for (const auto& t : h->mgr.ListTabs()) arr.push_back(TabInfoToJson(t));
-  return DupStr(arr.dump());
+  try {
+    json arr = json::array();
+    for (const auto& t : h->mgr.ListTabs()) arr.push_back(TabInfoToJson(t));
+    return DupStr(SafeDump(arr));
+  } catch (...) {
+    return DupStr("[]");
+  }
 }
 
 void cd_term_send_text(CdTermHandle* h, int32_t tab_id, const char* utf8, uint32_t mods) {
@@ -318,12 +457,30 @@ void cd_term_clear(CdTermHandle* h, int32_t tab_id) {
 int cd_term_send_mouse_event(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
                              int32_t button, int pressed, uint32_t mods) {
   if (!h) return 0;
-  return h->mgr.SendMouseEvent(tab_id, row, col, button, pressed != 0, mods) ? 1 : 0;
+  try {
+    return h->mgr.SendMouseEvent(tab_id, row, col, button, pressed != 0, mods) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
+
+int cd_term_send_mouse_move(CdTermHandle* h, int32_t tab_id, int32_t row, int32_t col,
+                            uint32_t mods) {
+  if (!h) return 0;
+  try {
+    return h->mgr.SendMouseMove(tab_id, row, col, mods) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 int cd_term_send_focus(CdTermHandle* h, int32_t tab_id, int focused) {
   if (!h) return 0;
-  return h->mgr.SendFocus(tab_id, focused != 0) ? 1 : 0;
+  try {
+    return h->mgr.SendFocus(tab_id, focused != 0) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 int32_t cd_term_copy_packed_grid(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
@@ -337,42 +494,51 @@ int32_t cd_term_copy_packed_grid_ex(CdTermHandle* h, int32_t tab_id, int32_t scr
                                     CdTermGridHeader* header_out,
                                     CdTermPackedCell* cells_out, int32_t max_cells) {
   if (!h) return 0;
-  const auto snap = h->mgr.SnapshotGrid(tab_id, scroll_offset, light_theme != 0);
-  if (!snap) return 0;
-  if (header_out) {
-    header_out->cols = snap->cols;
-    header_out->rows = snap->rows;
-    header_out->cursor_row = snap->cursor_row;
-    header_out->cursor_col = snap->cursor_col;
-    header_out->cursor_visible = snap->cursor_visible ? 1 : 0;
-    header_out->cursor_shape = snap->cursor_shape;
-    header_out->alt_screen = snap->alt_screen ? 1 : 0;
-    header_out->bracketed_paste = snap->bracketed_paste ? 1 : 0;
-    header_out->scrollback_lines = snap->scrollback_lines;
-    header_out->scroll_offset = snap->scroll_offset;
-    header_out->revision = snap->revision;
-    header_out->mouse_mode = snap->mouse_mode;
+  try {
+    const auto snap = h->mgr.SnapshotGrid(tab_id, scroll_offset, light_theme != 0);
+    if (!snap) return 0;
+    if (header_out) {
+      header_out->cols = snap->cols;
+      header_out->rows = snap->rows;
+      header_out->cursor_row = snap->cursor_row;
+      header_out->cursor_col = snap->cursor_col;
+      header_out->cursor_visible = snap->cursor_visible ? 1 : 0;
+      header_out->cursor_shape = snap->cursor_shape;
+      header_out->alt_screen = snap->alt_screen ? 1 : 0;
+      header_out->bracketed_paste = snap->bracketed_paste ? 1 : 0;
+      header_out->scrollback_lines = snap->scrollback_lines;
+      header_out->scroll_offset = snap->scroll_offset;
+      header_out->revision = snap->revision;
+      header_out->mouse_mode = snap->mouse_mode;
+    }
+    const int32_t total = static_cast<int32_t>(snap->cells.size());
+    if (!cells_out) return total;
+    if (max_cells <= 0) return 0;
+    const int32_t count = std::min(total, max_cells);
+    for (int32_t i = 0; i < count; ++i) {
+      const auto& src = snap->cells[static_cast<std::size_t>(i)];
+      cells_out[i].codepoint = src.codepoint;
+      cells_out[i].fg_argb = src.fg_argb;
+      cells_out[i].bg_argb = src.bg_argb;
+      cells_out[i].attrs = src.attrs;
+      cells_out[i].width = src.width;
+      cells_out[i].reserved = 0;
+    }
+    return count;
+  } catch (...) {
+    return 0;
   }
-  const int32_t total = static_cast<int32_t>(snap->cells.size());
-  if (!cells_out) return total;
-  const int32_t count = std::min(total, max_cells);
-  for (int32_t i = 0; i < count; ++i) {
-    const auto& src = snap->cells[static_cast<std::size_t>(i)];
-    cells_out[i].codepoint = src.codepoint;
-    cells_out[i].fg_argb = src.fg_argb;
-    cells_out[i].bg_argb = src.bg_argb;
-    cells_out[i].attrs = src.attrs;
-    cells_out[i].width = src.width;
-    cells_out[i].reserved = 0;
-  }
-  return count;
 }
 
 char* cd_term_extract_text(CdTermHandle* h, int32_t tab_id, int32_t scroll_offset,
                            int32_t start_row, int32_t start_col,
                            int32_t end_row, int32_t end_col) {
   if (!h) return DupStr("");
-  return DupStr(h->mgr.ExtractText(tab_id, scroll_offset, start_row, start_col, end_row, end_col));
+  try {
+    return DupStr(h->mgr.ExtractText(tab_id, scroll_offset, start_row, start_col, end_row, end_col));
+  } catch (...) {
+    return DupStr("");
+  }
 }
 
 char* cd_term_add_port_forward_json(CdTermHandle* h, int32_t tab_id, const char* rule_json) {
@@ -389,58 +555,74 @@ char* cd_term_add_port_forward_json(CdTermHandle* h, int32_t tab_id, const char*
     r.auto_start = j.value("autoStart", true);
     std::string err;
     const bool ok = h->mgr.AddPortForward(tab_id, r, err);
-    return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
   } catch (const std::exception& e) {
-    return DupStr(json{{"ok", false}, {"error", e.what()}}.dump());
+    return DupStr(SafeDump(json{{"ok", false}, {"error", e.what()}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"Unknown error\"}");
   }
 }
 
 int cd_term_remove_port_forward(CdTermHandle* h, int32_t tab_id, const char* rule_id) {
   if (!h || !rule_id) return 0;
-  return h->mgr.RemovePortForward(tab_id, rule_id) ? 1 : 0;
+  try {
+    return h->mgr.RemovePortForward(tab_id, rule_id) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 char* cd_term_copy_port_forwards_json(CdTermHandle* h, int32_t tab_id) {
   if (!h) return DupStr("[]");
-  json arr = json::array();
-  for (const auto& s : h->mgr.ListPortForwards(tab_id)) {
-    arr.push_back({
-        {"ruleId", s.rule_id},
-        {"label", s.label},
-        {"localHost", s.local_host},
-        {"localPort", s.local_port},
-        {"remoteHost", s.remote_host},
-        {"remotePort", s.remote_port},
-        {"listening", s.listening},
-        {"activeConnections", s.active_connections},
-        {"bytesTx", s.bytes_tx},
-        {"bytesRx", s.bytes_rx},
-        {"error", s.error},
-    });
+  try {
+    json arr = json::array();
+    for (const auto& s : h->mgr.ListPortForwards(tab_id)) {
+      arr.push_back({
+          {"ruleId", s.rule_id},
+          {"label", s.label},
+          {"localHost", s.local_host},
+          {"localPort", s.local_port},
+          {"remoteHost", s.remote_host},
+          {"remotePort", s.remote_port},
+          {"listening", s.listening},
+          {"activeConnections", s.active_connections},
+          {"bytesTx", s.bytes_tx},
+          {"bytesRx", s.bytes_rx},
+          {"error", s.error},
+      });
+    }
+    return DupStr(SafeDump(arr));
+  } catch (...) {
+    return DupStr("[]");
   }
-  return DupStr(arr.dump());
 }
 
 char* cd_term_sftp_list_json(CdTermHandle* h, int32_t tab_id, const char* remote_path) {
   if (!h) return DupStr("{\"ok\":false,\"error\":\"No handle\",\"resolvedPath\":\"\",\"entries\":[]}");
-  std::vector<SftpEntry> entries;
-  std::string resolved_path;
-  std::string err;
-  const bool ok = h->mgr.SftpListDir(tab_id, remote_path ? remote_path : "", entries, resolved_path, err);
-  json arr = json::array();
-  for (const auto& e : entries) {
-    arr.push_back({
-        {"name", e.name},
-        {"path", e.path},
-        {"isDir", e.is_dir},
-        {"isSymlink", e.is_symlink},
-        {"linkTarget", e.link_target},
-        {"size", e.size},
-        {"mtime", e.mtime},
-        {"permissions", e.permissions},
-    });
+  try {
+    std::vector<SftpEntry> entries;
+    std::string resolved_path;
+    std::string err;
+    const bool ok =
+        h->mgr.SftpListDir(tab_id, remote_path ? remote_path : "", entries, resolved_path, err);
+    json arr = json::array();
+    for (const auto& e : entries) {
+      arr.push_back({
+          {"name", e.name},
+          {"path", e.path},
+          {"isDir", e.is_dir},
+          {"isSymlink", e.is_symlink},
+          {"linkTarget", e.link_target},
+          {"size", e.size},
+          {"mtime", e.mtime},
+          {"permissions", e.permissions},
+      });
+    }
+    return DupStr(SafeDump(
+        json{{"ok", ok}, {"error", err}, {"resolvedPath", resolved_path}, {"entries", arr}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP list failed\",\"resolvedPath\":\"\",\"entries\":[]}");
   }
-  return DupStr(json{{"ok", ok}, {"error", err}, {"resolvedPath", resolved_path}, {"entries", arr}}.dump());
 }
 
 char* cd_term_sftp_download_json(CdTermHandle* h, int32_t tab_id,
@@ -448,9 +630,13 @@ char* cd_term_sftp_download_json(CdTermHandle* h, int32_t tab_id,
   if (!h || !remote_path || !local_path) {
     return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
   }
-  std::string err;
-  const bool ok = h->mgr.SftpDownloadFile(tab_id, remote_path, local_path, nullptr, nullptr, err);
-  return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+  try {
+    std::string err;
+    const bool ok = h->mgr.SftpDownloadFile(tab_id, remote_path, local_path, nullptr, nullptr, err);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP download failed\"}");
+  }
 }
 
 char* cd_term_sftp_upload_json(CdTermHandle* h, int32_t tab_id,
@@ -458,90 +644,131 @@ char* cd_term_sftp_upload_json(CdTermHandle* h, int32_t tab_id,
   if (!h || !local_path || !remote_path) {
     return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
   }
-  std::string err;
-  const bool ok = h->mgr.SftpUploadFile(tab_id, local_path, remote_path, nullptr, nullptr, err);
-  return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+  try {
+    std::string err;
+    const bool ok = h->mgr.SftpUploadFile(tab_id, local_path, remote_path, nullptr, nullptr, err);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP upload failed\"}");
+  }
 }
 
 int32_t cd_term_sftp_begin_transfer(CdTermHandle* h) {
   if (!h) return 0;
-  auto tr = h->mgr.BeginTrackedTransfer();
-  return tr ? tr->transfer_id : 0;
+  try {
+    auto tr = h->mgr.BeginTrackedTransfer();
+    return tr ? tr->transfer_id : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 char* cd_term_sftp_download_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
                                          const char* remote_path, const char* local_path) {
   if (!h || !remote_path || !local_path) {
+    if (h && transfer_id > 0) h->mgr.FinishTrackedTransfer(transfer_id);
     return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
   }
-  auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
-  if (!active) active = h->mgr.BeginTrackedTransfer();
-  const int32_t tid = active->transfer_id;
-  std::string err;
-  const bool ok = h->mgr.SftpDownloadFile(
-      tab_id, remote_path, local_path,
-      [active](const SftpTransferProgress& p) {
-        active->transferred.store(p.transferred);
-        active->total.store(p.total);
-      },
-      &active->cancel_flag, err);
-  h->mgr.FinishTrackedTransfer(tid);
-  return DupStr(json{{"ok", ok}, {"error", err}, {"transferId", tid}}.dump());
+  try {
+    auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
+    if (!active) active = h->mgr.BeginTrackedTransfer();
+    const int32_t tid = active->transfer_id;
+    std::string err;
+    const bool ok = h->mgr.SftpDownloadFile(
+        tab_id, remote_path, local_path,
+        [active](const SftpTransferProgress& p) {
+          active->transferred.store(p.transferred);
+          active->total.store(p.total);
+        },
+        &active->cancel_flag, err);
+    h->mgr.FinishTrackedTransfer(tid);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}, {"transferId", tid}}));
+  } catch (...) {
+    if (transfer_id > 0) h->mgr.FinishTrackedTransfer(transfer_id);
+    return DupStr("{\"ok\":false,\"error\":\"SFTP download failed\"}");
+  }
 }
 
 char* cd_term_sftp_upload_tracked_json(CdTermHandle* h, int32_t tab_id, int32_t transfer_id,
                                        const char* local_path, const char* remote_path) {
   if (!h || !local_path || !remote_path) {
+    if (h && transfer_id > 0) h->mgr.FinishTrackedTransfer(transfer_id);
     return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
   }
-  auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
-  if (!active) active = h->mgr.BeginTrackedTransfer();
-  const int32_t tid = active->transfer_id;
-  std::string err;
-  const bool ok = h->mgr.SftpUploadFile(
-      tab_id, local_path, remote_path,
-      [active](const SftpTransferProgress& p) {
-        active->transferred.store(p.transferred);
-        active->total.store(p.total);
-      },
-      &active->cancel_flag, err);
-  h->mgr.FinishTrackedTransfer(tid);
-  return DupStr(json{{"ok", ok}, {"error", err}, {"transferId", tid}}.dump());
+  try {
+    auto active = transfer_id > 0 ? h->mgr.FindTrackedTransfer(transfer_id) : nullptr;
+    if (!active) active = h->mgr.BeginTrackedTransfer();
+    const int32_t tid = active->transfer_id;
+    std::string err;
+    const bool ok = h->mgr.SftpUploadFile(
+        tab_id, local_path, remote_path,
+        [active](const SftpTransferProgress& p) {
+          active->transferred.store(p.transferred);
+          active->total.store(p.total);
+        },
+        &active->cancel_flag, err);
+    h->mgr.FinishTrackedTransfer(tid);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}, {"transferId", tid}}));
+  } catch (...) {
+    if (transfer_id > 0) h->mgr.FinishTrackedTransfer(transfer_id);
+    return DupStr("{\"ok\":false,\"error\":\"SFTP upload failed\"}");
+  }
 }
 
 char* cd_term_sftp_transfer_progress_json(CdTermHandle* h, int32_t transfer_id) {
   if (!h) return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
-  auto p = h->mgr.GetTrackedTransferProgress(transfer_id);
-  if (!p) return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
-  return DupStr(json{{"active", true}, {"transferred", p->transferred}, {"total", p->total}}.dump());
+  try {
+    auto p = h->mgr.GetTrackedTransferProgress(transfer_id);
+    if (!p) return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
+    return DupStr(SafeDump(
+        json{{"active", true}, {"transferred", p->transferred}, {"total", p->total}}));
+  } catch (...) {
+    return DupStr("{\"active\":false,\"transferred\":0,\"total\":0}");
+  }
 }
 
 int cd_term_sftp_cancel_transfer(CdTermHandle* h, int32_t transfer_id) {
   if (!h) return 0;
-  return h->mgr.CancelTrackedTransfer(transfer_id) ? 1 : 0;
+  try {
+    return h->mgr.CancelTrackedTransfer(transfer_id) ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
 }
 
 char* cd_term_sftp_mkdir_json(CdTermHandle* h, int32_t tab_id, const char* remote_path) {
   if (!h || !remote_path) return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
-  std::string err;
-  const bool ok = h->mgr.SftpMkdir(tab_id, remote_path, err);
-  return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+  try {
+    std::string err;
+    const bool ok = h->mgr.SftpMkdir(tab_id, remote_path, err);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP mkdir failed\"}");
+  }
 }
 
 char* cd_term_sftp_rename_json(CdTermHandle* h, int32_t tab_id,
                                const char* old_path, const char* new_path) {
   if (!h || !old_path || !new_path) return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
-  std::string err;
-  const bool ok = h->mgr.SftpRename(tab_id, old_path, new_path, err);
-  return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+  try {
+    std::string err;
+    const bool ok = h->mgr.SftpRename(tab_id, old_path, new_path, err);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP rename failed\"}");
+  }
 }
 
 char* cd_term_sftp_remove_json(CdTermHandle* h, int32_t tab_id,
                                const char* remote_path, int is_dir) {
   if (!h || !remote_path) return DupStr("{\"ok\":false,\"error\":\"Invalid arguments\"}");
-  std::string err;
-  const bool ok = h->mgr.SftpRemove(tab_id, remote_path, is_dir != 0, err);
-  return DupStr(json{{"ok", ok}, {"error", err}}.dump());
+  try {
+    std::string err;
+    const bool ok = h->mgr.SftpRemove(tab_id, remote_path, is_dir != 0, err);
+    return DupStr(SafeDump(json{{"ok", ok}, {"error", err}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SFTP remove failed\"}");
+  }
 }
 
 char* cd_term_test_ssh_json(const char* config_json) {
@@ -559,22 +786,29 @@ char* cd_term_test_ssh_json(const char* config_json) {
     if (res.host_key_prompt.has_value()) {
       out["hostKeyPrompt"] = HostKeyPromptToJson(*res.host_key_prompt);
     }
-    return DupStr(out.dump());
+    return DupStr(SafeDump(out));
   } catch (const std::exception& e) {
-    return DupStr(json{{"ok", false}, {"error", e.what()}}.dump());
+    return DupStr(SafeDump(json{{"ok", false}, {"error", e.what()}}));
+  } catch (...) {
+    return DupStr("{\"ok\":false,\"error\":\"SSH test failed\"}");
   }
 }
 
 char* cd_term_parse_quick_target_json(const char* raw_input) {
   if (!raw_input) return DupStr("{\"ok\":false}");
-  const auto parsed = ParseSshQuickTarget(raw_input);
-  if (!parsed) return DupStr("{\"ok\":false}");
-  return DupStr(json{
-      {"ok", true},
-      {"username", parsed->username},
-      {"host", parsed->host},
-      {"port", parsed->port},
-  }.dump());
+  try {
+    const auto parsed = ParseSshQuickTarget(raw_input);
+    if (!parsed) return DupStr("{\"ok\":false}");
+    return DupStr(SafeDump(json{
+        {"ok", true},
+        {"username", parsed->username},
+        {"host", parsed->host},
+        {"port", parsed->port},
+        {"identityFile", parsed->identity_file},
+    }));
+  } catch (...) {
+    return DupStr("{\"ok\":false}");
+  }
 }
 
 void cd_term_free_string(char* str) { std::free(str); }

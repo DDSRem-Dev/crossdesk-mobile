@@ -545,11 +545,14 @@ struct LGRoundedGlassBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isDark = (colorScheme == .dark)
+        let effectiveDark = feather.overVideo || isDark
         let highContrast = (contrast == .increased)
 
         ZStack {
             if reduceTransparency {
-                shape.fill(LGColors.solidShellFallback.opacity(0.98))
+                shape.fill(effectiveDark
+                           ? Color(red: 0.039, green: 0.075, blue: 0.133).opacity(0.98)
+                           : LGColors.solidShellFallback.opacity(0.98))
             } else if #available(iOS 26.0, *) {
                 if feather.overVideo {
                     // Subtle dark arctic legibility backing UNDERNEATH live Liquid Glass lens
@@ -565,22 +568,23 @@ struct LGRoundedGlassBackground: View {
                         .glassEffect(.regular.tint(tintColor), in: shape)
                 }
             } else {
-                shape.fill(.ultraThinMaterial)
+                shape.fill(feather.overVideo ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.ultraThinMaterial))
+                    .environment(\.colorScheme, effectiveDark ? .dark : colorScheme)
                 LinearGradient(
-                    stops: feather.stops(isDark: isDark, scale: feather.overVideo ? 0.86 : 0.76),
+                    stops: feather.stops(isDark: effectiveDark, scale: feather.overVideo ? 0.86 : 0.76),
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .clipShape(shape)
                 .allowsHitTesting(false)
-                LGColors.specularSheen(isDark: isDark)
+                LGColors.specularSheen(isDark: effectiveDark)
                     .clipShape(shape)
                     .allowsHitTesting(false)
             }
 
             if let accentGlow, !reduceTransparency {
                 RadialGradient(
-                    colors: [accentGlow.opacity(isDark ? 0.11 : 0.055), .clear],
+                    colors: [accentGlow.opacity(effectiveDark ? 0.11 : 0.055), .clear],
                     center: .topLeading,
                     startRadius: 4,
                     endRadius: 220
@@ -594,7 +598,7 @@ struct LGRoundedGlassBackground: View {
                 shape.strokeBorder(LGColors.highContrastStroke, lineWidth: 0.8)
             } else {
                 shape.strokeBorder(
-                    LGColors.topLitBorder(highContrast: highContrast, isDark: feather.overVideo ? true : isDark),
+                    LGColors.topLitBorder(highContrast: highContrast, isDark: effectiveDark),
                     lineWidth: highContrast ? 0.9 : 0.65
                 )
             }
@@ -602,7 +606,7 @@ struct LGRoundedGlassBackground: View {
         .shadow(
             color: reduceTransparency
                 ? .clear
-                : (isDark
+                : (effectiveDark
                     ? Color.black.opacity(feather.overVideo ? 0.36 : 0.24)
                     : Color(red: 0.03, green: 0.16, blue: 0.30).opacity(0.085)),
             radius: feather.overVideo ? 16 : 18,
@@ -625,9 +629,11 @@ struct LGCapsuleGlassBackground: View {
         let shape = Capsule(style: .continuous)
         let isDark = (colorScheme == .dark)
         let overVideo = feather.overVideo
+        let effectiveDark = overVideo || isDark
+        let darkShell = Color(red: 0.039, green: 0.075, blue: 0.133)
         ZStack {
             if reduceTransparency {
-                shape.fill(LGColors.solidShellFallback.opacity(0.98))
+                shape.fill((effectiveDark ? darkShell : LGColors.solidShellFallback).opacity(0.98))
             } else if #available(iOS 26.0, *) {
                 if overVideo {
                     if let accentTint {
@@ -643,15 +649,20 @@ struct LGCapsuleGlassBackground: View {
                 }
             } else {
                 shape.fill(.ultraThinMaterial)
-                shape.fill((accentTint ?? LGColors.solidShellFallback).opacity(accentTint != nil ? (isDark ? 0.24 : 0.15) : (isDark ? 0.48 : 0.68)))
-                LGColors.specularSheen(isDark: isDark).clipShape(shape)
+                    .environment(\.colorScheme, effectiveDark ? .dark : colorScheme)
+                if let accentTint {
+                    shape.fill(accentTint.opacity(effectiveDark ? 0.24 : 0.15))
+                } else {
+                    shape.fill((effectiveDark ? darkShell : LGColors.solidShellFallback).opacity(effectiveDark ? 0.56 : 0.68))
+                }
+                LGColors.specularSheen(isDark: effectiveDark).clipShape(shape)
             }
         }
         .overlay {
             shape.strokeBorder(
                 reduceTransparency || contrast == .increased
                     ? LGColors.highContrastStroke
-                    : (overVideo || isDark ? Color(red: 0.82, green: 0.95, blue: 1.0).opacity(0.24) : LGColors.glassBorder),
+                    : (effectiveDark ? Color(red: 0.82, green: 0.95, blue: 1.0).opacity(0.24) : LGColors.glassBorder),
                 lineWidth: 0.65
             )
         }

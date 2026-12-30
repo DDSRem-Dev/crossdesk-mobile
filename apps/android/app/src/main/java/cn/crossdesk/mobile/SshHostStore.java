@@ -212,22 +212,25 @@ final class SshHostStore {
     }
 
     // -------------------------------------------------------------------------
-    // AndroidKeyStore AES-256-GCM Secret Vault
+    // AndroidKeyStore AES-256-GCM Secret Vault (synchronized key creation + commit)
     // -------------------------------------------------------------------------
+    private static final Object VAULT_KEY_LOCK = new Object();
     private SecretKey vaultKey() throws Exception {
-        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        if (!ks.containsAlias(KEY_ALIAS)) {
-            KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            gen.init(new KeyGenParameterSpec.Builder(
-                    KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build());
-            gen.generateKey();
+        synchronized (VAULT_KEY_LOCK) {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias(KEY_ALIAS)) {
+                KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                gen.init(new KeyGenParameterSpec.Builder(
+                        KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build());
+                gen.generateKey();
+            }
+            return (SecretKey) ks.getKey(KEY_ALIAS, null);
         }
-        return (SecretKey) ks.getKey(KEY_ALIAS, null);
     }
 
     String loadSecret(String hostId, String kind) {
@@ -250,8 +253,7 @@ final class SshHostStore {
     boolean saveSecret(String hostId, String kind, String value) {
         String key = hostId + ":" + kind;
         if (value == null || value.isEmpty()) {
-            secretPrefs.edit().remove(key).apply();
-            return true;
+            return secretPrefs.edit().remove(key).commit();
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -259,8 +261,7 @@ final class SshHostStore {
             cipher.updateAAD(key.getBytes(StandardCharsets.UTF_8));
             String encoded = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
                     Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-            secretPrefs.edit().putString(key, encoded).apply();
-            return true;
+            return secretPrefs.edit().putString(key, encoded).commit();
         } catch (Exception ignored) {
             return false;
         }

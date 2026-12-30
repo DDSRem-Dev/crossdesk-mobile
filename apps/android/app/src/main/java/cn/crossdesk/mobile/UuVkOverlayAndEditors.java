@@ -627,6 +627,46 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             }
         }
 
+        private final Map<Long, Shader[]> shaderCache = new HashMap<>();
+        private final Paint tableDividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        private Shader[] cachedWidgetShaders(float halfH, int alpha255, boolean active, boolean isWheel) {
+            int hhKey = Math.max(1, Math.round(halfH * 2f));
+            long key = (((long) hhKey) << 12) | ((alpha255 & 0xFF) << 4) | (active ? 2L : 0L) | (isWheel ? 1L : 0L);
+            Shader[] pair = shaderCache.get(key);
+            if (pair != null) return pair;
+            if (shaderCache.size() > 64) shaderCache.clear();
+            float aScale = alpha255 / 255f;
+            Shader fill;
+            Shader stroke;
+            if (isWheel) {
+                fill = new android.graphics.RadialGradient(0f, -halfH * 0.3f, halfH * 1.2f,
+                        LiquidGlass.withAlpha(0xFF1C2438, 0.46f * aScale),
+                        LiquidGlass.withAlpha(0xFF0A0D16, 0.34f * aScale), Shader.TileMode.CLAMP);
+                stroke = new LinearGradient(0f, -halfH, 0f, halfH,
+                        LiquidGlass.withAlpha(Color.WHITE, 0.42f * aScale),
+                        LiquidGlass.withAlpha(Color.WHITE, 0.12f * aScale), Shader.TileMode.CLAMP);
+            } else {
+                int topCol = active
+                        ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.56f * aScale + 0.14f))
+                        : LiquidGlass.withAlpha(0xFF1A2236, Math.min(1f, 0.52f * aScale));
+                int botCol = active
+                        ? LiquidGlass.withAlpha(0xFF2855B8, Math.min(1f, 0.44f * aScale + 0.12f))
+                        : LiquidGlass.withAlpha(0xFF0A0D16, Math.min(1f, 0.40f * aScale));
+                fill = new LinearGradient(0f, -halfH, 0f, halfH, topCol, botCol, Shader.TileMode.CLAMP);
+                int rimTop = active
+                        ? LiquidGlass.withAlpha(0xFF9AC0FF, Math.min(1f, 0.90f * aScale))
+                        : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.42f * aScale));
+                int rimBot = active
+                        ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.50f * aScale))
+                        : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.14f * aScale));
+                stroke = new LinearGradient(0f, -halfH, 0f, halfH, rimTop, rimBot, Shader.TileMode.CLAMP);
+            }
+            pair = new Shader[]{fill, stroke};
+            shaderCache.put(key, pair);
+            return pair;
+        }
+
         private void drawStandardWidget(Canvas canvas, JSONObject w, String type, float cx, float cy, float r,
                                         int alpha255, float density, boolean pressed, boolean locked,
                                         boolean macroRunning, float macroProgress) {
@@ -636,38 +676,28 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             float hh = isPill ? r * 0.88f : r;
             float aScale = alpha255 / 255f;
 
-            // Optical Liquid Glass smoked gradient fill (brighter top refraction, deeper bottom floor)
-            int topCol = (pressed || locked)
-                    ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.56f * aScale + 0.14f))
-                    : LiquidGlass.withAlpha(0xFF1A2236, Math.min(1f, 0.52f * aScale));
-            int botCol = (pressed || locked)
-                    ? LiquidGlass.withAlpha(0xFF2855B8, Math.min(1f, 0.44f * aScale + 0.12f))
-                    : LiquidGlass.withAlpha(0xFF0A0D16, Math.min(1f, 0.40f * aScale));
-            fillPaint.setShader(new LinearGradient(cx, cy - hh, cx, cy + hh, topCol, botCol, Shader.TileMode.CLAMP));
-
-            // Top-lit continuous optical rim gradient
-            int rimTop = (pressed || locked)
-                    ? LiquidGlass.withAlpha(0xFF9AC0FF, Math.min(1f, 0.90f * aScale))
-                    : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.42f * aScale));
-            int rimBot = (pressed || locked)
-                    ? LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, Math.min(1f, 0.50f * aScale))
-                    : LiquidGlass.withAlpha(Color.WHITE, Math.min(1f, 0.14f * aScale));
-            strokePaint.setShader(new LinearGradient(cx, cy - hh, cx, cy + hh, rimTop, rimBot, Shader.TileMode.CLAMP));
+            // Zero per-frame Shader allocation via origin-centered cached shaders + canvas.translate
+            Shader[] shaders = cachedWidgetShaders(hh, alpha255, pressed || locked, false);
+            fillPaint.setShader(shaders[0]);
+            strokePaint.setShader(shaders[1]);
             strokePaint.setStrokeWidth((locked ? 2.2f : 1.25f) * density);
 
+            canvas.save();
+            canvas.translate(cx, cy);
             if (isPill) {
-                ovalRect.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                ovalRect.set(-hw, -hh, hw, hh);
                 canvas.drawRoundRect(ovalRect, hh, hh, fillPaint);
                 canvas.drawRoundRect(ovalRect, hh, hh, strokePaint);
             } else {
-                canvas.drawCircle(cx, cy, r, fillPaint);
-                canvas.drawCircle(cx, cy, r, strokePaint);
+                canvas.drawCircle(0f, 0f, r, fillPaint);
+                canvas.drawCircle(0f, 0f, r, strokePaint);
                 if (locked) {
                     strokePaint.setShader(null);
                     strokePaint.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.48f * aScale));
-                    canvas.drawCircle(cx, cy, r + 4f * density, strokePaint);
+                    canvas.drawCircle(0f, 0f, r + 4f * density, strokePaint);
                 }
             }
+            canvas.restore();
             fillPaint.setShader(null);
             strokePaint.setShader(null);
 
@@ -686,19 +716,18 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         private void draw8WayWheelWidget(Canvas canvas, JSONObject w, float cx, float cy, float r,
                                          int alpha255, float density, ActivePointerBinding bind) {
-            float aScale = alpha255 / 255f;
-            fillPaint.setShader(new android.graphics.RadialGradient(cx, cy - r * 0.3f, r * 1.2f,
-                    LiquidGlass.withAlpha(0xFF1C2438, 0.46f * aScale),
-                    LiquidGlass.withAlpha(0xFF0A0D16, 0.34f * aScale), Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, r, fillPaint);
+            Shader[] shaders = cachedWidgetShaders(r, alpha255, false, true);
+            canvas.save();
+            canvas.translate(cx, cy);
+            fillPaint.setShader(shaders[0]);
+            canvas.drawCircle(0f, 0f, r, fillPaint);
             fillPaint.setShader(null);
 
-            strokePaint.setShader(new LinearGradient(cx, cy - r, cx, cy + r,
-                    LiquidGlass.withAlpha(Color.WHITE, 0.42f * aScale),
-                    LiquidGlass.withAlpha(Color.WHITE, 0.12f * aScale), Shader.TileMode.CLAMP));
+            strokePaint.setShader(shaders[1]);
             strokePaint.setStrokeWidth(1.35f * density);
-            canvas.drawCircle(cx, cy, r, strokePaint);
+            canvas.drawCircle(0f, 0f, r, strokePaint);
             strokePaint.setShader(null);
+            canvas.restore();
 
             // Active sector arc + thumb knob
             float knobX = cx, knobY = cy;
@@ -821,12 +850,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             strokePaint.setStrokeWidth(1.3f * density);
             canvas.drawRoundRect(panelOut, 10f * density, 10f * density, strokePaint);
 
-            // Gradient center divider
-            Paint gradPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            gradPaint.setShader(new LinearGradient(panelOut.centerX(), panelOut.top, panelOut.centerX(), panelOut.bottom,
-                    new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
-            gradPaint.setStrokeWidth(Math.max(2f, 1.5f * density));
-            canvas.drawLine(panelOut.centerX(), panelOut.top + 6 * density, panelOut.centerX(), panelOut.bottom - 6 * density, gradPaint);
+            // Center divider
+            tableDividerPaint.setColor(0x44FFFFFF);
+            tableDividerPaint.setStrokeWidth(Math.max(2f, 1.5f * density));
+            canvas.drawLine(panelOut.centerX(), panelOut.top + 6 * density, panelOut.centerX(), panelOut.bottom - 6 * density, tableDividerPaint);
 
             textPaint.setTextSize(12f * density);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -2037,7 +2064,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
         JSONObject info = editorDraftPlan.optJSONObject("config_info");
         String curName = info != null ? info.optString("name", "自定义方案") : "自定义方案";
-        TextView renameBtn = UuTheme.pillButton(ctx, "✎ " + curName, false, () -> {
+        TextView renameBtn = UuTheme.darkPillButton(ctx, "✎ " + curName, false, () -> {
             EditText et = LiquidGlass.styledInput(ctx, "方案名称", InputType.TYPE_CLASS_TEXT);
             et.setText(curName);
             new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
@@ -2111,7 +2138,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     }
 
     private void addToolbarGapButton(Context ctx, LinearLayout bar, String text, boolean primary, Runnable onClick) {
-        TextView btn = UuTheme.pillButton(ctx, text, primary, onClick);
+        TextView btn = UuTheme.darkPillButton(ctx, text, primary, onClick);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = UuTheme.dp(ctx, 6);
@@ -2476,7 +2503,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.pillButton(ctx, "返回画布", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, "返回画布", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
                 TextView title = UuTheme.label(ctx, "选择虚拟控件类型", 16, Color.WHITE, true);
                 title.setGravity(Gravity.CENTER);
@@ -2485,7 +2512,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 String[] cats = {"键盘按键", "鼠标与滚轮", "功能与轮盘"};
                 for (int c = 0; c < 3; c++) {
                     final int ci = c;
-                    TextView tab = UuTheme.pillButton(ctx, cats[c], catIdx[0] == c, () -> {
+                    TextView tab = UuTheme.darkPillButton(ctx, cats[c], catIdx[0] == c, () -> {
                         catIdx[0] = ci;
                         run();
                     });
@@ -2602,13 +2629,13 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.pillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
                 TextView title = UuTheme.label(ctx, "组合键编辑 (选择 2–4 个按键)", 15, Color.WHITE, true);
                 title.setGravity(Gravity.CENTER);
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-                top.addView(UuTheme.pillButton(ctx, "保存组合键", true, () -> {
+                top.addView(UuTheme.darkPillButton(ctx, "保存组合键", true, () -> {
                     if (chosen.size() < 2) {
                         callbacks.onToast("组合键至少需要选择 2 个按键");
                         return;
@@ -2748,7 +2775,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(UuTheme.pillButton(ctx, "取消", false, this::renderCanvasEditor));
+        top.addView(UuTheme.darkPillButton(ctx, "取消", false, this::renderCanvasEditor));
 
         EditText titleEt = new EditText(ctx);
         titleEt.setText(macroTitle[0]);
@@ -2768,7 +2795,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         tLp.setMargins(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10), 0);
         top.addView(titleEt, tLp);
 
-        top.addView(UuTheme.pillButton(ctx, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
+        top.addView(UuTheme.darkPillButton(ctx, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
                 .setTitle("清空宏步骤？")
                 .setMessage("确定清空全部宏步骤吗？")
                 .setNegative("取消", null)
@@ -2781,7 +2808,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 }).show()));
 
         boolean canSave = curState.optBoolean("canSave", false);
-        TextView saveBtn = UuTheme.pillButton(ctx, "保存宏", canSave, () -> {
+        TextView saveBtn = UuTheme.darkPillButton(ctx, "保存宏", canSave, () -> {
             if (!canSave) {
                 callbacks.onToast("请先编辑当前按键");
                 return;
@@ -2934,7 +2961,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
 
         // Trailing "+ 添加下一步"
-        TextView addNext = UuTheme.pillButton(ctx, "＋ 下一步", false, () -> {
+        TextView addNext = UuTheme.darkPillButton(ctx, "＋ 下一步", false, () -> {
             try {
                 JSONObject next = engine.macroDraftCommand(new JSONObject().put("op", "add_next"));
                 renderMacroEditorState(editingWidget, macroTitle, next);
@@ -2958,7 +2985,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         String[][] actModes = {{"click", "点击(按下并抬起)"}, {"press", "仅按下"}, {"release", "仅抬起"}};
         for (String[] am : actModes) {
             boolean sel = am[0].equals(selectedAction);
-            TextView pill = UuTheme.pillButton(ctx, am[1], sel, () -> {
+            TextView pill = UuTheme.darkPillButton(ctx, am[1], sel, () -> {
                 try {
                     JSONObject next = engine.macroDraftCommand(new JSONObject().put("op", "set_action").put("action", am[0]));
                     renderMacroEditorState(editingWidget, macroTitle, next);
@@ -3125,7 +3152,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.pillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
                 String rangeHint = isWheel ? "2–6" : "2–10";
                 TextView title = UuTheme.label(ctx,
@@ -3135,7 +3162,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 // Quick add new single key candidate directly into draft so user never gets stuck with <2 keys
-                TextView quickKey = UuTheme.pillButton(ctx, "＋快速补键", false, () -> {
+                TextView quickKey = UuTheme.darkPillButton(ctx, "＋快速补键", false, () -> {
                     String[] defaults = {"1", "2", "3", "4", "5", "6", "F1", "F2", "Q", "E", "R", "F"};
                     String pick = defaults[selectedIds.size() % defaults.length];
                     JSONObject created = createDefaultWidgetObject("single_key", pick, pick, "");
@@ -3144,7 +3171,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 });
                 top.addView(quickKey);
 
-                TextView nextBtn = UuTheme.pillButton(ctx, "下一步：排布栏位", canNext, () -> {
+                TextView nextBtn = UuTheme.darkPillButton(ctx, "下一步：排布栏位", canNext, () -> {
                     if (!canNext) {
                         callbacks.onToast("请先选择 " + rangeHint + " 个按键");
                         return;
@@ -3249,7 +3276,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(UuTheme.pillButton(ctx, "取消", false, this::renderCanvasEditor));
+        topBar.addView(UuTheme.darkPillButton(ctx, "取消", false, this::renderCanvasEditor));
 
         EditText nameEt = new EditText(ctx);
         nameEt.setText(folderTitle[0]);

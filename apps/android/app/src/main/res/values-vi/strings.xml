@@ -554,4 +554,242 @@
     <string name="text_c25686ae83767293" formatted="false">"Không thể xác minh gói cập nhật. Hãy tải gói từ trang web chính thức để cài đặt thủ công."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Cập nhật chưa hoàn tất. Hãy thử lại hoặc cài đặt thủ công."</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ Máy chủ SSH"</string>
+    <string name="text_c098fa71c67bd3d4" formatted="false">"Máy chủ CrossDesk"</string>
+    <string name="text_b6d4c490a35deb95" formatted="false">"Duy trì Terminal CrossDesk"</string>
+    <string name="text_e85de87722768aa6" formatted="false">"SSH trực tiếp"</string>
+    <string name="text_2839f689060c223b" formatted="false">"Terminal SSH / chuyển tiếp cổng đang chạy nền"</string>
+    <string name="text_b3017343a8009898" formatted="false">"Tự động ưu tiên PowerShell 7 (pwsh) trên Windows (hoặc Windows PowerShell) và giữ shell mặc định trên Linux/macOS. Có thể ghi đè theo từng máy chủ SSH."</string>
+    <string name="text_69167075edb5650d" formatted="false">"Tải lên thất bại: "</string>
+    <string name="text_715ce81251a45319" formatted="false">"Chuyển tiếp"</string>
+    <string name="text_c79fd3b833044d91" formatted="false">"Kết nối nhanh một lần (không lưu thông tin). Dùng cấu hình đầy đủ bên dưới cho khóa riêng, 2FA, máy chủ trung gian hoặc lưu."</string>
+    <string name="text_5e84ea61e8386af7" formatted="false">"Proxy"</string>
+    <string name="text_84dada05d8d5231d" formatted="false">"Truyền tải"</string>
+    <string name="text_84bd3b614686b6bd" formatted="false">"Lưu thất bại: "</string>
+    <string name="text_e097dde62a8ec711" formatted="false">"Lưu mật khẩu trên thiết bị"</string>
+    <string name="text_6e584e3d5ce64aa0" formatted="false">"Lưu cấu hình"</string>
+    <string name="text_9369a8c764127b38" formatted="false">"Máy chủ tín hiệu &amp; Proxy"</string>
+    <string name="text_8c8e412fc9a3b753" formatted="false">"Dừng"</string>
+    <string name="text_5c55a67935af8f45" formatted="false">"Tất cả"</string>
+    <string name="text_12e4ccda58d82c42" formatted="false">"Giới thiệu &amp; Cập nhật"</string>
+    <string name="text_b5ad72e249dfb393" formatted="false">"Giới thiệu &amp; Cập nhật (có phiên bản mới)"</string>
+    <string name="text_914664fecd365c34" formatted="false">"Chuyển sang dạng danh sách"</string>
+    <string name="text_7551fc3b76207f30" formatted="false">"Chuyển sang dạng thẻ"</string>
+    <string name="text_2588b5b9bacc1df6" formatted="false">"Cân bằng"</string>
+    <string name="text_86a63f23a076b11e" formatted="false">"Giao diện"</string>
+    <string name="text_83e1c723452a6b3e" formatted="false">"Ghép nối tin cậy"</string>
+    <string name="text_9d112eb72e9926ed" formatted="false">"Đã tải lên máy chủ từ xa"</string>
+    <string name="text_95505e5f990604c6" formatted="false">"Đã lưu cục bộ: "</string>
+    <string name="text_a6ad992f863641d2" formatted="false">"Đã gửi lệnh khóa màn hình"</string>
+    <string name="text_9b8a013cb96d8d83" formatted="false">"Đã bật khóa khi ngắt kết nối. Màn hình từ xa sẽ được khóa trước khi ngắt."</string>
+    <string name="text_d1ca98b09660c9eb" formatted="false">"Đã khôi phục phím tắt mặc định"</string>
+    <string name="text_5e02dec3ecbb25ce" formatted="false">"Đã khóa chuột. Nhấn Ctrl+Alt+Enter để thoát."</string>
+    <string name="text_aa5ef3d3882a0665" formatted="false">"Đã giải phóng khóa chuột"</string>
+    <string name="text_b485fc0f5f7014f2" formatted="false">"Áp dụng"</string>
+    <string name="text_927ad5917e85b553" formatted="false">"Hiện bàn phím"</string>
+    <string name="text_c7ba09921f6174c3" formatted="false">"Nổi"</string>
+    <string name="text_b062aa0acc2b911b" formatted="false">"Tệp đã chọn không phải khóa riêng PEM hợp lệ"</string>
+    <string name="text_7a599821e6a1d8cf" formatted="false">"Mở terminal máy chủ"</string>
+    <string name="text_b1839c8ffe654efc" formatted="false">"Mở terminal không cần SSH →"</string>
+    <string name="text_9994c53c3134d806" formatted="false">"Tìm thiết bị, máy chủ SSH hoặc IP"</string>
+    <string name="text_5359a05eb2d6108c" formatted="false">"Điều khiển &amp; Hiển thị"</string>
+    <string name="text_d6bd0bae92742344" formatted="false">"Hỗ trợ ID 9 chữ số, IP:cổng LAN hoặc tên miền"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"Yêu thích"</string>
+    <string name="text_4b446de3efe72365" formatted="false">"Không thể mở trình chọn tệp"</string>
+    <string name="text_c4156fe88264158f" formatted="false">"Không thể đọc tệp khóa riêng"</string>
+    <string name="text_8e6e0518795b691f" formatted="false">"Kết nối thẳng đến shell bền vững qua đường hầm mã hóa CrossDesk mà không cần SSH hay truyền video."</string>
+    <string name="text_daedea385864a290" formatted="false">"Cập nhật"</string>
+    <string name="text_6b3d5ddb2f7ee300" formatted="false">"Đã sao chép ID thiết bị"</string>
+    <string name="text_ea5ef13452ae1a50" formatted="false">"ID thiết bị này"</string>
+    <string name="text_60bdaf0d8da347f4" formatted="false">"Vân tay ghép nối cục bộ"</string>
+    <string name="text_c423c36984d86b32" formatted="false">"Thiết bị này chỉ dùng để điều khiển và không có mật khẩu truy cập."</string>
+    <string name="text_10b8094406eae11d" formatted="false">"Xác minh vân tay khóa công khai bên dưới rồi nhập lại mật khẩu."</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"Máy tính"</string>
+    <string name="text_8d12eb181c10aeb9" formatted="false">"Đang gõ: "</string>
+    <string name="text_04485798ff3ae770" formatted="false">"Không có thiết bị hoặc máy chủ SSH phù hợp"</string>
+    <string name="text_6e704afcd7adfd23" formatted="false">"Mượt"</string>
+    <string name="text_aa0819dfc4d8d782" formatted="false">"Sáng"</string>
+    <string name="text_a6b75d0680322a61" formatted="false">"Tối"</string>
+    <string name="text_08c22632b2e70a72" formatted="false">"Thêm máy chủ SSH"</string>
+    <string name="text_ee32f25f70508f9c" formatted="false">"Xóa tìm kiếm"</string>
+    <string name="text_daee2e7e974cc834" formatted="false">"Chạm để đồng ý quyền riêng tư và nhận ID"</string>
+    <string name="text_2d326d295655f18b" formatted="false">"Để trống để dùng mật khẩu đã lưu hoặc hỏi khi kết nối"</string>
+    <string name="text_34f23819e75f7da6" formatted="false">"Chạm"</string>
+    <string name="text_b06325c5660f0c29" formatted="false">"Trực tiếp"</string>
+    <string name="text_05ac66be7337fd35" formatted="false">"Tệp khóa riêng quá lớn (&gt; 64 KB)"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"Kết nối ngay"</string>
+    <string name="text_c472138863ae6fe5" formatted="false">"Kết nối →"</string>
+    <string name="text_c9ece0215b4cde8c" formatted="false">"Bộ gõ hệ thống đã sẵn sàng. Văn bản nhập sẽ gửi thẳng tới máy tính từ xa."</string>
+    <string name="text_711316b8f4e2140e" formatted="false">"Terminal"</string>
+    <string name="text_e2a76ef1f12e147f" formatted="false">"Terminal"</string>
+    <string name="text_d3b41fd7421462b8" formatted="false">"Mạng &amp; Máy chủ"</string>
+    <string name="text_daa33584003096ce" formatted="false">"Chẩn đoán mạng"</string>
+    <string name="text_6acc45682b156485" formatted="false">"Đã lưu cài đặt mạng"</string>
+    <string name="text_7eb336e42cb5076b" formatted="false">"Tự động"</string>
+    <string name="text_857be64561580c76" formatted="false">"Máy chủ từ xa không hỗ trợ nhập trực tiếp ký tự này"</string>
+    <string name="text_e0f7482935a734c1" formatted="false">"Bàn di chuột"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"Thiết bị"</string>
+    <string name="text_9a44ab80c123036b" formatted="false">"Danh tính máy chủ đã thay đổi"</string>
+    <string name="text_61862c4c901b9003" formatted="false">"Mật khẩu truy cập (tùy chọn)"</string>
+    <string name="text_6fa276213696c5a0" formatted="false">"Đọc khóa riêng thất bại: "</string>
+    <string name="text_d3f281cf71d2db0e" formatted="false">"Ứng dụng điều khiển máy tính từ xa đa nền tảng độ trễ thấp"</string>
+    <string name="text_576bad3620c9318a" formatted="false">"Terminal"</string>
+    <string name="text_e84d7620233ac00e" formatted="false">"Chưa có thiết bị hoặc máy chủ SSH nào"</string>
+    <string name="text_3ff77be070b2e2a9" formatted="false">"Điều khiển"</string>
+    <string name="text_d565ae5e371128f7" formatted="false">"Tất cả máy tính từ xa và máy chủ SSH ở cùng một nơi, hỗ trợ kết nối một chạm, máy chủ trung gian và terminal bền vững."</string>
+    <string name="text_9809eb6827a1626a" formatted="false">"Terminal từ xa &amp; SSH"</string>
+    <string name="text_5aba838d9f76c89f" formatted="false">"Terminal từ xa đang chạy nền. Chạm để quay lại."</string>
+    <string name="text_d9232c66062974d5" formatted="false">"Terminal không cần SSH đã bị tắt trên máy chủ từ xa. Hãy bật trong cài đặt bảo mật hoặc cấu hình kênh SSH."</string>
+    <string name="text_bbd5050be8483a8d" formatted="false">"Máy chủ từ xa chưa bật terminal không cần SSH (bật trong cài đặt máy chủ hoặc cấu hình SSH)."</string>
+    <string name="text_40781b5ae18a7791" formatted="false">"Phạm vi"</string>
+    <string name="text_13a431e59b658d16" formatted="false">"Đặt lại bộ lọc"</string>
+    <string name="text_58e6ce61a628a1b2" formatted="false">"Quyền riêng tư &amp; Bảo mật"</string>
+    <string name="text_80cc7426e9e2d2c5" formatted="false">"Tắt xem trước"</string>
+    <string name="text_003536be3f2e5b8f" formatted="false">"Bật xem trước"</string>
+    <string name="text_40ab0013082f8076" formatted="false">"HD"</string>
+    <string name="text_9520969dbe5a218a" formatted="false">"Đã cập nhật shell mặc định"</string>
+    <string name="text_c97236f8a05a2d77" formatted="false">"Shell terminal mặc định"</string>
+    <string name="text_5b99186169b0080b" formatted="false">"Nút mặc định"</string>
+    <string name="text_5f0bf7b8ba97215d" formatted="false">"Terminal từ xa"</string>
+    <string name="text_28120c86bff7deca" formatted="false">"Tab terminal mới"</string>
+    <string name="text_b4dedf67197a2c70" formatted="false">"Terminal P2P mới"</string>
+    <string name="text_f4ae7cc87250b4a1" formatted="false">"Phiên P2P mới"</string>
+    <string name="text_58e21b8737ccbc49" formatted="false">"Phiên mới"</string>
+    <string name="text_8abbafde5ee63dbc" formatted="false">"Kết nối máy chủ SSH"</string>
+    <string name="text_1f1079ff7e1d2f3b" formatted="false">"+ Máy chủ SSH mới"</string>
+    <string name="text_40064cf122fc7235" formatted="false">"Chưa có tab terminal nào"</string>
+    <string name="text_2d7023ec1a57a2ea" formatted="false">"Bắt đầu terminal SSH hoặc P2P không cần SSH bên dưới"</string>
+    <string name="text_5e399b923861f649" formatted="false">"Đang kết nối terminal…"</string>
+    <string name="text_3ed3cf9b588af9f7" formatted="false">"Kết nối terminal thất bại / đã ngắt"</string>
+    <string name="text_3c735fef996c7d0a" formatted="false">"Vui lòng kiểm tra mạng hoặc thông tin xác thực"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"Kết nối lại"</string>
+    <string name="text_c35d0d95039aa679" formatted="false">"Kết nối lại SSH"</string>
+    <string name="text_6d49093e966b33a6" formatted="false">"Kết nối lại / Phiên P2P mới"</string>
+    <string name="text_89bbf862f01ed4ce" formatted="false">"Chuyển sang màn hình từ xa"</string>
+    <string name="text_8413957fccdea20e" formatted="false">"Tùy chọn terminal"</string>
+    <string name="text_12ca3951134162da" formatted="false">"A- Thu nhỏ"</string>
+    <string name="text_d8d8328a05cb1708" formatted="false">"A+ Phóng to"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"Xóa màn hình"</string>
+    <string name="text_9f3310be7f89bf81" formatted="false">"Giữ màn hình sáng: Bật"</string>
+    <string name="text_4a33eca8a5740ec8" formatted="false">"Giữ màn hình sáng: Tắt"</string>
+    <string name="text_6d42f96d610df233" formatted="false">"Đã bật giữ màn hình luôn sáng"</string>
+    <string name="text_51536e36aad96d6d" formatted="false">"Đã tắt giữ màn hình luôn sáng"</string>
+    <string name="text_0917c50d7e9ac506" formatted="false">"Nhấn quay lại lần nữa để ẩn terminal (các phiên vẫn giữ nguyên)"</string>
+    <string name="text_3f0ec7625ed57bd6" formatted="false">"Chép toàn bộ"</string>
+    <string name="text_a2639495cb4d8d6d" formatted="false">"Mở liên kết"</string>
+    <string name="text_6274652a691b5769" formatted="false">"Đã sao chép vùng chọn"</string>
+    <string name="text_d5f3a5a137574f79" formatted="false">"Đã sao chép văn bản màn hình"</string>
+    <string name="text_150696d9b94625f3" formatted="false">"Đã đồng bộ bảng nhớ tạm từ xa qua OSC 52"</string>
+    <string name="text_62b92f9ff457f7a4" formatted="false">"Bảng nhớ tạm đang trống"</string>
+    <string name="text_908e56fe5ed8ba83" formatted="false">"Đoạn lệnh"</string>
+    <string name="text_a63280253f17d440" formatted="false">"Phiên"</string>
+    <string name="text_10c5f6126be5e649" formatted="false">"Đoạn lệnh nhanh (chạm để gửi)"</string>
+    <string name="text_2c093925e1e5888d" formatted="false">"Tìm đoạn lệnh theo tiêu đề, danh mục hoặc lệnh…"</string>
+    <string name="text_159de718f5a3579e" formatted="false">"+ Đoạn lệnh mới"</string>
+    <string name="text_5e7143bc7efb5bdc" formatted="false">"Đoạn lệnh mới"</string>
+    <string name="text_ed0692d3fbc73ff2" formatted="false">"Sửa đoạn lệnh"</string>
+    <string name="text_da17dc82c994c0b1" formatted="false">"Xóa đoạn lệnh tùy chỉnh?"</string>
+    <string name="text_c3405f8c7d9d392a" formatted="false">"Tiêu đề"</string>
+    <string name="text_c493f98dc3bd0b01" formatted="false">"Lệnh shell"</string>
+    <string name="text_faac875a69cef0db" formatted="false">"Tự động nhấn Enter sau khi gửi"</string>
+    <string name="text_b23bd8313426bcaf" formatted="false">"Phiên P2P từ xa bền vững"</string>
+    <string name="text_ef63df969d86c490" formatted="false">"Làm mới phiên"</string>
+    <string name="text_e76170b10751e1ba" formatted="false">"Không có phiên từ xa bền vững nào"</string>
+    <string name="text_d611c966554ea486" formatted="false">"Kết thúc và xóa phiên từ xa?"</string>
+    <string name="text_b20a35a39f8bf57d" formatted="false">"Dọn dẹp các phiên chạy nền?"</string>
+    <string name="text_8a49392be7c2c677" formatted="false">"Kết thúc tất cả"</string>
+    <string name="text_10f70080f7df2400" formatted="false">"Kết thúc"</string>
+    <string name="text_23c31c1db0114ce1" formatted="false">"Đóng tab terminal?"</string>
+    <string name="text_250394a3cb79da0b" formatted="false">"Đóng tab (giữ chạy nền)"</string>
+    <string name="text_fde7e91c2035d42a" formatted="false">"Kết thúc shell từ xa"</string>
+    <string name="text_1c36bc58950ff244" formatted="false">"Đóng và ngắt kết nối"</string>
+    <string name="text_4cd1648b5821c57f" formatted="false">"Chuyển tiếp cổng cục bộ (-L)"</string>
+    <string name="text_64e6164731cc00e4" formatted="false">"Không có đường hầm cục bộ nào đang hoạt động"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"Bắt đầu chuyển tiếp"</string>
+    <string name="text_a9445b63136edc53" formatted="false">"Nhãn chuyển tiếp (tùy chọn)"</string>
+    <string name="text_6bdadcc3504b1ab9" formatted="false">"Nhãn (tùy chọn, vd. AI CLI OAuth)"</string>
+    <string name="text_a4c961e03ef43789" formatted="false">"Cổng phải nằm trong khoảng 1–65535"</string>
+    <string name="text_889c2534bb408b37" formatted="false">"Tham số không hợp lệ"</string>
+    <string name="text_e1a79e4be4d24ed3" formatted="false">"Quản lý tệp SFTP"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"Lọc tệp trong thư mục hiện tại…"</string>
+    <string name="text_9e07e3c0532d4976" formatted="false">"Tải lên"</string>
+    <string name="text_047c45a54bd1f83d" formatted="false">"+ Thư mục"</string>
+    <string name="text_2d5a8e9c45578560" formatted="false">"Thư mục từ xa mới"</string>
+    <string name="text_ae51764fbb383b8f" formatted="false">"Tên thư mục"</string>
+    <string name="text_cde2cd071d25bbab" formatted="false">"Tạo"</string>
+    <string name="text_14853fecd2541c59" formatted="false">"Tạo thư mục thất bại"</string>
+    <string name="text_28e7266b39a279b6" formatted="false">"Đang tải thư mục từ xa…"</string>
+    <string name="text_3ea0e6e41518ea24" formatted="false">"Thư mục trống"</string>
+    <string name="text_242f6176cb4314c0" formatted="false">"Không có tệp phù hợp"</string>
+    <string name="text_b59fa363d984da0e" formatted="false">"Đang hủy truyền tải…"</string>
+    <string name="text_92ddb51db6c45cf7" formatted="false">"Tên mới"</string>
+    <string name="text_7e18d0731e359a4b" formatted="false">"Xác nhận xóa?"</string>
+    <string name="text_a3ea3c17b401bd2f" formatted="false">"Xóa"</string>
+    <string name="text_b3f21f65eb1bd07c" formatted="false">"⚠ Vân tay khóa máy chủ đã thay đổi!"</string>
+    <string name="text_627075e138c25b6b" formatted="false">"Xác minh vân tay máy chủ SSH"</string>
+    <string name="text_b184b0e9dd4c30ea" formatted="false">"Ngắt kết nối (Khuyên dùng)"</string>
+    <string name="text_1cb9a9155f07569d" formatted="false">"Chấp nhận rủi ro và cập nhật"</string>
+    <string name="text_60d8fbd14c9ce47d" formatted="false">"Tin cậy và kết nối"</string>
+    <string name="text_d38ebd0933cae70d" formatted="false">"Xác thực tương tác (2FA)"</string>
+    <string name="text_97aea23c5d4893b2" formatted="false">"Nhập mã OTP hoặc câu trả lời"</string>
+    <string name="text_bb015c60bafc8a96" formatted="false">"Mã xác minh"</string>
+    <string name="text_d2e4ba88c1a772de" formatted="false">"Gửi"</string>
+    <string name="text_d1d1628ba6793bb3" formatted="false">"Vui lòng nhập mã xác minh"</string>
+    <string name="text_d408d7ef77080d7b" formatted="false">"Phiên P2P hiện đang ngoại tuyến. Vui lòng kết nối lại máy chủ trước."</string>
+    <string name="text_899df7e244729296" formatted="false">"Đã thoát"</string>
+    <string name="text_1f0eb99b7ed094be" formatted="false">"Đang chạy"</string>
+    <string name="text_6e65b625d0ac74df" formatted="false">"Sửa máy chủ SSH"</string>
+    <string name="text_eb6bbb2710d949b0" formatted="false">"Thêm máy chủ SSH"</string>
+    <string name="text_59648d47c78979f6" formatted="false">"Cấu hình kênh SSH"</string>
+    <string name="text_53a5ba7c010efb60" formatted="false">"Phân tích nhanh"</string>
+    <string name="text_d11889af0ebe220b" formatted="false">"Phân tích"</string>
+    <string name="text_e1da0c84bf800cde" formatted="false">"Dán ssh -p 2222 user@host"</string>
+    <string name="text_a9964e63cd92e089" formatted="false">"Đã tự động điền thông tin máy chủ"</string>
+    <string name="text_93ac45692091f920" formatted="false">"Không thể phân tích. Hãy dùng định dạng user@host:port hoặc ssh -p 22 user@host."</string>
+    <string name="text_82479cb6ca73042d" formatted="false">"Kết nối"</string>
+    <string name="text_1968cbaf31a13f0e" formatted="false">"Tên gợi nhớ (vd. Cổng sản xuất)"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"Máy chủ"</string>
+    <string name="text_c51f9a9997825661" formatted="false">"Tên máy chủ hoặc IP"</string>
+    <string name="text_e71ac32b544b0ebf" formatted="false">"Cổng"</string>
+    <string name="text_1a3f0617d6de8e52" formatted="false">"Tên người dùng"</string>
+    <string name="text_a621ab606db2a11f" formatted="false">"Mật khẩu"</string>
+    <string name="text_5130b6b984ae135f" formatted="false">"Khóa riêng"</string>
+    <string name="text_faf455ef5088c1c4" formatted="false">"Nội dung khóa riêng PEM"</string>
+    <string name="text_69e7bc724c7a7c0d" formatted="false">"Nhập tệp khóa"</string>
+    <string name="text_5ae2d9b0226355fb" formatted="false">"Đã nhập khóa riêng"</string>
+    <string name="text_f265a7b34089884e" formatted="false">"Cụm mật khẩu"</string>
+    <string name="text_5a41ed923d1d8dec" formatted="false">"Cụm mật khẩu khóa (để trống nếu không mã hóa)"</string>
+    <string name="text_715f811244c4da1d" formatted="false">"Mật khẩu SSH (để trống nếu dùng 2FA)"</string>
+    <string name="text_8446c5f256b1604c" formatted="false">"Thông tin xác thực (Mã hóa phần cứng AndroidKeyStore)"</string>
+    <string name="text_88c3338b7d5290dd" formatted="false">"Shell, máy chủ trung gian &amp; lệnh khởi chạy"</string>
+    <string name="text_7ec5171d6e02278f" formatted="false">"Shell mặc định"</string>
+    <string name="text_ac5fae86e48a0955" formatted="false">"Chọn shell mặc định"</string>
+    <string name="text_061adf80ec7f8ee8" formatted="false">"Shell tùy chỉnh"</string>
+    <string name="text_1031cfcb802afd94" formatted="false">"Máy chủ trung gian"</string>
+    <string name="text_7e8b544e89545f8e" formatted="false">"Trực tiếp (không qua trung gian)"</string>
+    <string name="text_b7bf9f3655756895" formatted="false">"Chọn máy chủ trung gian (ProxyJump)"</string>
+    <string name="text_8b76184a7d6ee9fd" formatted="false">"Lệnh khởi chạy"</string>
+    <string name="text_69e5afc8c2788eaf" formatted="false">"Thêm quy tắc"</string>
+    <string name="text_2e12ee939ff55483" formatted="false">"Quy tắc chuyển tiếp OAuth cổng cục bộ 1455 đã tồn tại"</string>
+    <string name="text_fde6bcecf1ad4787" formatted="false">"Chính sách kênh terminal"</string>
+    <string name="text_ed7254b3c721ec32" formatted="false">"Ưu tiên P2P"</string>
+    <string name="text_d998de760376b77a" formatted="false">"Ưu tiên SSH"</string>
+    <string name="text_0d6f286a3dea71a4" formatted="false">"Chỉ P2P"</string>
+    <string name="text_fcee5133cfbbe276" formatted="false">"Vân tay TOFU &amp; kiểm tra kết nối"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"Kiểm tra kết nối"</string>
+    <string name="text_a1e1dc1bc4e12ce7" formatted="false">"Đang kiểm tra bắt tay và xác thực SSH…"</string>
+    <string name="text_b8e59846d4a574c0" formatted="false">"Đã xóa vân tay đã ghim"</string>
+    <string name="text_a0c24b72b322a35c" formatted="false">"Vân tay khóa máy chủ đã thay đổi!"</string>
+    <string name="text_4259d9a6ab4f4106" formatted="false">"Kết nối lần đầu. Vui lòng xác minh vân tay SHA-256:"</string>
+    <string name="text_2bd9fea6e8dc6fb6" formatted="false">"Chấp nhận rủi ro và thử lại"</string>
+    <string name="text_a67fef9c22ac9825" formatted="false">"Tin cậy và thử lại"</string>
+    <string name="text_a217341389832587" formatted="false">"Xóa cấu hình SSH"</string>
+    <string name="text_8b3408ca81ad671c" formatted="false">"Xóa máy chủ SSH?"</string>
+    <string name="text_df148f872d2dd317" formatted="false">"Mật khẩu và khóa mã hóa trong KeyStore cũng sẽ bị xóa vĩnh viễn."</string>
+    <string name="text_66dd23d760ecca65" formatted="false">"Vui lòng nhập máy chủ, cổng và tên người dùng hợp lệ trước"</string>
+    <string name="text_c794a75829df9dd5" formatted="false">"Nhập máy chủ, cổng (1–65535) và tên người dùng hợp lệ"</string>
+    <string name="text_320912594b08ed83" formatted="false">"Định dạng cổng không hợp lệ"</string>
+    <string name="text_2b90be8c3cdac8dd" formatted="false">"Đã lưu máy chủ nhưng mã hóa thông tin KeyStore thất bại"</string>
+    <string name="text_cb5d682bac3d1a2d" formatted="false">"Đặt lại"</string>
+    <string name="text_c771248e511fbf93" formatted="false">"Mở"</string>
 </resources>

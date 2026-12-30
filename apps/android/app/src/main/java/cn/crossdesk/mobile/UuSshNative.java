@@ -30,6 +30,17 @@ final class UuSshNative {
     static final int KEY_PAGE_DOWN = 15;
     static final int KEY_INSERT = 16;
     static final int KEY_F1 = 17;
+    static final int KEY_F2 = 18;
+    static final int KEY_F3 = 19;
+    static final int KEY_F4 = 20;
+    static final int KEY_F5 = 21;
+    static final int KEY_F6 = 22;
+    static final int KEY_F7 = 23;
+    static final int KEY_F8 = 24;
+    static final int KEY_F9 = 25;
+    static final int KEY_F10 = 26;
+    static final int KEY_F11 = 27;
+    static final int KEY_F12 = 28;
 
     static final int MOD_NONE = 0;
     static final int MOD_SHIFT = 1 << 0;
@@ -56,6 +67,7 @@ final class UuSshNative {
     private final java.util.Map<Integer, String> tabHostRecordIds = new java.util.concurrent.ConcurrentHashMap<>();
     private long handle;
     private volatile NativeSession boundSession;
+    private volatile String boundDeviceId = "";
 
     private UuSshNative() {
         handle = nCreate();
@@ -70,14 +82,40 @@ final class UuSshNative {
     }
 
     void bindRemoteSession(NativeSession session) {
+        bindRemoteSession(session, "");
+    }
+
+    void bindRemoteSession(NativeSession session, String deviceId) {
         NativeSession prev = this.boundSession;
+        String prevDeviceId = this.boundDeviceId;
+        String nextDeviceId = deviceId == null ? "" : deviceId;
         if (prev != null && prev != session) {
             prev.setTerminalFrameListener(null);
+            if (handle != 0) {
+                nMarkP2pDisconnected(handle, prevDeviceId, "P2P 连接已断开");
+            }
         }
         this.boundSession = session;
+        this.boundDeviceId = session != null ? nextDeviceId : "";
         if (session != null) {
-            session.setTerminalFrameListener(this::handleInboundP2pFrame);
+            final String dev = nextDeviceId;
+            session.setTerminalFrameListener(frame -> handleInboundP2pFrame(dev, frame));
         }
+    }
+
+    String boundDeviceId() {
+        return boundDeviceId;
+    }
+
+    void markP2pDisconnected(String deviceId, String reason) {
+        if (handle != 0) {
+            nMarkP2pDisconnected(handle, deviceId == null ? "" : deviceId,
+                    reason == null ? "" : reason);
+        }
+    }
+
+    void probeSshAlive() {
+        if (handle != 0) nProbeSshAlive(handle);
     }
 
     void associateTabHostRecord(int tabId, String hostRecordId) {
@@ -116,37 +154,58 @@ final class UuSshNative {
     }
 
     int openP2p(String title, String shell, String cwd, int cols, int rows, boolean persistent) {
-        return handle == 0 ? 0 : nOpenP2p(handle, title == null ? "" : title,
-                shell == null ? "" : shell, cwd == null ? "" : cwd, cols, rows, persistent);
+        return openP2p(boundDeviceId, title, shell, cwd, cols, rows, persistent);
+    }
+
+    int openP2p(String deviceId, String title, String shell, String cwd, int cols, int rows, boolean persistent) {
+        return handle == 0 ? 0 : nOpenP2pForDevice(handle, deviceId == null ? "" : deviceId,
+                title == null ? "" : title, shell == null ? "" : shell,
+                cwd == null ? "" : cwd, cols, rows, persistent);
     }
 
     int attachP2p(String remoteTermId, int termNum, String title, long knownOffset, int cols, int rows) {
-        return handle == 0 ? 0 : nAttachP2p(handle, remoteTermId == null ? "" : remoteTermId,
-                termNum, title == null ? "" : title, knownOffset, cols, rows);
+        return attachP2p(boundDeviceId, remoteTermId, termNum, title, knownOffset, cols, rows);
+    }
+
+    int attachP2p(String deviceId, String remoteTermId, int termNum, String title, long knownOffset, int cols, int rows) {
+        return handle == 0 ? 0 : nAttachP2pForDevice(handle, deviceId == null ? "" : deviceId,
+                remoteTermId == null ? "" : remoteTermId, termNum,
+                title == null ? "" : title, knownOffset, cols, rows);
     }
 
     void requestP2pList() {
-        if (handle != 0) nRequestP2pList(handle);
+        requestP2pList(boundDeviceId);
+    }
+
+    void requestP2pList(String deviceId) {
+        if (handle != 0) nRequestP2pListForDevice(handle, deviceId == null ? "" : deviceId);
     }
 
     void terminateP2pSession(int remoteTermNum) {
-        if (handle != 0 && remoteTermNum > 0) nTerminateP2pSession(handle, remoteTermNum);
+        terminateP2pSession(boundDeviceId, remoteTermNum);
     }
 
-    void handleInboundP2pFrame(byte[] frame) {
-        if (handle == 0 || frame == null || frame.length == 0) return;
-        boolean isListResp = frame.length >= 18
-                && frame[0] == 0x54 && frame[1] == 0x58 && frame[2] == 0x01 && frame[3] == 0x0B;
-        nHandleP2pFrame(handle, frame);
-        if (isListResp) {
-            main.post(() -> {
-                for (Observer o : observers) o.onP2pListRefreshed();
-            });
+    void terminateP2pSession(String deviceId, int remoteTermNum) {
+        if (handle != 0 && remoteTermNum > 0) {
+            nTerminateP2pSessionForDevice(handle, deviceId == null ? "" : deviceId, remoteTermNum);
         }
     }
 
+    void handleInboundP2pFrame(byte[] frame) {
+        handleInboundP2pFrame(boundDeviceId, frame);
+    }
+
+    void handleInboundP2pFrame(String deviceId, byte[] frame) {
+        if (handle == 0 || frame == null || frame.length == 0) return;
+        nHandleP2pFrameForDevice(handle, deviceId == null ? "" : deviceId, frame);
+    }
+
     String p2pSessionsJson() {
-        return handle == 0 ? "[]" : nP2pSessionsJson(handle);
+        return p2pSessionsJson(boundDeviceId);
+    }
+
+    String p2pSessionsJson(String deviceId) {
+        return handle == 0 ? "[]" : nP2pSessionsJsonForDevice(handle, deviceId == null ? "" : deviceId);
     }
 
     void closeTab(int tabId, boolean terminateRemote) {
@@ -188,6 +247,10 @@ final class UuSshNative {
 
     boolean sendMouseEvent(int tabId, int row, int col, int button, boolean pressed, int mods) {
         return handle != 0 && nSendMouseEvent(handle, tabId, row, col, button, pressed, mods);
+    }
+
+    boolean sendMouseMove(int tabId, int row, int col, int mods) {
+        return handle != 0 && nSendMouseMove(handle, tabId, row, col, mods);
     }
 
     boolean sendFocus(int tabId, boolean focused) {
@@ -310,6 +373,31 @@ final class UuSshNative {
         if (s != null) s.sendTerminalOobSignal(termNum, signalCode);
     }
 
+    @SuppressWarnings("unused")
+    private void onNativeSendP2pFrameForDevice(String deviceId, byte[] frame) {
+        NativeSession s = boundSession;
+        String current = boundDeviceId;
+        if (s != null && (deviceId == null || deviceId.isEmpty() || deviceId.equals(current))) {
+            s.sendTerminalFrame(frame);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private void onNativeSendP2pOobSignalForDevice(String deviceId, int termNum, int signalCode) {
+        NativeSession s = boundSession;
+        String current = boundDeviceId;
+        if (s != null && (deviceId == null || deviceId.isEmpty() || deviceId.equals(current))) {
+            s.sendTerminalOobSignal(termNum, signalCode);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private void onNativeP2pListUpdated(String deviceId) {
+        main.post(() -> {
+            for (Observer o : observers) o.onP2pListRefreshed();
+        });
+    }
+
     private native long nCreate();
     private static native void nDestroy(long ptr);
     private static native int nOpenSsh(long ptr, String title, String configJson);
@@ -317,11 +405,19 @@ final class UuSshNative {
     private static native boolean nSubmitAuthChallenge(long ptr, int tabId, String answersJson);
     private static native boolean nCancelAuthChallenge(long ptr, int tabId);
     private static native int nOpenP2p(long ptr, String title, String shell, String cwd, int cols, int rows, boolean persistent);
+    private static native int nOpenP2pForDevice(long ptr, String deviceId, String title, String shell, String cwd, int cols, int rows, boolean persistent);
     private static native int nAttachP2p(long ptr, String remoteId, int termNum, String title, long knownOffset, int cols, int rows);
+    private static native int nAttachP2pForDevice(long ptr, String deviceId, String remoteId, int termNum, String title, long knownOffset, int cols, int rows);
     private static native void nRequestP2pList(long ptr);
+    private static native void nRequestP2pListForDevice(long ptr, String deviceId);
     private static native void nTerminateP2pSession(long ptr, int termNum);
+    private static native void nTerminateP2pSessionForDevice(long ptr, String deviceId, int termNum);
     private static native void nHandleP2pFrame(long ptr, byte[] frame);
+    private static native void nHandleP2pFrameForDevice(long ptr, String deviceId, byte[] frame);
+    private static native void nMarkP2pDisconnected(long ptr, String deviceId, String reason);
+    private static native void nProbeSshAlive(long ptr);
     private static native String nP2pSessionsJson(long ptr);
+    private static native String nP2pSessionsJsonForDevice(long ptr, String deviceId);
     private static native void nCloseTab(long ptr, int tabId, boolean terminateRemote);
     private static native String nTabsJson(long ptr);
     private static native void nSendText(long ptr, int tabId, String utf8, int mods);
@@ -332,6 +428,7 @@ final class UuSshNative {
     private static native void nResize(long ptr, int tabId, int cols, int rows);
     private static native void nClear(long ptr, int tabId);
     private static native boolean nSendMouseEvent(long ptr, int tabId, int row, int col, int button, boolean pressed, int mods);
+    private static native boolean nSendMouseMove(long ptr, int tabId, int row, int col, int mods);
     private static native boolean nSendFocus(long ptr, int tabId, boolean focused);
     private static native int nCopyPackedGrid(long ptr, int tabId, int scrollOffset, int[] headerOut, int[] cellsOut);
     private static native int nCopyPackedGridEx(long ptr, int tabId, int scrollOffset, boolean lightTheme, int[] headerOut, int[] cellsOut);

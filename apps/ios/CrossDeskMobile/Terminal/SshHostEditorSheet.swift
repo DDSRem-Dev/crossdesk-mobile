@@ -50,6 +50,8 @@ struct SshHostEditorSheet: View {
     @State private var pendingTestPrompt: SshHostKeyPromptModel?
     @State private var confirmDelete = false
     @State private var vaultErrorMessage: String? = nil
+    @State private var keyImportErrorMessage: String? = nil
+    @State private var portForwardError: String? = nil
 
     init(existing: SshHostRecord? = nil,
          linkedDeviceID: String? = nil,
@@ -375,6 +377,11 @@ struct SshHostEditorSheet: View {
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
                                 Button("OAuth 1455") {
+                                    portForwardError = nil
+                                    if portForwards.contains(where: { $0.localPort == 1455 && $0.remotePort == 1455 }) {
+                                        portForwardError = "已存在本地 1455 端口转发规则"
+                                        return
+                                    }
                                     portForwards.append(SshPortForwardConfig(
                                         label: "AI CLI OAuth 回调",
                                         localHost: "127.0.0.1",
@@ -386,6 +393,11 @@ struct SshHostEditorSheet: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                            }
+                            if let portForwardError {
+                                Text(portForwardError)
+                                    .font(.caption)
+                                    .foregroundStyle(LGColors.coral)
                             }
                         }
                     }
@@ -435,19 +447,35 @@ struct SshHostEditorSheet: View {
 
                     if let prompt = pendingTestPrompt {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(prompt.isChanged ? "⚠️ 主机指纹已变更！" : "首次连接主机，请核对 SHA-256 指纹：")
-                                .font(.caption.bold())
-                                .foregroundStyle(prompt.isChanged ? LGColors.coral : LGColors.amber)
-                            Text("\(prompt.algorithm) · \(prompt.fingerprintSha256)")
+                            HStack(spacing: 6) {
+                                Text(prompt.isChanged ? "⚠️ 主机指纹已变更！" : "首次连接主机，请核对 SHA-256 指纹：")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(prompt.isChanged ? LGColors.coral : LGColors.amber)
+                                if prompt.jumpHopIndex >= 0 {
+                                    LGMicroBadge(text: "跳板 #\(prompt.jumpHopIndex + 1)", active: true, accent: LGColors.amber)
+                                }
+                            }
+                            Text("\(prompt.host):\(prompt.port) · \(prompt.algorithm)")
+                                .font(LGFonts.mono(10.5))
+                                .foregroundStyle(.secondary)
+                            Text(prompt.fingerprintSha256)
                                 .font(LGFonts.mono(11))
                                 .textSelection(.enabled)
                             HStack {
-                                Button("信任指纹并重测") {
-                                    pinnedFingerprint = prompt.fingerprintSha256
+                                Button(prompt.isChanged ? "接受风险并重测" : "信任指纹并重测") {
+                                    let fp = prompt.fingerprintSha256
+                                    if prompt.jumpHopIndex >= 0 {
+                                        if let hop = store.host(byEndpoint: prompt.host, port: prompt.port) {
+                                            store.pinFingerprint(fp, forHostId: hop.id)
+                                        }
+                                    } else {
+                                        pinnedFingerprint = fp
+                                    }
                                     pendingTestPrompt = nil
-                                    runConnectionTest(acceptFingerprint: prompt.fingerprintSha256)
+                                    runConnectionTest(acceptFingerprint: fp)
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .tint(prompt.isChanged ? LGColors.coral : LGColors.blue)
                                 .controlSize(.small)
                                 Button("取消", role: .cancel) {
                                     pendingTestPrompt = nil
@@ -485,13 +513,31 @@ struct SshHostEditorSheet: View {
                 }
             }
             .fileImporter(isPresented: $importingKeyFile, allowedContentTypes: [.data, .plainText]) { result in
-                if case .success(let url) = result {
+                switch result {
+                case .success(let url):
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    if let content = try? String(contentsOf: url, encoding: .utf8) {
-                        privateKeyPem = content
+                    do {
+                        let content = try String(contentsOf: url, encoding: .utf8)
+                        if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            keyImportErrorMessage = "所选私钥文件为空。"
+                        } else {
+                            privateKeyPem = content
+                        }
+                    } catch {
+                        keyImportErrorMessage = "无法读取所选文件（仅支持 UTF-8 编码的 OpenSSH / PEM 私钥）：\(error.localizedDescription)"
                     }
+                case .failure(let error):
+                    keyImportErrorMessage = "文件选择失败：\(error.localizedDescription)"
                 }
+            }
+            .alert("私钥导入失败", isPresented: Binding(
+                get: { keyImportErrorMessage != nil },
+                set: { if !$0 { keyImportErrorMessage = nil } }
+            )) {
+                Button("知道了") { keyImportErrorMessage = nil }
+            } message: {
+                Text(keyImportErrorMessage ?? "")
             }
             .alert("确认删除此 SSH 主机？", isPresented: $confirmDelete) {
                 Button("取消", role: .cancel) {}
@@ -532,10 +578,21 @@ struct SshHostEditorSheet: View {
     }
 
     private func addPortForwardRule() {
-        guard let lp = Int(newLocalPort), (1...65535).contains(lp),
-              let rp = Int(newRemotePort), (1...65535).contains(rp) else { return }
+        portForwardError = nil
+        guard let lp = Int(newLocalPort.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(lp),
+              let rp = Int(newRemotePort.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(rp) else {
+            portForwardError = "本地端口和远端端口必须是 1–65535 的有效整数"
+            return
+        }
         let rh = newRemoteHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rh.isEmpty else { return }
+        guard !rh.isEmpty else {
+            portForwardError = "请填写远端目标主机地址"
+            return
+        }
+        if portForwards.contains(where: { $0.localPort == lp }) {
+            portForwardError = "本地端口 \(lp) 已存在转发规则"
+            return
+        }
         portForwards.append(SshPortForwardConfig(
             label: newRuleLabel.trimmingCharacters(in: .whitespacesAndNewlines),
             localHost: "127.0.0.1",

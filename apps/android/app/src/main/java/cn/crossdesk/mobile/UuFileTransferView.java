@@ -483,6 +483,11 @@ final class UuFileTransferView extends FrameLayout {
             else sent.add(r);
         }
 
+        boundTransferRows.clear();
+        lastTransferCount = transferring.size();
+        lastReceivedCount = received.size();
+        lastSentCount = sent.size();
+
         LinearLayout tabRow = new LinearLayout(ctx);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         int tp = UuTheme.dp(ctx, 4);
@@ -499,6 +504,7 @@ final class UuFileTransferView extends FrameLayout {
             boolean sel = (activeTab == i);
             TextView tab = UuTheme.label(ctx, tabNames[i], 12.5f,
                     sel ? LiquidGlass.INK_ON_PRIMARY : UuTheme.TEXT_SECONDARY_LIGHT, sel);
+            boundTabLabels[i] = tab;
             LiquidGlass.setTabular(tab);
             tab.setGravity(Gravity.CENTER);
             tab.setMinHeight(UuTheme.dp(ctx, 34));
@@ -612,8 +618,62 @@ final class UuFileTransferView extends FrameLayout {
         return card;
     }
 
+    private static final class TransferRowViews {
+        final TransferRecord record;
+        final TextView statusTv;
+        final ProgressBar progressBar;
+        boolean completed;
+        boolean failed;
+        TransferRowViews(TransferRecord rec, TextView statusTv, ProgressBar progressBar) {
+            this.record = rec;
+            this.statusTv = statusTv;
+            this.progressBar = progressBar;
+            this.completed = rec.isCompleted();
+            this.failed = rec.failed;
+        }
+    }
+    private final List<TransferRowViews> boundTransferRows = new ArrayList<>();
+    private final TextView[] boundTabLabels = new TextView[3];
+    private int lastTransferCount = -1, lastReceivedCount = -1, lastSentCount = -1;
+
+    private boolean tryUpdateTransferRowsInPlace() {
+        if (browsingRemotePc || boundTransferRows.isEmpty()) return false;
+        List<TransferRecord> transferring = new ArrayList<>();
+        List<TransferRecord> received = new ArrayList<>();
+        List<TransferRecord> sent = new ArrayList<>();
+        for (TransferRecord r : records) {
+            if (!r.isCompleted() && !r.failed) transferring.add(r);
+            else if (!r.sending) received.add(r);
+            else sent.add(r);
+        }
+        if (transferring.size() != lastTransferCount
+                || received.size() != lastReceivedCount
+                || sent.size() != lastSentCount) {
+            return false;
+        }
+        List<TransferRecord> activeList = (activeTab == 0) ? transferring : ((activeTab == 1) ? received : sent);
+        if (activeList.size() != boundTransferRows.size()) return false;
+        for (int i = 0; i < activeList.size(); i++) {
+            TransferRecord rec = activeList.get(i);
+            TransferRowViews holder = boundTransferRows.get(i);
+            if (holder.record != rec || holder.completed != rec.isCompleted() || holder.failed != rec.failed) {
+                return false;
+            }
+            int pct = (int) Math.round(rec.progress * 100.0);
+            if (holder.progressBar != null) {
+                holder.progressBar.setProgress(pct);
+            }
+            if (!rec.isCompleted() && !rec.failed) {
+                holder.statusTv.setText((rec.sending ? "正在发送 · " : "正在接收 · ") + pct + "%");
+            }
+        }
+        return true;
+    }
+
     void onFilesChanged() {
-        if (isPageOpen()) render();
+        if (!isPageOpen()) return;
+        if (tryUpdateTransferRowsInPlace()) return;
+        render();
     }
 
     private SessionFiles.Transfer findRetryableTransfer(TransferRecord rec) {
@@ -652,8 +712,9 @@ final class UuFileTransferView extends FrameLayout {
         LiquidGlass.setTabular(st);
         infoCol.addView(st);
 
+        ProgressBar bar = null;
         if (!rec.isCompleted() && !rec.failed) {
-            ProgressBar bar = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
+            bar = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
             bar.setProgress(pct);
             bar.setProgressTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
@@ -662,6 +723,7 @@ final class UuFileTransferView extends FrameLayout {
             bLp.topMargin = UuTheme.dp(ctx, 5);
             infoCol.addView(bar, bLp);
         }
+        boundTransferRows.add(new TransferRowViews(rec, st, bar));
         card.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (rec.failed && rec.sending && !session.isViewOnly()) {
@@ -703,6 +765,20 @@ final class UuFileTransferView extends FrameLayout {
         int pL = padL(ctx), pR = padR(ctx), pT = padT(ctx), pB = padB(ctx);
 
         FrameLayout frame = new FrameLayout(ctx);
+
+        boundTransferRows.clear();
+        TextView[] selCounterHolder = new TextView[1];
+        TextView[] dlBtnHolder = new TextView[1];
+        Runnable updateSelectionFooter = () -> {
+            if (selCounterHolder[0] != null) {
+                selCounterHolder[0].setText("已选择 " + selectedRemotePaths.size() + " 项");
+            }
+            if (dlBtnHolder[0] != null) {
+                boolean canDlNow = !selectedRemotePaths.isEmpty() && !session.isViewOnly();
+                dlBtnHolder[0].setAlpha(canDlNow ? 1.0f : 0.48f);
+                dlBtnHolder[0].setEnabled(canDlNow);
+            }
+        };
 
         // Edge-to-edge Directory List scrolling beneath floating header & sticky bottom bar
         ScrollView scroll = new ScrollView(ctx);
@@ -785,6 +861,7 @@ final class UuFileTransferView extends FrameLayout {
                 rowLp.bottomMargin = UuTheme.dp(ctx, 7);
                 row.setLayoutParams(rowLp);
 
+                CheckBox rowCheck = null;
                 if (!isDir && !targetPath.isEmpty()) {
                     CheckBox cb = new CheckBox(ctx);
                     cb.setButtonTintList(ColorStateList.valueOf(LiquidGlass.ACCENT_BLUE));
@@ -792,6 +869,7 @@ final class UuFileTransferView extends FrameLayout {
                     cb.setClickable(false);
                     cb.setFocusable(false);
                     row.addView(cb);
+                    rowCheck = cb;
                 }
 
                 ImageView ic = UuTheme.iconView(ctx,
@@ -818,11 +896,24 @@ final class UuFileTransferView extends FrameLayout {
                         requestRemoteDirectory(targetPath, true);
                     });
                 } else {
+                    final CheckBox cbRef = rowCheck;
                     row.setOnClickListener(v -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        if (selectedRemotePaths.contains(targetPath)) selectedRemotePaths.remove(targetPath);
-                        else selectedRemotePaths.add(targetPath);
-                        render();
+                        boolean nowSelected;
+                        if (selectedRemotePaths.contains(targetPath)) {
+                            selectedRemotePaths.remove(targetPath);
+                            nowSelected = false;
+                        } else {
+                            selectedRemotePaths.add(targetPath);
+                            nowSelected = true;
+                        }
+                        if (cbRef != null) cbRef.setChecked(nowSelected);
+                        row.setBackground(nowSelected
+                                ? UuTheme.roundRect(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.13f),
+                                        UuTheme.dpF(ctx, LiquidGlass.R_LG), Math.max(1, UuTheme.dp(ctx, 1f)),
+                                        LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.65f))
+                                : LiquidGlass.insetCardDrawable(ctx, LiquidGlass.R_LG));
+                        updateSelectionFooter.run();
                     });
                 }
                 listCol.addView(row);
@@ -918,11 +1009,12 @@ final class UuFileTransferView extends FrameLayout {
         TextView selTv = UuTheme.label(ctx, "已选择 " + selectedRemotePaths.size() + " 项",
                 13, UuTheme.TEXT_PRIMARY_LIGHT, true);
         LiquidGlass.setTabular(selTv);
+        selCounterHolder[0] = selTv;
         bottomBar.addView(selTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean canDl = !selectedRemotePaths.isEmpty() && !session.isViewOnly();
-        TextView dlBtn = UuTheme.pillButton(ctx, "下载选中文件", canDl, () -> {
-            if (!canDl) return;
+        TextView dlBtn = UuTheme.pillButton(ctx, "下载选中文件", true, () -> {
+            if (selectedRemotePaths.isEmpty() || session.isViewOnly()) return;
             List<String> paths = new ArrayList<>(selectedRemotePaths);
             session.downloadRemoteFiles(paths, reqId -> {
                 if (reqId <= 0) {
@@ -931,6 +1023,8 @@ final class UuFileTransferView extends FrameLayout {
             });
         });
         dlBtn.setAlpha(canDl ? 1.0f : 0.48f);
+        dlBtn.setEnabled(canDl);
+        dlBtnHolder[0] = dlBtn;
         bottomBar.addView(dlBtn);
 
         LayoutParams bbLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);

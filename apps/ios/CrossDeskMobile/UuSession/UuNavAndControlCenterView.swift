@@ -28,6 +28,7 @@ struct UuNavAndControlCenterOverlay: View {
         case main, display, resolutions, security, peripherals, more, networkStats, advanced, systemOps, vkSettings
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var navCollapsedToBall = false
     @State private var pageStack: [DrawerPage] = []
     @State private var currentPage: DrawerPage = .main
@@ -68,12 +69,17 @@ struct UuNavAndControlCenterOverlay: View {
             // Control Center Drawer (Layer 6)
             if controller.controlCenterVisible {
                 drawerContainer
-                    .transition(.opacity)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .opacity.combined(with: .scale(scale: 0.96, anchor: isLandscape ? .leading : .bottom))
+                    )
             }
 
             // Primary 5-Item Compact Navigation Bar (Layer 5)
             if !navCollapsedToBall {
                 primaryNavigationBar
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)))
             }
 
             // 40pt Floating Ball (Layer 5 collapsed state)
@@ -82,12 +88,16 @@ struct UuNavAndControlCenterOverlay: View {
                     prefs: prefs,
                     containerSize: containerSize,
                     safeInsets: safeInsets,
+                    rightRailOccupied: shouldShowRightPeripheralRail && !prefs.landscapeRightRailCollapsed,
                     onTap: {
                         openControlCenter()
                     }
                 )
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
             }
         }
+        .animation(reduceMotion ? .easeOut(duration: 0.16) : LGMotion.stageTransition, value: controller.controlCenterVisible)
+        .animation(reduceMotion ? .easeOut(duration: 0.16) : LGMotion.stageTransition, value: navCollapsedToBall)
         .onAppear {
             applyAutoHideRule()
         }
@@ -144,13 +154,17 @@ struct UuNavAndControlCenterOverlay: View {
     }
 
     private func pushPage(_ page: DrawerPage) {
-        pageStack.append(currentPage)
-        currentPage = page
+        withAnimation(reduceMotion ? .easeOut(duration: 0.14) : LGMotion.disclosure) {
+            pageStack.append(currentPage)
+            currentPage = page
+        }
     }
 
     private func popPage() {
         if let prev = pageStack.popLast() {
-            currentPage = prev
+            withAnimation(reduceMotion ? .easeOut(duration: 0.14) : LGMotion.disclosure) {
+                currentPage = prev
+            }
         } else {
             closeControlCenter()
         }
@@ -399,10 +413,12 @@ struct UuNavAndControlCenterOverlay: View {
                         closeControlCenter()
                         onRequestDisconnect()
                     }
-                    quickTile(title: "旋转屏幕", icon: "uu_ic_rotate", tint: .white, active: false) {
-                        let next: SessionOrientation = isLandscape ? .portrait : .landscapeRight
-                        session.editSessionPreferences { $0.orientation = next }
-                        AppOrientation.setSessionOrientation(next)
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        quickTile(title: "旋转屏幕", icon: "uu_ic_rotate", tint: .white, active: false) {
+                            let next: SessionOrientation = isLandscape ? .portrait : .landscapeRight
+                            session.editSessionPreferences { $0.orientation = next }
+                            AppOrientation.setSessionOrientation(next)
+                        }
                     }
                     quickTile(
                         title: session.audioEnabled ? "声音" : "已静音",
@@ -1238,13 +1254,17 @@ struct UuNavAndControlCenterOverlay: View {
     // Drawer Reusable Building Blocks
     // =========================================================================
     private func quickTile(title: String, icon: String, tint: Color, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let resolvedIconTint: Color = active ? LGColors.onPrimaryGlassButton : tint
+        let resolvedTextColor: Color = active
+            ? LGColors.onPrimaryGlassButton
+            : (tint == UuColors.dangerRed ? UuColors.dangerRed : .white)
+        return Button(action: action) {
             VStack(spacing: 5) {
-                UuIconView(name: icon, size: 21, tint: tint)
+                UuIconView(name: icon, size: 21, tint: resolvedIconTint)
                 Text(title)
                     .font(LGFonts.micro(10.5, bold: active))
                     .tracking(0.2)
-                    .foregroundStyle(tint == UuColors.dangerRed ? UuColors.dangerRed : .white)
+                    .foregroundStyle(resolvedTextColor)
                     .lineLimit(1)
             }
             .frame(width: 64, height: 58)
@@ -1301,7 +1321,7 @@ struct UuNavAndControlCenterOverlay: View {
                 } label: {
                     Text(label)
                         .font(.system(size: 12, weight: sel ? .bold : .medium))
-                        .foregroundStyle(disabled ? UuColors.textMutedDark : .white)
+                        .foregroundStyle(disabled ? UuColors.textMutedDark : (sel ? LGColors.onPrimaryGlassButton : .white))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity)
@@ -1339,27 +1359,33 @@ struct UuNavAndControlCenterOverlay: View {
     }
 }
 
-/// 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball
+/// 40pt Draggable 4-Edge Snap & 2000ms Idle-Peek Floating Ball (velocity-aware spring + cutout aware)
 struct UuFloatingBallView: View {
     @ObservedObject var prefs: UuPrefsStore
     let containerSize: CGSize
     let safeInsets: EdgeInsets
+    var rightRailOccupied: Bool = false
     let onTap: () -> Void
 
     private let ballSize: CGFloat = 42
     private let dragThresholdPt: CGFloat = 50.0 / max(1.0, UIScreen.main.scale)
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
     @State private var isIdlePeeking = false
     @State private var idleWork: DispatchWorkItem?
 
+    private var cutout: LGCutoutInsets {
+        LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 4)
+    }
+
     var body: some View {
         let baseCenter = dockedCenter(peeking: isIdlePeeking && !isDragging)
-        let minDragX = max(ballSize / 2, safeInsets.leading + ballSize / 2)
-        let maxDragX = max(minDragX, containerSize.width - max(ballSize / 2, safeInsets.trailing + ballSize / 2))
-        let minDragY = max(ballSize / 2, safeInsets.top + ballSize / 2)
-        let maxDragY = max(minDragY, containerSize.height - max(ballSize / 2, safeInsets.bottom + ballSize / 2))
+        let minDragX = max(ballSize / 2, cutout.leading + ballSize / 2)
+        let maxDragX = max(minDragX, containerSize.width - max(ballSize / 2, cutout.trailing + ballSize / 2))
+        let minDragY = max(ballSize / 2, cutout.top + ballSize / 2)
+        let maxDragY = max(minDragY, containerSize.height - max(ballSize / 2, cutout.bottom + ballSize / 2))
         let curX = min(max(minDragX, baseCenter.x + dragOffset.width), maxDragX)
         let curY = min(max(minDragY, baseCenter.y + dragOffset.height), maxDragY)
 
@@ -1389,8 +1415,11 @@ struct UuFloatingBallView: View {
                         onTap()
                     } else {
                         let base = dockedCenter(peeking: false)
-                        let endX = min(max(ballSize / 2, base.x + val.translation.width), max(ballSize / 2, containerSize.width - ballSize / 2))
-                        let endY = min(max(ballSize / 2, base.y + val.translation.height), max(ballSize / 2, containerSize.height - ballSize / 2))
+                        // Project landing point using SwiftUI's predictedEndTranslation for fluid momentum flicks
+                        let projectedX = base.x + val.predictedEndTranslation.width * 0.55 + val.translation.width * 0.45
+                        let projectedY = base.y + val.predictedEndTranslation.height * 0.55 + val.translation.height * 0.45
+                        let endX = min(max(ballSize / 2, projectedX), max(ballSize / 2, containerSize.width - ballSize / 2))
+                        let endY = min(max(ballSize / 2, projectedY), max(ballSize / 2, containerSize.height - ballSize / 2))
                         let dL = endX
                         let dR = containerSize.width - endX
                         let dT = endY
@@ -1411,7 +1440,7 @@ struct UuFloatingBallView: View {
                             newEdge = 3
                             newRatio = Double((endX - ballSize / 2) / max(1, containerSize.width - ballSize))
                         }
-                        withAnimation(.easeOut(duration: 0.40)) {
+                        withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.86)) {
                             isDragging = false
                             dragOffset = .zero
                             prefs.floatingBallEdge = newEdge
@@ -1430,28 +1459,28 @@ struct UuFloatingBallView: View {
         let w = max(ballSize + 8, containerSize.width)
         let h = max(ballSize + 8, containerSize.height)
         let half = ballSize / 2
-        let margin: CGFloat = 4
         let peekShift: CGFloat = peeking ? (ballSize * 0.34) : 0
         let r = CGFloat(min(0.92, max(0.08, prefs.floatingBallRatio)))
-        let safeTop = max(margin, safeInsets.top)
-        let safeBottom = max(margin, safeInsets.bottom)
-        let safeLeft = max(margin, safeInsets.leading)
-        let safeRight = max(margin, safeInsets.trailing)
+        let safeTop = cutout.top
+        let safeBottom = cutout.bottom
+        let safeLeft = cutout.leading
+        let extraRightRail: CGFloat = (rightRailOccupied && cutout.isLandscape) ? 52 : 0
+        let safeRight = cutout.trailing + extraRightRail
         let usableH = max(1, h - safeTop - safeBottom - ballSize)
         let usableW = max(1, w - safeLeft - safeRight - ballSize)
 
         switch prefs.floatingBallEdge {
-        case 0: // Left (stay clear of landscape Dynamic Island / notch)
-            let peek = safeInsets.leading > 12 ? 0 : peekShift
+        case 0: // Left (only stay clear on the physical cutout side, never float 59pt on the non-notch side!)
+            let peek = safeLeft > 16 ? 0 : peekShift
             return CGPoint(x: safeLeft + half - peek, y: safeTop + half + r * usableH)
-        case 2: // Top (stay clear of portrait Dynamic Island / notch)
-            let peek = safeInsets.top > 12 ? 0 : peekShift
+        case 2: // Top
+            let peek = safeTop > 16 ? 0 : peekShift
             return CGPoint(x: safeLeft + half + r * usableW, y: safeTop + half - peek)
-        case 3: // Bottom (stay clear of Home Indicator)
-            let peek = safeInsets.bottom > 12 ? 0 : peekShift
+        case 3: // Bottom
+            let peek = safeBottom > 16 ? 0 : peekShift
             return CGPoint(x: safeLeft + half + r * usableW, y: h - safeBottom - half + peek)
         default: // Right (1)
-            let peek = safeInsets.trailing > 12 ? 0 : peekShift
+            let peek = (safeRight > 16 || rightRailOccupied) ? 0 : peekShift
             return CGPoint(x: w - safeRight - half + peek, y: safeTop + half + r * usableH)
         }
     }

@@ -131,8 +131,8 @@ component ModeSwitch inherits WorkbenchButton {
 }
 
 component RecentActionButton inherits WorkbenchButton {
-    width: 32px; height: 24px;
-    icon-size: 16px;
+    width: 26px; height: 24px;
+    icon-size: 14px;
     vertical-hit-padding: 2px;
     tooltip-above: true;
 }
@@ -296,6 +296,7 @@ export global UiStrings {
     in-out property <string> system-permissions: "System permissions";
     in-out property <string> manage-system-permissions: "Manage system permissions";
     in-out property <string> allow-remote-terminal-label: "Allow Zero-SSH remote terminal";
+    in-out property <string> allow-remote-terminal-hint: "Allows connected controllers with control permission to open an interactive shell on this machine over the encrypted P2P channel without enabling SSH.";
     in-out property <string> default-terminal-shell-label: "Host controlled terminal shell";
     in-out property <string> custom-terminal-shell-label: "Custom shell command";
     in-out property <string> custom-terminal-shell-placeholder: "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l";
@@ -2440,7 +2441,7 @@ export component MainWindow inherits Window {
                                     normal-background: UiTheme.pick(#eff3f8, ControlStyle.surface);
                                     hover-background: UiTheme.pick(#e2e9f2, ControlStyle.hover);
                                     pressed-background: UiTheme.pick(#d2ddea, ControlStyle.pressed);
-                                    icon: "\u{f120}";
+                                    icon-image: @image-url("icons/terminal.svg");
                                     tooltip: UiStrings.open-host-terminal;
                                     clicked => {
                                         root.copy-feedback = CopyFeedback.idle;
@@ -2449,7 +2450,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 view-action := RecentActionButton {
-                                    x: terminal-action.width + 4px; y: 0px;
+                                    x: terminal-action.width + 3px; y: 0px;
                                     soft: true;
                                     normal-background: UiTheme.pick(#eff3f8, ControlStyle.surface);
                                     hover-background: UiTheme.pick(#e2e9f2, ControlStyle.hover);
@@ -2463,7 +2464,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 connect-action := RecentActionButton {
-                                    x: view-action.x + view-action.width + 4px; y: 0px;
+                                    x: view-action.x + view-action.width + 3px; y: 0px;
                                     primary: !connection.connected;
                                     destructive: connection.connected;
                                     icon-image: connection.connected ? @image-url("icons/close-white.svg") : @image-url("icons/arrow-right-white.svg");
@@ -2537,6 +2538,8 @@ export component MainWindow inherits Window {
                        : root.gallery-add-device(target, password, group, remember)
             }
             import-recent(group) => { root.gallery-import-recent(group) }
+            terminal-label: UiStrings.open-host-terminal;
+            open-terminal(id, name) => { root.recent-open-terminal(id, name); }
             edit-alias(id, name) => {
                 root.alias-remote-id = id; root.alias-input = name; root.alias-open = true;
             }
@@ -4101,7 +4104,13 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { label: UiStrings.privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
                             SettingsToggleRow { label: UiStrings.lock-on-disconnect; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow { label: TrustStrings.only; checked <=> root.trusted-devices-only; }
-                            SettingsToggleRow { label: UiStrings.allow-remote-terminal-label; checked <=> root.allow-remote-terminal; }
+                            SettingsHintToggleRow {
+                                label: UiStrings.allow-remote-terminal-label;
+                                checked <=> root.allow-remote-terminal;
+                                hover-changed(show, px, py) => {
+                                    root.update-toggle-hint(UiStrings.allow-remote-terminal-hint, show, px, py);
+                                }
+                            }
                             if root.allow-remote-terminal: SettingsRow {
                                 label: UiStrings.default-terminal-shell-label;
                                 label-reserve: terminal-shell-select.width + 32px;
@@ -4845,21 +4854,19 @@ export component MainWindow inherits Window {
                             clicked => { root.cancel-update(); root.update-open = false; }
                         }
                         if root.update-can-retry && root.update-install-available: WorkbenchButton {
-                            width: max(110px, manual-download-metrics.preferred-width + 24px);
+                            width: max(110px, self.content-width);
                             height: 34px;
                             enabled: !root.update-install-busy;
                             text: UiStrings.download;
                             clicked => { root.open-manual-download(); }
-                            manual-download-metrics := Text { visible: false; text: UiStrings.download; font-size: 12px; }
                         }
                         WorkbenchButton {
-                            width: max(110px, update-action-metrics.preferred-width + 24px);
+                            width: max(110px, self.content-width);
                             height: 34px;
                             primary: true;
                             enabled: !root.update-install-busy;
                             text: root.update-action-text;
                             clicked => { root.open-download(); }
-                            update-action-metrics := Text { visible: false; text: root.update-action-text; font-size: 12px; }
                         }
                     }
                 }

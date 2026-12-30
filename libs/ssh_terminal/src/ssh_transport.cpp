@@ -7,6 +7,7 @@
 #include <openssl/sha.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -27,6 +28,7 @@ using SocketFd = SOCKET;
 constexpr SocketFd kInvalidSock = INVALID_SOCKET;
 inline void CloseSock(SocketFd s) { if (s != INVALID_SOCKET) closesocket(s); }
 inline void ShutdownSock(SocketFd s) { if (s != INVALID_SOCKET) shutdown(s, SD_BOTH); }
+inline void ShutdownSockWrite(SocketFd s) { if (s != INVALID_SOCKET) shutdown(s, SD_SEND); }
 inline void SetSockNonBlocking(SocketFd s, bool nb) {
   u_long mode = nb ? 1 : 0;
   ioctlsocket(s, FIONBIO, &mode);
@@ -53,6 +55,7 @@ using SocketFd = int;
 constexpr SocketFd kInvalidSock = -1;
 inline void CloseSock(SocketFd s) { if (s >= 0) close(s); }
 inline void ShutdownSock(SocketFd s) { if (s >= 0) shutdown(s, SHUT_RDWR); }
+inline void ShutdownSockWrite(SocketFd s) { if (s >= 0) shutdown(s, SHUT_WR); }
 inline void SetSockNonBlocking(SocketFd s, bool nb) {
   int flags = fcntl(s, F_GETFL, 0);
   if (flags < 0) return;
@@ -218,6 +221,116 @@ std::filesystem::path PathFromUtf8(const std::string& utf8) {
 #endif
 }
 
+int64_t SteadyNowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+int WaitSockets(const std::vector<SocketFd>& rfds,
+                const std::vector<SocketFd>& wfds,
+                int timeout_ms,
+                bool check_except_win32 = false) {
+#if defined(_WIN32)
+  fd_set rset, wset, eset;
+  FD_ZERO(&rset);
+  FD_ZERO(&wset);
+  FD_ZERO(&eset);
+  bool any = false;
+  for (SocketFd fd : rfds) {
+    if (fd != kInvalidSock) {
+      FD_SET(fd, &rset);
+      any = true;
+    }
+  }
+  for (SocketFd fd : wfds) {
+    if (fd != kInvalidSock) {
+      FD_SET(fd, &wset);
+      if (check_except_win32) FD_SET(fd, &eset);
+      any = true;
+    }
+  }
+  if (!any) {
+    if (timeout_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(timeout_ms));
+    return 0;
+  }
+  struct timeval tv{};
+  tv.tv_sec = timeout_ms / 1000;
+  tv.tv_usec = (timeout_ms % 1000) * 1000;
+  return select(0, &rset, &wset, check_except_win32 ? &eset : nullptr, &tv);
+#else
+  (void)check_except_win32;
+  std::vector<struct pollfd> pfds;
+  pfds.reserve(rfds.size() + wfds.size());
+  auto add_event = [&](SocketFd fd, short ev) {
+    if (fd == kInvalidSock) return;
+    for (auto& p : pfds) {
+      if (p.fd == fd) {
+        p.events |= ev;
+        return;
+      }
+    }
+    struct pollfd p{};
+    p.fd = fd;
+    p.events = ev;
+    pfds.push_back(p);
+  };
+  for (SocketFd fd : rfds) add_event(fd, POLLIN);
+  for (SocketFd fd : wfds) add_event(fd, POLLOUT);
+  if (pfds.empty()) {
+    if (timeout_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(timeout_ms));
+    return 0;
+  }
+  return poll(pfds.data(), static_cast<nfds_t>(pfds.size()), timeout_ms);
+#endif
+}
+
+std::string ResolveSftpPathLocked(LIBSSH2_SFTP* sftp, const std::string& raw_path) {
+  std::string resolved = TrimShellSpec(raw_path);
+  std::replace(resolved.begin(), resolved.end(), '\\', '/');
+  if (resolved.empty() || resolved == "." || resolved == "~") {
+    char real_buf[4096]{};
+    int rlen = libssh2_sftp_realpath(sftp, ".", real_buf, sizeof(real_buf) - 1);
+    resolved = (rlen > 0) ? std::string(real_buf, static_cast<std::size_t>(rlen)) : "/";
+    std::replace(resolved.begin(), resolved.end(), '\\', '/');
+  } else if (resolved.rfind("~/", 0) == 0) {
+    char real_buf[4096]{};
+    int rlen = libssh2_sftp_realpath(sftp, ".", real_buf, sizeof(real_buf) - 1);
+    std::string home = (rlen > 0) ? std::string(real_buf, static_cast<std::size_t>(rlen)) : "/";
+    std::replace(home.begin(), home.end(), '\\', '/');
+    const std::string sub = resolved.substr(2);
+    const std::string sep = (!home.empty() && home.back() == '/') ? "" : "/";
+    resolved = home + sep + sub;
+  }
+  auto is_windows_drive_root = [](const std::string& p) {
+    if (p.size() == 4 && p[0] == '/' &&
+        std::isalpha(static_cast<unsigned char>(p[1])) && p[2] == ':' && p[3] == '/') {
+      return true;
+    }
+    if (p.size() == 3 &&
+        std::isalpha(static_cast<unsigned char>(p[0])) && p[1] == ':' && p[2] == '/') {
+      return true;
+    }
+    return false;
+  };
+  while (resolved.size() > 1 && resolved.back() == '/' && !is_windows_drive_root(resolved)) {
+    resolved.pop_back();
+  }
+  return resolved.empty() ? "/" : resolved;
+}
+
+bool IsSafeSftpEntryName(std::string_view name) {
+  if (name.empty() || name == "." || name == "..") return false;
+  for (char c : name) {
+    if (c == '/' || c == '\\' || c == '\0') return false;
+  }
+  if (name.find("..") != std::string_view::npos &&
+      (name == ".." || name.rfind("../", 0) == 0 || name.find("/..") != std::string_view::npos)) {
+    return false;
+  }
+  return true;
+}
+
 std::string ReadSmallKeyFile(const std::string& path) {
   if (path.empty()) return {};
   std::ifstream in(PathFromUtf8(ExpandHomePath(path)), std::ios::binary);
@@ -292,13 +405,7 @@ SocketFd DialTcp(const std::string& host, uint16_t port, int timeout_sec,
             std::min(overall_deadline, now + std::chrono::seconds(per_addr_cap_sec));
         while (std::chrono::steady_clock::now() < attempt_deadline) {
           if (stop_flag && stop_flag->load()) break;
-          fd_set wfds;
-          FD_ZERO(&wfds);
-          FD_SET(sock, &wfds);
-          struct timeval tv{};
-          tv.tv_sec = 0;
-          tv.tv_usec = 100000;  // 100ms cancellable poll slices
-          int sel = select(static_cast<int>(sock) + 1, nullptr, &wfds, nullptr, &tv);
+          const int sel = WaitSockets({}, {sock}, 100, /*check_except_win32=*/true);
           if (sel > 0) {
             int so_err = 0;
             socklen_t len = sizeof(so_err);
@@ -365,17 +472,33 @@ bool CreateLoopbackSocketPair(SocketFd& a, SocketFd& b) {
     a = kInvalidSock;
     return false;
   }
-  b = accept(listener, nullptr, nullptr);
+  struct sockaddr_in client_local{};
+  socklen_t clen = sizeof(client_local);
+  if (getsockname(a, reinterpret_cast<struct sockaddr*>(&client_local), &clen) != 0) {
+    CloseSock(a);
+    CloseSock(listener);
+    a = kInvalidSock;
+    return false;
+  }
+  struct sockaddr_in peer{};
+  socklen_t plen = sizeof(peer);
+  b = accept(listener, reinterpret_cast<struct sockaddr*>(&peer), &plen);
   CloseSock(listener);
-  if (b == kInvalidSock) {
+  if (b == kInvalidSock || peer.sin_family != AF_INET ||
+      peer.sin_addr.s_addr != htonl(INADDR_LOOPBACK) ||
+      peer.sin_port != client_local.sin_port) {
+    CloseSock(b);
     CloseSock(a);
     a = kInvalidSock;
+    b = kInvalidSock;
     return false;
   }
   ConfigureSocketOptions(a);
   ConfigureSocketOptions(b);
   return true;
 }
+
+using Libssh2RecvFn = LIBSSH2_RECV_FUNC((*));
 
 struct KbdInteractiveContext {
   std::string host;
@@ -385,7 +508,35 @@ struct KbdInteractiveContext {
   bool allow_password_fallback = false;
   bool used_password_fallback = false;
   bool cancelled = false;
+  Libssh2RecvFn orig_recv = nullptr;
+  std::atomic<int64_t>* last_transport_rx_ms = nullptr;
 };
+
+LIBSSH2_RECV_FUNC(TrackingRecvCallback) {
+  auto* ctx = static_cast<KbdInteractiveContext*>(abstract ? *abstract : nullptr);
+  ssize_t rc = -1;
+  if (ctx && ctx->orig_recv) {
+    rc = ctx->orig_recv(socket, buffer, length, flags, abstract);
+  } else {
+    rc = recv(socket, static_cast<char*>(buffer), static_cast<int>(length), flags);
+  }
+  if (rc > 0 && ctx && ctx->last_transport_rx_ms) {
+    ctx->last_transport_rx_ms->store(SteadyNowMs(), std::memory_order_relaxed);
+  }
+  return rc;
+}
+
+void InstallRecvTracker(LIBSSH2_SESSION* sess, KbdInteractiveContext& ctx,
+                        std::atomic<int64_t>* rx_ms_target) {
+  ctx.last_transport_rx_ms = rx_ms_target;
+  if (rx_ms_target) {
+    rx_ms_target->store(SteadyNowMs(), std::memory_order_relaxed);
+  }
+  libssh2_cb_generic* prev = libssh2_session_callback_set2(
+      sess, LIBSSH2_CALLBACK_RECV,
+      reinterpret_cast<libssh2_cb_generic*>(&TrackingRecvCallback));
+  ctx.orig_recv = reinterpret_cast<Libssh2RecvFn>(prev);
+}
 
 void Libssh2KbdCallback(const char* name, int name_len,
                         const char* instruction, int instruction_len,
@@ -429,7 +580,7 @@ void Libssh2KbdCallback(const char* name, int name_len,
   }
 
   for (int i = 0; i < num_prompts; ++i) {
-    const std::string ans = i < static_cast<int>(answers.size()) ? answers[i] : std::string{};
+    const std::string& ans = i < static_cast<int>(answers.size()) ? answers[i] : std::string{};
     char* copy = static_cast<char*>(std::malloc(ans.size() + 1));
     if (copy) {
       std::memcpy(copy, ans.data(), ans.size());
@@ -438,6 +589,7 @@ void Libssh2KbdCallback(const char* name, int name_len,
       responses[i].length = static_cast<unsigned int>(ans.size());
     }
   }
+  for (auto& a : answers) ZeroizeString(a);
 }
 
 bool TrySshAgentAuth(LIBSSH2_SESSION* session, const std::string& username, std::string& detail_out) {
@@ -508,8 +660,9 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
 
   auto try_second_factor = [&]() -> bool {
     if (methods.find("keyboard-interactive") != std::string::npos) {
-      kbd_ctx.allow_password_fallback = !password.empty();
-      kbd_ctx.used_password_fallback = false;
+      // Never auto-submit login password as a second factor (OTP / TOTP / Duo).
+      kbd_ctx.allow_password_fallback = false;
+      kbd_ctx.used_password_fallback = true;
       if (libssh2_userauth_keyboard_interactive(session, username.c_str(), &Libssh2KbdCallback) == 0 ||
           libssh2_userauth_authenticated(session)) {
         return true;
@@ -623,20 +776,25 @@ struct JumpTunnelHandle {
   LIBSSH2_CHANNEL* direct_channel = nullptr;
   SocketFd pump_sock = kInvalidSock;
   std::unique_ptr<KbdInteractiveContext> kbd_ctx;
+  std::atomic<int64_t> last_transport_rx_ms{0};
   std::atomic<bool> stop{false};
   std::thread pump_thread;
 
-  ~JumpTunnelHandle() {
+  void InterruptSockets() {
     stop.store(true);
+    if (pump_sock != kInvalidSock) ShutdownSock(pump_sock);
+    if (outer_sock != kInvalidSock) ShutdownSock(outer_sock);
+  }
+
+  ~JumpTunnelHandle() {
+    // Signal and shutdown sockets FIRST, then join pump_thread BEFORE closing
+    // any socket fd so the pump thread never operates on a closed/invalid fd.
+    InterruptSockets();
+    if (pump_thread.joinable()) pump_thread.join();
     if (pump_sock != kInvalidSock) {
-      ShutdownSock(pump_sock);
       CloseSock(pump_sock);
       pump_sock = kInvalidSock;
     }
-    if (outer_sock != kInvalidSock) {
-      ShutdownSock(outer_sock);
-    }
-    if (pump_thread.joinable()) pump_thread.join();
     if (direct_channel) {
       libssh2_channel_free(direct_channel);
       direct_channel = nullptr;
@@ -667,6 +825,15 @@ SocketFd EstablishTransportSocket(
     return DialTcp(cfg.host, cfg.port, cfg.connect_timeout_sec, stop_flag, active_dial_sock, error_out);
   }
 
+  bool committed = false;
+  struct JumpRollback {
+    bool& ok;
+    std::vector<std::unique_ptr<JumpTunnelHandle>>& handles;
+    ~JumpRollback() {
+      if (!ok) handles.clear();
+    }
+  } rollback{committed, jump_handles};
+
   SocketFd current_sock = DialTcp(
       cfg.jump_hops[0].host, cfg.jump_hops[0].port, cfg.connect_timeout_sec,
       stop_flag, active_dial_sock, error_out);
@@ -695,6 +862,7 @@ SocketFd EstablishTransportSocket(
       error_out = "无法初始化跳板机 SSH 会话";
       return kInvalidSock;
     }
+    InstallRecvTracker(handle->outer_session, *handle->kbd_ctx, &handle->last_transport_rx_ms);
     libssh2_session_set_timeout(handle->outer_session, cfg.connect_timeout_sec * 1000L);
     if (active_dial_sock) active_dial_sock->store(current_sock);
     const int hs = libssh2_session_handshake(handle->outer_session, current_sock);
@@ -756,6 +924,7 @@ SocketFd EstablishTransportSocket(
       std::string to_sock;
       std::string to_chan;
       auto last_ka = std::chrono::steady_clock::now();
+      int missed_ka = 0;
 
       while (!raw->stop.load()) {
         bool did_work = false;
@@ -812,32 +981,36 @@ SocketFd EstablishTransportSocket(
         if (ka_sec > 0) {
           const auto now = std::chrono::steady_clock::now();
           if (std::chrono::duration_cast<std::chrono::seconds>(now - last_ka).count() >= ka_sec) {
+            const int64_t rx_ms = raw->last_transport_rx_ms.load(std::memory_order_relaxed);
+            if (SteadyNowMs() - rx_ms >= static_cast<int64_t>(ka_sec) * 1000LL) {
+              if (++missed_ka >= 3) break;
+            } else {
+              missed_ka = 0;
+            }
             int next_s = 0;
-            if (libssh2_keepalive_send(raw->outer_session, &next_s) < 0) break;
+            const int rc = libssh2_keepalive_send(raw->outer_session, &next_s);
+            if (rc < 0 && rc != LIBSSH2_ERROR_EAGAIN) break;
             last_ka = now;
           }
         }
 
         if (!did_work) {
-          fd_set rfds, wfds;
-          FD_ZERO(&rfds);
-          FD_ZERO(&wfds);
-          FD_SET(raw->pump_sock, &rfds);
-          FD_SET(raw->outer_sock, &rfds);
-          if (!to_sock.empty()) FD_SET(raw->pump_sock, &wfds);
-          SocketFd max_fd = std::max(raw->pump_sock, raw->outer_sock);
-          struct timeval tv{0, 25000};  // 25ms idle wait
-          select(static_cast<int>(max_fd) + 1, &rfds, &wfds, nullptr, &tv);
+          std::vector<SocketFd> rfds{raw->pump_sock, raw->outer_sock};
+          std::vector<SocketFd> wfds;
+          if (!to_sock.empty()) wfds.push_back(raw->pump_sock);
+          if (!to_chan.empty()) wfds.push_back(raw->outer_sock);
+          WaitSockets(rfds, wfds, 25);
         }
       }
-      CloseSock(raw->pump_sock);
-      raw->pump_sock = kInvalidSock;
+      // Signal EOF to inner session without closing pump_sock (destructor closes after join).
+      ShutdownSock(raw->pump_sock);
     });
 
     jump_handles.push_back(std::move(handle));
     current_sock = local_for_next;
   }
 
+  committed = true;
   return current_sock;
 }
 
@@ -849,6 +1022,10 @@ struct SshTransport::Impl {
     LIBSSH2_CHANNEL* channel = nullptr;
     std::string to_channel;
     std::string to_client;
+    bool client_eof = false;
+    bool channel_eof = false;
+    bool sent_channel_eof = false;
+    bool sent_client_fin = false;
   };
   struct ActiveForward {
     PortForwardRule rule;
@@ -857,11 +1034,15 @@ struct SshTransport::Impl {
     std::vector<ForwardConn> conns;
   };
 
+  mutable std::mutex lifecycle_mutex;
   mutable std::mutex session_mutex;
   mutable std::mutex sftp_op_mutex;
   mutable std::mutex queue_mutex;
+  mutable std::mutex wake_mutex;
   std::atomic<bool> stop_flag{false};
   std::atomic<bool> connected{false};
+  std::atomic<bool> probe_requested{false};
+  std::atomic<int64_t> last_transport_rx_ms{0};
   std::atomic<SocketFd> active_dial_sock{kInvalidSock};
 
   SocketFd sock = kInvalidSock;
@@ -883,6 +1064,7 @@ struct SshTransport::Impl {
   std::map<std::string, std::unique_ptr<ActiveForward>> forwards;
 
   void InitWakePair() {
+    std::lock_guard<std::mutex> lock(wake_mutex);
     if (wake_rx != kInvalidSock) return;
     if (CreateLoopbackSocketPair(wake_tx, wake_rx)) {
       SetSockNonBlocking(wake_tx, true);
@@ -891,6 +1073,7 @@ struct SshTransport::Impl {
   }
 
   void WakeWorker() {
+    std::lock_guard<std::mutex> lock(wake_mutex);
     if (wake_tx != kInvalidSock) {
       const char b = 1;
       (void)SendNoSigPipe(wake_tx, &b, 1);
@@ -898,9 +1081,15 @@ struct SshTransport::Impl {
   }
 
   void DrainWake() {
+    std::lock_guard<std::mutex> lock(wake_mutex);
     if (wake_rx == kInvalidSock) return;
     char tmp[64];
     while (recv(wake_rx, tmp, static_cast<int>(sizeof(tmp)), 0) > 0) {}
+  }
+
+  SocketFd WakeRxFd() const {
+    std::lock_guard<std::mutex> lock(wake_mutex);
+    return wake_rx;
   }
 
   void CleanupForwardsLocked() {
@@ -918,35 +1107,53 @@ struct SshTransport::Impl {
     forwards.clear();
   }
 
-  bool StartForwardLocked(const PortForwardRule& rule, std::string& error_out) {
+  bool StartForwardLocked(const PortForwardRule& rule, std::string& error_out,
+                          bool record_failure = false) {
+    const std::string bind_host = rule.local_host.empty() ? "127.0.0.1" : rule.local_host;
     if (rule.id.empty() || rule.local_port == 0 || rule.remote_port == 0 || rule.remote_host.empty()) {
       error_out = "端口转发规则参数无效";
       return false;
     }
     RemoveForwardLocked(rule.id);
 
-    SocketFd ls = socket(AF_INET, SOCK_STREAM, 0);
-    if (ls == kInvalidSock) {
-      error_out = "创建本地监听套接字失败";
-      return false;
-    }
-    int reuse = 1;
-    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    const std::string port_str = std::to_string(rule.local_port);
+    struct addrinfo* res = nullptr;
+    const int gai = getaddrinfo(bind_host.c_str(), port_str.c_str(), &hints, &res);
 
-    struct sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    const std::string bind_host = rule.local_host.empty() ? "127.0.0.1" : rule.local_host;
-    if (inet_pton(AF_INET, bind_host.c_str(), &addr.sin_addr) != 1) {
-      addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    SocketFd ls = kInvalidSock;
+    if (gai == 0 && res) {
+      for (int pass = 0; pass < 2 && ls == kInvalidSock; ++pass) {
+        for (struct addrinfo* rp = res; rp != nullptr; rp = rp->ai_next) {
+          // Prefer IPv4 on first pass for "localhost" compatibility, then IPv6.
+          if (pass == 0 && rp->ai_family != AF_INET) continue;
+          if (pass == 1 && rp->ai_family == AF_INET) continue;
+          SocketFd cand = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+          if (cand == kInvalidSock) continue;
+#if defined(_WIN32)
+          int exclusive = 1;
+          setsockopt(cand, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                     reinterpret_cast<const char*>(&exclusive),
+                     static_cast<int>(sizeof(exclusive)));
+#else
+          int reuse = 1;
+          setsockopt(cand, SOL_SOCKET, SO_REUSEADDR,
+                     reinterpret_cast<const char*>(&reuse),
+                     static_cast<int>(sizeof(reuse)));
+#endif
+          if (bind(cand, rp->ai_addr, static_cast<int>(rp->ai_addrlen)) == 0 &&
+              listen(cand, 16) == 0) {
+            ls = cand;
+            break;
+          }
+          CloseSock(cand);
+        }
+      }
+      freeaddrinfo(res);
     }
-    addr.sin_port = htons(rule.local_port);
-    if (bind(ls, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0 ||
-        listen(ls, 16) != 0) {
-      CloseSock(ls);
-      error_out = "无法监听本地端口 " + bind_host + ":" + std::to_string(rule.local_port) + "（端口可能已被占用）";
-      return false;
-    }
-    SetSockNonBlocking(ls, true);
 
     auto af = std::make_unique<ActiveForward>();
     af->rule = rule;
@@ -957,6 +1164,19 @@ struct SshTransport::Impl {
     af->status.local_port = rule.local_port;
     af->status.remote_host = rule.remote_host;
     af->status.remote_port = rule.remote_port;
+
+    if (ls == kInvalidSock) {
+      error_out = "无法监听本地端口 " + bind_host + ":" + std::to_string(rule.local_port) +
+                  "（端口可能已被占用或地址无效）";
+      if (record_failure) {
+        af->status.listening = false;
+        af->status.error = error_out;
+        forwards[rule.id] = std::move(af);
+      }
+      return false;
+    }
+
+    SetSockNonBlocking(ls, true);
     af->status.listening = true;
     forwards[rule.id] = std::move(af);
     WakeWorker();
@@ -992,7 +1212,7 @@ struct SshTransport::Impl {
         libssh2_session_set_blocking(session, 0);
         if (ch) {
           fwd->status.error.clear();
-          fwd->conns.push_back(ForwardConn{client, ch, {}, {}});
+          fwd->conns.push_back(ForwardConn{client, ch, {}, {}, false, false, false, false});
           fwd->status.active_connections = static_cast<uint32_t>(fwd->conns.size());
         } else {
           CloseSock(client);
@@ -1001,7 +1221,7 @@ struct SshTransport::Impl {
       }
 
       for (auto it = fwd->conns.begin(); it != fwd->conns.end();) {
-        bool closed = false;
+        bool fatal = false;
 
         // 1. Flush buffered client -> channel bytes without dropping on EAGAIN
         if (!it->to_channel.empty()) {
@@ -1011,10 +1231,10 @@ struct SshTransport::Impl {
             fwd->status.bytes_tx += static_cast<uint64_t>(w);
             did_work = true;
           } else if (w < 0 && w != LIBSSH2_ERROR_EAGAIN) {
-            closed = true;
+            fatal = true;
           }
         }
-        if (!closed && it->to_channel.size() < 65536) {
+        if (!fatal && !it->client_eof && it->to_channel.size() < 65536) {
           ssize_t r = recv(it->client_sock, buf, static_cast<int>(sizeof(buf)), 0);
           if (r > 0) {
             it->to_channel.append(buf, static_cast<std::size_t>(r));
@@ -1024,26 +1244,35 @@ struct SshTransport::Impl {
               it->to_channel.erase(0, static_cast<std::size_t>(w));
               fwd->status.bytes_tx += static_cast<uint64_t>(w);
             } else if (w < 0 && w != LIBSSH2_ERROR_EAGAIN) {
-              closed = true;
+              fatal = true;
             }
           } else if (r == 0) {
-            if (it->to_channel.empty()) closed = true;
+            it->client_eof = true;
           } else if (r < 0 && !LastSockWouldBlock()) {
-            closed = true;
+            fatal = true;
+          }
+        }
+        if (!fatal && it->client_eof && it->to_channel.empty() && !it->sent_channel_eof) {
+          const int eof_rc = libssh2_channel_send_eof(it->channel);
+          if (eof_rc == 0) {
+            it->sent_channel_eof = true;
+            did_work = true;
+          } else if (eof_rc != LIBSSH2_ERROR_EAGAIN) {
+            fatal = true;
           }
         }
 
         // 2. Flush buffered channel -> client bytes without dropping on partial send / EAGAIN
-        if (!closed && !it->to_client.empty()) {
+        if (!fatal && !it->to_client.empty()) {
           ssize_t w = SendNoSigPipe(it->client_sock, it->to_client.data(), it->to_client.size());
           if (w > 0) {
             it->to_client.erase(0, static_cast<std::size_t>(w));
             did_work = true;
           } else if (w < 0 && !LastSockWouldBlock()) {
-            closed = true;
+            fatal = true;
           }
         }
-        if (!closed && it->to_client.size() < 65536) {
+        if (!fatal && !it->channel_eof && it->to_client.size() < 65536) {
           ssize_t n = libssh2_channel_read(it->channel, buf, sizeof(buf));
           if (n > 0) {
             did_work = true;
@@ -1053,16 +1282,23 @@ struct SshTransport::Impl {
             if (w > 0) {
               it->to_client.erase(0, static_cast<std::size_t>(w));
             } else if (w < 0 && !LastSockWouldBlock()) {
-              closed = true;
+              fatal = true;
             }
           } else if (n == 0 && libssh2_channel_eof(it->channel)) {
-            if (it->to_client.empty()) closed = true;
+            it->channel_eof = true;
           } else if (n < 0 && n != LIBSSH2_ERROR_EAGAIN) {
-            closed = true;
+            fatal = true;
           }
         }
+        if (!fatal && it->channel_eof && it->to_client.empty() && !it->sent_client_fin) {
+          ShutdownSockWrite(it->client_sock);
+          it->sent_client_fin = true;
+          did_work = true;
+        }
 
-        if (closed) {
+        const bool both_done = it->client_eof && it->channel_eof &&
+                               it->to_channel.empty() && it->to_client.empty();
+        if (fatal || both_done) {
           if (it->channel) libssh2_channel_free(it->channel);
           CloseSock(it->client_sock);
           it = fwd->conns.erase(it);
@@ -1091,6 +1327,12 @@ struct SshTransport::Impl {
 
   void CleanupSession() {
     connected.store(false);
+    probe_requested.store(false);
+    {
+      std::lock_guard<std::mutex> qlock(queue_mutex);
+      pending_input.clear();
+      resize_pending = false;
+    }
     // Serialize against any in-flight chunked SFTP operation before tearing down sftp/session.
     std::lock_guard<std::mutex> sftp_lock(sftp_op_mutex);
     std::lock_guard<std::mutex> lock(session_mutex);
@@ -1115,14 +1357,17 @@ struct SshTransport::Impl {
     sock = kInvalidSock;
     jump_handles.clear();
     ZeroizeString(kbd_ctx.fallback_password);
-    CloseSock(wake_tx);
-    CloseSock(wake_rx);
-    wake_tx = kInvalidSock;
-    wake_rx = kInvalidSock;
+    {
+      std::lock_guard<std::mutex> wlock(wake_mutex);
+      CloseSock(wake_tx);
+      CloseSock(wake_rx);
+      wake_tx = kInvalidSock;
+      wake_rx = kInvalidSock;
+    }
   }
 };
 
-SshTransport::SshTransport() : impl_(std::make_unique<Impl>()) {
+SshTransport::SshTransport() : impl_(std::make_shared<Impl>()) {
   EnsureLibssh2Init();
 }
 
@@ -1263,56 +1508,80 @@ SshTestResult SshTransport::TestConnection(
 
 void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callbacks) {
   Disconnect();
+  std::lock_guard<std::mutex> life_lock(impl_->lifecycle_mutex);
   impl_->stop_flag.store(false);
+  impl_->probe_requested.store(false);
   impl_->callbacks = std::move(callbacks);
   impl_->InitWakePair();
 
-  impl_->worker = std::thread([this, cfg = std::move(config)]() mutable {
-    impl_->kbd_ctx = KbdInteractiveContext{};
-    impl_->kbd_ctx.host = cfg.host;
-    impl_->kbd_ctx.port = cfg.port;
-    impl_->kbd_ctx.cb = impl_->callbacks.on_kbd_interactive;
-    impl_->kbd_ctx.fallback_password = cfg.password;
+  std::shared_ptr<Impl> self = impl_;
+  impl_->worker = std::thread([self, cfg = std::move(config)]() mutable {
+    self->kbd_ctx = KbdInteractiveContext{};
+    self->kbd_ctx.host = cfg.host;
+    self->kbd_ctx.port = cfg.port;
+    self->kbd_ctx.cb = self->callbacks.on_kbd_interactive;
+    self->kbd_ctx.fallback_password = cfg.password;
+
+    // Ensure any jump handles created during Connect() are cleaned up on every early exit
+    // before CleanupSession() takes over at the end of the worker loop.
+    bool entered_main_loop = false;
+    struct EarlyJumpGuard {
+      bool& entered;
+      std::shared_ptr<Impl> s;
+      ~EarlyJumpGuard() {
+        if (!entered) {
+          std::lock_guard<std::mutex> lock(s->session_mutex);
+          s->jump_handles.clear();
+          ZeroizeString(s->kbd_ctx.fallback_password);
+        }
+      }
+    } early_guard{entered_main_loop, self};
 
     std::string err;
     std::optional<SshHostKeyPrompt> prompt;
+    std::vector<std::unique_ptr<JumpTunnelHandle>> local_jumps;
     SocketFd sock = EstablishTransportSocket(
-        cfg, impl_->jump_handles, impl_->callbacks.on_kbd_interactive,
-        &impl_->stop_flag, &impl_->active_dial_sock, prompt, err);
+        cfg, local_jumps, self->callbacks.on_kbd_interactive,
+        &self->stop_flag, &self->active_dial_sock, prompt, err);
     if (sock == kInvalidSock) {
       ZeroizeConfig(cfg);
-      ZeroizeString(impl_->kbd_ctx.fallback_password);
-      if (impl_->stop_flag.load()) return;
-      if (prompt && impl_->callbacks.on_host_key_prompt) {
-        impl_->callbacks.on_host_key_prompt(*prompt);
-      } else if (impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(err);
+      ZeroizeString(self->kbd_ctx.fallback_password);
+      if (self->stop_flag.load()) return;
+      if (prompt && self->callbacks.on_host_key_prompt) {
+        self->callbacks.on_host_key_prompt(*prompt);
+      } else if (self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected(err);
       }
       return;
     }
+    {
+      std::lock_guard<std::mutex> lock(self->session_mutex);
+      self->jump_handles = std::move(local_jumps);
+    }
 
-    LIBSSH2_SESSION* sess = libssh2_session_init_ex(nullptr, nullptr, nullptr, &impl_->kbd_ctx);
+    LIBSSH2_SESSION* sess = libssh2_session_init_ex(nullptr, nullptr, nullptr, &self->kbd_ctx);
     if (!sess) {
       CloseSock(sock);
       ZeroizeConfig(cfg);
-      ZeroizeString(impl_->kbd_ctx.fallback_password);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected("libssh2 会话初始化失败");
+      ZeroizeString(self->kbd_ctx.fallback_password);
+      if (!self->stop_flag.load() && self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected("libssh2 会话初始化失败");
       }
       return;
     }
+    InstallRecvTracker(sess, self->kbd_ctx, &self->last_transport_rx_ms);
     libssh2_session_set_timeout(sess, cfg.connect_timeout_sec * 1000L);
-    impl_->active_dial_sock.store(sock);
+    self->active_dial_sock.store(sock);
     const int hs = libssh2_session_handshake(sess, sock);
-    impl_->active_dial_sock.store(kInvalidSock);
+    self->active_dial_sock.store(kInvalidSock);
     if (hs != 0) {
       const std::string hs_err = SessionLastError(sess, "SSH 握手失败");
       libssh2_session_free(sess);
       CloseSock(sock);
       ZeroizeConfig(cfg);
-      ZeroizeString(impl_->kbd_ctx.fallback_password);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(hs_err);
+      ZeroizeString(self->kbd_ctx.fallback_password);
+      if (!self->stop_flag.load() && self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected(hs_err);
       }
       return;
     }
@@ -1330,31 +1599,31 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
       libssh2_session_free(sess);
       CloseSock(sock);
       ZeroizeConfig(cfg);
-      ZeroizeString(impl_->kbd_ctx.fallback_password);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_host_key_prompt) {
-        impl_->callbacks.on_host_key_prompt(*tofu);
+      ZeroizeString(self->kbd_ctx.fallback_password);
+      if (!self->stop_flag.load() && self->callbacks.on_host_key_prompt) {
+        self->callbacks.on_host_key_prompt(*tofu);
       }
       return;
     }
 
-    impl_->active_dial_sock.store(sock);
+    self->active_dial_sock.store(sock);
     const bool auth_ok = AuthenticateSession(
         sess, cfg.username, cfg.auth_kind,
         cfg.password, cfg.private_key_pem, cfg.private_key_path,
-        cfg.private_key_passphrase, impl_->kbd_ctx, err);
-    impl_->active_dial_sock.store(kInvalidSock);
+        cfg.private_key_passphrase, self->kbd_ctx, err);
+    self->active_dial_sock.store(kInvalidSock);
     ZeroizeConfig(cfg);
-    ZeroizeString(impl_->kbd_ctx.fallback_password);
+    ZeroizeString(self->kbd_ctx.fallback_password);
     if (!auth_ok) {
       libssh2_session_disconnect(sess, "Auth failed");
       libssh2_session_free(sess);
       CloseSock(sock);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(err);
+      if (!self->stop_flag.load() && self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected(err);
       }
       return;
     }
-    if (impl_->stop_flag.load()) {
+    if (self->stop_flag.load()) {
       libssh2_session_disconnect(sess, "Cancelled");
       libssh2_session_free(sess);
       CloseSock(sock);
@@ -1363,9 +1632,12 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
 
     const char* remote_banner = libssh2_session_banner_get(sess);
     const bool remote_is_windows = IsWindowsSshBanner(remote_banner ? remote_banner : "");
+    if (self->callbacks.on_remote_os_detected) {
+      self->callbacks.on_remote_os_detected(remote_is_windows);
+    }
 
     auto probe_remote_exec = [&](std::string_view candidate) -> bool {
-      if (candidate.empty() || impl_->stop_flag.load()) return false;
+      if (candidate.empty() || self->stop_flag.load()) return false;
       std::string probe_cmd;
       if (remote_is_windows) {
         const auto sep = candidate.find_last_of("\\/");
@@ -1411,49 +1683,52 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     const ResolvedSshShellPlan shell_plan =
         ResolveSshShellPlan(cfg.preferred_shell, remote_is_windows, probe_remote_exec);
 
-    LIBSSH2_CHANNEL* ch = libssh2_channel_open_session(sess);
-    if (!ch) {
-      const std::string ch_err = SessionLastError(sess, "无法打开 SSH 会话通道");
-      libssh2_session_disconnect(sess, "Cannot open channel");
-      libssh2_session_free(sess);
-      CloseSock(sock);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(ch_err);
-      }
-      return;
-    }
-
     int cols = std::clamp(cfg.cols, 4, 1000);
     int rows = std::clamp(cfg.rows, 2, 500);
     {
-      std::lock_guard<std::mutex> qlock(impl_->queue_mutex);
-      if (impl_->resize_pending) {
-        cols = std::clamp(impl_->pending_cols, 4, 1000);
-        rows = std::clamp(impl_->pending_rows, 2, 500);
-        impl_->resize_pending = false;
+      std::lock_guard<std::mutex> qlock(self->queue_mutex);
+      if (self->resize_pending) {
+        cols = std::clamp(self->pending_cols, 4, 1000);
+        rows = std::clamp(self->pending_rows, 2, 500);
+        self->resize_pending = false;
       }
     }
-    const bool pty_ok = (libssh2_channel_request_pty_ex(ch, "xterm-256color", 14, nullptr, 0,
-                                                        cols, rows, 0, 0) == 0);
+
+    auto open_pty_channel = [&]() -> LIBSSH2_CHANNEL* {
+      LIBSSH2_CHANNEL* c = libssh2_channel_open_session(sess);
+      if (!c) return nullptr;
+      if (libssh2_channel_request_pty_ex(c, "xterm-256color", 14, nullptr, 0,
+                                         cols, rows, 0, 0) != 0) {
+        libssh2_channel_free(c);
+        return nullptr;
+      }
+      return c;
+    };
+
+    LIBSSH2_CHANNEL* ch = open_pty_channel();
     bool launch_ok = false;
-    if (pty_ok) {
+    if (ch) {
       if (shell_plan.use_exec && !shell_plan.exec_command.empty()) {
         launch_ok = (libssh2_channel_exec(ch, shell_plan.exec_command.c_str()) == 0);
         if (!launch_ok) {
-          launch_ok = (libssh2_channel_shell(ch) == 0);
+          // RFC 4254 forbids reusing a channel after exec failed; open a fresh one for shell.
+          libssh2_channel_close(ch);
+          libssh2_channel_free(ch);
+          ch = open_pty_channel();
+          if (ch) launch_ok = (libssh2_channel_shell(ch) == 0);
         }
       } else {
         launch_ok = (libssh2_channel_shell(ch) == 0);
       }
     }
-    if (!pty_ok || !launch_ok) {
+    if (!ch || !launch_ok) {
       const std::string pty_err = SessionLastError(sess, "无法分配远端 PTY 或启动 Shell");
-      libssh2_channel_free(ch);
+      if (ch) libssh2_channel_free(ch);
       libssh2_session_disconnect(sess, "PTY/shell failed");
       libssh2_session_free(sess);
       CloseSock(sock);
-      if (!impl_->stop_flag.load() && impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(pty_err);
+      if (!self->stop_flag.load() && self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected(pty_err);
       }
       return;
     }
@@ -1464,26 +1739,28 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     libssh2_session_set_blocking(sess, 0);
 
     {
-      std::lock_guard<std::mutex> lock(impl_->session_mutex);
-      impl_->sock = sock;
-      impl_->session = sess;
-      impl_->shell_channel = ch;
-      impl_->connected.store(true);
+      std::lock_guard<std::mutex> lock(self->session_mutex);
+      self->sock = sock;
+      self->session = sess;
+      self->shell_channel = ch;
+      self->connected.store(true);
       for (const auto& rule : cfg.port_forwards) {
         if (rule.auto_start) {
           std::string fwd_err;
-          impl_->StartForwardLocked(rule, fwd_err);
+          self->StartForwardLocked(rule, fwd_err, /*record_failure=*/true);
         }
       }
     }
+    entered_main_loop = true;
 
-    if (impl_->callbacks.on_connected) {
-      impl_->callbacks.on_connected(fp, algo);
+    if (self->callbacks.on_connected) {
+      self->callbacks.on_connected(fp, algo);
     }
 
     // Defer startup_command until initial prompt output settles (180ms quiet window, 1.8s max cap)
     // and submit with "\r" so both POSIX shells and Windows ConPTY accept it cleanly.
     std::string pending_startup = cfg.startup_command;
+    std::string outbound_buf;
     const auto connected_at = std::chrono::steady_clock::now();
     auto last_rx_at = connected_at;
     bool saw_initial_output = false;
@@ -1495,7 +1772,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     std::optional<int32_t> exit_code;
     char buf[16384];
 
-    while (!impl_->stop_flag.load()) {
+    while (!self->stop_flag.load()) {
       bool did_work = false;
       std::string out_chunk;
       bool eof_hit = false;
@@ -1503,10 +1780,10 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
       std::vector<SocketFd> poll_wfds;
 
       {
-        std::lock_guard<std::mutex> lock(impl_->session_mutex);
-        if (!impl_->session || !impl_->shell_channel) break;
+        std::lock_guard<std::mutex> lock(self->session_mutex);
+        if (!self->session || !self->shell_channel) break;
 
-        impl_->DrainWake();
+        self->DrainWake();
 
         // Dispatch deferred startup command once prompt settles
         if (!pending_startup.empty()) {
@@ -1516,55 +1793,50 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
           const auto since_rx =
               std::chrono::duration_cast<std::chrono::milliseconds>(now - last_rx_at).count();
           if ((saw_initial_output && since_rx >= 180) || since_conn >= 1800) {
-            std::lock_guard<std::mutex> qlock(impl_->queue_mutex);
-            impl_->pending_input.push_back(pending_startup + "\r");
+            std::lock_guard<std::mutex> qlock(self->queue_mutex);
+            self->pending_input.push_back(pending_startup + "\r");
             pending_startup.clear();
           }
         }
 
-        // 1. Drain outbound user keystrokes
-        std::deque<std::string> inputs;
+        // 1. Drain outbound user keystrokes into persistent non-blocking buffer (no full-duplex deadlock)
         bool do_resize = false;
         int rcols = 80, rrows = 24;
         {
-          std::lock_guard<std::mutex> qlock(impl_->queue_mutex);
-          inputs.swap(impl_->pending_input);
-          if (impl_->resize_pending) {
+          std::lock_guard<std::mutex> qlock(self->queue_mutex);
+          while (!self->pending_input.empty()) {
+            outbound_buf.append(self->pending_input.front());
+            self->pending_input.pop_front();
+          }
+          if (self->resize_pending) {
             do_resize = true;
-            rcols = impl_->pending_cols;
-            rrows = impl_->pending_rows;
-            impl_->resize_pending = false;
+            rcols = self->pending_cols;
+            rrows = self->pending_rows;
+            self->resize_pending = false;
           }
         }
 
         if (do_resize) {
-          libssh2_channel_request_pty_size(impl_->shell_channel, rcols, rrows);
+          libssh2_channel_request_pty_size(self->shell_channel, rcols, rrows);
           did_work = true;
         }
 
-        for (auto& chunk : inputs) {
-          std::size_t off = 0;
-          while (off < chunk.size() && !impl_->stop_flag.load()) {
-            ssize_t w = libssh2_channel_write(
-                impl_->shell_channel, chunk.data() + off, chunk.size() - off);
-            if (w > 0) {
-              off += static_cast<std::size_t>(w);
-              did_work = true;
-            } else if (w == LIBSSH2_ERROR_EAGAIN) {
-              std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            } else {
-              eof_hit = true;
-              disconnect_reason = "SSH 写入失败，连接已中断";
-              break;
-            }
+        if (!outbound_buf.empty()) {
+          ssize_t w = libssh2_channel_write(
+              self->shell_channel, outbound_buf.data(), outbound_buf.size());
+          if (w > 0) {
+            outbound_buf.erase(0, static_cast<std::size_t>(w));
+            did_work = true;
+          } else if (w < 0 && w != LIBSSH2_ERROR_EAGAIN) {
+            eof_hit = true;
+            disconnect_reason = "SSH 写入失败，连接已中断";
           }
-          if (eof_hit) break;
         }
 
         // 2. Read PTY stdout & stderr
         if (!eof_hit) {
           for (int stream_id : {0, SSH_EXTENDED_DATA_STDERR}) {
-            ssize_t n = libssh2_channel_read_ex(impl_->shell_channel, stream_id, buf, sizeof(buf));
+            ssize_t n = libssh2_channel_read_ex(self->shell_channel, stream_id, buf, sizeof(buf));
             if (n > 0) {
               out_chunk.append(buf, static_cast<std::size_t>(n));
               did_work = true;
@@ -1577,64 +1849,79 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
               break;
             }
           }
-          if (!eof_hit && libssh2_channel_eof(impl_->shell_channel)) {
+          if (!eof_hit && libssh2_channel_eof(self->shell_channel)) {
             eof_hit = true;
             normal_exit = true;
             disconnect_reason = "远端 Shell 进程已结束";
-            libssh2_session_set_blocking(impl_->session, 1);
-            libssh2_session_set_timeout(impl_->session, 1000);
-            libssh2_channel_close(impl_->shell_channel);
-            libssh2_channel_wait_closed(impl_->shell_channel);
-            exit_code = libssh2_channel_get_exit_status(impl_->shell_channel);
-            libssh2_session_set_blocking(impl_->session, 0);
+            libssh2_session_set_blocking(self->session, 1);
+            libssh2_session_set_timeout(self->session, 1000);
+            libssh2_channel_close(self->shell_channel);
+            libssh2_channel_wait_closed(self->shell_channel);
+            exit_code = libssh2_channel_get_exit_status(self->shell_channel);
+            libssh2_session_set_blocking(self->session, 0);
           }
         }
 
         // 3. Pump any active Local (-L) port forwards
         if (!eof_hit) {
-          impl_->PumpForwardsLocked(did_work);
+          self->PumpForwardsLocked(did_work);
         }
 
-        // 4. Periodic SSH keepalive with dead-peer detection
-        if (!eof_hit && cfg.keepalive_sec > 0) {
+        // 4. Periodic SSH keepalive & on-demand ProbeAlive with real transport-level dead-peer detection
+        const bool forced_probe = self->probe_requested.exchange(false);
+        if (!eof_hit && (cfg.keepalive_sec > 0 || forced_probe)) {
           const auto now = std::chrono::steady_clock::now();
-          if (std::chrono::duration_cast<std::chrono::seconds>(now - last_keepalive).count() >=
-              cfg.keepalive_sec) {
-            int next_sec = 0;
-            const int ka_rc = libssh2_keepalive_send(impl_->session, &next_sec);
-            last_keepalive = now;
-            if (ka_rc < 0 && ka_rc != LIBSSH2_ERROR_EAGAIN) {
-              eof_hit = true;
-              disconnect_reason = "SSH 心跳失败，连接已断开";
-            } else {
-              // Check socket readability/errors for dead peer detection
-              int so_err = 0;
-              socklen_t slen = sizeof(so_err);
-              if (getsockopt(impl_->sock, SOL_SOCKET, SO_ERROR,
-                             reinterpret_cast<char*>(&so_err), &slen) == 0 &&
-                  so_err != 0) {
-                eof_hit = true;
-                disconnect_reason = "网络已中断，SSH 连接超时断开";
+          const bool due = forced_probe ||
+                           (cfg.keepalive_sec > 0 &&
+                            std::chrono::duration_cast<std::chrono::seconds>(now - last_keepalive)
+                                    .count() >= cfg.keepalive_sec);
+          if (due) {
+            const int64_t rx_ms = self->last_transport_rx_ms.load(std::memory_order_relaxed);
+            const int64_t idle_transport_ms = SteadyNowMs() - rx_ms;
+            if (!forced_probe && cfg.keepalive_sec > 0) {
+              if (idle_transport_ms >= static_cast<int64_t>(cfg.keepalive_sec) * 1000LL) {
+                ++keepalives_without_rx;
               } else {
-                const auto idle_sec =
-                    std::chrono::duration_cast<std::chrono::seconds>(now - last_rx_at).count();
-                if (idle_sec >= cfg.keepalive_sec) {
-                  ++keepalives_without_rx;
+                keepalives_without_rx = 0;
+              }
+            }
+            if (keepalives_without_rx >= 3) {
+              eof_hit = true;
+              disconnect_reason = "网络已中断，SSH 心跳超时未响应";
+            } else {
+              int next_sec = 0;
+              const int ka_rc = libssh2_keepalive_send(self->session, &next_sec);
+              last_keepalive = now;
+              if (ka_rc < 0 && ka_rc != LIBSSH2_ERROR_EAGAIN) {
+                eof_hit = true;
+                disconnect_reason = "SSH 心跳失败，连接已断开";
+              } else {
+                int so_err = 0;
+                socklen_t slen = sizeof(so_err);
+                if (getsockopt(self->sock, SOL_SOCKET, SO_ERROR,
+                               reinterpret_cast<char*>(&so_err), &slen) == 0 &&
+                    so_err != 0) {
+                  eof_hit = true;
+                  disconnect_reason = "网络已中断，SSH 连接超时断开";
                 }
               }
             }
           }
         }
 
-        // Collect FDs for power-efficient select() wait when idle
+        // Collect FDs for power-efficient poll()/select() wait when idle
         if (!eof_hit && !did_work) {
-          if (impl_->sock != kInvalidSock) poll_rfds.push_back(impl_->sock);
-          if (impl_->wake_rx != kInvalidSock) poll_rfds.push_back(impl_->wake_rx);
-          for (const auto& [_, fwd] : impl_->forwards) {
+          if (self->sock != kInvalidSock) {
+            poll_rfds.push_back(self->sock);
+            if (!outbound_buf.empty()) poll_wfds.push_back(self->sock);
+          }
+          const SocketFd wrx = self->WakeRxFd();
+          if (wrx != kInvalidSock) poll_rfds.push_back(wrx);
+          for (const auto& [_, fwd] : self->forwards) {
             if (fwd->listen_sock != kInvalidSock) poll_rfds.push_back(fwd->listen_sock);
             for (const auto& c : fwd->conns) {
               if (c.client_sock != kInvalidSock) {
-                poll_rfds.push_back(c.client_sock);
+                if (!c.client_eof) poll_rfds.push_back(c.client_sock);
                 if (!c.to_client.empty()) poll_wfds.push_back(c.client_sock);
               }
             }
@@ -1642,52 +1929,41 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
         }
       }
 
-      if (!out_chunk.empty() && impl_->callbacks.on_output) {
-        impl_->callbacks.on_output(out_chunk);
+      if (!out_chunk.empty() && self->callbacks.on_output) {
+        self->callbacks.on_output(out_chunk);
       }
       if (eof_hit) break;
       if (!did_work) {
-        if (!poll_rfds.empty() || !poll_wfds.empty()) {
-          fd_set rfds, wfds;
-          FD_ZERO(&rfds);
-          FD_ZERO(&wfds);
-          SocketFd max_fd = kInvalidSock;
-          for (SocketFd fd : poll_rfds) {
-            FD_SET(fd, &rfds);
-            if (max_fd == kInvalidSock || fd > max_fd) max_fd = fd;
-          }
-          for (SocketFd fd : poll_wfds) {
-            FD_SET(fd, &wfds);
-            if (max_fd == kInvalidSock || fd > max_fd) max_fd = fd;
-          }
-          const int wait_us = pending_startup.empty() ? 100000 : 40000;
-          struct timeval tv{};
-          tv.tv_sec = 0;
-          tv.tv_usec = wait_us;
-          select(static_cast<int>(max_fd) + 1, &rfds, &wfds, nullptr, &tv);
-        } else {
-          std::this_thread::sleep_for(std::chrono::milliseconds(15));
-        }
+        const int wait_ms = pending_startup.empty() ? 100 : 40;
+        WaitSockets(poll_rfds, poll_wfds, wait_ms);
       }
     }
 
-    impl_->CleanupSession();
-    if (!impl_->stop_flag.load()) {
-      if (normal_exit && impl_->callbacks.on_exited) {
-        impl_->callbacks.on_exited(exit_code, disconnect_reason);
-      } else if (impl_->callbacks.on_disconnected) {
-        impl_->callbacks.on_disconnected(disconnect_reason);
+    self->CleanupSession();
+    if (!self->stop_flag.load()) {
+      if (normal_exit && self->callbacks.on_exited) {
+        self->callbacks.on_exited(exit_code, disconnect_reason);
+      } else if (self->callbacks.on_disconnected) {
+        self->callbacks.on_disconnected(disconnect_reason);
       }
     }
   });
 }
 
 void SshTransport::Disconnect() {
+  std::lock_guard<std::mutex> life_lock(impl_->lifecycle_mutex);
   impl_->stop_flag.store(true);
-  // Immediately interrupt any blocking dial/handshake socket so worker exits in milliseconds.
+  // Immediately interrupt any blocking dial/handshake/session/jump sockets so worker exits quickly.
   const SocketFd dial_fd = impl_->active_dial_sock.exchange(kInvalidSock);
   if (dial_fd != kInvalidSock) {
     ShutdownSock(dial_fd);
+  }
+  {
+    std::lock_guard<std::mutex> slock(impl_->session_mutex);
+    if (impl_->sock != kInvalidSock) ShutdownSock(impl_->sock);
+    for (auto& jh : impl_->jump_handles) {
+      if (jh) jh->InterruptSockets();
+    }
   }
   impl_->WakeWorker();
   if (impl_->worker.joinable()) {
@@ -1698,6 +1974,13 @@ void SshTransport::Disconnect() {
     }
   }
   impl_->CleanupSession();
+}
+
+bool SshTransport::ProbeAlive() {
+  if (!impl_->connected.load()) return false;
+  impl_->probe_requested.store(true);
+  impl_->WakeWorker();
+  return true;
 }
 
 bool SshTransport::IsConnected() const { return impl_->connected.load(); }
@@ -1774,19 +2057,7 @@ bool SshTransport::SftpListDir(const std::string& remote_path,
   if (!sftp) return false;
 
   libssh2_session_set_blocking(impl_->session, 1);
-  std::string resolved = TrimShellSpec(remote_path);
-  if (resolved.empty() || resolved == "." || resolved == "~") {
-    char real_buf[4096]{};
-    int rlen = libssh2_sftp_realpath(sftp, ".", real_buf, sizeof(real_buf) - 1);
-    resolved = (rlen > 0) ? std::string(real_buf, static_cast<std::size_t>(rlen)) : "/";
-  } else if (resolved.rfind("~/", 0) == 0) {
-    char real_buf[4096]{};
-    int rlen = libssh2_sftp_realpath(sftp, ".", real_buf, sizeof(real_buf) - 1);
-    const std::string home = (rlen > 0) ? std::string(real_buf, static_cast<std::size_t>(rlen)) : "/";
-    const std::string sub = resolved.substr(2);
-    resolved = (home == "/" ? "/" : home + "/") + sub;
-  }
-  while (resolved.size() > 1 && resolved.back() == '/') resolved.pop_back();
+  const std::string resolved = ResolveSftpPathLocked(sftp, remote_path);
   resolved_path_out = resolved;
 
   LIBSSH2_SFTP_HANDLE* dir = libssh2_sftp_opendir(sftp, resolved.c_str());
@@ -1796,14 +2067,16 @@ bool SshTransport::SftpListDir(const std::string& remote_path,
     return false;
   }
 
+  const std::string sep = (!resolved.empty() && resolved.back() == '/') ? "" : "/";
   char name_buf[1024];
   LIBSSH2_SFTP_ATTRIBUTES attrs{};
-  while (libssh2_sftp_readdir(dir, name_buf, sizeof(name_buf), &attrs) > 0) {
-    std::string name(name_buf);
-    if (name == "." || name == "..") continue;
+  int read_rc = 0;
+  while ((read_rc = libssh2_sftp_readdir(dir, name_buf, sizeof(name_buf), &attrs)) > 0) {
+    std::string name(name_buf, static_cast<std::size_t>(read_rc));
+    if (!IsSafeSftpEntryName(name)) continue;
     SftpEntry e;
     e.name = name;
-    e.path = (resolved == "/" ? "/" : resolved + "/") + name;
+    e.path = resolved + sep + name;
     const bool has_perm = (attrs.flags & LIBSSH2_SFTP_ATTR_PERMISSIONS) != 0;
     e.is_symlink = has_perm && LIBSSH2_SFTP_S_ISLNK(attrs.permissions);
     e.is_dir = has_perm && LIBSSH2_SFTP_S_ISDIR(attrs.permissions);
@@ -1827,8 +2100,15 @@ bool SshTransport::SftpListDir(const std::string& remote_path,
     }
     entries_out.push_back(std::move(e));
   }
+  if (read_rc < 0) {
+    error_out = FormatSftpError(sftp, "读取远端目录失败");
+  }
   libssh2_sftp_closedir(dir);
   libssh2_session_set_blocking(impl_->session, 0);
+  if (read_rc < 0) {
+    entries_out.clear();
+    return false;
+  }
 
   std::sort(entries_out.begin(), entries_out.end(), [](const SftpEntry& a, const SftpEntry& b) {
     if (a.is_dir != b.is_dir) return a.is_dir > b.is_dir;
@@ -1850,14 +2130,15 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
     LIBSSH2_SFTP* sftp = impl_->EnsureSftpLocked(error_out);
     if (!sftp) return false;
     libssh2_session_set_blocking(impl_->session, 1);
+    const std::string resolved_remote = ResolveSftpPathLocked(sftp, remote_path);
     LIBSSH2_SFTP_ATTRIBUTES attrs{};
-    if (libssh2_sftp_stat(sftp, remote_path.c_str(), &attrs) == 0 &&
+    if (libssh2_sftp_stat(sftp, resolved_remote.c_str(), &attrs) == 0 &&
         (attrs.flags & LIBSSH2_SFTP_ATTR_SIZE)) {
       total = attrs.filesize;
     }
-    rh = libssh2_sftp_open(sftp, remote_path.c_str(), LIBSSH2_FXF_READ, 0);
+    rh = libssh2_sftp_open(sftp, resolved_remote.c_str(), LIBSSH2_FXF_READ, 0);
     if (!rh) {
-      error_out = FormatSftpError(sftp, "无法打开远端文件 " + remote_path);
+      error_out = FormatSftpError(sftp, "无法打开远端文件 " + resolved_remote);
       libssh2_session_set_blocking(impl_->session, 0);
       return false;
     }
@@ -1967,18 +2248,24 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
   in.seekg(0, std::ios::beg);
 
   std::lock_guard<std::mutex> sftp_lock(impl_->sftp_op_mutex);
+  std::string resolved_remote;
+  std::string temp_remote;
   LIBSSH2_SFTP_HANDLE* rh = nullptr;
   {
     std::lock_guard<std::mutex> lock(impl_->session_mutex);
     LIBSSH2_SFTP* sftp = impl_->EnsureSftpLocked(error_out);
     if (!sftp) return false;
     libssh2_session_set_blocking(impl_->session, 1);
+    resolved_remote = ResolveSftpPathLocked(sftp, remote_path);
+    temp_remote = resolved_remote + ".crossdesk.part." + std::to_string(SteadyNowMs());
+    // Upload to a temporary .part sibling first so cancellation or mid-transfer errors
+    // NEVER destroy a pre-existing file at resolved_remote!
     rh = libssh2_sftp_open(
-        sftp, remote_path.c_str(),
+        sftp, temp_remote.c_str(),
         LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_TRUNC,
         LIBSSH2_SFTP_S_IRUSR | LIBSSH2_SFTP_S_IWUSR | LIBSSH2_SFTP_S_IRGRP | LIBSSH2_SFTP_S_IROTH);
     if (!rh) {
-      error_out = FormatSftpError(sftp, "无法在远端创建文件 " + remote_path);
+      error_out = FormatSftpError(sftp, "无法在远端创建临时文件 " + temp_remote);
       libssh2_session_set_blocking(impl_->session, 0);
       return false;
     }
@@ -2036,13 +2323,35 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
     if (!ok) break;
     if (progress) progress(SftpTransferProgress{transferred, total});
   }
+  if (ok && in.bad()) {
+    error_out = "读取本地文件失败：" + local_path;
+    ok = false;
+  }
   {
     std::lock_guard<std::mutex> lock(impl_->session_mutex);
     if (impl_->session && rh) {
       libssh2_session_set_blocking(impl_->session, 1);
       libssh2_sftp_close(rh);
-      if (!ok && impl_->sftp) {
-        libssh2_sftp_unlink(impl_->sftp, remote_path.c_str());
+      if (ok && impl_->sftp) {
+        int rrc = libssh2_sftp_rename_ex(
+            impl_->sftp,
+            temp_remote.c_str(), static_cast<unsigned int>(temp_remote.size()),
+            resolved_remote.c_str(), static_cast<unsigned int>(resolved_remote.size()),
+            LIBSSH2_SFTP_RENAME_OVERWRITE | LIBSSH2_SFTP_RENAME_ATOMIC |
+                LIBSSH2_SFTP_RENAME_NATIVE);
+        if (rrc != 0) {
+          // SFTPv3 servers (e.g., Windows OpenSSH / older sshd) reject overwrite rename when
+          // target exists; unlink target ONLY after the full .part upload succeeded.
+          libssh2_sftp_unlink(impl_->sftp, resolved_remote.c_str());
+          rrc = libssh2_sftp_rename(impl_->sftp, temp_remote.c_str(), resolved_remote.c_str());
+        }
+        if (rrc != 0) {
+          error_out = FormatSftpError(impl_->sftp, "保存远端上传文件失败");
+          libssh2_sftp_unlink(impl_->sftp, temp_remote.c_str());
+          ok = false;
+        }
+      } else if (!ok && impl_->sftp) {
+        libssh2_sftp_unlink(impl_->sftp, temp_remote.c_str());
       }
       libssh2_session_set_blocking(impl_->session, 0);
     }
@@ -2056,7 +2365,8 @@ bool SshTransport::SftpMkdir(const std::string& remote_path, std::string& error_
   LIBSSH2_SFTP* sftp = impl_->EnsureSftpLocked(error_out);
   if (!sftp) return false;
   libssh2_session_set_blocking(impl_->session, 1);
-  int rc = libssh2_sftp_mkdir(sftp, remote_path.c_str(), 0755);
+  const std::string resolved = ResolveSftpPathLocked(sftp, remote_path);
+  int rc = libssh2_sftp_mkdir(sftp, resolved.c_str(), 0755);
   if (rc != 0) error_out = FormatSftpError(sftp, "创建远端目录失败");
   libssh2_session_set_blocking(impl_->session, 0);
   return rc == 0;
@@ -2069,7 +2379,9 @@ bool SshTransport::SftpRename(const std::string& old_path, const std::string& ne
   LIBSSH2_SFTP* sftp = impl_->EnsureSftpLocked(error_out);
   if (!sftp) return false;
   libssh2_session_set_blocking(impl_->session, 1);
-  int rc = libssh2_sftp_rename(sftp, old_path.c_str(), new_path.c_str());
+  const std::string resolved_old = ResolveSftpPathLocked(sftp, old_path);
+  const std::string resolved_new = ResolveSftpPathLocked(sftp, new_path);
+  int rc = libssh2_sftp_rename(sftp, resolved_old.c_str(), resolved_new.c_str());
   if (rc != 0) error_out = FormatSftpError(sftp, "重命名远端路径失败");
   libssh2_session_set_blocking(impl_->session, 0);
   return rc == 0;
@@ -2082,8 +2394,9 @@ bool SshTransport::SftpRemove(const std::string& remote_path, bool is_dir,
   LIBSSH2_SFTP* sftp = impl_->EnsureSftpLocked(error_out);
   if (!sftp) return false;
   libssh2_session_set_blocking(impl_->session, 1);
-  int rc = is_dir ? libssh2_sftp_rmdir(sftp, remote_path.c_str())
-                  : libssh2_sftp_unlink(sftp, remote_path.c_str());
+  const std::string resolved = ResolveSftpPathLocked(sftp, remote_path);
+  int rc = is_dir ? libssh2_sftp_rmdir(sftp, resolved.c_str())
+                  : libssh2_sftp_unlink(sftp, resolved.c_str());
   if (rc != 0) {
     error_out = FormatSftpError(sftp, is_dir ? "删除远端目录失败" : "删除远端文件失败");
   }

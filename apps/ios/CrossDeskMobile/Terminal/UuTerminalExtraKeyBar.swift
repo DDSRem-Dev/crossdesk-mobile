@@ -9,6 +9,8 @@ struct UuTerminalExtraKeyBar: View {
     let ctrlState: ModifierLatchState
     let altState: ModifierLatchState
     let keyboardVisible: Bool
+    var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
     let onSendSpecial: (TermSpecialKey) -> Void
     let onSendText: (String) -> Void
     let onSendCtrlC: () -> Void
@@ -66,7 +68,7 @@ struct UuTerminalExtraKeyBar: View {
                     }
                     .padding(.horizontal, 8)
                 }
-                .frame(height: 33)
+                .frame(height: 36)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -80,9 +82,9 @@ struct UuTerminalExtraKeyBar: View {
 
                 compactKeyCap("^C", tint: LGColors.coral, flexWeight: true) { onSendCtrlC() }
 
-                // Native UIKit 4-way arrow cluster: zero-stutter tap, hold-to-repeat & 120fps drag scrub
+                // Native UIKit 4-way arrow cluster: 44pt tall (22pt+ up/down halves), zero-stutter tap, hold-to-repeat & 120fps drag scrub
                 ArrowClusterPad(isLight: isLight, onSend: onSendSpecial)
-                    .frame(width: 88, height: 35)
+                    .frame(width: 92, height: 44)
 
                 Button {
                     TerminalHaptics.light()
@@ -91,15 +93,15 @@ struct UuTerminalExtraKeyBar: View {
                     }
                 } label: {
                     Image(systemName: showSymbolRow ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(showSymbolRow ? LGColors.blue : keyText)
-                        .frame(width: 34, height: 35)
+                        .frame(width: 36, height: 44)
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(showSymbolRow ? LGColors.blue.opacity(0.20) : keyFill)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .strokeBorder(showSymbolRow ? LGColors.blue.opacity(0.55) : keyBorder, lineWidth: 0.6)
                         )
                 }
@@ -111,23 +113,24 @@ struct UuTerminalExtraKeyBar: View {
                     onToggleKeyboard()
                 } label: {
                     Image(systemName: keyboardVisible ? "keyboard.chevron.compact.down" : "keyboard")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(keyboardVisible ? keyText : LGColors.blue)
-                        .frame(width: 36, height: 35)
+                        .frame(width: 38, height: 44)
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(keyboardVisible ? keyFill : LGColors.blue.opacity(0.16))
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .strokeBorder(keyboardVisible ? keyBorder : LGColors.blue.opacity(0.45), lineWidth: 0.6)
                         )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(keyboardVisible ? "收起键盘" : "唤起键盘")
             }
-            .padding(.horizontal, 6)
-            .frame(height: 36)
+            .padding(.leading, max(6, leadingInset))
+            .padding(.trailing, max(6, trailingInset))
+            .frame(height: 44)
         }
         .padding(.vertical, 5)
         .background(barBg)
@@ -151,13 +154,13 @@ struct UuTerminalExtraKeyBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .foregroundStyle(tint ?? keyText)
-                .frame(minWidth: 32, maxWidth: flexWeight ? .infinity : 42, minHeight: 35)
+                .frame(minWidth: 32, maxWidth: flexWeight ? .infinity : 42, minHeight: 44)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(tint != nil ? tint!.opacity(isLight ? 0.14 : 0.16) : keyFill)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .strokeBorder(tint != nil ? tint!.opacity(0.38) : keyBorder, lineWidth: 0.6)
                 )
         }
@@ -229,9 +232,9 @@ struct UuTerminalExtraKeyBar: View {
                         .padding(4)
                 }
             }
-            .frame(minWidth: 36, maxWidth: .infinity, minHeight: 35, maxHeight: 35)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(bg))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(border, lineWidth: state == .off ? 0.6 : 1.0))
+            .frame(minWidth: 36, maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(bg))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(border, lineWidth: state == .off ? 0.6 : 1.0))
         }
         .buttonStyle(.plain)
     }
@@ -276,7 +279,7 @@ private struct ArrowClusterPad: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ArrowClusterUIView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 88, height: proposal.height ?? 35)
+        CGSize(width: proposal.width ?? 92, height: proposal.height ?? 44)
     }
 }
 
@@ -367,7 +370,7 @@ private final class ArrowClusterUIView: UIView {
     private func updateHighlightFrame() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let key = activeKey, !isScrubbing {
+        if let key = activeKey {
             let rect: CGRect
             switch key {
             case .left: rect = leftIcon.frame
@@ -377,7 +380,7 @@ private final class ArrowClusterUIView: UIView {
             default: rect = .zero
             }
             highlightLayer.frame = rect.insetBy(dx: 1.5, dy: 1.5)
-            highlightLayer.opacity = 1
+            highlightLayer.opacity = isScrubbing ? 0.85 : 1.0
         } else {
             highlightLayer.opacity = 0
         }
@@ -392,10 +395,10 @@ private final class ArrowClusterUIView: UIView {
             ? UIColor.black.withAlphaComponent(0.11).cgColor
             : UIColor.white.withAlphaComponent(0.13).cgColor
 
-        leftIcon.tintColor = (activeKey == .left && !isScrubbing) ? accentBlue : normalTint
-        upIcon.tintColor = (activeKey == .up && !isScrubbing) ? accentBlue : normalTint
-        downIcon.tintColor = (activeKey == .down && !isScrubbing) ? accentBlue : normalTint
-        rightIcon.tintColor = (activeKey == .right && !isScrubbing) ? accentBlue : normalTint
+        leftIcon.tintColor = (activeKey == .left) ? accentBlue : normalTint
+        upIcon.tintColor = (activeKey == .up) ? accentBlue : normalTint
+        downIcon.tintColor = (activeKey == .down) ? accentBlue : normalTint
+        rightIcon.tintColor = (activeKey == .right) ? accentBlue : normalTint
 
         layer.borderColor = isScrubbing ? accentBlue.withAlphaComponent(0.75).cgColor : normalBorder
         layer.borderWidth = isScrubbing ? 1.0 : 0.6
@@ -470,6 +473,8 @@ private final class ArrowClusterUIView: UIView {
                 let step = dx > 0 ? stepX : -stepX
                 scrubCarryX += step
                 dx -= step
+                activeKey = dir
+                updateVisualState()
                 TerminalHaptics.selectionTick()
                 onSend?(dir)
             }
@@ -478,6 +483,8 @@ private final class ArrowClusterUIView: UIView {
                 let step = dy > 0 ? stepY : -stepY
                 scrubCarryY += step
                 dy -= step
+                activeKey = dir
+                updateVisualState()
                 TerminalHaptics.selectionTick()
                 onSend?(dir)
             }

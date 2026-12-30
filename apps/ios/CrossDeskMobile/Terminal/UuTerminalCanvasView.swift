@@ -98,10 +98,43 @@ private struct GridCoord: Equatable {
     var col: Int
 }
 
-final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
+private final class WeakDisplayLinkProxy: NSObject {
+    weak var target: UuTerminalUIView?
+    init(target: UuTerminalUIView) { self.target = target }
+    @objc func step(_ link: CADisplayLink) {
+        if let target {
+            target.stepMomentumScroll(link)
+        } else {
+            link.invalidate()
+        }
+    }
+}
+
+private final class TerminalImeProxyTextView: UITextView {
+    weak var terminalView: UuTerminalUIView?
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        // While CJK / Kana / Hangul IME composition is active, let UIKit handle candidate selection keys.
+        if markedTextRange != nil {
+            super.pressesBegan(presses, with: event)
+            return
+        }
+        if let terminalView, terminalView.handleHardwarePresses(presses) {
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+}
+
+final class UuTerminalUIView: UIView, UITextViewDelegate {
     weak var controller: UuTerminalController?
     var onFirstResponderChanged: ((Bool) -> Void)?
     var snapshot: UuTermGridSnapshot?
+
+    private static let imeSentinel = "    "
+    private let imeTextView = TerminalImeProxyTextView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    private var isResettingImeSentinel = false
+    private var imeComposingText = ""
 
     private var isLightTheme = false
     private var defaultBgColor = UIColor(red: 0.027, green: 0.051, blue: 0.086, alpha: 1.0) // #070D16
@@ -152,28 +185,47 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
     private var actionBarView: UIView?
     private let selectionHaptic = UISelectionFeedbackGenerator()
 
-    // MARK: - UITextInputTraits
-    var autocorrectionType: UITextAutocorrectionType = .no
-    var autocapitalizationType: UITextAutocapitalizationType = .none
-    var spellCheckingType: UITextSpellCheckingType = .no
-    var smartQuotesType: UITextSmartQuotesType = .no
-    var smartDashesType: UITextSmartDashesType = .no
-    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
-    var keyboardType: UIKeyboardType = .asciiCapable
-    var keyboardAppearance: UIKeyboardAppearance = .dark
-    var returnKeyType: UIReturnKeyType = .default
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = defaultBgColor
         isOpaque = true
         contentMode = .redraw
+        setupImeProxy()
         rebuildAsciiGlyphTables()
         setupGestures()
     }
 
+    private func setupImeProxy() {
+        imeTextView.terminalView = self
+        imeTextView.delegate = self
+        imeTextView.autocorrectionType = .no
+        imeTextView.autocapitalizationType = .none
+        imeTextView.spellCheckingType = .no
+        imeTextView.smartQuotesType = .no
+        imeTextView.smartDashesType = .no
+        imeTextView.smartInsertDeleteType = .no
+        imeTextView.keyboardType = .default
+        imeTextView.keyboardAppearance = .dark
+        imeTextView.returnKeyType = .default
+        imeTextView.backgroundColor = .clear
+        imeTextView.textColor = .clear
+        imeTextView.tintColor = .clear
+        imeTextView.alpha = 0.01
+        imeTextView.isScrollEnabled = false
+        imeTextView.text = Self.imeSentinel
+        imeTextView.selectedRange = NSRange(location: Self.imeSentinel.utf16.count, length: 0)
+        addSubview(imeTextView)
+    }
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            stopMomentumScroll()
+        }
     }
 
     deinit {
@@ -208,20 +260,20 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
             cursorColor = UIColor(red: 0.145, green: 0.388, blue: 0.922, alpha: 0.88)    // #2563EB
             cursorFgColor = .white
             selectionFillColor = UIColor(red: 0.208, green: 0.392, blue: 0.890, alpha: 0.24)
-            keyboardAppearance = .light
+            imeTextView.keyboardAppearance = .light
         } else {
             defaultBgColor = UIColor(red: 0.027, green: 0.051, blue: 0.086, alpha: 1.0) // #070D16
             defaultFgColor = UIColor(red: 0.902, green: 0.929, blue: 0.969, alpha: 1.0) // #E6EDF7
             cursorColor = UIColor(red: 0.220, green: 0.741, blue: 0.973, alpha: 0.90)    // #38BDF8
             cursorFgColor = UIColor(red: 0.027, green: 0.051, blue: 0.086, alpha: 1.0)
             selectionFillColor = UIColor(red: 0.220, green: 0.560, blue: 0.973, alpha: 0.36)
-            keyboardAppearance = .dark
+            imeTextView.keyboardAppearance = .dark
         }
         backgroundColor = defaultBgColor
         unicodeLineCache.removeAll(keepingCapacity: true)
         lastDrawnRevision = .max
-        if isFirstResponder {
-            reloadInputViews()
+        if imeTextView.isFirstResponder {
+            imeTextView.reloadInputViews()
         }
         setNeedsDisplay()
     }
@@ -319,14 +371,14 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
     }
 
-    // MARK: - First Responder & Focus Reporting (DECSET 1004)
+    // MARK: - First Responder & Focus Reporting (DECSET 1004) via UITextView CJK IME Proxy
 
     override var canBecomeFirstResponder: Bool { true }
-    var hasText: Bool { true }
+    override var isFirstResponder: Bool { imeTextView.isFirstResponder }
 
     @discardableResult
     override func becomeFirstResponder() -> Bool {
-        let ok = super.becomeFirstResponder()
+        let ok = imeTextView.becomeFirstResponder()
         if ok {
             setNeedsDisplay()
             onFirstResponderChanged?(true)
@@ -337,13 +389,112 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
 
     @discardableResult
     override func resignFirstResponder() -> Bool {
-        let ok = super.resignFirstResponder()
+        let ok = imeTextView.resignFirstResponder()
         if ok {
+            if !imeComposingText.isEmpty {
+                imeComposingText = ""
+            }
             setNeedsDisplay()
             onFirstResponderChanged?(false)
             Task { @MainActor [weak self] in self?.controller?.sendFocus(false) }
         }
         return ok
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        resetImeSentinel()
+        setNeedsDisplay()
+        onFirstResponderChanged?(true)
+        Task { @MainActor [weak self] in self?.controller?.sendFocus(true) }
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        if !imeComposingText.isEmpty {
+            imeComposingText = ""
+        }
+        setNeedsDisplay()
+        onFirstResponderChanged?(false)
+        Task { @MainActor [weak self] in self?.controller?.sendFocus(false) }
+    }
+
+    private func resetImeSentinel() {
+        isResettingImeSentinel = true
+        imeTextView.text = Self.imeSentinel
+        imeTextView.selectedRange = NSRange(location: Self.imeSentinel.utf16.count, length: 0)
+        isResettingImeSentinel = false
+    }
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard !isResettingImeSentinel else { return true }
+        if textView.markedTextRange == nil && text == "\n" {
+            clearSelection()
+            Task { @MainActor [weak self] in
+                self?.controller?.sendSpecialKey(.enter)
+            }
+            return false
+        }
+        return true
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        guard !isResettingImeSentinel else { return }
+        if let marked = textView.markedTextRange {
+            let composing = textView.text(in: marked) ?? ""
+            if imeComposingText != composing {
+                imeComposingText = composing
+                setNeedsDisplay()
+            }
+            return
+        }
+
+        if !imeComposingText.isEmpty {
+            imeComposingText = ""
+            setNeedsDisplay()
+        }
+
+        let current = textView.text ?? ""
+        let sentinel = Self.imeSentinel
+        if current == sentinel { return }
+
+        clearSelection()
+        if current.hasPrefix(sentinel) {
+            let inserted = String(current.dropFirst(sentinel.count))
+            if !inserted.isEmpty {
+                Task { @MainActor [weak self] in
+                    guard let controller = self?.controller else { return }
+                    let normalized = inserted.replacingOccurrences(of: "\r\n", with: "\n")
+                    let pieces = normalized.split(separator: "\n", omittingEmptySubsequences: false)
+                    for (idx, piece) in pieces.enumerated() {
+                        if !piece.isEmpty {
+                            controller.sendText(String(piece))
+                        }
+                        if idx < pieces.count - 1 {
+                            controller.sendSpecialKey(.enter)
+                        }
+                    }
+                }
+            }
+        } else {
+            // Compute grapheme prefix diff against sentinel so backspace & multi-char replacement work reliably.
+            let oldChars = Array(sentinel)
+            let newChars = Array(current)
+            var common = 0
+            while common < oldChars.count && common < newChars.count && oldChars[common] == newChars[common] {
+                common += 1
+            }
+            let deletes = oldChars.count - common
+            let inserted = String(newChars[common...])
+            Task { @MainActor [weak self] in
+                guard let controller = self?.controller else { return }
+                for _ in 0..<deletes {
+                    controller.sendSpecialKey(.backspace)
+                }
+                if !inserted.isEmpty {
+                    controller.sendText(inserted)
+                }
+            }
+        }
+        resetImeSentinel()
     }
 
     // MARK: - Selection Helpers & Unwrapped URL Detection
@@ -408,11 +559,12 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
     }
 
     /// Detects a possibly line-wrapped `http://` or `https://` URL around `tappedRow`.
+    /// Maps UTF-16 code-unit offsets (used by NSRegularExpression) accurately even when CJK or Emoji precede the URL.
     private func detectUnwrappedURL(around coord: GridCoord, snap: UuTermGridSnapshot) -> (URL, GridCoord, GridCoord)? {
         let startR = max(0, coord.row - 2)
         let endR = min(snap.rows - 1, coord.row + 2)
         var joined = ""
-        var indexToCoord: [GridCoord] = []
+        var utf16ToCoord: [GridCoord] = []
         for r in startR...endR {
             snap.cellsData.withUnsafeBytes { raw in
                 let cells = raw.bindMemory(to: PackedCellLayout.self)
@@ -430,13 +582,16 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
                         let ch: Character = (cell.codepoint != 0).then {
                             UnicodeScalar(cell.codepoint).map(Character.init) ?? " "
                         } ?? " "
-                        joined.append(ch)
-                        indexToCoord.append(GridCoord(row: r, col: c))
+                        let s = String(ch)
+                        joined.append(s)
+                        for _ in s.utf16 {
+                            utf16ToCoord.append(GridCoord(row: r, col: c))
+                        }
                     }
                 }
                 if limit < snap.cols - 2 {
                     joined.append(" ")
-                    indexToCoord.append(GridCoord(row: r, col: max(0, limit)))
+                    utf16ToCoord.append(GridCoord(row: r, col: max(0, limit)))
                 }
             }
         }
@@ -446,9 +601,9 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
         for m in matches {
             let startIdx = m.range.location
             let endIdx = m.range.location + m.range.length - 1
-            guard startIdx >= 0, endIdx < indexToCoord.count else { continue }
-            let sc = indexToCoord[startIdx]
-            let ec = indexToCoord[endIdx]
+            guard startIdx >= 0, endIdx < utf16ToCoord.count else { continue }
+            let sc = utf16ToCoord[startIdx]
+            let ec = utf16ToCoord[endIdx]
             let containsTap = (coord.row > sc.row || (coord.row == sc.row && coord.col >= sc.col)) &&
                               (coord.row < ec.row || (coord.row == ec.row && coord.col <= ec.col))
             if containsTap {
@@ -604,6 +759,15 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
             clearSelection()
             return
         }
+        if let snap = snapshot, snap.mouseMode > 0, let coord = gridCoord(at: pt) {
+            if !isFirstResponder {
+                becomeFirstResponder()
+            }
+            Task { @MainActor [weak self] in
+                self?.controller?.sendMouseClick(row: Int32(coord.row), col: Int32(coord.col), button: 1)
+            }
+            return
+        }
         if !isFirstResponder {
             becomeFirstResponder()
         }
@@ -678,7 +842,8 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
             if !usesRemoteWheel && snap.scrollbackLines > 0 && abs(vy) > 140 {
                 scrollVelocityY = vy
                 scrollCarryY = 0
-                displayLink = CADisplayLink(target: self, selector: #selector(stepMomentumScroll(_:)))
+                let proxy = WeakDisplayLinkProxy(target: self)
+                displayLink = CADisplayLink(target: proxy, selector: #selector(WeakDisplayLinkProxy.step(_:)))
                 displayLink?.add(to: .main, forMode: .common)
             }
         }
@@ -711,7 +876,7 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
         }
     }
 
-    @objc private func stepMomentumScroll(_ link: CADisplayLink) {
+    @objc fileprivate func stepMomentumScroll(_ link: CADisplayLink) {
         guard let controller, let tabId = controller.activeTabId, let snap = snapshot,
               !snap.altScreen, snap.scrollbackLines > 0 else {
             stopMomentumScroll()
@@ -781,30 +946,16 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
         showSelectionActionBar()
     }
 
-    // MARK: - UIKeyInput
-
-    func insertText(_ text: String) {
-        clearSelection()
-        Task { @MainActor [weak self] in
-            guard let controller = self?.controller else { return }
-            if text == "\n" {
-                controller.sendSpecialKey(.enter)
-            } else {
-                controller.sendText(text)
-            }
-        }
-    }
-
-    func deleteBackward() {
-        clearSelection()
-        Task { @MainActor [weak self] in
-            self?.controller?.sendSpecialKey(.backspace)
-        }
-    }
-
     // MARK: - Hardware Keyboard Passthrough
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if !handleHardwarePresses(presses) {
+            super.pressesBegan(presses, with: event)
+        }
+    }
+
+    @discardableResult
+    fileprivate func handleHardwarePresses(_ presses: Set<UIPress>) -> Bool {
         var handled = false
         for press in presses {
             guard let key = press.key else { continue }
@@ -821,7 +972,11 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
                     handled = true
                     continue
                 } else if ch == "c" {
-                    Task { @MainActor [weak self] in self?.controller?.copyEntireViewport() }
+                    if selStart != nil && selEnd != nil {
+                        actionCopySelection()
+                    } else {
+                        Task { @MainActor [weak self] in self?.controller?.copyEntireViewport() }
+                    }
                     handled = true
                     continue
                 } else if ch == "k" {
@@ -853,9 +1008,7 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
                 }
             }
         }
-        if !handled {
-            super.pressesBegan(presses, with: event)
-        }
+        return handled
     }
 
     private func mapSpecialKey(_ code: UIKeyboardHIDUsage, mods: UInt32) -> TermSpecialKey? {
@@ -1182,6 +1335,31 @@ final class UuTerminalUIView: UIView, UIKeyInput, UITextInputTraits {
                 ctx.setLineWidth(1.25)
                 ctx.stroke(blockRect.insetBy(dx: 0.6, dy: 0.6))
             }
+        }
+
+        // Draw inline CJK/IME preedit composing preview at the active cursor position
+        if showLiveCursor && !imeComposingText.isEmpty {
+            let cx = ox + CGFloat(snap.cursorCol) * cw
+            let cy = oy + CGFloat(snap.cursorRow) * ch
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: regularFont,
+                .foregroundColor: isLightTheme ? UIColor(red: 0.06, green: 0.17, blue: 0.36, alpha: 1.0) : UIColor.white
+            ]
+            let attrStr = NSAttributedString(string: imeComposingText, attributes: attrs)
+            let size = attrStr.size()
+            let boxW = min(max(cw, ceil(size.width) + 6), max(cw, bounds.width - cx - contentInset.right))
+            let boxRect = CGRect(x: cx, y: cy, width: boxW, height: ch)
+            let bgCol = isLightTheme
+                ? UIColor(red: 0.90, green: 0.94, blue: 1.0, alpha: 0.96)
+                : UIColor(red: 0.12, green: 0.18, blue: 0.28, alpha: 0.96)
+            ctx.setFillColor(bgCol.cgColor)
+            ctx.fill(boxRect)
+            ctx.saveGState()
+            ctx.clip(to: boxRect)
+            attrStr.draw(in: CGRect(x: cx + 3, y: cy + max(0, (ch - size.height) * 0.5), width: boxW - 4, height: ch))
+            ctx.restoreGState()
+            ctx.setFillColor(cursorColor.cgColor)
+            ctx.fill(CGRect(x: cx, y: cy + ch - 2.0, width: boxW, height: 2.0))
         }
 
         // Draw selection drag handles

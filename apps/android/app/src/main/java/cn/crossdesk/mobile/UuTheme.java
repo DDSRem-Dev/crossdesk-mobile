@@ -152,7 +152,7 @@ final class UuTheme {
         return tv;
     }
 
-    /** Compact Liquid Glass CTA: Primary white-tinted glass (#0F0F0F ink) or Secondary clear glass. */
+    /** Compact Liquid Glass CTA: adaptive to current Light/Dark theme. */
     static TextView pillButton(Context ctx, String text, boolean primary, Runnable onClick) {
         TextView btn = primary
                 ? LiquidGlass.primaryButton(ctx, text, true, onClick)
@@ -162,7 +162,44 @@ final class UuTheme {
         return btn;
     }
 
+    /** Always-dark translucent pill button for in-session dark drawers/HUDs even when system theme is Light. */
+    static TextView darkPillButton(Context ctx, String text, boolean primary, Runnable onClick) {
+        TextView btn = new TextView(ctx);
+        btn.setText(text);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btn.setTypeface(LiquidGlass.displayBold(ctx));
+        btn.setGravity(Gravity.CENTER);
+        btn.setSingleLine(true);
+        btn.setIncludeFontPadding(false);
+        btn.setMinHeight(dp(ctx, 32));
+        btn.setPadding(dp(ctx, 14), dp(ctx, 6), dp(ctx, 14), dp(ctx, 6));
+        if (primary) {
+            btn.setTextColor(0xFF041524);
+            btn.setBackground(roundRect(0xFF38BDF8, dpF(ctx, 999), Math.max(1, dp(ctx, 0.7f)), 0x66E0F2FE));
+        } else {
+            btn.setTextColor(TEXT_PRIMARY_DARK);
+            btn.setBackground(roundRect(0x28BAE6FD, dpF(ctx, 999), Math.max(1, dp(ctx, 0.7f)), 0x3DFFFFFF));
+        }
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        LiquidGlass.attachPressFeedback(btn, false);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            if (onClick != null) onClick.run();
+        });
+        return btn;
+    }
+
     static View divider(Context ctx, boolean dark) {
-        return LiquidGlass.hairlineDivider(ctx, 10);
+        if (!dark) return LiquidGlass.hairlineDivider(ctx, 10);
+        View v = new View(ctx);
+        v.setBackgroundColor(DIVIDER_DARK);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.5f)));
+        int m = dp(ctx, 10);
+        lp.leftMargin = m;
+        lp.rightMargin = m;
+        v.setLayoutParams(lp);
+        return v;
     }
 }

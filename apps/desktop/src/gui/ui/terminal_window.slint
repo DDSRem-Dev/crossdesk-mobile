@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { UiTheme } from "ui_theme.slint";
 import { FlatSurface, UiSurface, SurfaceSeparator } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
@@ -6,6 +6,77 @@ import { WorkbenchStyle, WorkbenchButton, WorkbenchCard } from "workbench_contro
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { SettingsButton, SettingsDialog, SettingsSelect } from "settings_controls.slint";
 import { FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
+
+export global TerminalStrings {
+    in-out property <string> app-title: "CrossDesk Terminal";
+    in-out property <string> hero-title: "CrossDesk 远程终端";
+    in-out property <string> hero-subtitle: "粘贴地址回车直连 SSH，支持 SSH Agent / ~/.ssh/config / 2FA 与免 SSH P2P 持久化终端";
+    in-out property <string> quick-placeholder: "输入 user@host:port 或 ssh -p 22 user@host，回车连接…";
+    in-out property <string> connect-btn: "连接";
+    in-out property <string> btn-hosts: "主机";
+    in-out property <string> btn-sftp: "SFTP";
+    in-out property <string> btn-forwards: "-L 转发";
+    in-out property <string> btn-p2p: "P2P 会话";
+    in-out property <string> btn-snippets: "片段";
+    in-out property <string> saved-hosts-title: "已保存 SSH 主机";
+    in-out property <string> ssh-hosts-drawer: "SSH 主机列表";
+    in-out property <string> import-ssh-config: "导入 ssh/config";
+    in-out property <string> import-short: "导入";
+    in-out property <string> search-hosts-ph: "搜索主机名称或地址…";
+    in-out property <string> sftp-upload: "上传";
+    in-out property <string> sftp-path-ph: "输入远端路径回车跳转…";
+    in-out property <string> sftp-mkdir-ph: "新建文件夹名";
+    in-out property <string> sftp-mkdir-btn: "+ 目录";
+    in-out property <string> sftp-search-ph: "筛选当前目录文件…";
+    in-out property <string> forwards-title: "本地端口转发 (-L)";
+    in-out property <string> forwards-start: "启动转发";
+    in-out property <string> forwards-stop: "停止";
+    in-out property <string> snippets-title: "快捷命令片段";
+    in-out property <string> snippets-search-ph: "搜索片段标题或命令…";
+    in-out property <string> p2p-title: "远端持久化 P2P 会话";
+    in-out property <string> p2p-empty: "远端暂无持久化 P2P 会话。";
+    in-out property <string> ctx-copy-sel: "复制选中文本";
+    in-out property <string> ctx-copy-screen: "复制屏幕文本";
+    in-out property <string> ctx-paste: "粘贴剪贴板";
+    in-out property <string> ctx-sigint: "发送中断信号";
+    in-out property <string> ctx-clear: "清空终端屏幕";
+    in-out property <string> tab-copy-title: "复制标签标题";
+    in-out property <string> tab-reconnect: "重新连接";
+    in-out property <string> tab-close-keep: "关闭标签（保留后台）";
+    in-out property <string> tab-close: "关闭标签";
+    in-out property <string> tab-close-others: "关闭其他标签";
+    in-out property <string> tab-terminate-remote: "终止远端会话";
+    in-out property <string> tab-confirm-terminate: "再次点击确认终止";
+    in-out property <string> reconnect-p2p: "新建 P2P 会话";
+    in-out property <string> reconnect-ssh: "重新连接";
+    in-out property <string> view-output: "查看输出";
+    in-out property <string> scrollback-prefix: "历史回滚 +";
+    in-out property <string> scrollback-suffix: " 行 · 点击回到底部";
+    in-out property <string> editor-new-title: "新建 SSH 主机";
+    in-out property <string> editor-edit-title: "编辑 SSH 主机";
+    in-out property <string> editor-close: "关闭";
+    in-out property <string> editor-delete: "删除";
+    in-out property <string> editor-confirm-delete: "确认删除?";
+    in-out property <string> editor-test: "测试连接";
+    in-out property <string> editor-testing: "测试中…";
+    in-out property <string> editor-save: "保存";
+    in-out property <string> editor-save-connect: "保存并连接";
+    in-out property <string> tofu-title-changed: "主机公钥指纹已变更";
+    in-out property <string> tofu-title-new: "核对 SSH 主机指纹";
+    in-out property <string> tofu-copy-fp: "复制指纹";
+    in-out property <string> tofu-cancel: "取消连接";
+    in-out property <string> tofu-accept-changed: "信任并覆盖指纹";
+    in-out property <string> tofu-accept-new: "信任并连接";
+    in-out property <string> auth-default-title: "交互式身份验证 (2FA)";
+    in-out property <string> auth-cancel: "取消";
+    in-out property <string> auth-submit: "提交验证";
+    in-out property <string> shell-auto: "自动优选 (Win 优先 pwsh / POSIX 默认)";
+    in-out property <string> shell-system: "跟随服务端默认";
+    in-out property <string> shell-custom: "自定义命令…";
+    in-out property <string> cancel: "取消";
+    in-out property <string> confirm: "确认";
+    in-out property <string> terminate: "终止";
+}
 
 export struct TermTabItem {
     tab-id: int,
@@ -16,22 +87,6 @@ export struct TermTabItem {
     is-p2p: bool,
     state: int, // 0=connecting, 1=connected, 2=tofu, 3=disconnected/error, 4=exited, 5=auth-challenge
     active: bool,
-}
-
-export struct TermRun {
-    text: string,
-    fg: color,
-    bg: color,
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strike: bool,
-    is-cursor: bool,
-    cursor-shape: int, // 0=block, 1=underline, 2=bar
-}
-
-export struct TermRow {
-    runs: [TermRun],
 }
 
 export struct TermHostItem {
@@ -209,14 +264,30 @@ export component TerminalWindow inherits Window {
     in property <string> active-grid-size: "";
     in property <string> active-cwd: "";
     in property <int> scroll-offset: 0;
+    in property <int> scrollback-lines: 0;
+    in property <int> active-rows: 24;
+    in property <int> active-mouse-mode: 0;
     in property <int> font-size-px: 14;
     in property <bool> has-selection: false;
-    in property <[TermRow]> rows;
+    in property <bool> hover-url-active: false;
+    in property <image> terminal-frame;
+    in property <length> ime-cursor-x: 12px;
+    in property <length> ime-cursor-y: 12px;
+    in property <length> ime-cursor-h: 19px;
     in property <string> toast-message: "";
     in property <bool> toast-visible: false;
 
     // Both outer chrome and terminal viewport follow the app's global Light/Dark/System theme.
     out property <bool> canvas-light: !UiTheme.dark;
+    out property <bool> stage-focused: term-focus.has-focus || ime-input.has-focus;
+    out property <bool> cursor-blink-dim: root.cursor-dim;
+
+    public function focus-terminal() {
+        ime-input.focus();
+    }
+    public function focus-auth-input() {
+        auth-input-1.focus();
+    }
 
     // Collapsible right tool drawer: "" | "hosts" | "sftp" | "forwards" | "snippets" | "p2p"
     in-out property <string> active-drawer: "";
@@ -281,6 +352,9 @@ export component TerminalWindow inherits Window {
     in property <string> auth-prompt-2-label: "";
     in property <bool> auth-prompt-2-echo: false;
     in-out property <string> auth-answer-2: "";
+    in property <string> auth-prompt-3-label: "";
+    in property <bool> auth-prompt-3-echo: false;
+    in-out property <string> auth-answer-3: "";
 
     // SFTP state
     in-out property <string> sftp-path: "~";
@@ -321,12 +395,15 @@ export component TerminalWindow inherits Window {
     callback terminate-detached-p2p-sessions();
     callback refresh-p2p-sessions();
     callback key-input(string, bool, bool, bool, bool);
+    callback ime-commit(string);
+    callback cursor-blink-changed();
     callback terminal-focus-changed(bool);
     callback viewport-resized(int, int);
-    callback canvas-pointer-down(float, float, int, bool);
-    callback canvas-pointer-move(float, float, bool);
-    callback canvas-pointer-up(float, float, int, bool);
+    callback canvas-pointer-down(float, float, int, bool, bool);
+    callback canvas-pointer-move(float, float, bool, bool);
+    callback canvas-pointer-up(float, float, int, bool, bool);
     callback scroll-wheel-px(float);
+    callback scroll-to-offset(int);
     callback scroll-to-bottom();
     callback paste-clipboard();
     callback copy-viewport();
@@ -355,7 +432,7 @@ export component TerminalWindow inherits Window {
 
     callback tofu-accept();
     callback tofu-reject();
-    callback submit-auth-challenge(string, string);
+    callback submit-auth-challenge(string, string, string);
     callback cancel-auth-challenge();
 
     callback sftp-navigate(string);
@@ -401,6 +478,9 @@ export component TerminalWindow inherits Window {
     private property <string> confirm-sftp-delete-path: "";
     private property <string> confirm-snippet-delete-id: "";
     private property <int> confirm-p2p-delete-num: -1;
+    private property <bool> confirm-p2p-bulk-clean: false;
+    private property <bool> confirm-tab-terminate: false;
+    private property <bool> compact-topbar: root.width < 880px;
 
     changed canvas-light => {
         root.canvas-theme-changed();
@@ -410,6 +490,7 @@ export component TerminalWindow inherits Window {
         root.confirm-sftp-delete-path = "";
         root.confirm-snippet-delete-id = "";
         root.confirm-p2p-delete-num = -1;
+        root.confirm-p2p-bulk-clean = false;
     }
 
     changed editor-open => {
@@ -418,11 +499,34 @@ export component TerminalWindow inherits Window {
         root.show-edit-passphrase = false;
     }
 
+    changed tab-ctx-open => {
+        if !root.tab-ctx-open { root.confirm-tab-terminate = false; }
+    }
+
+    // Auto-reset inline delete confirmations after 4 seconds so armed state never lingers
+    Timer {
+        interval: 4000ms;
+        running: root.confirm-delete-host || root.confirm-sftp-delete-path != ""
+            || root.confirm-snippet-delete-id != "" || root.confirm-p2p-delete-num >= 0
+            || root.confirm-p2p-bulk-clean || root.confirm-tab-terminate;
+        triggered => {
+            root.confirm-delete-host = false;
+            root.confirm-sftp-delete-path = "";
+            root.confirm-snippet-delete-id = "";
+            root.confirm-p2p-delete-num = -1;
+            root.confirm-p2p-bulk-clean = false;
+            root.confirm-tab-terminate = false;
+        }
+    }
+
     // Subtle single-cursor breathing timer (active ONLY when terminal canvas has focus)
     Timer {
         interval: 560ms;
-        running: term-focus.has-focus && root.active-tab-id > 0 && root.active-state == 1 && root.scroll-offset == 0 && !root.modal-active;
-        triggered => { root.cursor-dim = !root.cursor-dim; }
+        running: root.stage-focused && root.active-tab-id > 0 && root.active-state == 1 && root.scroll-offset == 0 && !root.modal-active;
+        triggered => {
+            root.cursor-dim = !root.cursor-dim;
+            root.cursor-blink-changed();
+        }
     }
 
     // Global window shortcut fallback when focus is on chrome buttons/drawers
@@ -436,6 +540,10 @@ export component TerminalWindow inherits Window {
                     root.tab-ctx-open = false;
                     return accept;
                 }
+                if root.tofu-visible {
+                    root.tofu-reject();
+                    return accept;
+                }
                 if root.auth-challenge-visible {
                     root.cancel-auth-challenge();
                     return accept;
@@ -445,7 +553,7 @@ export component TerminalWindow inherits Window {
                     return accept;
                 }
             }
-            if !root.modal-active && (event.modifiers.meta || (event.modifiers.control && event.modifiers.shift)) {
+            if !root.modal-active && (event.modifiers.control || event.modifiers.meta) {
                 root.key-input(event.text, event.modifiers.control, event.modifiers.alt,
                                event.modifiers.shift, event.modifiers.meta);
                 return accept;
@@ -476,108 +584,123 @@ export component TerminalWindow inherits Window {
                         horizontal-stretch: 1;
                         min-width: 0px;
 
-                        if root.tabs.length > 0: Flickable {
+                        if root.tabs.length > 0: Rectangle {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             height: 30px;
-                            interactive: true;
-                            viewport-width: max(self.width, tabs-row.preferred-width);
-                            viewport-height: 30px;
+                            clip: true;
 
-                            tabs-row := HorizontalLayout {
-                                x: 0px; y: 0px;
+                            tabs-flick := Flickable {
+                                width: parent.width;
                                 height: 30px;
-                                spacing: 5px;
-                                alignment: start;
+                                interactive: true;
+                                viewport-width: max(self.width, tabs-row.preferred-width);
+                                viewport-height: 30px;
 
-                                for tab in root.tabs: FlatSurface {
+                                tabs-row := HorizontalLayout {
+                                    x: 0px; y: 0px;
                                     height: 30px;
-                                    width: clamp(tab-title-lbl.preferred-width + 82px, 118px, 210px);
-                                    border-radius: UiRadius.control;
-                                    background: tab.active ? UiTheme.accent-fill(#e8efff)
-                                        : tab-ta.pressed ? ControlStyle.pressed
-                                        : tab-ta.has-hover ? ControlStyle.hover
-                                        : WorkbenchStyle.surface;
-                                    outline-color: tab.active ? UiSurface.focus
-                                        : tab-ta.has-hover ? ButtonStyle.hover-border : UiSurface.edge;
-                                    animate background, outline-color { duration: 150ms; easing: ease-out; }
+                                    spacing: 5px;
+                                    alignment: start;
 
-                                    tab-ta := TouchArea {
-                                        mouse-cursor: pointer;
-                                        pointer-event(event) => {
-                                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.middle {
-                                                root.tab-ctx-open = false;
-                                                root.close-tab(tab.tab-id, false);
-                                            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                    for tab in root.tabs: FlatSurface {
+                                        height: 30px;
+                                        width: clamp(tab-title-lbl.preferred-width + 82px, 110px, 210px);
+                                        border-radius: UiRadius.control;
+                                        background: tab.active ? UiTheme.accent-fill(#e8efff)
+                                            : tab-ta.pressed ? ControlStyle.pressed
+                                            : tab-ta.has-hover ? ControlStyle.hover
+                                            : WorkbenchStyle.surface;
+                                        outline-color: tab.active ? UiSurface.focus
+                                            : tab-ta.has-hover ? ButtonStyle.hover-border : UiSurface.edge;
+                                        animate background, outline-color { duration: 150ms; easing: ease-out; }
+
+                                        tab-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            scroll-event(event) => {
+                                                if tabs-flick.viewport-width > tabs-flick.width {
+                                                    tabs-flick.viewport-x = clamp(
+                                                        tabs-flick.viewport-x + (event.delta-x != 0px ? event.delta-x : event.delta-y),
+                                                        tabs-flick.width - tabs-flick.viewport-width, 0px);
+                                                    return accept;
+                                                }
+                                                return reject;
+                                            }
+                                            pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.middle {
+                                                    root.tab-ctx-open = false;
+                                                    root.close-tab(tab.tab-id, false);
+                                                } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                                    root.ctx-menu-open = false;
+                                                    root.tab-ctx-id = tab.tab-id;
+                                                    root.tab-ctx-is-p2p = tab.is-p2p;
+                                                    root.tab-ctx-x = self.absolute-position.x + self.mouse-x;
+                                                    root.tab-ctx-y = 42px;
+                                                    root.tab-ctx-open = true;
+                                                }
+                                            }
+                                            clicked => {
                                                 root.ctx-menu-open = false;
-                                                root.tab-ctx-id = tab.tab-id;
-                                                root.tab-ctx-is-p2p = tab.is-p2p;
-                                                root.tab-ctx-x = self.absolute-position.x + self.mouse-x;
-                                                root.tab-ctx-y = 42px;
-                                                root.tab-ctx-open = true;
+                                                root.tab-ctx-open = false;
+                                                root.select-tab(tab.tab-id);
+                                                root.focus-terminal();
                                             }
                                         }
-                                        clicked => {
-                                            root.ctx-menu-open = false;
-                                            root.tab-ctx-open = false;
-                                            root.select-tab(tab.tab-id);
-                                            term-focus.focus();
-                                        }
-                                    }
 
-                                    HorizontalLayout {
-                                        padding-left: 9px;
-                                        padding-right: 5px;
-                                        spacing: 6px;
-                                        alignment: start;
+                                        HorizontalLayout {
+                                            padding-left: 9px;
+                                            padding-right: 5px;
+                                            spacing: 6px;
+                                            alignment: start;
 
-                                        Rectangle {
-                                            width: 7px; height: 7px; border-radius: 3.5px;
-                                            y: (parent.height - self.height) / 2;
-                                            background: tab.state == 1 ? WorkbenchStyle.success
-                                                : (tab.state == 0 || tab.state == 2 || tab.state == 5) ? UiTheme.warning-text(#d97706)
-                                                : UiSurface.error;
-                                            animate background { duration: 180ms; easing: ease-out; }
-                                        }
-                                        Rectangle {
-                                            width: badge-lbl.preferred-width + 8px;
-                                            height: 16px;
-                                            y: (parent.height - self.height) / 2;
-                                            border-radius: 4px;
-                                            background: tab.is-p2p ? UiTheme.success-fill(#e4f5ec) : UiTheme.accent-fill(#e2ecff);
-                                            badge-lbl := Text {
-                                                text: tab.is-p2p ? "P2P" : "SSH";
-                                                color: tab.is-p2p ? WorkbenchStyle.success : WorkbenchStyle.accent;
-                                                font-size: 9.5px; font-weight: 700;
-                                                horizontal-alignment: center; vertical-alignment: center;
+                                            Rectangle {
+                                                width: 7px; height: 7px; border-radius: 3.5px;
+                                                y: (parent.height - self.height) / 2;
+                                                background: tab.state == 1 ? WorkbenchStyle.success
+                                                    : (tab.state == 0 || tab.state == 2 || tab.state == 5) ? UiTheme.warning-text(#d97706)
+                                                    : UiSurface.error;
+                                                animate background { duration: 180ms; easing: ease-out; }
                                             }
-                                        }
-                                        tab-title-lbl := Text {
-                                            text: tab.title;
-                                            color: WorkbenchStyle.text;
-                                            font-size: 12px; font-weight: tab.active ? 600 : 400;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            horizontal-stretch: 1;
-                                            min-width: 0px;
-                                        }
-                                        Rectangle {
-                                            width: 18px; height: 18px;
-                                            y: (parent.height - self.height) / 2;
-                                            border-radius: 4px;
-                                            opacity: (tab.active || tab-ta.has-hover || close-ta.has-hover) ? 1.0 : 0.42;
-                                            background: close-ta.pressed ? ControlStyle.pressed
-                                                : close-ta.has-hover ? ControlStyle.hover : transparent;
-                                            animate opacity, background { duration: 120ms; easing: ease-out; }
-                                            close-ta := TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.close-tab(tab.tab-id, false); }
+                                            Rectangle {
+                                                width: badge-lbl.preferred-width + 8px;
+                                                height: 16px;
+                                                y: (parent.height - self.height) / 2;
+                                                border-radius: 4px;
+                                                background: tab.is-p2p ? UiTheme.success-fill(#e4f5ec) : UiTheme.accent-fill(#e2ecff);
+                                                badge-lbl := Text {
+                                                    text: tab.is-p2p ? "P2P" : "SSH";
+                                                    color: tab.is-p2p ? WorkbenchStyle.success : WorkbenchStyle.accent;
+                                                    font-size: 9.5px; font-weight: 700;
+                                                    horizontal-alignment: center; vertical-alignment: center;
+                                                }
                                             }
-                                            Text {
-                                                text: FontAwesomeIcons.xmark;
-                                                font-family: "Font Awesome 6 Free"; font-weight: 900;
-                                                color: WorkbenchStyle.muted; font-size: 10px;
-                                                horizontal-alignment: center; vertical-alignment: center;
+                                            tab-title-lbl := Text {
+                                                text: tab.title;
+                                                color: WorkbenchStyle.text;
+                                                font-size: 12px; font-weight: tab.active ? 600 : 400;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                            }
+                                            Rectangle {
+                                                width: 18px; height: 18px;
+                                                y: (parent.height - self.height) / 2;
+                                                border-radius: 4px;
+                                                opacity: (tab.active || tab-ta.has-hover || close-ta.has-hover) ? 1.0 : 0.42;
+                                                background: close-ta.pressed ? ControlStyle.pressed
+                                                    : close-ta.has-hover ? ControlStyle.hover : transparent;
+                                                animate opacity, background { duration: 120ms; easing: ease-out; }
+                                                close-ta := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.close-tab(tab.tab-id, false); }
+                                                }
+                                                Text {
+                                                    text: FontAwesomeIcons.xmark;
+                                                    font-family: "Font Awesome 6 Free"; font-weight: 900;
+                                                    color: WorkbenchStyle.muted; font-size: 10px;
+                                                    horizontal-alignment: center; vertical-alignment: center;
+                                                }
                                             }
                                         }
                                     }
@@ -586,11 +709,13 @@ export component TerminalWindow inherits Window {
                         }
 
                         WorkbenchButton {
-                            width: max(68px, self.content-width); height: 30px;
-                            label-padding: 10px;
+                            width: root.compact-topbar ? 34px : max(64px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px;
                             text-size: 12px;
-                            text: "+ SSH";
-                            tooltip: "新建 SSH 连接 (" + root.shortcut-mod + "T)";
+                            icon: root.compact-topbar ? "\u{f120}" : "";
+                            icon-size: 12px;
+                            text: root.compact-topbar ? "" : "+ SSH";
+                            tooltip: TerminalStrings.editor-new-title + " (" + root.shortcut-mod + "T)";
                             normal-background: WorkbenchStyle.surface;
                             clicked => {
                                 root.ctx-menu-open = false;
@@ -600,75 +725,87 @@ export component TerminalWindow inherits Window {
                             }
                         }
                         if root.tabs.length > 0 && root.p2p-available: WorkbenchButton {
-                            width: max(76px, self.content-width); height: 30px;
-                            label-padding: 10px;
+                            width: root.compact-topbar ? 34px : max(70px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px;
                             text-size: 12px;
                             soft: true; primary: true;
-                            text: "+ P2P";
-                            tooltip: "在 " + root.p2p-device-name + " 新建免 SSH 持久化终端";
+                            icon: root.compact-topbar ? "\u{f0e7}" : "";
+                            icon-size: 12px;
+                            text: root.compact-topbar ? "" : "+ P2P";
+                            tooltip: root.p2p-device-name + " · P2P";
                             clicked => {
                                 root.ctx-menu-open = false;
                                 root.tab-ctx-open = false;
                                 root.new-p2p-tab();
-                                term-focus.focus();
+                                root.focus-terminal();
                             }
                         }
                     }
 
-                    // Right: Context-aware Drawer Toggles
+                    // Right: Context-aware Drawer Toggles (auto-compact to icon-only on narrow windows)
                     HorizontalLayout {
                         spacing: 5px;
                         alignment: end;
 
                         if root.tabs.length > 0: WorkbenchButton {
-                            width: max(54px, self.content-width); height: 30px; label-padding: 10px; text-size: 12px;
+                            width: root.compact-topbar ? 32px : max(52px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px; text-size: 12px;
                             soft: root.active-drawer == "hosts";
                             primary: root.active-drawer == "hosts";
                             normal-background: WorkbenchStyle.surface;
-                            text: "主机";
-                            tooltip: "SSH 主机列表 (" + root.shortcut-mod + "B)";
+                            icon: root.compact-topbar ? "\u{f233}" : ""; icon-size: 12px;
+                            text: root.compact-topbar ? "" : TerminalStrings.btn-hosts;
+                            tooltip: TerminalStrings.ssh-hosts-drawer + " (" + root.shortcut-mod + "B)";
                             clicked => { root.active-drawer = root.active-drawer == "hosts" ? "" : "hosts"; }
                         }
                         if root.active-is-ssh: WorkbenchButton {
-                            width: max(58px, self.content-width); height: 30px; label-padding: 10px; text-size: 12px;
+                            width: root.compact-topbar ? 32px : max(54px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px; text-size: 12px;
                             soft: root.active-drawer == "sftp";
                             primary: root.active-drawer == "sftp";
                             normal-background: WorkbenchStyle.surface;
-                            text: "SFTP";
-                            tooltip: "SFTP 远端文件浏览器";
+                            icon: root.compact-topbar ? FontAwesomeIcons.folder-open : ""; icon-size: 12px;
+                            text: root.compact-topbar ? "" : TerminalStrings.btn-sftp;
+                            tooltip: "SFTP";
                             clicked => {
                                 root.active-drawer = root.active-drawer == "sftp" ? "" : "sftp";
                                 if root.active-drawer == "sftp" { root.sftp-navigate(root.sftp-path); }
                             }
                         }
                         if root.active-is-ssh: WorkbenchButton {
-                            width: max(68px, self.content-width); height: 30px; label-padding: 10px; text-size: 12px;
+                            width: root.compact-topbar ? 32px : max(62px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px; text-size: 12px;
                             soft: root.active-drawer == "forwards";
                             primary: root.active-drawer == "forwards";
                             normal-background: WorkbenchStyle.surface;
-                            text: "-L 转发";
-                            tooltip: "本地端口转发 (-L)";
+                            icon: root.compact-topbar ? FontAwesomeIcons.arrow-up-right-from-square : ""; icon-size: 11px;
+                            text: root.compact-topbar ? "" : TerminalStrings.btn-forwards;
+                            tooltip: TerminalStrings.forwards-title;
                             clicked => { root.active-drawer = root.active-drawer == "forwards" ? "" : "forwards"; }
                         }
                         if root.p2p-available: WorkbenchButton {
-                            width: max(76px, self.content-width); height: 30px; label-padding: 10px; text-size: 12px;
+                            width: root.compact-topbar ? 32px : max(70px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px; text-size: 12px;
                             soft: root.active-drawer == "p2p";
                             primary: root.active-drawer == "p2p";
                             normal-background: WorkbenchStyle.surface;
-                            text: "P2P 会话";
-                            tooltip: "管理远端持久化 P2P 会话";
+                            icon: root.compact-topbar ? "\u{f0e7}" : ""; icon-size: 12px;
+                            text: root.compact-topbar ? "" : TerminalStrings.btn-p2p;
+                            tooltip: TerminalStrings.p2p-title;
                             clicked => {
                                 root.active-drawer = root.active-drawer == "p2p" ? "" : "p2p";
                                 if root.active-drawer == "p2p" { root.refresh-p2p-sessions(); }
                             }
                         }
                         if root.tabs.length > 0: WorkbenchButton {
-                            width: max(54px, self.content-width); height: 30px; label-padding: 10px; text-size: 12px;
+                            width: root.compact-topbar ? 32px : max(52px, self.content-width); height: 30px;
+                            label-padding: root.compact-topbar ? 0px : 10px; text-size: 12px;
                             soft: root.active-drawer == "snippets";
                             primary: root.active-drawer == "snippets";
                             normal-background: WorkbenchStyle.surface;
-                            text: "片段";
-                            tooltip: "快捷命令片段";
+                            icon: root.compact-topbar ? FontAwesomeIcons.play : ""; icon-size: 11px;
+                            text: root.compact-topbar ? "" : TerminalStrings.btn-snippets;
+                            tooltip: TerminalStrings.snippets-title;
                             clicked => { root.active-drawer = root.active-drawer == "snippets" ? "" : "snippets"; }
                         }
                     }
@@ -703,53 +840,127 @@ export component TerminalWindow inherits Window {
                     term-focus := FocusScope {
                         width: parent.width;
                         height: parent.height;
-                        changed has-focus => {
-                            root.cursor-dim = false;
-                            root.terminal-focus-changed(self.has-focus);
-                        }
-                        key-pressed(event) => {
+                        forward-focus: ime-input;
+
+                        // Intercept special/control/modifier keys BEFORE child TextInput;
+                        // let plain printable keys pass through to ime-input so OS CJK IME works natively!
+                        capture-key-pressed(event) => {
                             if (root.ctx-menu-open || root.tab-ctx-open) && event.text == Key.Escape {
                                 root.ctx-menu-open = false;
                                 root.tab-ctx-open = false;
                                 return accept;
                             }
-                            if !root.modal-active {
-                                if root.active-tab-id > 0 || event.modifiers.meta || (event.modifiers.control && event.modifiers.shift) {
-                                    root.key-input(event.text, event.modifiers.control, event.modifiers.alt,
-                                                   event.modifiers.shift, event.modifiers.meta);
-                                    return accept;
-                                }
+                            if root.modal-active { return reject; }
+                            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta
+                                || event.text == Key.Return || event.text == Key.Tab || event.text == Key.Backtab
+                                || event.text == Key.Escape || event.text == Key.Backspace || event.text == Key.Delete
+                                || event.text == Key.UpArrow || event.text == Key.DownArrow
+                                || event.text == Key.LeftArrow || event.text == Key.RightArrow
+                                || event.text == Key.Home || event.text == Key.End
+                                || event.text == Key.PageUp || event.text == Key.PageDown
+                                || event.text == Key.Insert
+                                || event.text == Key.F1 || event.text == Key.F2 || event.text == Key.F3
+                                || event.text == Key.F4 || event.text == Key.F5 || event.text == Key.F6
+                                || event.text == Key.F7 || event.text == Key.F8 || event.text == Key.F9
+                                || event.text == Key.F10 || event.text == Key.F11 || event.text == Key.F12
+                                || event.text == Key.Shift || event.text == Key.ShiftR
+                                || event.text == Key.Control || event.text == Key.ControlR
+                                || event.text == Key.Alt || event.text == Key.AltGr
+                                || event.text == Key.Meta || event.text == Key.MetaR
+                                || event.text == Key.CapsLock {
+                                root.key-input(event.text, event.modifiers.control, event.modifiers.alt,
+                                               event.modifiers.shift, event.modifiers.meta);
+                                return accept;
                             }
                             return reject;
                         }
+
+                        // Cursor-positioned transparent TextInput hosting native OS CJK IME
+                        ime-input := TextInput {
+                            x: clamp(root.ime-cursor-x, 12px, max(12px, parent.width - 16px));
+                            y: clamp(root.ime-cursor-y, 12px, max(12px, parent.height - 24px));
+                            width: 2px;
+                            height: root.ime-cursor-h;
+                            single-line: true;
+                            color: transparent;
+                            selection-background-color: transparent;
+                            selection-foreground-color: transparent;
+                            enabled: root.active-tab-id > 0 && !root.modal-active;
+                            changed has-focus => {
+                                root.cursor-dim = false;
+                                root.terminal-focus-changed(root.stage-focused);
+                            }
+                            edited => {
+                                if self.text != "" {
+                                    root.ime-commit(self.text);
+                                    self.text = "";
+                                }
+                            }
+                            accepted => {
+                                root.key-input("\n", false, false, false, false);
+                            }
+                        }
+                    }
+
+                    // Native HiDPI Pixel-Buffer Terminal Viewport (CoreText / DirectWrite / FreeType2)
+                    if root.active-tab-id > 0: Image {
+                        x: 0px; y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.terminal-frame;
+                        image-fit: fill;
                     }
 
                     TouchArea {
-                        width: parent.width;
+                        width: parent.width - (root.active-tab-id > 0 && root.scrollback-lines > 0 ? 12px : 0px);
                         height: parent.height;
-                        mouse-cursor: root.active-tab-id > 0 ? text : default;
+                        mouse-cursor: root.active-tab-id <= 0 ? default
+                            : root.hover-url-active ? pointer : text;
                         pointer-event(event) => {
                             if root.active-tab-id <= 0 { return; }
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
                                 root.tab-ctx-open = false;
-                                root.ctx-menu-x = self.mouse-x;
-                                root.ctx-menu-y = self.mouse-y;
-                                root.ctx-menu-open = true;
+                                if root.active-mouse-mode > 0 && !event.modifiers.shift {
+                                    root.focus-terminal();
+                                    root.canvas-pointer-down(self.mouse-x / 1px, self.mouse-y / 1px, 2,
+                                                             event.modifiers.shift,
+                                                             event.modifiers.control || event.modifiers.meta);
+                                } else {
+                                    root.ctx-menu-x = self.mouse-x;
+                                    root.ctx-menu-y = self.mouse-y;
+                                    root.ctx-menu-open = true;
+                                }
+                            } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+                                if root.active-mouse-mode > 0 && !event.modifiers.shift {
+                                    root.canvas-pointer-up(self.mouse-x / 1px, self.mouse-y / 1px, 2,
+                                                           event.modifiers.shift,
+                                                           event.modifiers.control || event.modifiers.meta);
+                                }
                             } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.ctx-menu-open = false;
                                 root.tab-ctx-open = false;
-                                term-focus.focus();
-                                root.canvas-pointer-down(self.mouse-x / 1px, self.mouse-y / 1px, 0, event.modifiers.shift);
-                            } else if event.kind == PointerEventKind.move && self.pressed {
-                                root.canvas-pointer-move(self.mouse-x / 1px, self.mouse-y / 1px, event.modifiers.shift);
+                                root.focus-terminal();
+                                root.canvas-pointer-down(self.mouse-x / 1px, self.mouse-y / 1px, 0,
+                                                         event.modifiers.shift,
+                                                         event.modifiers.control || event.modifiers.meta);
+                            } else if event.kind == PointerEventKind.move {
+                                root.canvas-pointer-move(self.mouse-x / 1px, self.mouse-y / 1px,
+                                                         event.modifiers.shift,
+                                                         event.modifiers.control || event.modifiers.meta);
                             } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
-                                root.canvas-pointer-up(self.mouse-x / 1px, self.mouse-y / 1px, 0, event.modifiers.shift);
+                                root.canvas-pointer-up(self.mouse-x / 1px, self.mouse-y / 1px, 0,
+                                                       event.modifiers.shift,
+                                                       event.modifiers.control || event.modifiers.meta);
                             } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.middle {
                                 root.ctx-menu-open = false;
-                                term-focus.focus();
-                                root.canvas-pointer-down(self.mouse-x / 1px, self.mouse-y / 1px, 1, event.modifiers.shift);
+                                root.focus-terminal();
+                                root.canvas-pointer-down(self.mouse-x / 1px, self.mouse-y / 1px, 1,
+                                                         event.modifiers.shift,
+                                                         event.modifiers.control || event.modifiers.meta);
                             } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.middle {
-                                root.canvas-pointer-up(self.mouse-x / 1px, self.mouse-y / 1px, 1, event.modifiers.shift);
+                                root.canvas-pointer-up(self.mouse-x / 1px, self.mouse-y / 1px, 1,
+                                                       event.modifiers.shift,
+                                                       event.modifiers.control || event.modifiers.meta);
                             }
                         }
                         scroll-event(event) => {
@@ -761,69 +972,37 @@ export component TerminalWindow inherits Window {
                         }
                     }
 
-                    // Rendered TrueColor / CJK / Monospace Terminal Rows
-                    if root.active-tab-id > 0: VerticalLayout {
-                        padding: 12px;
-                        spacing: 0px;
-                        alignment: start;
+                    // Slim Interactive Right-Edge Overlay Scrollbar
+                    if root.active-tab-id > 0 && root.scrollback-lines > 0: Rectangle {
+                        x: parent.width - 10px;
+                        y: 6px;
+                        width: 8px;
+                        height: max(24px, parent.height - 12px);
+                        private property <int> total-lines: max(1, root.scrollback-lines + max(1, root.active-rows));
+                        private property <length> thumb-h: clamp(self.height * max(1, root.active-rows) / self.total-lines, 24px, self.height);
+                        private property <length> track-span: max(1px, self.height - self.thumb-h);
+                        private property <float> thumb-ratio: 1.0 - clamp(root.scroll-offset / max(1, root.scrollback-lines), 0.0, 1.0);
 
-                        for row in root.rows: HorizontalLayout {
-                            spacing: 0px;
-                            alignment: start;
-                            height: (root.font-size-px + 5) * 1px;
-
-                            for run in row.runs: Rectangle {
-                                background: run.bg;
-                                height: parent.height;
-                                width: run-text.preferred-width;
-
-                                if run.is-cursor && run.cursor-shape == 0: Rectangle {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    border-radius: 2px;
-                                    background: term-focus.has-focus ? ButtonStyle.selected : transparent;
-                                    border-width: term-focus.has-focus ? 0px : 1px;
-                                    border-color: ButtonStyle.selected;
-                                    opacity: term-focus.has-focus ? (root.cursor-dim ? 0.42 : 0.94) : 0.78;
-                                    animate opacity { duration: 160ms; easing: ease-in-out; }
-                                }
-                                if run.is-cursor && run.cursor-shape == 1: Rectangle {
-                                    y: parent.height - 2px;
-                                    width: parent.width;
-                                    height: 2px;
-                                    background: ButtonStyle.selected;
-                                    opacity: term-focus.has-focus ? (root.cursor-dim ? 0.35 : 0.96) : 0.65;
-                                }
-                                if run.is-cursor && run.cursor-shape == 2: Rectangle {
-                                    x: 0px;
-                                    width: 2px;
-                                    height: parent.height;
-                                    background: ButtonStyle.selected;
-                                    opacity: term-focus.has-focus ? (root.cursor-dim ? 0.35 : 0.96) : 0.65;
-                                }
-
-                                run-text := Text {
-                                    text: run.text;
-                                    color: (run.is-cursor && run.cursor-shape == 0 && term-focus.has-focus) ? white : run.fg;
-                                    font-family: "monospace";
-                                    font-size: root.font-size-px * 1px;
-                                    font-weight: run.bold ? 700 : 400;
-                                    font-italic: run.italic;
-                                    vertical-alignment: center;
-                                }
-                                if run.underline: Rectangle {
-                                    y: parent.height - 2px;
-                                    height: 1px;
-                                    width: parent.width;
-                                    background: run.fg;
-                                }
-                                if run.strike: Rectangle {
-                                    y: parent.height / 2;
-                                    height: 1px;
-                                    width: parent.width;
-                                    background: run.fg;
+                        sb-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            pointer-event(event) => {
+                                if event.kind == PointerEventKind.down || (event.kind == PointerEventKind.move && self.pressed) {
+                                    let ratio = clamp((self.mouse-y - parent.thumb-h / 2) / parent.track-span, 0.0, 1.0);
+                                    let target = round((1.0 - ratio) * root.scrollback-lines);
+                                    root.scroll-to-offset(target);
                                 }
                             }
+                        }
+                        Rectangle {
+                            x: sb-ta.has-hover || sb-ta.pressed ? 1px : 2px;
+                            y: parent.track-span * parent.thumb-ratio;
+                            width: sb-ta.has-hover || sb-ta.pressed ? 6px : 4px;
+                            height: parent.thumb-h;
+                            border-radius: 3px;
+                            background: root.canvas-light
+                                ? (sb-ta.has-hover || sb-ta.pressed ? #0f172a66 : #0f172a33)
+                                : (sb-ta.has-hover || sb-ta.pressed ? #ffffff70 : #ffffff38);
+                            animate width, x, background { duration: 120ms; easing: ease-out; }
                         }
                     }
 
@@ -865,14 +1044,14 @@ export component TerminalWindow inherits Window {
                                                 }
                                             }
                                             Text {
-                                                text: "CrossDesk 远程终端";
+                                                text: TerminalStrings.hero-title;
                                                 color: root.viewport-text;
                                                 font-size: 18px; font-weight: 600;
                                                 vertical-alignment: center;
                                             }
                                         }
                                         Text {
-                                            text: "粘贴地址回车直连 SSH，支持 SSH Agent / ~/.ssh/config / 2FA 与免 SSH P2P 持久化终端";
+                                            text: TerminalStrings.hero-subtitle;
                                             color: root.viewport-muted;
                                             font-size: 12px;
                                             wrap: word-wrap;
@@ -919,14 +1098,14 @@ export component TerminalWindow inherits Window {
                                                 RoundedLineEdit {
                                                     horizontal-stretch: 1; min-width: 0px; height: 34px;
                                                     surrounding-background: root.launchpad-card-bg;
-                                                    placeholder-text: "输入 user@host:port 或 ssh -p 22 user@host，回车连接…";
+                                                    placeholder-text: TerminalStrings.quick-placeholder;
                                                     text <=> root.quick-launch-input;
                                                     accepted => { root.quick-launch-submit(root.quick-launch-input); }
                                                 }
                                                 WorkbenchButton {
                                                     width: 72px; height: 34px; text-size: 12.5px;
                                                     primary: true;
-                                                    text: "连接";
+                                                    text: TerminalStrings.connect-btn;
                                                     clicked => { root.quick-launch-submit(root.quick-launch-input); }
                                                 }
                                             }
@@ -1117,14 +1296,14 @@ export component TerminalWindow inherits Window {
                                 alignment: center;
                                 spacing: 8px;
                                 WorkbenchButton {
-                                    width: 116px; height: 32px;
+                                    width: max(116px, self.content-width); height: 32px;
                                     primary: true;
-                                    text: root.active-is-p2p ? "新建 P2P 会话" : "重新连接";
-                                    clicked => { root.reconnect-active(); term-focus.focus(); }
+                                    text: root.active-is-p2p ? TerminalStrings.reconnect-p2p : TerminalStrings.reconnect-ssh;
+                                    clicked => { root.reconnect-active(); root.focus-terminal(); }
                                 }
                                 WorkbenchButton {
-                                    width: 84px; height: 32px;
-                                    text: "查看输出";
+                                    width: max(84px, self.content-width); height: 32px;
+                                    text: TerminalStrings.view-output;
                                     clicked => { root.dismiss-status-overlay(); }
                                 }
                             }
@@ -1147,10 +1326,10 @@ export component TerminalWindow inherits Window {
 
                         TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.scroll-to-bottom(); term-focus.focus(); }
+                            clicked => { root.scroll-to-bottom(); root.focus-terminal(); }
                         }
                         sb-lbl := Text {
-                            text: "历史回滚 +" + root.scroll-offset + " 行 · 点击回到底部";
+                            text: TerminalStrings.scrollback-prefix + root.scroll-offset + TerminalStrings.scrollback-suffix;
                             color: white; font-size: 11.5px; font-weight: 600;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
@@ -1180,10 +1359,15 @@ export component TerminalWindow inherits Window {
                     }
 
                     // Right-Click Canvas Context Menu
+                    if root.ctx-menu-open: TouchArea {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        z: 29;
+                        clicked => { root.ctx-menu-open = false; }
+                    }
                     WorkbenchCard {
                         x: max(8px, min(root.ctx-menu-x, parent.width - self.width - 8px));
                         y: max(8px, min(root.ctx-menu-y, parent.height - self.height - 8px));
-                        width: 222px;
+                        width: 226px;
                         height: ctx-col.preferred-height + 12px;
                         background: UiTheme.panel;
                         outline-color: UiSurface.edge;
@@ -1198,29 +1382,29 @@ export component TerminalWindow inherits Window {
 
                             ContextMenuItem {
                                 icon: FontAwesomeIcons.copy;
-                                label: root.has-selection ? "复制选中文本" : "复制屏幕文本";
+                                label: root.has-selection ? TerminalStrings.ctx-copy-sel : TerminalStrings.ctx-copy-screen;
                                 shortcut: root.shortcut-mod == "⌘" ? (root.has-selection ? "⌘C" : "⇧⌘C") : "Ctrl+Shift+C";
-                                clicked => { root.ctx-menu-open = false; root.copy-viewport(); term-focus.focus(); }
+                                clicked => { root.ctx-menu-open = false; root.copy-viewport(); root.focus-terminal(); }
                             }
                             ContextMenuItem {
                                 icon: FontAwesomeIcons.clipboard;
-                                label: "粘贴剪贴板";
+                                label: TerminalStrings.ctx-paste;
                                 shortcut: root.shortcut-mod + "V";
-                                clicked => { root.ctx-menu-open = false; root.paste-clipboard(); term-focus.focus(); }
+                                clicked => { root.ctx-menu-open = false; root.paste-clipboard(); root.focus-terminal(); }
                             }
                             SurfaceSeparator { width: parent.width; }
                             ContextMenuItem {
                                 icon: FontAwesomeIcons.xmark;
-                                label: "发送中断信号";
+                                label: TerminalStrings.ctx-sigint;
                                 shortcut: "Ctrl+C";
                                 danger: true;
-                                clicked => { root.ctx-menu-open = false; root.send-ctrl-c(); term-focus.focus(); }
+                                clicked => { root.ctx-menu-open = false; root.send-ctrl-c(); root.focus-terminal(); }
                             }
                             ContextMenuItem {
                                 icon: FontAwesomeIcons.trash-can;
-                                label: "清空终端屏幕";
+                                label: TerminalStrings.ctx-clear;
                                 shortcut: root.shortcut-mod + "K";
-                                clicked => { root.ctx-menu-open = false; root.clear-terminal(); term-focus.focus(); }
+                                clicked => { root.ctx-menu-open = false; root.clear-terminal(); root.focus-terminal(); }
                             }
                         }
                     }
@@ -1809,11 +1993,28 @@ export component TerminalWindow inherits Window {
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
-                                    if root.p2p-detached-count > 0: SettingsButton {
+                                    if root.p2p-detached-count > 0 && !root.confirm-p2p-bulk-clean: SettingsButton {
                                         width: parent.width; height: 30px;
                                         destructive: true;
                                         text: "清理未打开的后台会话 (" + root.p2p-detached-count + ")";
-                                        clicked => { root.terminate-detached-p2p-sessions(); }
+                                        clicked => { root.confirm-p2p-bulk-clean = true; }
+                                    }
+                                    if root.p2p-detached-count > 0 && root.confirm-p2p-bulk-clean: HorizontalLayout {
+                                        spacing: 6px;
+                                        SettingsButton {
+                                            horizontal-stretch: 1; height: 30px;
+                                            destructive: true;
+                                            text: "确认终止 " + root.p2p-detached-count + " 个后台会话?";
+                                            clicked => {
+                                                root.confirm-p2p-bulk-clean = false;
+                                                root.terminate-detached-p2p-sessions();
+                                            }
+                                        }
+                                        WorkbenchButton {
+                                            width: 52px; height: 30px; text-size: 11.5px;
+                                            text: TerminalStrings.cancel;
+                                            clicked => { root.confirm-p2p-bulk-clean = false; }
+                                        }
                                     }
                                     SurfaceSeparator { width: parent.width; }
                                     if root.p2p-sessions.length == 0: Text {
@@ -1851,12 +2052,20 @@ export component TerminalWindow inherits Window {
                                                     font-size: 11px; overflow: elide;
                                                 }
                                             }
-                                            if root.confirm-p2p-delete-num == s.term-num: SettingsButton {
-                                                width: max(48px, self.label-width); height: 24px; destructive: true; text-size: 10.5px;
-                                                text: "终止";
-                                                clicked => {
-                                                    root.confirm-p2p-delete-num = -1;
-                                                    root.terminate-p2p-session(s.term-num);
+                                            if root.confirm-p2p-delete-num == s.term-num: HorizontalLayout {
+                                                spacing: 3px;
+                                                SettingsButton {
+                                                    width: max(46px, self.label-width); height: 24px; destructive: true; text-size: 10.5px;
+                                                    text: TerminalStrings.terminate;
+                                                    clicked => {
+                                                        root.confirm-p2p-delete-num = -1;
+                                                        root.terminate-p2p-session(s.term-num);
+                                                    }
+                                                }
+                                                WorkbenchButton {
+                                                    width: 22px; height: 24px; quiet: true;
+                                                    icon: FontAwesomeIcons.xmark; icon-size: 9.5px;
+                                                    clicked => { root.confirm-p2p-delete-num = -1; }
                                                 }
                                             }
                                             if root.confirm-p2p-delete-num != s.term-num: WorkbenchButton {
@@ -1907,6 +2116,8 @@ export component TerminalWindow inherits Window {
                             text: root.active-status-badge;
                             color: WorkbenchStyle.muted-text;
                             font-size: 11px; font-weight: 500;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
                             vertical-alignment: center;
                             overflow: elide;
                         }
@@ -1993,35 +2204,43 @@ export component TerminalWindow inherits Window {
             padding: 6px; spacing: 2px;
             ContextMenuItem {
                 icon: FontAwesomeIcons.copy;
-                label: "复制标签标题";
+                label: TerminalStrings.tab-copy-title;
                 clicked => { root.tab-ctx-open = false; root.copy-tab-title(root.tab-ctx-id); }
             }
             if !root.tab-ctx-is-p2p: ContextMenuItem {
                 icon: FontAwesomeIcons.rotate;
-                label: "重新连接";
+                label: TerminalStrings.tab-reconnect;
                 clicked => {
                     root.tab-ctx-open = false;
                     root.select-tab(root.tab-ctx-id);
                     root.reconnect-active();
-                    term-focus.focus();
+                    root.focus-terminal();
                 }
             }
             SurfaceSeparator { width: parent.width; }
             ContextMenuItem {
                 icon: FontAwesomeIcons.xmark;
-                label: root.tab-ctx-is-p2p ? "关闭标签（保留后台）" : "关闭标签";
+                label: root.tab-ctx-is-p2p ? TerminalStrings.tab-close-keep : TerminalStrings.tab-close;
                 clicked => { root.tab-ctx-open = false; root.close-tab(root.tab-ctx-id, false); }
             }
             ContextMenuItem {
                 icon: FontAwesomeIcons.xmark;
-                label: "关闭其他标签";
+                label: TerminalStrings.tab-close-others;
                 clicked => { root.tab-ctx-open = false; root.close-other-tabs(root.tab-ctx-id); }
             }
             if root.tab-ctx-is-p2p: ContextMenuItem {
                 icon: FontAwesomeIcons.trash-can;
-                label: "终止远端会话";
+                label: root.confirm-tab-terminate ? TerminalStrings.tab-confirm-terminate : TerminalStrings.tab-terminate-remote;
                 danger: true;
-                clicked => { root.tab-ctx-open = false; root.close-tab(root.tab-ctx-id, true); }
+                clicked => {
+                    if !root.confirm-tab-terminate {
+                        root.confirm-tab-terminate = true;
+                    } else {
+                        root.confirm-tab-terminate = false;
+                        root.tab-ctx-open = false;
+                        root.close-tab(root.tab-ctx-id, true);
+                    }
+                }
             }
         }
     }
@@ -2214,10 +2433,21 @@ export component TerminalWindow inherits Window {
                                     clicked => { root.browse-pem-file(); }
                                 }
                             }
-                            RoundedLineEdit {
-                                height: 32px; surrounding-background: UiTheme.panel;
-                                placeholder-text: "粘贴私钥 PEM 内容或点击选择文件";
-                                text <=> root.edit-pem;
+                            FlatSurface {
+                                height: 84px;
+                                border-radius: UiRadius.control;
+                                background: UiTheme.surface;
+                                outline-color: UiSurface.edge;
+                                clip: true;
+                                TextEdit {
+                                    x: 2px; y: 2px;
+                                    width: parent.width - 4px;
+                                    height: parent.height - 4px;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                    placeholder-text: "-----BEGIN OPENSSH PRIVATE KEY-----\n粘贴完整多行私钥 PEM，或点击上方「选择密钥文件…」";
+                                    text <=> root.edit-pem;
+                                }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
@@ -2264,9 +2494,8 @@ export component TerminalWindow inherits Window {
                                     maximum-popup-height: 192px;
                                     accessible-label: "默认 Shell";
                                     model: [
-                                        "跟随全局 SSH 设置",
-                                        "自动优选 (Win 优先 pwsh)",
-                                        "跟随服务端默认",
+                                        TerminalStrings.shell-auto,
+                                        TerminalStrings.shell-system,
                                         "PowerShell 7 (pwsh)",
                                         "Windows PowerShell",
                                         "命令提示符 (CMD)",
@@ -2276,12 +2505,12 @@ export component TerminalWindow inherits Window {
                                         "Bash",
                                         "Fish",
                                         "Sh (POSIX)",
-                                        "自定义命令…"
+                                        TerminalStrings.shell-custom
                                     ];
                                     current-index <=> root.edit-shell-index;
                                 }
                             }
-                            if root.edit-shell-index == 12: RoundedLineEdit {
+                            if root.edit-shell-index == 11: RoundedLineEdit {
                                 height: 32px; surrounding-background: UiTheme.panel;
                                 placeholder-text: "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l";
                                 text <=> root.edit-shell-custom;
@@ -2455,16 +2684,24 @@ export component TerminalWindow inherits Window {
                 HorizontalLayout {
                     alignment: end; spacing: 8px;
                     WorkbenchButton {
-                        width: 96px; height: 34px; text-size: 12.5px;
-                        text: "取消连接";
+                        width: max(86px, self.content-width); height: 34px; text-size: 12px;
+                        quiet: true;
+                        icon: FontAwesomeIcons.copy; icon-size: 11px;
+                        text: TerminalStrings.tofu-copy-fp;
+                        clicked => { root.copy-text(root.tofu-observed-fp); }
+                    }
+                    Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                    WorkbenchButton {
+                        width: max(96px, self.content-width); height: 34px; text-size: 12.5px;
+                        text: TerminalStrings.tofu-cancel;
                         clicked => { root.tofu-reject(); }
                     }
                     WorkbenchButton {
-                        width: root.tofu-changed ? 148px : 108px; height: 34px; text-size: 12.5px;
+                        width: max(root.tofu-changed ? 148px : 108px, self.content-width); height: 34px; text-size: 12.5px;
                         primary: !root.tofu-changed;
                         destructive: root.tofu-changed;
-                        text: root.tofu-changed ? "信任并覆盖指纹" : "信任并连接";
-                        clicked => { root.tofu-accept(); term-focus.focus(); }
+                        text: root.tofu-changed ? TerminalStrings.tofu-accept-changed : TerminalStrings.tofu-accept-new;
+                        clicked => { root.tofu-accept(); root.focus-terminal(); }
                     }
                 }
             }
@@ -2518,15 +2755,15 @@ export component TerminalWindow inherits Window {
                 VerticalLayout {
                     spacing: 5px;
                     FieldLabel { text: root.auth-prompt-1-label; }
-                    RoundedLineEdit {
+                    auth-input-1 := RoundedLineEdit {
                         height: 34px; surrounding-background: UiTheme.panel;
                         placeholder-text: root.auth-prompt-1-echo ? "请输入一次性验证码或回答" : "请输入验证口令";
                         input-type: root.auth-prompt-1-echo ? InputType.text : InputType.password;
                         text <=> root.auth-answer-1;
                         accepted => {
                             if root.auth-prompt-count <= 1 {
-                                root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2);
-                                term-focus.focus();
+                                root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2, root.auth-answer-3);
+                                root.focus-terminal();
                             }
                         }
                     }
@@ -2540,8 +2777,24 @@ export component TerminalWindow inherits Window {
                         input-type: root.auth-prompt-2-echo ? InputType.text : InputType.password;
                         text <=> root.auth-answer-2;
                         accepted => {
-                            root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2);
-                            term-focus.focus();
+                            if root.auth-prompt-count <= 2 {
+                                root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2, root.auth-answer-3);
+                                root.focus-terminal();
+                            }
+                        }
+                    }
+                }
+                if root.auth-prompt-count >= 3: VerticalLayout {
+                    spacing: 5px;
+                    FieldLabel { text: root.auth-prompt-3-label; }
+                    RoundedLineEdit {
+                        height: 34px; surrounding-background: UiTheme.panel;
+                        placeholder-text: root.auth-prompt-3-echo ? "请输入回答" : "请输入密码/口令";
+                        input-type: root.auth-prompt-3-echo ? InputType.text : InputType.password;
+                        text <=> root.auth-answer-3;
+                        accepted => {
+                            root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2, root.auth-answer-3);
+                            root.focus-terminal();
                         }
                     }
                 }
@@ -2549,17 +2802,17 @@ export component TerminalWindow inherits Window {
                 HorizontalLayout {
                     alignment: end; spacing: 8px;
                     WorkbenchButton {
-                        width: 88px; height: 34px; text-size: 12.5px;
-                        text: "取消";
+                        width: max(88px, self.content-width); height: 34px; text-size: 12.5px;
+                        text: TerminalStrings.auth-cancel;
                         clicked => { root.cancel-auth-challenge(); }
                     }
                     WorkbenchButton {
-                        width: 112px; height: 34px; text-size: 12.5px;
+                        width: max(112px, self.content-width); height: 34px; text-size: 12.5px;
                         primary: true;
-                        text: "提交验证";
+                        text: TerminalStrings.auth-submit;
                         clicked => {
-                            root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2);
-                            term-focus.focus();
+                            root.submit-auth-challenge(root.auth-answer-1, root.auth-answer-2, root.auth-answer-3);
+                            root.focus-terminal();
                         }
                     }
                 }

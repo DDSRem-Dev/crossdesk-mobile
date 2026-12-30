@@ -554,4 +554,242 @@
     <string name="text_c25686ae83767293" formatted="false">"Не удалось проверить пакет обновления. Скачайте его с официального сайта для ручной установки."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Разрешите CrossDesk устанавливать неизвестные приложения, затем вернитесь и повторите попытку."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Обновление не завершено. Повторите или установите вручную."</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH-хост"</string>
+    <string name="text_c098fa71c67bd3d4" formatted="false">"Хост CrossDesk"</string>
+    <string name="text_b6d4c490a35deb95" formatted="false">"Фоновая работа терминала CrossDesk"</string>
+    <string name="text_e85de87722768aa6" formatted="false">"Прямой SSH"</string>
+    <string name="text_2839f689060c223b" formatted="false">"SSH-терминал / переадресация портов работают в фоне"</string>
+    <string name="text_b3017343a8009898" formatted="false">"Авто выбирает PowerShell 7 (pwsh) на Windows (или Windows PowerShell), а на Linux/macOS — оболочку по умолчанию. Можно переопределить для каждого SSH-хоста."</string>
+    <string name="text_69167075edb5650d" formatted="false">"Ошибка загрузки: "</string>
+    <string name="text_715ce81251a45319" formatted="false">"Реле"</string>
+    <string name="text_c79fd3b833044d91" formatted="false">"Разовое быстрое подключение (данные не сохраняются). Для ключей, 2FA, бастиона или сохранения используйте полную настройку ниже."</string>
+    <string name="text_5e84ea61e8386af7" formatted="false">"Прокси"</string>
+    <string name="text_84dada05d8d5231d" formatted="false">"Транспорт"</string>
+    <string name="text_84bd3b614686b6bd" formatted="false">"Ошибка сохранения: "</string>
+    <string name="text_e097dde62a8ec711" formatted="false">"Сохранить пароль на устройстве"</string>
+    <string name="text_6e584e3d5ce64aa0" formatted="false">"Сохранить настройки"</string>
+    <string name="text_9369a8c764127b38" formatted="false">"Сервер сигнализации и прокси"</string>
+    <string name="text_8c8e412fc9a3b753" formatted="false">"Остановить"</string>
+    <string name="text_5c55a67935af8f45" formatted="false">"Все"</string>
+    <string name="text_12e4ccda58d82c42" formatted="false">"О приложении и обновления"</string>
+    <string name="text_b5ad72e249dfb393" formatted="false">"О приложении и обновления (есть новая версия)"</string>
+    <string name="text_914664fecd365c34" formatted="false">"Переключить на список"</string>
+    <string name="text_7551fc3b76207f30" formatted="false">"Переключить на карточки"</string>
+    <string name="text_2588b5b9bacc1df6" formatted="false">"Сбалансированный"</string>
+    <string name="text_86a63f23a076b11e" formatted="false">"Внешний вид"</string>
+    <string name="text_83e1c723452a6b3e" formatted="false">"Доверенное сопряжение"</string>
+    <string name="text_9d112eb72e9926ed" formatted="false">"Загружено на удалённый хост"</string>
+    <string name="text_95505e5f990604c6" formatted="false">"Сохранено локально: "</string>
+    <string name="text_a6ad992f863641d2" formatted="false">"Команда блокировки экрана отправлена"</string>
+    <string name="text_9b8a013cb96d8d83" formatted="false">"Включена блокировка при отключении. Удалённый экран будет заблокирован перед выходом."</string>
+    <string name="text_d1ca98b09660c9eb" formatted="false">"Восстановлены стандартные сочетания"</string>
+    <string name="text_5e02dec3ecbb25ce" formatted="false">"Мышь захвачена. Нажмите Ctrl+Alt+Enter для выхода."</string>
+    <string name="text_aa5ef3d3882a0665" formatted="false">"Захват мыши снят"</string>
+    <string name="text_b485fc0f5f7014f2" formatted="false">"Применить"</string>
+    <string name="text_927ad5917e85b553" formatted="false">"Показать клавиатуру"</string>
+    <string name="text_c7ba09921f6174c3" formatted="false">"Плавающая"</string>
+    <string name="text_b062aa0acc2b911b" formatted="false">"Выбранный файл не является корректным PEM-ключом"</string>
+    <string name="text_7a599821e6a1d8cf" formatted="false">"Открыть терминал хоста"</string>
+    <string name="text_b1839c8ffe654efc" formatted="false">"Открыть терминал без SSH →"</string>
+    <string name="text_9994c53c3134d806" formatted="false">"Поиск устройств, SSH-хостов или IP"</string>
+    <string name="text_5359a05eb2d6108c" formatted="false">"Управление и экран"</string>
+    <string name="text_d6bd0bae92742344" formatted="false">"Поддерживает 9-значный ID, LAN IP:порт или домен"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"Избранное"</string>
+    <string name="text_4b446de3efe72365" formatted="false">"Не удалось открыть выбор файлов"</string>
+    <string name="text_c4156fe88264158f" formatted="false">"Не удалось прочитать файл приватного ключа"</string>
+    <string name="text_8e6e0518795b691f" formatted="false">"Подключение к постоянной оболочке хоста по шифрованному туннелю CrossDesk без SSH и видеопотока."</string>
+    <string name="text_daedea385864a290" formatted="false">"Обновление"</string>
+    <string name="text_6b3d5ddb2f7ee300" formatted="false">"ID устройства скопирован"</string>
+    <string name="text_ea5ef13452ae1a50" formatted="false">"ID этого устройства"</string>
+    <string name="text_60bdaf0d8da347f4" formatted="false">"Локальный отпечаток сопряжения"</string>
+    <string name="text_c423c36984d86b32" formatted="false">"Это устройство работает только как контроллер и не имеет пароля доступа."</string>
+    <string name="text_10b8094406eae11d" formatted="false">"Проверьте отпечаток публичного ключа ниже и введите пароль повторно."</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"Рабочий стол"</string>
+    <string name="text_8d12eb181c10aeb9" formatted="false">"Ввод: "</string>
+    <string name="text_04485798ff3ae770" formatted="false">"Нет подходящих устройств или SSH-хостов"</string>
+    <string name="text_6e704afcd7adfd23" formatted="false">"Плавно"</string>
+    <string name="text_aa0819dfc4d8d782" formatted="false">"Светлая"</string>
+    <string name="text_a6b75d0680322a61" formatted="false">"Тёмная"</string>
+    <string name="text_08c22632b2e70a72" formatted="false">"Добавить SSH-хост"</string>
+    <string name="text_ee32f25f70508f9c" formatted="false">"Очистить поиск"</string>
+    <string name="text_daee2e7e974cc834" formatted="false">"Нажмите, чтобы принять политику и получить ID"</string>
+    <string name="text_2d326d295655f18b" formatted="false">"Оставьте пустым для сохранённого пароля или запроса при входе"</string>
+    <string name="text_34f23819e75f7da6" formatted="false">"Касание"</string>
+    <string name="text_b06325c5660f0c29" formatted="false">"Прямое"</string>
+    <string name="text_05ac66be7337fd35" formatted="false">"Файл приватного ключа слишком велик (&gt; 64 КБ)"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"Подключиться"</string>
+    <string name="text_c472138863ae6fe5" formatted="false">"Подключиться →"</string>
+    <string name="text_c9ece0215b4cde8c" formatted="false">"Системная клавиатура готова. Текст отправляется напрямую на удалённый ПК."</string>
+    <string name="text_711316b8f4e2140e" formatted="false">"Терминал"</string>
+    <string name="text_e2a76ef1f12e147f" formatted="false">"Терминал"</string>
+    <string name="text_d3b41fd7421462b8" formatted="false">"Сеть и сервер"</string>
+    <string name="text_daa33584003096ce" formatted="false">"Диагностика сети"</string>
+    <string name="text_6acc45682b156485" formatted="false">"Настройки сети сохранены"</string>
+    <string name="text_7eb336e42cb5076b" formatted="false">"Авто"</string>
+    <string name="text_857be64561580c76" formatted="false">"Удалённый хост не поддерживает прямой ввод этого символа"</string>
+    <string name="text_e0f7482935a734c1" formatted="false">"Трекпад"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"Устройства"</string>
+    <string name="text_9a44ab80c123036b" formatted="false">"Идентификатор хоста изменился"</string>
+    <string name="text_61862c4c901b9003" formatted="false">"Пароль доступа (необязательно)"</string>
+    <string name="text_6fa276213696c5a0" formatted="false">"Ошибка чтения приватного ключа: "</string>
+    <string name="text_d3f281cf71d2db0e" formatted="false">"Кроссплатформенный клиент удалённого рабочего стола с низкой задержкой"</string>
+    <string name="text_576bad3620c9318a" formatted="false">"Терминал"</string>
+    <string name="text_e84d7620233ac00e" formatted="false">"Пока нет устройств или SSH-хостов"</string>
+    <string name="text_3ff77be070b2e2a9" formatted="false">"Управление"</string>
+    <string name="text_d565ae5e371128f7" formatted="false">"Все удалённые рабочие столы и SSH-хосты здесь: подключение в одно касание, бастионы и постоянные терминалы."</string>
+    <string name="text_9809eb6827a1626a" formatted="false">"Удалённый терминал и SSH"</string>
+    <string name="text_5aba838d9f76c89f" formatted="false">"Удалённый терминал работает в фоне. Нажмите, чтобы вернуться."</string>
+    <string name="text_d9232c66062974d5" formatted="false">"Терминал без SSH отключён на удалённом хосте. Включите его в настройках безопасности или настройте канал SSH."</string>
+    <string name="text_bbd5050be8483a8d" formatted="false">"На удалённом хосте не включён терминал без SSH (включите в настройках хоста или настройте SSH)."</string>
+    <string name="text_40781b5ae18a7791" formatted="false">"Область применения"</string>
+    <string name="text_13a431e59b658d16" formatted="false">"Сбросить фильтры"</string>
+    <string name="text_58e6ce61a628a1b2" formatted="false">"Конфиденциальность и безопасность"</string>
+    <string name="text_80cc7426e9e2d2c5" formatted="false">"Превью выкл."</string>
+    <string name="text_003536be3f2e5b8f" formatted="false">"Превью вкл."</string>
+    <string name="text_40ab0013082f8076" formatted="false">"HD"</string>
+    <string name="text_9520969dbe5a218a" formatted="false">"Оболочка по умолчанию обновлена"</string>
+    <string name="text_c97236f8a05a2d77" formatted="false">"Оболочка терминала по умолчанию"</string>
+    <string name="text_5b99186169b0080b" formatted="false">"Узел по умолчанию"</string>
+    <string name="text_5f0bf7b8ba97215d" formatted="false">"Удалённый терминал"</string>
+    <string name="text_28120c86bff7deca" formatted="false">"Новая вкладка терминала"</string>
+    <string name="text_b4dedf67197a2c70" formatted="false">"Новый P2P-терминал"</string>
+    <string name="text_f4ae7cc87250b4a1" formatted="false">"Новая P2P-сессия"</string>
+    <string name="text_58e21b8737ccbc49" formatted="false">"Новая сессия"</string>
+    <string name="text_8abbafde5ee63dbc" formatted="false">"Подключиться к SSH-хосту"</string>
+    <string name="text_1f1079ff7e1d2f3b" formatted="false">"+ Новый SSH-хост"</string>
+    <string name="text_40064cf122fc7235" formatted="false">"Нет открытых вкладок"</string>
+    <string name="text_2d7023ec1a57a2ea" formatted="false">"Откройте ниже новый SSH или P2P-терминал без SSH"</string>
+    <string name="text_5e399b923861f649" formatted="false">"Подключение к терминалу…"</string>
+    <string name="text_3ed3cf9b588af9f7" formatted="false">"Ошибка подключения / разрыв терминала"</string>
+    <string name="text_3c735fef996c7d0a" formatted="false">"Проверьте сеть или учётные данные"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"Переподключиться"</string>
+    <string name="text_c35d0d95039aa679" formatted="false">"Переподключить SSH"</string>
+    <string name="text_6d49093e966b33a6" formatted="false">"Переподкл. / Новая P2P-сессия"</string>
+    <string name="text_89bbf862f01ed4ce" formatted="false">"Переключиться на рабочий стол"</string>
+    <string name="text_8413957fccdea20e" formatted="false">"Параметры терминала"</string>
+    <string name="text_12ca3951134162da" formatted="false">"A- Меньше"</string>
+    <string name="text_d8d8328a05cb1708" formatted="false">"A+ Больше"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"Очистить экран"</string>
+    <string name="text_9f3310be7f89bf81" formatted="false">"Не выключать экран: Вкл."</string>
+    <string name="text_4a33eca8a5740ec8" formatted="false">"Не выключать экран: Выкл."</string>
+    <string name="text_6d42f96d610df233" formatted="false">"Экран не будет выключаться"</string>
+    <string name="text_51536e36aad96d6d" formatted="false">"Постоянная подсветка отключена"</string>
+    <string name="text_0917c50d7e9ac506" formatted="false">"Нажмите «Назад» ещё раз, чтобы скрыть терминал (сессии сохранятся)"</string>
+    <string name="text_3f0ec7625ed57bd6" formatted="false">"Весь экран"</string>
+    <string name="text_a2639495cb4d8d6d" formatted="false">"Открыть ссылку"</string>
+    <string name="text_6274652a691b5769" formatted="false">"Выделение скопировано"</string>
+    <string name="text_d5f3a5a137574f79" formatted="false">"Текст экрана скопирован"</string>
+    <string name="text_150696d9b94625f3" formatted="false">"Буфер обмена синхронизирован через OSC 52"</string>
+    <string name="text_62b92f9ff457f7a4" formatted="false">"Буфер обмена пуст"</string>
+    <string name="text_908e56fe5ed8ba83" formatted="false">"Фрагменты"</string>
+    <string name="text_a63280253f17d440" formatted="false">"Сессии"</string>
+    <string name="text_10c5f6126be5e649" formatted="false">"Команды (нажмите для отправки)"</string>
+    <string name="text_2c093925e1e5888d" formatted="false">"Поиск по названию, категории или команде…"</string>
+    <string name="text_159de718f5a3579e" formatted="false">"+ Новый фрагмент"</string>
+    <string name="text_5e7143bc7efb5bdc" formatted="false">"Новый фрагмент"</string>
+    <string name="text_ed0692d3fbc73ff2" formatted="false">"Изменить фрагмент"</string>
+    <string name="text_da17dc82c994c0b1" formatted="false">"Удалить пользовательский фрагмент?"</string>
+    <string name="text_c3405f8c7d9d392a" formatted="false">"Заголовок"</string>
+    <string name="text_c493f98dc3bd0b01" formatted="false">"Команда оболочки"</string>
+    <string name="text_faac875a69cef0db" formatted="false">"Автоматически нажимать Enter после отправки"</string>
+    <string name="text_b23bd8313426bcaf" formatted="false">"Постоянные удалённые P2P-сессии"</string>
+    <string name="text_ef63df969d86c490" formatted="false">"Обновить сессии"</string>
+    <string name="text_e76170b10751e1ba" formatted="false">"Нет доступных удалённых сессий"</string>
+    <string name="text_d611c966554ea486" formatted="false">"Завершить и удалить удалённую сессию?"</string>
+    <string name="text_b20a35a39f8bf57d" formatted="false">"Очистить фоновые сессии?"</string>
+    <string name="text_8a49392be7c2c677" formatted="false">"Завершить все"</string>
+    <string name="text_10f70080f7df2400" formatted="false">"Завершить"</string>
+    <string name="text_23c31c1db0114ce1" formatted="false">"Закрыть вкладку терминала?"</string>
+    <string name="text_250394a3cb79da0b" formatted="false">"Закрыть вкладку (в фоне)"</string>
+    <string name="text_fde7e91c2035d42a" formatted="false">"Завершить удалённую оболочку"</string>
+    <string name="text_1c36bc58950ff244" formatted="false">"Закрыть и отключить"</string>
+    <string name="text_4cd1648b5821c57f" formatted="false">"Локальная переадресация портов (-L)"</string>
+    <string name="text_64e6164731cc00e4" formatted="false">"Нет активных локальных туннелей"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"Запустить переадресацию"</string>
+    <string name="text_a9445b63136edc53" formatted="false">"Метка туннеля (необязательно)"</string>
+    <string name="text_6bdadcc3504b1ab9" formatted="false">"Метка (необязательно, напр. AI CLI OAuth)"</string>
+    <string name="text_a4c961e03ef43789" formatted="false">"Порт должен быть от 1 до 65535"</string>
+    <string name="text_889c2534bb408b37" formatted="false">"Неверные параметры"</string>
+    <string name="text_e1a79e4be4d24ed3" formatted="false">"Файловый менеджер SFTP"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"Фильтр файлов в текущей папке…"</string>
+    <string name="text_9e07e3c0532d4976" formatted="false">"Загрузить"</string>
+    <string name="text_047c45a54bd1f83d" formatted="false">"+ Папка"</string>
+    <string name="text_2d5a8e9c45578560" formatted="false">"Новая удалённая папка"</string>
+    <string name="text_ae51764fbb383b8f" formatted="false">"Имя папки"</string>
+    <string name="text_cde2cd071d25bbab" formatted="false">"Создать"</string>
+    <string name="text_14853fecd2541c59" formatted="false">"Не удалось создать папку"</string>
+    <string name="text_28e7266b39a279b6" formatted="false">"Загрузка удалённого каталога…"</string>
+    <string name="text_3ea0e6e41518ea24" formatted="false">"Пустой каталог"</string>
+    <string name="text_242f6176cb4314c0" formatted="false">"Нет подходящих файлов"</string>
+    <string name="text_b59fa363d984da0e" formatted="false">"Отмена передачи…"</string>
+    <string name="text_92ddb51db6c45cf7" formatted="false">"Новое имя"</string>
+    <string name="text_7e18d0731e359a4b" formatted="false">"Подтвердить удаление?"</string>
+    <string name="text_a3ea3c17b401bd2f" formatted="false">"Удалить"</string>
+    <string name="text_b3f21f65eb1bd07c" formatted="false">"⚠ Отпечаток ключа хоста изменился!"</string>
+    <string name="text_627075e138c25b6b" formatted="false">"Проверка отпечатка SSH-хоста"</string>
+    <string name="text_b184b0e9dd4c30ea" formatted="false">"Отключиться (рекомендуется)"</string>
+    <string name="text_1cb9a9155f07569d" formatted="false">"Принять риск и обновить"</string>
+    <string name="text_60d8fbd14c9ce47d" formatted="false">"Доверять и подключиться"</string>
+    <string name="text_d38ebd0933cae70d" formatted="false">"Интерактивная аутентификация (2FA)"</string>
+    <string name="text_97aea23c5d4893b2" formatted="false">"Введите одноразовый код или ответ"</string>
+    <string name="text_bb015c60bafc8a96" formatted="false">"Код подтверждения"</string>
+    <string name="text_d2e4ba88c1a772de" formatted="false">"Отправить"</string>
+    <string name="text_d1d1628ba6793bb3" formatted="false">"Введите код подтверждения"</string>
+    <string name="text_d408d7ef77080d7b" formatted="false">"Текущая P2P-сессия не в сети. Сначала переподключитесь к хосту."</string>
+    <string name="text_899df7e244729296" formatted="false">"Завершено"</string>
+    <string name="text_1f0eb99b7ed094be" formatted="false">"Выполняется"</string>
+    <string name="text_6e65b625d0ac74df" formatted="false">"Изменить SSH-хост"</string>
+    <string name="text_eb6bbb2710d949b0" formatted="false">"Добавить SSH-хост"</string>
+    <string name="text_59648d47c78979f6" formatted="false">"Настройки канала SSH"</string>
+    <string name="text_53a5ba7c010efb60" formatted="false">"Быстрый разбор"</string>
+    <string name="text_d11889af0ebe220b" formatted="false">"Разобрать"</string>
+    <string name="text_e1da0c84bf800cde" formatted="false">"Вставьте ssh -p 2222 user@host"</string>
+    <string name="text_a9964e63cd92e089" formatted="false">"Поля хоста заполнены автоматически"</string>
+    <string name="text_93ac45692091f920" formatted="false">"Не удалось разобрать. Используйте user@host:port или ssh -p 22 user@host."</string>
+    <string name="text_82479cb6ca73042d" formatted="false">"Подключение"</string>
+    <string name="text_1968cbaf31a13f0e" formatted="false">"Псевдоним (напр. Prod Bastion)"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"Хост"</string>
+    <string name="text_c51f9a9997825661" formatted="false">"Имя хоста или IP"</string>
+    <string name="text_e71ac32b544b0ebf" formatted="false">"Порт"</string>
+    <string name="text_1a3f0617d6de8e52" formatted="false">"Имя пользователя"</string>
+    <string name="text_a621ab606db2a11f" formatted="false">"Пароль"</string>
+    <string name="text_5130b6b984ae135f" formatted="false">"Приватный ключ"</string>
+    <string name="text_faf455ef5088c1c4" formatted="false">"Содержимое PEM-ключа"</string>
+    <string name="text_69e7bc724c7a7c0d" formatted="false">"Импортировать файл ключа"</string>
+    <string name="text_5ae2d9b0226355fb" formatted="false">"Приватный ключ импортирован"</string>
+    <string name="text_f265a7b34089884e" formatted="false">"Парольная фраза"</string>
+    <string name="text_5a41ed923d1d8dec" formatted="false">"Пароль ключа (пусто, если без шифрования)"</string>
+    <string name="text_715f811244c4da1d" formatted="false">"Пароль SSH (пусто для запроса 2FA)"</string>
+    <string name="text_8446c5f256b1604c" formatted="false">"Учётные данные (аппаратное шифрование AndroidKeyStore)"</string>
+    <string name="text_88c3338b7d5290dd" formatted="false">"Оболочка, бастион и команда запуска"</string>
+    <string name="text_7ec5171d6e02278f" formatted="false">"Оболочка по умолчанию"</string>
+    <string name="text_ac5fae86e48a0955" formatted="false">"Выбрать оболочку по умолчанию"</string>
+    <string name="text_061adf80ec7f8ee8" formatted="false">"Пользовательская оболочка"</string>
+    <string name="text_1031cfcb802afd94" formatted="false">"Бастион"</string>
+    <string name="text_7e8b544e89545f8e" formatted="false">"Напрямую (без бастиона)"</string>
+    <string name="text_b7bf9f3655756895" formatted="false">"Выбрать бастион (ProxyJump)"</string>
+    <string name="text_8b76184a7d6ee9fd" formatted="false">"Команда запуска"</string>
+    <string name="text_69e5afc8c2788eaf" formatted="false">"Добавить правило"</string>
+    <string name="text_2e12ee939ff55483" formatted="false">"Правило OAuth для локального порта 1455 уже существует"</string>
+    <string name="text_fde6bcecf1ad4787" formatted="false">"Политика канала терминала"</string>
+    <string name="text_ed7254b3c721ec32" formatted="false">"Предпочитать P2P"</string>
+    <string name="text_d998de760376b77a" formatted="false">"Предпочитать SSH"</string>
+    <string name="text_0d6f286a3dea71a4" formatted="false">"Только P2P"</string>
+    <string name="text_fcee5133cfbbe276" formatted="false">"Отпечаток TOFU и проверка связи"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"Проверить соединение"</string>
+    <string name="text_a1e1dc1bc4e12ce7" formatted="false">"Проверка рукопожатия и аутентификации SSH…"</string>
+    <string name="text_b8e59846d4a574c0" formatted="false">"Сохранённый отпечаток очищен"</string>
+    <string name="text_a0c24b72b322a35c" formatted="false">"Отпечаток ключа хоста изменился!"</string>
+    <string name="text_4259d9a6ab4f4106" formatted="false">"Первое подключение. Проверьте SHA-256 отпечаток хоста:"</string>
+    <string name="text_2bd9fea6e8dc6fb6" formatted="false">"Принять риск и повторить"</string>
+    <string name="text_a67fef9c22ac9825" formatted="false">"Доверять и повторить тест"</string>
+    <string name="text_a217341389832587" formatted="false">"Удалить настройки SSH"</string>
+    <string name="text_8b3408ca81ad671c" formatted="false">"Удалить SSH-хост?"</string>
+    <string name="text_df148f872d2dd317" formatted="false">"Зашифрованные пароли и ключи в KeyStore также будут безвозвратно удалены."</string>
+    <string name="text_66dd23d760ecca65" formatted="false">"Сначала введите корректный хост, порт и пользователя"</string>
+    <string name="text_c794a75829df9dd5" formatted="false">"Введите корректный хост, порт (1–65535) и пользователя"</string>
+    <string name="text_320912594b08ed83" formatted="false">"Неверный формат порта"</string>
+    <string name="text_2b90be8c3cdac8dd" formatted="false">"Хост сохранён, но не удалось зашифровать данные в KeyStore"</string>
+    <string name="text_cb5d682bac3d1a2d" formatted="false">"Сбросить"</string>
+    <string name="text_c771248e511fbf93" formatted="false">"Открыть"</string>
 </resources>

@@ -556,18 +556,35 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
     @Published private(set) var videoSettings = RemoteVideoSettingsState()
     @Published private(set) var displayResolutions = RemoteDisplayResolutionState()
-    @Published var privacyScreen = RemotePrivacyScreen() {
-        didSet {
-            let warning = privacyScreen.sessionWarning(at: privacyClock)
-            if warning != lastPrivacyWarning {
+    private var _privacyScreen = RemotePrivacyScreen()
+    var privacyScreen: RemotePrivacyScreen {
+        get { _privacyScreen }
+        set {
+            let old = _privacyScreen
+            _privacyScreen = newValue
+            let warning = _privacyScreen.sessionWarning(at: privacyClock)
+            let warningChanged = (warning != lastPrivacyWarning)
+            if warningChanged {
                 lastPrivacyWarning = warning
                 visiblePrivacyWarning = warning
             }
+            let visuallyChanged = warningChanged
+                || old.active != newValue.active
+                || old.pending != newValue.pending
+                || old.unlockNotice != newValue.unlockNotice
+                || old.desktopAvailable != newValue.desktopAvailable
+                || old.snapshot?.supported != newValue.snapshot?.supported
+                || old.snapshot?.state != newValue.snapshot?.state
+                || old.snapshot?.reason != newValue.snapshot?.reason
+            if visuallyChanged {
+                objectWillChange.send()
+            }
+            syncPrivacyTimerState()
         }
     }
     private var lastPrivacyWarning = ""
     @Published private(set) var visiblePrivacyWarning = ""
-    @Published private(set) var privacyClock = ProcessInfo.processInfo.systemUptime
+    private(set) var privacyClock = ProcessInfo.processInfo.systemUptime
     private var privacyTimer: Timer?
     @Published var remoteID = ""
     @Published var password = ""
@@ -576,6 +593,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var localIdentity = ""
     @Published private(set) var identityStorageWarning: String?
     @Published private(set) var isConnecting = false
+    /// Bridges the 3.5s headless P2P terminal capability probe after WebRTC connects so the
+    /// connecting HUD stays visible instead of flickering away before the terminal opens.
+    @Published private(set) var isProbingTerminalOnly = false
+    var isEstablishingConnection: Bool { isConnecting || isProbingTerminalOnly }
     @Published private(set) var isConnected = false {
         didSet {
             transfers.pauseSending(!isConnected || viewOnly)
@@ -587,6 +608,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             }
         }
     }
+    var onP2pConnectionDropped: ((String, String) -> Void)?
     @Published private(set) var sessionVisible = false
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
     let videoFrames = RemoteVideoFrames()
@@ -1146,10 +1168,14 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         terminalOnlyProbeTask = nil
         terminalOnly = false
         terminalOnlyDelivered = false
+        isProbingTerminalOnly = false
         isConnecting = false
         isConnected = false
         sessionVisible = false
         connectionStatus = NSLocalizedString("设备离线", comment: "")
+        if !targetID.isEmpty {
+            onP2pConnectionDropped?(targetID, NSLocalizedString("主机当前离线", comment: ""))
+        }
         if wasTerminalOnly, onTerminalOnlyFailed?(targetID, NSLocalizedString("主机当前离线", comment: "")) == true {
             return
         }
@@ -1172,7 +1198,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         // of the progress view and invalidate those callbacks in the bridge.
         let wasTerminalOnly = terminalOnly && !terminalOnlyDelivered
         let targetID = activeRemoteID.isEmpty ? remoteID : activeRemoteID
+        let wasConnectedOrTerminal = isConnected || terminalOnly
+        let droppedDeviceID = activeRemoteID
         resetConnection()
+        if wasConnectedOrTerminal && !droppedDeviceID.isEmpty {
+            onP2pConnectionDropped?(droppedDeviceID, message)
+        }
         if wasTerminalOnly, onTerminalOnlyFailed?(targetID, message) == true {
             connectionStatus = NSLocalizedString("未连接", comment: "")
             return
@@ -1235,14 +1266,21 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if wasCheckingPresence {
             refreshRecentConnectionPresence()
         }
+        let droppedDeviceID = isConnected ? activeRemoteID : ""
+        privacyTimer?.invalidate()
+        privacyTimer = nil
         bridge.disconnect()
         terminalOnlyProbeTask?.cancel()
         terminalOnlyProbeTask = nil
         terminalOnly = false
         terminalOnlyDelivered = false
+        isProbingTerminalOnly = false
         isConnecting = false
         isConnected = false
         sessionVisible = false
+        if !droppedDeviceID.isEmpty {
+            onP2pConnectionDropped?(droppedDeviceID, NSLocalizedString("远程连接已断开", comment: ""))
+        }
         setVideoFrame(nil)
         resetRemoteCursorState()
         networkStatistics = RemoteNetworkStatistics()
@@ -2199,27 +2237,58 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         transfers.enqueue(urls)
     }
 
-    private func startPrivacyMonitoring() {
+    private func syncPrivacyTimerState() {
+        let needsTimer = sessionVisible && (_privacyScreen.pending || _privacyScreen.active || _privacyScreen.unlockNotice || !visiblePrivacyWarning.isEmpty)
+        if !needsTimer {
+            privacyTimer?.invalidate()
+            privacyTimer = nil
+            return
+        }
         guard privacyTimer == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self, self.sessionVisible else { return }
+            guard let self, self.sessionVisible else {
+                self?.privacyTimer?.invalidate()
+                self?.privacyTimer = nil
+                return
+            }
             let terminalOpen = MainActor.assumeIsolated { UuTerminalController.shared.isPresented }
             guard !terminalOpen else { return }
-            self.privacyClock = ProcessInfo.processInfo.systemUptime
-            self.privacyScreen.tick(at: self.privacyClock)
+            let now = ProcessInfo.processInfo.systemUptime
+            self.privacyClock = now
+            var next = self._privacyScreen
+            let beforePending = next.pending
+            next.tick(at: now)
+            let warning = next.sessionWarning(at: now)
+            self._privacyScreen = next
+            var changed = (beforePending != next.pending)
+            if warning != self.lastPrivacyWarning {
+                self.lastPrivacyWarning = warning
+                self.visiblePrivacyWarning = warning
+                changed = true
+            }
+            if changed || next.unlockNotice {
+                self.objectWillChange.send()
+            }
+            self.syncPrivacyTimerState()
         }
         RunLoop.main.add(timer, forMode: .common)
         privacyTimer = timer
     }
 
+    private func startPrivacyMonitoring() {
+        syncPrivacyTimerState()
+    }
+
     func lockPrivacyScreen() { sendPrivacyScreen(lock: true) }
-    func dismissPrivacyWarning() { visiblePrivacyWarning = "" }
+    func dismissPrivacyWarning() { visiblePrivacyWarning = ""; syncPrivacyTimerState() }
     func togglePrivacyScreen() { sendPrivacyScreen(lock: false) }
     private func sendPrivacyScreen(lock: Bool) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
         privacyClock = ProcessInfo.processInfo.systemUptime
         let enable = !privacyScreen.active
-        guard let request = privacyScreen.begin(at: privacyClock, lock: lock) else { return }
+        var next = _privacyScreen
+        guard let request = next.begin(at: privacyClock, lock: lock) else { return }
+        privacyScreen = next
         bridge.sendPrivacyCommand(enable, lock: lock, blockLocalInput: true, requestID: request)
     }
 
@@ -2230,7 +2299,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         let terminalOpen = Thread.isMainThread ? MainActor.assumeIsolated { UuTerminalController.shared.isPresented } : false
         guard sessionVisible, !terminalOpen else { return }
         privacyClock = ProcessInfo.processInfo.systemUptime
-        privacyScreen.receive(data, at: privacyClock)
+        var next = _privacyScreen
+        next.receive(data, at: privacyClock)
+        privacyScreen = next
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didSendPrivacyRequest requestID: UInt32, success: Bool) {
@@ -2394,12 +2465,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             recordSuccessfulConnectionIfNeeded()
             if terminalOnly {
                 if supportsRemoteTerminal {
+                    isProbingTerminalOnly = false
                     deliverTerminalOnlyReadyIfNeeded()
                 } else {
+                    isProbingTerminalOnly = true
+                    connectionStatus = NSLocalizedString("正在探测远端免 SSH 终端能力…", comment: "")
                     let targetID = activeRemoteID
                     terminalOnlyProbeTask?.cancel()
                     let work = DispatchWorkItem { [weak self] in
                         guard let self, self.isConnected, self.terminalOnly, !self.terminalOnlyDelivered else { return }
+                        self.isProbingTerminalOnly = false
                         let handled = self.onTerminalOnlyFailed?(targetID, NSLocalizedString("远端主机未启用或暂不支持免 SSH 终端", comment: "")) ?? false
                         self.resetConnection()
                         if !handled {
@@ -2710,6 +2785,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private func deliverTerminalOnlyReadyIfNeeded() {
         guard terminalOnly, !terminalOnlyDelivered else { return }
         terminalOnlyDelivered = true
+        isProbingTerminalOnly = false
         terminalOnlyProbeTask?.cancel()
         terminalOnlyProbeTask = nil
         onTerminalOnlyReady?(activeRemoteID, currentHostDisplayName)
