@@ -9,6 +9,10 @@
 #include <memory>
 #include <stdexcept>
 
+#ifndef kAXEditableAncestorAttribute
+#define kAXEditableAncestorAttribute CFSTR("AXEditableAncestor")
+#endif
+
 namespace crossdesk {
 namespace {
 using nlohmann::json;

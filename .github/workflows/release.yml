@@ -505,7 +505,18 @@ jobs:
       - name: Configure Windows installer build
         shell: pwsh
         run: |
-          xmake repo -u
+          function Invoke-WithRetry {
+            param([scriptblock]$Action, [int]$MaxAttempts = 4)
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return }
+              if ($attempt -ge $MaxAttempts) { exit $LASTEXITCODE }
+              $delay = $attempt * 15
+              Write-Warning "Attempt $attempt/$MaxAttempts failed (exit $LASTEXITCODE); retrying in ${delay}s..."
+              Start-Sleep -Seconds $delay
+            }
+          }
+          Invoke-WithRetry { xmake repo -u }
           $extraArgs = @("--CROSSDESK_BUILD_DESKTOP=true", "--CROSSDESK_VERSION=$env:VERSION_NUM", "--CROSSDESK_PORTABLE=false", "--USE_CUDA=$env:USE_CUDA")
           if ($env:WINDOWS_ARCH -eq 'x64') {
             $extraArgs += "--AMD_AMF_SDK_DIR=$env:AMD_AMF_SDK_DIR"
@@ -513,8 +524,7 @@ jobs:
           if ($env:CROSSDESK_UPDATE_PUBLIC_KEY) {
             $extraArgs += "--CROSSDESK_UPDATE_PUBLIC_KEY=$env:CROSSDESK_UPDATE_PUBLIC_KEY"
           }
-          xmake f -v -p windows -a $env:WINDOWS_ARCH -m release @extraArgs -y
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Invoke-WithRetry { xmake f -v -p windows -a $env:WINDOWS_ARCH -m release @extraArgs -y }
 
       - name: Save xmake dependencies cache
         if: always() && steps.xmake-cache.outputs.cache-hit != 'true'
@@ -626,8 +636,24 @@ jobs:
       - name: Configure Linux desktop build
         shell: bash
         run: |
-          xmake repo -u
-          xmake f -v -m release --CROSSDESK_BUILD_DESKTOP=true \
+          run_with_retry() {
+            local max_attempts=4
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                echo "Command failed after ${max_attempts} attempts: $*" >&2
+                return 1
+              fi
+              echo "Attempt ${attempt}/${max_attempts} failed; retrying in $((attempt * 15))s..." >&2
+              sleep $((attempt * 15))
+              attempt=$((attempt + 1))
+            done
+          }
+          run_with_retry xmake repo -u
+          run_with_retry xmake f -v -m release --CROSSDESK_BUILD_DESKTOP=true \
             --CROSSDESK_VERSION=${VERSION_NUM} \
             ${CROSSDESK_UPDATE_PUBLIC_KEY:+--CROSSDESK_UPDATE_PUBLIC_KEY=${CROSSDESK_UPDATE_PUBLIC_KEY}} \
             --USE_CUDA=false --USE_WAYLAND=true -y
@@ -643,14 +669,10 @@ jobs:
         run: |
           xmake b ssh_terminal_test
           xmake run ssh_terminal_test
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
-            # Cap GCC concurrency on ubuntu-24.04-arm (16 GiB RAM) so compiling the
-            # 4 Slint-generated C++20 UI units does not trip systemd-oomd (exit 143).
-            xmake b -j 1 -vy crossdesk_ui
-            xmake b -j 2 -vy crossdesk
-          else
-            xmake b -vy crossdesk
-          fi
+          # Cap GCC concurrency on ubuntu-24.04 (16 GiB RAM, both amd64 & arm64) so
+          # compiling the 4 Slint-generated C++20 UI units does not trip systemd-oomd (exit 143).
+          xmake b -j 1 -vy crossdesk_ui
+          xmake b -j 2 -vy crossdesk
 
       - name: Package Linux .deb installers
         shell: bash
