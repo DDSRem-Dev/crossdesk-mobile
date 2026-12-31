@@ -841,9 +841,17 @@ final class UuTerminalOverlayView {
     }
 
     private void hideIme() {
-        if (canvasView == null) return;
+        if (canvasView != null) canvasView.clearFocus();
+        if (rootLayout != null) rootLayout.clearFocus();
         InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null) imm.hideSoftInputFromWindow(canvasView.getWindowToken(), 0);
+        android.os.IBinder token = canvasView != null && canvasView.getWindowToken() != null
+                ? canvasView.getWindowToken()
+                : (rootLayout != null ? rootLayout.getWindowToken() : null);
+        if (imm != null && token != null) imm.hideSoftInputFromWindow(token, 0);
+        if (Build.VERSION.SDK_INT >= 30 && rootLayout != null) {
+            android.view.WindowInsetsController ic = rootLayout.getWindowInsetsController();
+            if (ic != null) ic.hide(WindowInsets.Type.ime());
+        }
     }
 
     private void copyToClipboard(String text, String toastMsg) {
@@ -946,7 +954,11 @@ final class UuTerminalOverlayView {
         row.addView(symToggle[0], flexLp(0.95f, dp(3)));
 
         kbToggleBtn = flexKeyBtn("▾", Color.WHITE, () -> {
-            if (imeVisible) hideIme();
+            boolean currentlyVisible = imeVisible;
+            if (Build.VERSION.SDK_INT >= 30 && rootLayout != null && rootLayout.getRootWindowInsets() != null) {
+                currentlyVisible = rootLayout.getRootWindowInsets().isVisible(WindowInsets.Type.ime());
+            }
+            if (currentlyVisible) hideIme();
             else showIme();
         });
         row.addView(kbToggleBtn, flexLp(0.9f, 0));

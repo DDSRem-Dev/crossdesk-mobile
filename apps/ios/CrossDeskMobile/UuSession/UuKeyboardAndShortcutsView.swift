@@ -30,6 +30,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
     @State private var systemImeHeightPt: CGFloat = 0
     @State private var measuredDockedPanelHeight: CGFloat = 0
     @State private var imeFocusToken: Int = 1
+    @State private var lastImeSummonTime: TimeInterval = 0
 
     @State private var modLastTapTime: [TimeInterval] = [0, 0, 0, 0]
 
@@ -106,19 +107,27 @@ struct UuKeyboardAndShortcutsOverlay: View {
             publishOcclusion(imeHeightOverride: overlap)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { note in
+            let wasImeVisible = systemImeHeightPt > 0
             let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.20
             withAnimation(.easeOut(duration: max(0.08, duration))) {
                 systemImeHeightPt = 0
             }
             publishOcclusion(imeHeightOverride: 0)
+            if wasImeVisible && controller.keyboardPanelVisible && controller.keyboardTabIndex == 0
+                && (ProcessInfo.processInfo.systemUptime - lastImeSummonTime > 0.45) {
+                session.cancelTextFocus()
+                controller.keyboardPanelVisible = false
+            }
         }
         .onValueChange(of: controller.keyboardPanelVisible) { visible in
             if !visible {
                 shortcutEditMode = false
                 controller.setComboMode(false)
+                session.cancelTextFocus()
                 resignSystemIme()
                 systemImeHeightPt = 0
             } else if controller.keyboardTabIndex == 0 {
+                lastImeSummonTime = ProcessInfo.processInfo.systemUptime
                 imeFocusToken &+= 1
             }
             publishOcclusion()
@@ -126,6 +135,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
         .onValueChange(of: controller.keyboardTabIndex) { tab in
             shortcutEditMode = false
             if tab == 0 {
+                lastImeSummonTime = ProcessInfo.processInfo.systemUptime
                 imeFocusToken &+= 1
             } else {
                 resignSystemIme()
@@ -143,6 +153,12 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
     private func resignSystemIme() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for window in ws.windows {
+                window.endEditing(true)
+            }
+        }
     }
 
     private func publishOcclusion(imeHeightOverride: CGFloat? = nil) {
@@ -308,6 +324,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 .lineLimit(1)
             Spacer()
             Button {
+                lastImeSummonTime = ProcessInfo.processInfo.systemUptime
                 imeFocusToken &+= 1
             } label: {
                 headerActionPill("弹出键盘", primary: true)
@@ -1326,7 +1343,9 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
         tv.keyboardAppearance = .dark
         tv.delegate = context.coordinator
         context.coordinator.resetSentinel(tv)
+        let ctrl = controller
         DispatchQueue.main.async {
+            guard tv.window != nil, ctrl.keyboardPanelVisible, ctrl.keyboardTabIndex == 0 else { return }
             tv.becomeFirstResponder()
         }
         return tv
@@ -1341,7 +1360,9 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
         context.coordinator.onCommitDiff = onCommitDiff
         if context.coordinator.lastFocusToken != focusToken {
             context.coordinator.lastFocusToken = focusToken
+            let ctrl = controller
             DispatchQueue.main.async {
+                guard uiView.window != nil, ctrl.keyboardPanelVisible, ctrl.keyboardTabIndex == 0 else { return }
                 if !uiView.isFirstResponder {
                     uiView.becomeFirstResponder()
                 }

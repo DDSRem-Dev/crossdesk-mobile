@@ -390,7 +390,10 @@ final class UuTerminalUIView: UIView, UITextViewDelegate {
     @discardableResult
     override func resignFirstResponder() -> Bool {
         let ok = imeTextView.resignFirstResponder()
-        if ok {
+        if imeTextView.isFirstResponder {
+            window?.endEditing(true)
+        }
+        if ok || !imeTextView.isFirstResponder {
             if !imeComposingText.isEmpty {
                 imeComposingText = ""
             }
@@ -398,7 +401,7 @@ final class UuTerminalUIView: UIView, UITextViewDelegate {
             onFirstResponderChanged?(false)
             Task { @MainActor [weak self] in self?.controller?.sendFocus(false) }
         }
-        return ok
+        return ok || !imeTextView.isFirstResponder
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {

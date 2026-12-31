@@ -66,6 +66,8 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     private boolean isLandscape;
     private String hostPlatform = "windows";
     private int systemImeHeightPx = 0;
+    private boolean systemImeVisible = false;
+    private long lastSummonImeMs = 0L;
 
     // Shortcut Grid & Editor Draft State (preserved across rotation)
     private boolean shortcutEditMode = false;
@@ -188,11 +190,20 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     void onSystemImeInsetsChanged(int imeHeightPx, boolean imeVisible) {
         int nextH = imeVisible ? Math.max(0, imeHeightPx) : 0;
-        boolean wasVisible = this.systemImeHeightPx > 0;
-        boolean nowVisible = nextH > 0;
+        boolean wasVisible = this.systemImeVisible || this.systemImeHeightPx > 0;
+        boolean nowVisible = imeVisible || nextH > 0;
         this.systemImeHeightPx = nextH;
+        this.systemImeVisible = nowVisible;
         if (panelVisible) {
-            if (activeTab == TAB_IME && wasVisible != nowVisible) {
+            if (activeTab == TAB_IME && wasVisible && !nowVisible) {
+                if (android.os.SystemClock.uptimeMillis() - lastSummonImeMs > 450L) {
+                    // User dismissed the system IME (Back gesture or IME hide key):
+                    // close the IME panel cleanly instead of re-summoning the keyboard.
+                    hidePanel();
+                    return;
+                }
+            }
+            if (activeTab == TAB_IME && !wasVisible && nowVisible) {
                 renderActivePanel();
                 return;
             }
@@ -238,14 +249,20 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         this.panelVisible = true;
         renderActivePanel();
         callbacks.onPanelVisibilityChanged(true);
+        if (this.activeTab == TAB_IME) {
+            post(this::summonSystemIme);
+        }
     }
 
     void hidePanel() {
         if (!panelVisible && !shortcutEditorModalOpen) return;
         panelVisible = false;
         shortcutEditMode = false;
+        systemImeVisible = false;
+        systemImeHeightPx = 0;
         dockedPanel.setVisibility(GONE);
         floatingKbCard.setVisibility(GONE);
+        session.cancelTextFocus();
         dismissSystemIme();
         engine.setComboMode(false);
         callbacks.onKeyboardOcclusionChanged(0);
@@ -358,7 +375,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         // Top 3-Tab Header
         dockedPanel.addView(buildThreeTabHeader(ctx));
 
-        boolean imeDockedAboveSoftKb = (activeTab == TAB_IME && systemImeHeightPx > 0);
+        boolean imeDockedAboveSoftKb = (activeTab == TAB_IME && (systemImeVisible || systemImeHeightPx > 0));
         if (!imeDockedAboveSoftKb) {
             dockedPanel.addView(UuTheme.divider(ctx, true));
             tabBodyHost.removeAllViews();
@@ -372,10 +389,6 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             }
             dockedPanel.addView(tabBodyHost, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-
-        if (activeTab == TAB_IME && systemImeHeightPx == 0) {
-            summonSystemIme();
         }
         post(this::publishOcclusionTop);
     }
@@ -411,6 +424,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                     activeTab = tabIdx;
                     renderActivePanel();
                     callbacks.onPanelVisibilityChanged(panelVisible);
+                    if (activeTab == TAB_IME) {
+                        post(this::summonSystemIme);
+                    }
                 }
             });
             tabsWrap.addView(tab);
@@ -471,6 +487,8 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     // Tab 1: System Soft IME InputConnection Bridge (backed by RemoteKeyboardInput)
     // =========================================================================
     private void summonSystemIme() {
+        if (!panelVisible || activeTab != TAB_IME || session.isViewOnly()) return;
+        lastSummonImeMs = android.os.SystemClock.uptimeMillis();
         imeProxyEdit.start();
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
         if (imm != null) {
@@ -480,9 +498,17 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     private void dismissSystemIme() {
         imeProxyEdit.stop();
+        clearFocus();
         InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
-        if (imm != null) {
-            imm.hideSoftInputFromWindow(imeProxyEdit.getWindowToken(), 0);
+        android.os.IBinder token = getWindowToken() != null ? getWindowToken() : imeProxyEdit.getWindowToken();
+        if (imm != null && token != null) {
+            imm.hideSoftInputFromWindow(token, 0);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController ic = getWindowInsetsController();
+            if (ic != null) {
+                ic.hide(android.view.WindowInsets.Type.ime());
+            }
         }
     }
 
