@@ -73,26 +73,41 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
     if (close_synchronously) stream->set_file_transfer_visible(false);
   });
   screen.Settle();
-  // New sessions start with only the logo. Reveal the toolbar through its
-  // normal gesture before testing the buttons to the right of the logo.
-  screen.Click(19, top + 19);
-  constexpr int file_x = 139, video_x = 203;
+  // New sessions start as a top-center collapsed micro-pill. Expand the HUD
+  // through its normal click gesture before interacting with toolbar controls.
+  const int pill_x = int(stream->get_control_bar_x() + stream->get_control_bar_width() / 2);
+  const int pill_y = top + int(stream->get_control_bar_y() + stream->get_control_bar_height() / 2);
+  screen.Click(pill_x, pill_y);
+  screen.Settle(20);
+  if (!Check(stream->get_control_bar_expanded(), "HUD island must expand on click")) return false;
+  const int bar_y = top + int(stream->get_control_bar_y() + stream->get_control_bar_height() / 2);
+  const int video_x = int(stream->get_video_button_center_x());
+  const int file_x = int(stream->get_file_button_center_x());
+  const int cc_x = int(stream->get_control_center_button_center_x());
   for (int repeat = 0; repeat < 2; ++repeat) {
     screen.Click(124, top / 2, 4);
     if (!Check(selected_display == 1, "Title bar display selection must survive live refresh")) return false;
-    screen.Click(video_x + 14, top + 19);
-    if (!Check(stream->get_video_menu_open() && screen.Light(video_x + 4, top + 210),
+    screen.Click(video_x, bar_y);
+    if (!Check(stream->get_video_menu_open() && !screen.Black(video_x, top + 160),
                "Video settings menu must fully open without pointer movement")) return false;
-    screen.Click(video_x + 41, top + 80, 4);
-    screen.Click(900, top + 300);
+    // Click the first quality segment (Low) inside the Obsidian popover.
+    screen.Click(video_x - 80, top + 106, 4);
+    screen.Click(960, top + 360);
     if (!Check(!stream->get_video_menu_open() && video_changes == repeat + 1,
                "Video selection and outside dismissal must respond immediately")) return false;
   }
+  // Verify the new Control Center Bento popover opens and consumes clicks locally.
+  screen.Click(cc_x, bar_y);
+  if (!Check(stream->get_control_center_visible() && !screen.Black(cc_x, top + 140),
+             "Control center Bento popover must open cleanly")) return false;
+  screen.Click(960, top + 360);
+  if (!Check(!stream->get_control_center_visible(),
+             "Outside click must dismiss Control Center")) return false;
   if (!Check(remote_presses == 0 && remote_releases == 0 && remote_scrolls == 0,
              "Menu gestures must not be forwarded to the peer")) return false;
-  screen.Click(file_x + 14, top + 19);
+  screen.Click(file_x, bar_y);
   const int panel_y = top + int(stream->get_video_area_height()) - 210;
-  if (!Check(file_visible && screen.Light(20, panel_y + 25),
+  if (!Check(file_visible && !screen.Black(28, panel_y + 25),
              "File progress must appear without pointer movement")) return false;
   // Header/padding is outside the list's own input handler.
   screen.Click(25, panel_y + 20, 4);
@@ -102,7 +117,7 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   if (!Check(remote_presses == 0 && remote_releases == 0 && remote_scrolls == 0,
              "File progress header and padding must consume input locally")) return false;
   const slint::LogicalPosition panel_point({25, float(panel_y + 20)});
-  const slint::LogicalPosition outside({900, float(top + 300)});
+  const slint::LogicalPosition outside({960, float(top + 360)});
   stream->window().dispatch_pointer_press_event(panel_point, slint::PointerEventButton::Left);
   screen.Settle(4);
   stream->window().dispatch_pointer_move_event(outside);
@@ -110,17 +125,17 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
   screen.Settle();
   if (!Check(remote_presses == 0 && remote_releases == 0,
              "Dragging out of the file panel must not release a button on the peer")) return false;
-  screen.Click(430, panel_y + 16, 4);
-  if (!Check(!file_visible && screen.Black(20, panel_y + 25),
+  screen.Click(428, panel_y + 18, 4);
+  if (!Check(!file_visible && screen.Black(28, panel_y + 25),
              "File progress close must clear its pixels without pointer movement")) return false;
   if (!Check(remote_presses == 0 && remote_releases == 0,
              "Closing file progress must not send an orphan pointer release")) return false;
   close_synchronously = true;
-  screen.Click(file_x + 14, top + 19);
-  screen.Click(430, panel_y + 16, 4);
-  if (!Check(!file_visible && screen.Black(20, panel_y + 25) && remote_releases == 0,
+  screen.Click(file_x, bar_y);
+  screen.Click(428, panel_y + 18, 4);
+  if (!Check(!file_visible && screen.Black(28, panel_y + 25) && remote_releases == 0,
              "Synchronous file panel dismissal must consume its closing release")) return false;
-  screen.Click(900, top + 300);
+  screen.Click(960, top + 360);
   return Check(remote_presses == 1 && remote_releases == 1,
                "Closing local menus must restore remote input");
 }

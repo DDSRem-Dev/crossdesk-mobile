@@ -662,7 +662,8 @@ final class UuTerminalOverlayView {
         if (stageBody != null) stageBody.setBackgroundColor(stageBg);
         if (topBar != null) topBar.setBackgroundColor(bg);
         if (extraKeyContainer != null) extraKeyContainer.setBackgroundColor(bg);
-        if (dialog != null && dialog.getWindow() != null && Build.VERSION.SDK_INT >= 30) {
+        if (dialog != null && dialog.getWindow() != null && Build.VERSION.SDK_INT >= 30
+                && dialog.getWindow().peekDecorView() != null) {
             android.view.WindowInsetsController ic = dialog.getWindow().getInsetsController();
             if (ic != null) {
                 int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -2167,13 +2168,16 @@ final class UuTerminalOverlayView {
             sw.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             sw.setStatusBarColor(Color.TRANSPARENT);
             sw.setNavigationBarColor(Color.TRANSPARENT);
-            if (Build.VERSION.SDK_INT >= 30 && sw.getInsetsController() != null) {
-                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                sw.getInsetsController().setSystemBarsAppearance(LiquidGlass.isLightTheme() ? mask : 0, mask);
-            }
         }
         sftpDlg.show();
+        if (sw != null && Build.VERSION.SDK_INT >= 30 && sw.peekDecorView() != null) {
+            android.view.WindowInsetsController sic = sw.getInsetsController();
+            if (sic != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                sic.setSystemBarsAppearance(LiquidGlass.isLightTheme() ? mask : 0, mask);
+            }
+        }
         loadDir[0].run();
     }
 

@@ -8801,18 +8801,18 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
         " → " + remote_endpoint;
   stream->set_stats_remote_endpoint(UiText(remote_endpoint));
 
-  if (props->net_traffic_stats_button_pressed_) {
+  const bool connected = status == MiniRtcConnectionConnected;
+  if (connected || props->net_traffic_stats_button_pressed_) {
     const auto decoded = props->received_video_stats_.Get();
-    stream->set_stats_fps(UiText(decoded.fps ? std::to_string(*decoded.fps) : "—"));
+    stream->set_stats_fps(UiText(connected && decoded.fps ? std::to_string(*decoded.fps) : "—"));
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();
-  const bool show_latency = props->net_traffic_stats_button_pressed_ &&
-                            status == MiniRtcConnectionConnected;
-  const bool refresh_latency = show_latency &&
+  const bool show_video_latency = props->net_traffic_stats_button_pressed_ && connected;
+  const bool refresh_latency = show_video_latency &&
       (props->last_latency_refresh_ == std::chrono::steady_clock::time_point{} ||
        now - props->last_latency_refresh_ >= 1s);
-  if (!show_latency) {
+  if (!show_video_latency) {
     props->last_latency_refresh_ = {};
     props->video_latency_snapshot_.reset();
   } else if (refresh_latency) {
@@ -8825,9 +8825,9 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                         static_cast<int>(std::lround(latency->average_ms))) +
                         " ms"
                   : "—"));
-  const auto display_rtt = props->net_traffic_stats_.SmoothedRttMs(now);
+  const auto display_rtt = connected ? props->net_traffic_stats_.SmoothedRttMs(now) : std::nullopt;
   std::string connection_latency = "—";
-  if (show_latency && display_rtt) {
+  if (connected && display_rtt) {
     connection_latency =
         *display_rtt < 1
             ? "<1 ms"

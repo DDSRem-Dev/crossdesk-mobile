@@ -648,13 +648,16 @@ final class SshHostEditorDialog {
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(Color.TRANSPARENT);
-            if (Build.VERSION.SDK_INT >= 30 && w.getInsetsController() != null) {
-                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                w.getInsetsController().setSystemBarsAppearance(LiquidGlass.isLightTheme() ? mask : 0, mask);
-            }
         }
         dialog.show();
+        if (w != null && Build.VERSION.SDK_INT >= 30 && w.peekDecorView() != null) {
+            android.view.WindowInsetsController ic = w.getInsetsController();
+            if (ic != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ic.setSystemBarsAppearance(LiquidGlass.isLightTheme() ? mask : 0, mask);
+            }
+        }
     }
 
     private View wrapWithEyeToggle(EditText field, boolean isPassphrase) {

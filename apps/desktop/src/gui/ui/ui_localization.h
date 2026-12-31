@@ -929,6 +929,91 @@ inline int ApplyStreamWindowStrings(
       Text(localization::Literal("松开以在独立窗口显示", language)));
   strings.set_release_to_merge(
       Text(localization::Literal("松开以合并到此窗口", language)));
+
+  static constexpr const char* kControlCenter[14] = {
+      "控制中心", "Control Center", "Пункт управления", "控制中心",
+      "コントロールセンター", "제어 센터", "Kontrollzentrum", "Centre de contrôle",
+      "Centro de control", "Central de controle", "Denetim Merkezi", "מרכז הבקרה",
+      "Trung tâm điều khiển", "مركز التحكم"};
+  static constexpr const char* kPinBar[14] = {
+      "固定操作栏", "Pin toolbar", "Закрепить панель", "固定操作列",
+      "ツールバーを固定", "도구 모음 고정", "Leiste anheften", "Épingler la barre",
+      "Fijar barra", "Fixar barra", "Çubuğu sabitle", "הצמד סרגל",
+      "Ghim thanh công cụ", "تثبيت الشريط"};
+  static constexpr const char* kUnpinBar[14] = {
+      "取消固定（自动收起）", "Unpin (auto-hide)", "Открепить (автоскрытие)", "取消固定（自動收起）",
+      "固定を解除（自動非表示）", "고정 해제 (자동 숨김)", "Lösen (automatisch ausblenden)",
+      "Détacher (masquage auto)", "Desfijar (ocultar auto)", "Desafixar (ocultar auto)",
+      "Sabitlemeyi kaldır", "בטל הצמדה", "Bỏ ghim (tự ẩn)", "إلغاء التثبيت (إخفاء تلقائي)"};
+  static constexpr const char* kShortcutsSection[14] = {
+      "快捷组合键", "Shortcuts", "Сочетания клавиш", "快捷組合鍵",
+      "ショートカット", "단축키", "Tastenkürzel", "Raccourcis",
+      "Atajos", "Atalhos", "Kısayollar", "קיצורי דרך",
+      "Phím tắt", "الاختصارات"};
+  static constexpr const char* kViewOnlyShort[14] = {
+      "仅观看", "View Only", "Только просмотр", "僅觀看",
+      "閲覧のみ", "보기 전용", "Nur ansehen", "Lecture seule",
+      "Solo ver", "Somente ver", "Yalnızca izle", "צפייה בלבד",
+      "Chỉ xem", "عرض فقط"};
+  static constexpr const char* kPrivacyShort[14] = {
+      "隐私屏", "Privacy", "Приватность", "隱私屏",
+      "プライバシー", "프라이버시", "Privatsphäre", "Confidentialité",
+      "Privacidad", "Privacidade", "Gizlilik", "פרטיות",
+      "Riêng tư", "الخصوصية"};
+  static constexpr const char* kGameModeShort[14] = {
+      "游戏鼠标", "Game Mouse", "Игровой режим", "遊戲滑鼠",
+      "ゲームモード", "게임 마우스", "Spielmodus", "Mode jeu",
+      "Modo juego", "Modo jogo", "Oyun modu", "מצב משחק",
+      "Chế độ game", "وضع الألعاب"};
+  static constexpr const char* kMicShort[14] = {
+      "麦克风", "Microphone", "Микрофон", "麥克風",
+      "マイク", "마이크", "Mikrofon", "Microphone",
+      "Micrófono", "Microfone", "Mikrofon", "מיקרופון",
+      "Micrô", "الميكروفون"};
+  static constexpr const char* kClipboardShort[14] = {
+      "剪贴板", "Clipboard", "Буфер обмена", "剪貼簿",
+      "クリップボード", "클립보드", "Zwischenablage", "Presse-papiers",
+      "Portapapeles", "Área de transf.", "Pano", "לוח גזירה",
+      "Bảng nhớ tạm", "الحافظة"};
+  static constexpr const char* kCursorShort[14] = {
+      "光标模式", "Cursor", "Курсор", "游標模式",
+      "カーソル", "커서", "Cursor", "Curseur",
+      "Cursor", "Cursor", "İmleç", "סמן",
+      "Con trỏ", "المؤشر"};
+  static constexpr const char* kCursorLocalShort[14] = {
+      "本地", "Local", "Локальный", "本機",
+      "ローカル", "로컬", "Lokal", "Local",
+      "Local", "Local", "Yerel", "מקומי",
+      "Cục bộ", "محلي"};
+  static constexpr const char* kCursorRemoteShort[14] = {
+      "远端", "Remote", "Удалённый", "遠端",
+      "リモート", "원격", "Remote", "Distant",
+      "Remoto", "Remoto", "Uzak", "מרוחק",
+      "Từ xa", "بعيد"};
+  static constexpr const char* kCursorHiddenShort[14] = {
+      "隐藏", "Hidden", "Скрыт", "隱藏",
+      "非表示", "숨김", "Ausgeblendet", "Masqué",
+      "Oculto", "Oculto", "Gizli", "מוסתר",
+      "Ẩn", "مخفي"};
+  static constexpr const char* kDisplaySwitch[14] = {
+      "切换显示器", "Switch display", "Переключить экран", "切換顯示器",
+      "ディスプレイ切替", "디스플레이 전환", "Monitor wechseln", "Changer d'écran",
+      "Cambiar pantalla", "Trocar tela", "Ekran değiştir", "החלף צג",
+      "Chuyển màn hình", "تبديل الشاشة"};
+  const int l = (language >= 0 && language < 14) ? language : 1;
+  strings.set_control_center(Text(kControlCenter[l]));
+  strings.set_pin_control_bar(Text(kPinBar[l]));
+  strings.set_unpin_control_bar(Text(kUnpinBar[l]));
+  strings.set_shortcuts_section(Text(kShortcutsSection[l]));
+  strings.set_view_only_short(Text(kViewOnlyShort[l]));
+  strings.set_privacy_short(Text(kPrivacyShort[l]));
+  strings.set_game_mode_short(Text(kGameModeShort[l]));
+  strings.set_mic_short(Text(kMicShort[l]));
+  strings.set_clipboard_short(Text(kClipboardShort[l]));
+  strings.set_cursor_short(Text(kCursorShort[l]));
+  strings.set_cursor_mode_short(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(kCursorLocalShort[l]), Text(kCursorRemoteShort[l]), Text(kCursorHiddenShort[l])}));
+  strings.set_display_switch(Text(kDisplaySwitch[l]));
   return language;
 }
 

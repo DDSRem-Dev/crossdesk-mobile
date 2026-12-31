@@ -134,47 +134,56 @@ int main() {
   };
   settle();
   const float top = stream->get_video_area_top();
-  // The initial control is only the logo. Wait for the toolbar reveal before
-  // clicking network status, just as a user does in a new session.
-  const slint::LogicalPosition logo({19, top + 19});
-  stream->window().dispatch_pointer_move_event(logo);
-  stream->window().dispatch_pointer_press_event(logo, slint::PointerEventButton::Left);
-  stream->window().dispatch_pointer_release_event(logo, slint::PointerEventButton::Left);
+  // New sessions start as a top-center collapsed telemetry micro-pill.
+  // Click it to reveal the Obsidian HUD island before toggling network stats.
+  const slint::LogicalPosition pill({
+      stream->get_control_bar_x() + stream->get_control_bar_width() / 2,
+      top + stream->get_control_bar_y() + stream->get_control_bar_height() / 2,
+  });
+  stream->window().dispatch_pointer_move_event(pill);
+  stream->window().dispatch_pointer_press_event(pill, slint::PointerEventButton::Left);
+  stream->window().dispatch_pointer_release_event(pill, slint::PointerEventButton::Left);
   settle(20);
-  for (bool dock_right : {false, true}) {
-    if (dock_right) {
-      stream->invoke_begin_control_drag(5, 20);
-      stream->invoke_move_control_drag(1275, 20);
+  if (!stream->get_control_bar_expanded()) {
+    std::cerr << "Clicking the collapsed HUD micro-pill must expand the toolbar\n";
+    return 1;
+  }
+  for (bool dragged_right : {false, true}) {
+    if (dragged_right) {
+      const float drag_start_x = stream->get_control_bar_x() + 14;
+      const float drag_start_y = stream->get_control_bar_y() + 20;
+      stream->invoke_begin_control_drag(drag_start_x, drag_start_y);
+      stream->invoke_move_control_drag(1100, drag_start_y);
       stream->invoke_end_control_drag();
       settle();
     }
-    // With privacy visible, the toolbar is 344 px.
-    // Its logo moves to the trailing edge when docked on the right.
-    const int control_x = dock_right ? int(stream->get_video_area_width()) - 344 : 0;
-    const slint::LogicalPosition button({float(control_x + (dock_right ? 214 : 250)), top + 19});
+    const float button_x = stream->get_stats_button_center_x();
+    const float button_y = stream->get_control_bar_y() + stream->get_control_bar_height() / 2;
+    const slint::LogicalPosition button({button_x, top + button_y});
     stream->window().dispatch_pointer_move_event(button);
-    settle(35); // Include the tooltip that appears before the click.
+    settle(26); // Include the tooltip that appears before the click.
+    const int sample_x = std::clamp(int(button_x), 16, 1264);
     for (bool expanded : {true, false, true, false}) {
       stream->window().dispatch_pointer_press_event(button, slint::PointerEventButton::Left);
       stream->window().dispatch_pointer_release_event(button, slint::PointerEventButton::Left);
       settle(); // No pointer movement: animation must finish on its own.
       if (stats_visible != expanded) {
-        std::cerr << "Network status button did not toggle the panel; dock_right="
-                  << dock_right << '\n';
+        std::cerr << "Network status pill did not toggle the telemetry card; dragged_right="
+                  << dragged_right << '\n';
         return 1;
       }
-      for (int y : {65, 195}) {
-        const auto pixel = adapter.pixels[(int(top) + y) * 1280 + control_x + 4];
-        const bool painted = pixel.r >= 240 && pixel.g >= 240 && pixel.b >= 240;
+      for (int y : {84, 210}) {
+        const auto pixel = adapter.pixels[(int(top) + y) * 1280 + sample_x];
+        const bool painted = pixel.r >= 14 && pixel.g >= 16 && pixel.b >= 20;
         const bool cleared = pixel.r == 0 && pixel.g == 0 && pixel.b == 0;
         if (expanded ? !painted : !cleared) {
           std::cerr << "Stats must fully " << (expanded ? "expand" : "collapse")
-                    << " without pointer movement; dock_right=" << dock_right
+                    << " without pointer movement; dragged_right=" << dragged_right
                     << ", y=" << y << ", pixel=" << int(pixel.r) << ','
                     << int(pixel.g) << ',' << int(pixel.b) << '\n';
           return 1;
         }
-        if (stream->invoke_is_local_control_area(control_x + 4, y) != expanded) {
+        if (stream->invoke_is_local_control_area(float(sample_x), float(y)) != expanded) {
           std::cerr << "Stats input area must match the rendered panel\n";
           return 1;
         }

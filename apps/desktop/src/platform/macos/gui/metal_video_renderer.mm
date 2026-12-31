@@ -223,7 +223,10 @@
     NSView* frame = content.superview;
     _titlebarBackground = [[CrossDeskDecorationView alloc] initWithFrame:NSZeroRect];
     _titlebarBackground.wantsLayer = YES;
-    _titlebarBackground.layer.backgroundColor = crossdesk::TitlebarColor(window.effectiveAppearance).CGColor;
+    // Unify stream window titlebar with the Obsidian dark HUD aesthetic.
+    window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    _titlebarBackground.layer.backgroundColor = crossdesk::TitlebarRGB(0x13161c).CGColor;
     _titlebarBackground.translatesAutoresizingMaskIntoConstraints = NO;
     _titlebarBackground.alphaValue =
         (window.styleMask & NSWindowStyleMaskFullScreen) ? 0 : 1;
@@ -388,14 +391,10 @@
 
 - (void)setSelectedDisplay:(int)selected animated:(BOOL)animated {
   _selectedDisplay = selected;
-  NSAppearance* appearance = _streamWindow.effectiveAppearance;
   const bool multiple = _displayGroups.count > 1;
-  const bool dark = crossdesk::IsDarkTitlebar(appearance);
-  NSColor* background = multiple ? crossdesk::TitlebarRGB(dark ? 0x1d1f24 : 0xedf0f5)
-                                 : crossdesk::TitlebarColor(appearance);
-  NSColor* active = multiple ? crossdesk::TitlebarRGB(dark ? 0x363b46 : 0xffffff)
-                             : crossdesk::TitlebarColor(appearance, true);
-  NSColor* hover = crossdesk::TitlebarRGB(dark ? 0x2b2e36 : 0xe0e5ed);
+  NSColor* background = crossdesk::TitlebarRGB(multiple ? 0x11141a : 0x13161c);
+  NSColor* active = crossdesk::TitlebarRGB(0x222733);
+  NSColor* hover = crossdesk::TitlebarRGB(0x1c202a);
   const BOOL fade = animated && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
@@ -409,9 +408,9 @@
     NSColor* fill = current ? active : hovered ? hover : background;
     if (animated && layer.backgroundColor && CGColorEqualToColor(layer.backgroundColor, fill.CGColor)) continue;
     if (multiple) {
-      NSColor* text = current ? crossdesk::TitlebarRGB(dark ? 0xf0f4ff : 0x172236)
-                              : crossdesk::TitlebarRGB(dark ? 0xc1c6d0 : 0x48515f);
-      group.separator.layer.backgroundColor = [text colorWithAlphaComponent:0.18].CGColor;
+      NSColor* text = current ? crossdesk::TitlebarRGB(0xf1f4f9)
+                              : crossdesk::TitlebarRGB(0xa4adbe);
+      group.separator.layer.backgroundColor = [text colorWithAlphaComponent:0.16].CGColor;
       tab.font = [CrossDeskDisplayTab labelFontForSelection:current];
       tab.attributedTitle = [[NSAttributedString alloc] initWithString:tab.title attributes:@{
         NSFontAttributeName: tab.font, NSForegroundColorAttributeName: text
@@ -419,10 +418,18 @@
       NSButton* open = group.openButton;
       // Transparent buttons still track clicks and can reveal their own tooltip.
       open.transparent = !current && !hovered && !NSApp.fullKeyboardAccessEnabled;
-      NSColor* icon = current ? crossdesk::TitlebarRGB(dark ? 0xaec6ee : 0x537be0) : text;
+      NSColor* icon = current ? crossdesk::TitlebarRGB(0x60a5fa) : text;
       open.contentTintColor = open.enabled ? icon : [icon colorWithAlphaComponent:0.55];
       layer.borderWidth = current ? 1 : 0;
-      layer.borderColor = [NSColor colorWithWhite:dark ? 1 : 0 alpha:0.065].CGColor;
+      layer.borderColor = [NSColor colorWithWhite:1 alpha:0.09].CGColor;
+    } else {
+      NSColor* text = crossdesk::TitlebarRGB(0xf1f4f9);
+      tab.font = [CrossDeskDisplayTab labelFontForSelection:YES];
+      tab.attributedTitle = [[NSAttributedString alloc] initWithString:tab.title attributes:@{
+        NSFontAttributeName: tab.font, NSForegroundColorAttributeName: text
+      }];
+      layer.borderWidth = 1;
+      layer.borderColor = [NSColor colorWithWhite:1 alpha:0.08].CGColor;
     }
     if (fade && layer.backgroundColor) {
       CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];

@@ -61,12 +61,9 @@ void ApplyTitlebarTheme(HWND window, const auto& stream, bool multiple_displays)
   const auto& theme = stream.template global<ui::WindowsTitlebarTheme>();
   const bool high_contrast = HighContrastEnabled();
   theme.set_high_contrast(high_contrast);
-  const auto scheme = stream.template global<ui::UiTheme>().get_color_scheme();
-  const bool dark = ApplyCaptionAppearance(window, scheme, high_contrast);
-  const COLORREF background = multiple_displays
-      ? (dark ? RGB(29, 31, 36) : RGB(237, 240, 245))
-      : (dark ? RGB(35, 36, 39) : RGB(255, 255, 255));
   if (high_contrast) {
+    const auto scheme = stream.template global<ui::UiTheme>().get_color_scheme();
+    ApplyCaptionAppearance(window, scheme, true);
     theme.set_active_background(ToColor(GetSysColor(COLOR_ACTIVECAPTION)));
     theme.set_active_text(ToColor(GetSysColor(COLOR_CAPTIONTEXT)));
     theme.set_inactive_background(ToColor(GetSysColor(COLOR_INACTIVECAPTION)));
@@ -75,13 +72,15 @@ void ApplyTitlebarTheme(HWND window, const auto& stream, bool multiple_displays)
     theme.set_highlight_text(ToColor(GetSysColor(COLOR_HIGHLIGHTTEXT)));
     return;
   }
-  const COLORREF text = multiple_displays
-      ? (dark ? RGB(193, 198, 208) : RGB(72, 81, 95))
-      : (dark ? RGB(236, 237, 239) : RGB(0, 0, 0));
+  // Keep remote stream chrome in cohesive Obsidian dark mode regardless of host OS theme.
+  const BOOL dark_mode = TRUE;
+  DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, sizeof(dark_mode));
+  const COLORREF background = multiple_displays ? RGB(17, 20, 26) : RGB(19, 22, 28);
+  const COLORREF text = multiple_displays ? RGB(164, 173, 190) : RGB(241, 244, 249);
   theme.set_active_background(ToColor(background));
-  theme.set_inactive_background(ToColor(background));
+  theme.set_inactive_background(ToColor(RGB(16, 18, 23)));
   theme.set_active_text(ToColor(text));
-  theme.set_inactive_text(ToColor(dark ? RGB(178, 181, 189) : RGB(102, 102, 102)));
+  theme.set_inactive_text(ToColor(RGB(130, 139, 156)));
 }
 
 template <typename Window>
