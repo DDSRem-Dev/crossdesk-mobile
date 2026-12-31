@@ -290,21 +290,95 @@ bool Contains(AtspiAccessible* object, int x, int y, AtspiCoordType coords = ATS
   return inside;
 }
 
+std::string AccessibleName(AtspiAccessible* object) {
+  if (!object) return {};
+  auto* raw = atspi_accessible_get_name(object, nullptr);
+  std::string result(raw ? raw : "");
+  SystemGlib().free(raw);
+  return result;
+}
+
+std::string AccessibleDescription(AtspiAccessible* object) {
+  if (!object) return {};
+  auto* raw = atspi_accessible_get_description(object, nullptr);
+  std::string result(raw ? raw : "");
+  SystemGlib().free(raw);
+  return result;
+}
+
+bool IsNonInputChromeRoleLinux(AtspiRole role) {
+  switch (role) {
+    case ATSPI_ROLE_PUSH_BUTTON:
+    case ATSPI_ROLE_TOGGLE_BUTTON:
+    case ATSPI_ROLE_CHECK_BOX:
+    case ATSPI_ROLE_RADIO_BUTTON:
+    case ATSPI_ROLE_MENU_ITEM:
+    case ATSPI_ROLE_MENU_BAR:
+    case ATSPI_ROLE_PAGE_TAB:
+    case ATSPI_ROLE_SCROLL_BAR:
+    case ATSPI_ROLE_TOOL_BAR:
+    case ATSPI_ROLE_LINK:
+    case ATSPI_ROLE_SLIDER:
+    case ATSPI_ROLE_SPLIT_PANE:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool IsEmbeddedTerminalTapLinux(AtspiAccessible* element, int x, int y) {
+  if (!IsEmbeddedTerminalHint(AccessibleName(element)) &&
+      !IsEmbeddedTerminalHint(AccessibleDescription(element))) {
+    return false;
+  }
+  Accessible current;
+  auto parent = Own(atspi_accessible_get_parent(element, nullptr));
+  for (int depth = 0; depth < 4 && parent; ++depth) {
+    const auto role = atspi_accessible_get_role(parent.get(), nullptr);
+    if (role == ATSPI_ROLE_FRAME || role == ATSPI_ROLE_APPLICATION ||
+        role == ATSPI_ROLE_DOCUMENT_WEB || role == ATSPI_ROLE_DIALOG) {
+      break;
+    }
+    if (role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_PANEL ||
+        role == ATSPI_ROLE_SECTION || role == ATSPI_ROLE_FILLER ||
+        role == ATSPI_ROLE_GROUPING) {
+      auto component = Own(atspi_accessible_get_component_iface(parent.get()));
+      if (component) {
+        auto* rect = atspi_component_get_extents(component.get(), ATSPI_COORD_TYPE_SCREEN, nullptr);
+        const bool matched = rect && rect->width >= 120 && rect->height >= 60 &&
+                             x >= rect->x && x - rect->x < rect->width &&
+                             y >= rect->y && y - rect->y < rect->height;
+        SystemGlib().free(rect);
+        if (matched) return true;
+      }
+    }
+    current = std::move(parent);
+    parent = Own(atspi_accessible_get_parent(current.get(), nullptr));
+  }
+  return false;
+}
+
 TextFocusState ClassifyTextControl(AtspiAccessible* element, AtspiStateSet* state, int x, int y, bool wayland) {
   const auto role = atspi_accessible_get_role(element, nullptr);
   if (role == ATSPI_ROLE_PASSWORD_TEXT) return TextFocusState::secure;
   if (role == ATSPI_ROLE_INVALID) return TextFocusState::unknown;
-  if (atspi_state_set_contains(state, ATSPI_STATE_READ_ONLY) ||
-      (!wayland && !Contains(element, x, y, ATSPI_COORD_TYPE_SCREEN))) return TextFocusState::not_editable;
-  if (atspi_state_set_contains(state, ATSPI_STATE_EDITABLE)) return TextFocusState::editable;
+  if (atspi_state_set_contains(state, ATSPI_STATE_READ_ONLY)) return TextFocusState::not_editable;
+  const bool inside = wayland || Contains(element, x, y, ATSPI_COORD_TYPE_SCREEN);
+  if (role == ATSPI_ROLE_TERMINAL && inside) return TextFocusState::editable;
+  if (atspi_state_set_contains(state, ATSPI_STATE_EDITABLE)) {
+    if (inside || (!wayland && IsEmbeddedTerminalTapLinux(element, x, y))) return TextFocusState::editable;
+    return TextFocusState::not_editable;
+  }
+  if (!inside) return TextFocusState::not_editable;
   if (role == ATSPI_ROLE_CANVAS || role == ATSPI_ROLE_IMAGE || role == ATSPI_ROLE_PANEL ||
-      role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_DRAWING_AREA) return TextFocusState::unknown;
+      role == ATSPI_ROLE_DRAWING_AREA) return TextFocusState::unknown;
   return TextFocusState::not_editable;
 }
 
 // A large list can exhaust the traversal budget before reaching the editor.
 // Follow the X11 hit path first, still requiring actual focus before opening.
-TextFocusState TextFocusAtPoint(Accessible hit, int x, int y, std::chrono::steady_clock::time_point deadline) {
+TextFocusState TextFocusAtPoint(Accessible hit, int x, int y, std::chrono::steady_clock::time_point deadline,
+                                bool* hit_chrome = nullptr) {
   auto result = TextFocusState::unknown;
   for (int step = 0; step < 24 && std::chrono::steady_clock::now() < deadline; ++step) {
     auto component = Own(atspi_accessible_get_component_iface(hit.get()));
@@ -314,6 +388,8 @@ TextFocusState TextFocusAtPoint(Accessible hit, int x, int y, std::chrono::stead
     if (!child || child == hit) break;
     hit = std::move(child);
     atspi_accessible_clear_cache(hit.get());
+    const auto role = atspi_accessible_get_role(hit.get(), nullptr);
+    if (hit_chrome && IsNonInputChromeRoleLinux(role)) *hit_chrome = true;
     const auto state = Own(atspi_accessible_get_state_set(hit.get()));
     if (!state || atspi_state_set_contains(state.get(), ATSPI_STATE_DEFUNCT)) break;
     if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSED))
@@ -507,42 +583,133 @@ float TextFocusDisplayScale(int, int) {
   return 1.0f;
 }
 
+static TextFocusState X11TerminalWindowTextFocus(int x, int y) {
+  if (std::getenv("DISPLAY") == nullptr || std::getenv("WAYLAND_DISPLAY") != nullptr)
+    return TextFocusState::unknown;
+  try {
+    XConnection display;
+    auto* conn = display.connection.get();
+    const auto active = display.Property(display.root, "_NET_ACTIVE_WINDOW", XCB_ATOM_WINDOW);
+    if (active.empty() || !active.front()) return TextFocusState::unknown;
+    const xcb_window_t win = active.front();
+
+    const auto win_types = display.Property(win, "_NET_WM_WINDOW_TYPE", XCB_ATOM_ATOM);
+    const auto type_dialog = display.Atom("_NET_WM_WINDOW_TYPE_DIALOG");
+    const auto type_menu = display.Atom("_NET_WM_WINDOW_TYPE_MENU");
+    const auto type_popup = display.Atom("_NET_WM_WINDOW_TYPE_POPUP_MENU");
+    const auto type_utility = display.Atom("_NET_WM_WINDOW_TYPE_UTILITY");
+    for (const auto t : win_types) {
+      if (t == type_dialog || t == type_menu || t == type_popup || t == type_utility)
+        return TextFocusState::unknown;
+    }
+
+    auto* cls_reply = xcb_get_property_reply(
+        conn, xcb_get_property(conn, 0, win, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 0, 256), nullptr);
+    bool is_terminal = false;
+    if (cls_reply && cls_reply->format == 8) {
+      const char* raw = static_cast<const char*>(xcb_get_property_value(cls_reply));
+      const size_t len = size_t(xcb_get_property_value_length(cls_reply));
+      size_t pos = 0;
+      while (pos < len) {
+        size_t end = pos;
+        while (end < len && raw[end] != '\0') ++end;
+        if (end > pos && IsKnownTerminalApp(std::string_view(raw + pos, end - pos))) {
+          is_terminal = true;
+          break;
+        }
+        pos = end + 1;
+      }
+    }
+    std::free(cls_reply);
+    if (!is_terminal) return TextFocusState::unknown;
+
+    auto* geom = xcb_get_geometry_reply(conn, xcb_get_geometry(conn, win), nullptr);
+    auto* trans = xcb_translate_coordinates_reply(
+        conn, xcb_translate_coordinates(conn, win, display.root, 0, 0), nullptr);
+    const bool valid = geom && trans && geom->width > 0 && geom->height > 0;
+    const int left = valid ? int(trans->dst_x) : 0;
+    const int top = valid ? int(trans->dst_y) : 0;
+    const int right = valid ? left + int(geom->width) : 0;
+    const int bottom = valid ? top + int(geom->height) : 0;
+    std::free(geom);
+    std::free(trans);
+    if (!valid) return TextFocusState::unknown;
+    return IsPointInTerminalContentRect(x, y, left, top, right, bottom, TextFocusDisplayScale(x, y))
+               ? TextFocusState::editable
+               : TextFocusState::not_editable;
+  } catch (const std::runtime_error&) {
+    return TextFocusState::unknown;
+  }
+}
+
 TextFocusState QueryTextFocus(int x, int y) {
+  const bool wayland = std::getenv("WAYLAND_DISPLAY") != nullptr;
 #ifdef CROSSDESK_HAS_ATSPI
   std::unique_lock lock(accessibility_mutex, std::try_to_lock);
   if (!lock) return TextFocusState::unknown;
   // Look for input focus only under the active window. Wayland does not
   // guarantee usable global coordinates for accessibility clients.
-  const bool wayland = std::getenv("WAYLAND_DISPLAY") != nullptr;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
-  struct Entry { Accessible element; int depth; };
-  std::deque<Entry> pending{{Desktop(), 0}};
+  struct Entry { Accessible element; int depth; bool terminal_app; };
+  std::deque<Entry> pending{{Desktop(), 0, false}};
+  Accessible active_terminal_window;
+  bool hit_non_input_chrome = false;
+  TextFocusState resolved = TextFocusState::unknown;
   for (int budget = 256; !pending.empty() && std::chrono::steady_clock::now() < deadline;) {
-    auto [element, depth] = std::move(pending.front());
+    auto [element, depth, terminal_app] = std::move(pending.front());
     pending.pop_front();
+    if (depth == 1) {
+      terminal_app = IsKnownTerminalApp(AccessibleName(element.get()));
+    }
     if (depth >= 2) {
       atspi_accessible_clear_cache(element.get());
       const auto state = Own(atspi_accessible_get_state_set(element.get()));
       if (!state || atspi_state_set_contains(state.get(), ATSPI_STATE_DEFUNCT)) continue;
-      if (depth == 2 && !atspi_state_set_contains(state.get(), ATSPI_STATE_ACTIVE)) continue;
-      if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSED))
-        return ClassifyTextControl(element.get(), state.get(), x, y, wayland);
+      if (depth == 2) {
+        if (!atspi_state_set_contains(state.get(), ATSPI_STATE_ACTIVE)) continue;
+        const auto win_role = atspi_accessible_get_role(element.get(), nullptr);
+        if (terminal_app && win_role != ATSPI_ROLE_DIALOG && win_role != ATSPI_ROLE_ALERT)
+          active_terminal_window = element;
+      }
+      if (atspi_state_set_contains(state.get(), ATSPI_STATE_FOCUSED)) {
+        resolved = ClassifyTextControl(element.get(), state.get(), x, y, wayland);
+        if (resolved == TextFocusState::secure || resolved == TextFocusState::editable || !terminal_app)
+          return resolved;
+        break;
+      }
       if (depth == 2 && !wayland) {
-        const auto hit = TextFocusAtPoint(element, x, y, deadline);
-        if (hit != TextFocusState::unknown) return hit;
+        const auto hit = TextFocusAtPoint(element, x, y, deadline, &hit_non_input_chrome);
+        if (hit == TextFocusState::secure || hit == TextFocusState::editable) return hit;
+        if (hit_non_input_chrome && terminal_app) return TextFocusState::not_editable;
+        if (hit != TextFocusState::unknown) {
+          resolved = hit;
+          if (!terminal_app) return hit;
+          break;
+        }
       }
     }
     const int count = std::min(budget, atspi_accessible_get_child_count(element.get(), nullptr));
     for (int j = 0; j < count && std::chrono::steady_clock::now() < deadline; ++j) {
       --budget;
       if (auto child = Own(atspi_accessible_get_child_at_index(element.get(), j, nullptr)))
-        pending.push_back({std::move(child), depth + 1});
+        pending.push_back({std::move(child), depth + 1, terminal_app});
     }
   }
-#else
-  (void)x;
-  (void)y;
+  if (active_terminal_window && !hit_non_input_chrome) {
+    if (wayland) return TextFocusState::editable;
+    auto component = Own(atspi_accessible_get_component_iface(active_terminal_window.get()));
+    if (component) {
+      auto* rect = atspi_component_get_extents(component.get(), ATSPI_COORD_TYPE_SCREEN, nullptr);
+      const bool inside = rect && IsPointInTerminalContentRect(
+                                      x, y, rect->x, rect->y, rect->x + rect->width,
+                                      rect->y + rect->height, TextFocusDisplayScale(x, y));
+      SystemGlib().free(rect);
+      return inside ? TextFocusState::editable : TextFocusState::not_editable;
+    }
+  }
+  if (resolved != TextFocusState::unknown) return resolved;
 #endif
+  if (!wayland) return X11TerminalWindowTextFocus(x, y);
   return TextFocusState::unknown;
 }
 

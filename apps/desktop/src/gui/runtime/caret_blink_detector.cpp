@@ -145,7 +145,7 @@ bool CaretBlinkDetector::Observe(Sample& sample) {
 
   const auto dx = [&](float logical) { return std::max(1, int(std::lround(logical * area.scale_x))); };
   const auto dy = [&](float logical) { return std::max(1, int(std::lround(logical * area.scale_y))); };
-  const int max_width = dx(6), max_height = dy(80);
+  const int max_width = dx(16), max_height = dy(80);
 
   // Look for A -> B -> A. A may be either phase of the caret. A moving edge,
   // scrolling text or a second animated region invalidates this observation.
@@ -174,12 +174,41 @@ bool CaretBlinkDetector::Observe(Sample& sample) {
     return elapsed >= 230ms && elapsed <= 820ms;
   }
   const int w = right - left + 1, h = bottom - top + 1;
+  const float logical_width = w / area.scale_x;
   const float logical_height = h / area.scale_y;
-  const bool vertical = h >= dy(8) && logical_height >= 4 * w / area.scale_x &&
-                        count * 3 >= w * h * 2;
-  const bool nearby = std::abs(left - area.x) <= dx(std::clamp(2 * logical_height, 16.f, 48.f)) &&
-                      top <= area.y + dy(6) && bottom >= area.y - dy(6);
-  if (!vertical || !nearby || std::min(lighter, count - lighter) * 5 > count) return reset();
+  const int cx = (left + right) / 2;
+  const bool uniform_polarity = std::min(lighter, count - lighter) * 5 <= count;
+  const bool dominant_polarity = std::min(lighter, count - lighter) * 5 <= count * 2;
+
+  const bool vertical = logical_width <= 6.f && h >= dy(8) &&
+                        logical_height >= 4.f * logical_width &&
+                        count * 3 >= w * h * 2 && uniform_polarity;
+  const bool vertical_nearby =
+      std::abs(left - area.x) <= dx(std::clamp(2 * logical_height, 16.f, 48.f)) &&
+      top <= area.y + dy(6) && bottom >= area.y - dy(6);
+
+  // Monospace terminal block cursor (solid or reverse-video over a glyph cell).
+  const bool block = logical_width >= 4.f && logical_width <= 15.f &&
+                     logical_height >= 10.f && logical_height <= 32.f &&
+                     logical_height >= 1.15f * logical_width &&
+                     logical_height <= 4.f * logical_width &&
+                     count * 2 >= w * h && dominant_polarity;
+  const bool block_nearby =
+      std::abs(cx - area.x) <= dx(std::clamp(2.5f * logical_height, 24.f, 56.f)) &&
+      top <= area.y + dy(8) && bottom >= area.y - dy(8);
+
+  // Monospace terminal underline cursor sitting on the character baseline.
+  const bool underline = logical_width >= 5.f && logical_width <= 15.f &&
+                         logical_height >= 1.f && logical_height <= 5.f &&
+                         logical_width >= 2.f * logical_height &&
+                         count * 3 >= w * h * 2 && uniform_polarity;
+  const bool underline_nearby =
+      std::abs(cx - area.x) <= dx(48.f) &&
+      top <= area.y + dy(18) && bottom >= area.y - dy(6);
+
+  if (!((vertical && vertical_nearby) || (block && block_nearby) ||
+        (underline && underline_nearby)))
+    return reset();
   if (!pending) {
     // Discard a brief transient while the clicked control settles.
     if (sample.time - initial_ < 120ms) return reset();

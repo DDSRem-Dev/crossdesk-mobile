@@ -1,9 +1,158 @@
 #include "desktop_automation.h"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
 #include <stdexcept>
 
 namespace crossdesk {
+namespace {
+std::string NormalizeAsciiLower(std::string_view text) {
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+  while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+  std::string out;
+  out.reserve(text.size());
+  for (unsigned char ch : text) out.push_back(static_cast<char>(std::tolower(ch)));
+  return out;
+}
+}  // namespace
+
+bool IsKnownTerminalApp(std::string_view identifier) {
+  if (identifier.empty()) return false;
+  // Strip any leading path component (e.g., C:\...\warp.exe or /usr/bin/kitty).
+  const auto slash = identifier.find_last_of("/\\");
+  if (slash != std::string_view::npos) identifier.remove_prefix(slash + 1);
+  std::string name = NormalizeAsciiLower(identifier);
+  if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
+  if (name.empty()) return false;
+
+  // Prefix matches for release channels (stable/preview/nightly/dev).
+  if (name.rfind("dev.warp.warp", 0) == 0 || name.rfind("org.wezfurlong.wezterm", 0) == 0 ||
+      name.rfind("com.github.wez.wezterm", 0) == 0 || name.rfind("com.termius", 0) == 0 ||
+      name.rfind("com.googlecode.iterm2", 0) == 0 || name.rfind("com.mitchellh.ghostty", 0) == 0) {
+    return true;
+  }
+
+  static constexpr std::string_view kKnownTerminals[] = {
+      // macOS bundle IDs & executable names
+      "com.apple.terminal",
+      "org.alacritty",
+      "net.kovidgoyal.kitty",
+      "org.tabby",
+      "co.zeit.hyper",
+      "com.raphaelamorim.rio",
+      "dev.commandline.waveterm",
+      "com.electerm.electerm",
+      "org.electerm.electerm",
+      "com.kingtoolbox.windterm",
+      "com.panic.prompt",
+      "com.panic.prompt3",
+      "iterm2",
+      "terminal",
+      // Cross-platform / Windows / Linux terminal executables & WM_CLASS names
+      "warp",
+      "warp-stable",
+      "warp-preview",
+      "warp-nightly",
+      "warp-terminal",
+      "windowsterminal",
+      "conhost",
+      "openconsole",
+      "cmd",
+      "powershell",
+      "pwsh",
+      "wezterm",
+      "wezterm-gui",
+      "alacritty",
+      "ghostty",
+      "kitty",
+      "foot",
+      "rio",
+      "tabby",
+      "hyper",
+      "waveterm",
+      "wave",
+      "mintty",
+      "conemu",
+      "conemu64",
+      "conemuc",
+      "cmder",
+      "fluentterminal",
+      "mobaxterm",
+      "xshell",
+      "xshellcore",
+      "finalshell",
+      "electerm",
+      "windterm",
+      "termius",
+      "putty",
+      "securecrt",
+      "gnome-terminal",
+      "gnome-terminal-server",
+      "kgx",
+      "gnome-console",
+      "ptyxis",
+      "konsole",
+      "yakuake",
+      "xfce4-terminal",
+      "mate-terminal",
+      "lxterminal",
+      "qterminal",
+      "tilix",
+      "terminator",
+      "guake",
+      "tilda",
+      "sakura",
+      "terminology",
+      "st",
+      "xterm",
+      "uxterm",
+      "urxvt",
+      "rxvt",
+  };
+  for (const auto candidate : kKnownTerminals) {
+    if (name == candidate) return true;
+  }
+  return false;
+}
+
+bool IsEmbeddedTerminalHint(std::string_view label) {
+  if (label.empty()) return false;
+  const std::string lower = NormalizeAsciiLower(label);
+  if (lower.find("xterm") != std::string::npos || lower.find("jbterminal") != std::string::npos ||
+      lower.find("integrated terminal") != std::string::npos ||
+      lower.find("terminal input") != std::string::npos ||
+      lower.find("终端") != std::string::npos ||
+      lower.find("ターミナル") != std::string::npos ||
+      lower.find("터미널") != std::string::npos) {
+    return true;
+  }
+  if (lower == "terminal" || lower.rfind("terminal ", 0) == 0 ||
+      lower.rfind("terminal:", 0) == 0 || lower.rfind("terminal-", 0) == 0) {
+    return true;
+  }
+  return false;
+}
+
+bool IsPointInTerminalContentRect(int x, int y, int left, int top, int right, int bottom,
+                                  float scale) {
+  const int width = right - left;
+  const int height = bottom - top;
+  if (width <= 0 || height <= 0) return false;
+  const float s = (std::isfinite(scale) && scale > 0.25f && scale <= 8.0f) ? scale : 1.0f;
+  const int edge = std::max(0, int(std::lround(6.0f * s)));
+  const int top_chrome = std::max(0, int(std::lround(44.0f * s)));
+  const int min_content_w = std::max(1, int(std::lround(40.0f * s)));
+  const int min_content_h = std::max(1, int(std::lround(24.0f * s)));
+
+  const int inset_x = (width >= 2 * edge + min_content_w) ? edge : 0;
+  const int inset_top = (height >= top_chrome + edge + min_content_h) ? top_chrome : 0;
+  const int inset_bottom = (height >= inset_top + edge + min_content_h) ? edge : 0;
+  return x >= left + inset_x && x < right - inset_x &&
+         y >= top + inset_top && y < bottom - inset_bottom;
+}
+
 using nlohmann::json;
 std::string DesktopText(std::string text, size_t limit) {
   if (text.size() > limit) {

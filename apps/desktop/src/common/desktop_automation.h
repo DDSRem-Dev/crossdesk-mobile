@@ -12,6 +12,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace crossdesk {
@@ -21,6 +22,12 @@ bool SupportsTextFocus();
 TextFocusState QueryTextFocus(int x, int y);
 // Input coordinate units per logical pixel, before capture scaling.
 float TextFocusDisplayScale(int x, int y);
+
+// Shared terminal & embedded-terminal focus helpers (platform-independent).
+bool IsKnownTerminalApp(std::string_view identifier);
+bool IsEmbeddedTerminalHint(std::string_view label);
+bool IsPointInTerminalContentRect(int x, int y, int left, int top, int right, int bottom,
+                                  float scale = 1.0f);
 
 struct DesktopSnapshot;
 struct DesktopItem {

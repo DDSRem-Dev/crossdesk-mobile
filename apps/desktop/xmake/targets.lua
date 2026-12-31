@@ -202,6 +202,19 @@ function setup_targets()
             "apps/desktop/src/gui/runtime")
         add_files("apps/desktop/tests/cursor_position_test.cpp")
 
+    target("text_focus_terminal_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("desktop_common")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/common",
+            "apps/desktop/src/gui", "deps/submodules/minirtc/src/api")
+        add_files("apps/desktop/tests/text_focus_terminal_test.cpp",
+            "apps/desktop/src/gui/runtime/caret_blink_detector.cpp")
+        if is_os("macosx") then
+            add_frameworks("CoreVideo")
+        end
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})

@@ -8,8 +8,11 @@
 #include <shellapi.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <cmath>
 #include <deque>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 namespace crossdesk {
@@ -136,6 +139,139 @@ DesktopSnapshot WindowTree(HWND window, int limit, int depth) {
     throw std::runtime_error("STALE_ELEMENT");
   return Tree(root, limit, depth);
 }
+std::string ProcessPathFromPid(DWORD pid) {
+  if (!pid) return {};
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return {};
+  wchar_t path[1024]{};
+  DWORD size = DWORD(std::size(path));
+  std::string result;
+  if (QueryFullProcessImageNameW(process, 0, path, &size) && size > 0) {
+    const int utf8_len = WideCharToMultiByte(CP_UTF8, 0, path, int(size), nullptr, 0, nullptr, nullptr);
+    if (utf8_len > 0) {
+      result.resize(size_t(utf8_len));
+      WideCharToMultiByte(CP_UTF8, 0, path, int(size), result.data(), utf8_len, nullptr, nullptr);
+    }
+  }
+  CloseHandle(process);
+  return result;
+}
+
+bool IsTerminalWindowClassWin(HWND hwnd) {
+  if (!hwnd) return false;
+  wchar_t cls[128]{};
+  if (GetClassNameW(hwnd, cls, int(std::size(cls))) <= 0) return false;
+  return _wcsicmp(cls, L"ConsoleWindowClass") == 0 ||
+         _wcsicmp(cls, L"CASCADIA_HOSTING_WINDOW_CLASS") == 0 ||
+         _wcsicmp(cls, L"mintty") == 0 ||
+         _wcsicmp(cls, L"VirtualConsoleClass") == 0 ||
+         _wcsicmp(cls, L"VirtualConsoleClassGhost") == 0 ||
+         _wcsicmp(cls, L"PuTTY") == 0 ||
+         _wcsicmp(cls, L"KiTTY") == 0;
+}
+
+bool IsDialogWindowWin(HWND hwnd) {
+  if (!hwnd) return false;
+  wchar_t cls[64]{};
+  if (GetClassNameW(hwnd, cls, int(std::size(cls))) > 0 && _wcsicmp(cls, L"#32770") == 0) return true;
+  return (GetWindowLongW(hwnd, GWL_STYLE) & DS_MODALFRAME) != 0;
+}
+
+bool IsNonInputChromeWin(CONTROLTYPEID type) {
+  switch (type) {
+    case UIA_ButtonControlTypeId:
+    case UIA_TabItemControlTypeId:
+    case UIA_MenuItemControlTypeId:
+    case UIA_MenuBarControlTypeId:
+    case UIA_MenuControlTypeId:
+    case UIA_TitleBarControlTypeId:
+    case UIA_ScrollBarControlTypeId:
+    case UIA_ThumbControlTypeId:
+    case UIA_CheckBoxControlTypeId:
+    case UIA_RadioButtonControlTypeId:
+    case UIA_ToolBarControlTypeId:
+    case UIA_HyperlinkControlTypeId:
+    case UIA_SplitButtonControlTypeId:
+    case UIA_SliderControlTypeId:
+    case UIA_HeaderItemControlTypeId:
+    case UIA_HeaderControlTypeId:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::optional<TextFocusState> HitTestGuardWin(IUIAutomation* automation, int x, int y) {
+  if (!automation) return std::nullopt;
+  ComPtr<IUIAutomationElement> hit;
+  if (FAILED(automation->ElementFromPoint(POINT{x, y}, &hit)) || !hit) return std::nullopt;
+  BOOL password = FALSE;
+  if (SUCCEEDED(hit->get_CurrentIsPassword(&password)) && password) return TextFocusState::secure;
+  CONTROLTYPEID type = 0;
+  if (SUCCEEDED(hit->get_CurrentControlType(&type)) && IsNonInputChromeWin(type))
+    return TextFocusState::not_editable;
+  return std::nullopt;
+}
+
+bool HasTerminalHintWin(IUIAutomationElement* element) {
+  if (!element) return false;
+  BSTR name = nullptr, cls = nullptr, auto_id = nullptr;
+  const std::string name_s = SUCCEEDED(element->get_CurrentName(&name)) ? Utf8(name) : std::string{};
+  const std::string cls_s = SUCCEEDED(element->get_CurrentClassName(&cls)) ? Utf8(cls) : std::string{};
+  const std::string id_s = SUCCEEDED(element->get_CurrentAutomationId(&auto_id)) ? Utf8(auto_id) : std::string{};
+  return IsEmbeddedTerminalHint(name_s) || IsEmbeddedTerminalHint(cls_s) || IsEmbeddedTerminalHint(id_s);
+}
+
+bool IsEmbeddedTerminalTapWin(IUIAutomation* automation, IUIAutomationElement* element, int x, int y) {
+  if (!automation || !HasTerminalHintWin(element)) return false;
+  if (HitTestGuardWin(automation, x, y).has_value()) return false;
+  ComPtr<IUIAutomationTreeWalker> walker;
+  if (FAILED(automation->get_ControlViewWalker(&walker)) || !walker) return false;
+  ComPtr<IUIAutomationElement> current = element;
+  for (int depth = 0; depth < 4; ++depth) {
+    ComPtr<IUIAutomationElement> parent;
+    if (FAILED(walker->GetParentElement(current.Get(), &parent)) || !parent) break;
+    CONTROLTYPEID type = 0;
+    if (FAILED(parent->get_CurrentControlType(&type)) || type == UIA_WindowControlTypeId) break;
+    if (type == UIA_GroupControlTypeId || type == UIA_PaneControlTypeId ||
+        type == UIA_CustomControlTypeId || type == UIA_DocumentControlTypeId) {
+      RECT rect{};
+      if (SUCCEEDED(parent->get_CurrentBoundingRectangle(&rect)) &&
+          (rect.right - rect.left) >= 120 && (rect.bottom - rect.top) >= 60 &&
+          PtInRect(&rect, POINT{x, y})) {
+        return true;
+      }
+    }
+    current = std::move(parent);
+  }
+  return false;
+}
+
+TextFocusState TerminalAppTextFocusWin(IUIAutomation* automation, HWND fg, int x, int y) {
+  ScopedWindowsPhysicalCoordinates physical;
+  if (!fg || !IsWindowVisible(fg) || !IsWindowEnabled(fg) || IsIconic(fg) || IsDialogWindowWin(fg))
+    return TextFocusState::not_editable;
+  HWND under = WindowFromPoint(POINT{x, y});
+  if (!under || GetAncestor(under, GA_ROOT) != fg) return TextFocusState::not_editable;
+  if (const auto guarded = HitTestGuardWin(automation, x, y)) return *guarded;
+
+  RECT win_rect{};
+  if (!GetWindowRect(fg, &win_rect) || IsRectEmpty(&win_rect)) return TextFocusState::unknown;
+  const float scale = WindowsDisplayScaleAt({x, y});
+  if (!IsPointInTerminalContentRect(x, y, win_rect.left, win_rect.top, win_rect.right, win_rect.bottom, scale))
+    return TextFocusState::not_editable;
+
+  RECT client{};
+  if (GetClientRect(fg, &client) && !IsRectEmpty(&client)) {
+    POINT tl{client.left, client.top};
+    POINT br{client.right, client.bottom};
+    if (ClientToScreen(fg, &tl) && ClientToScreen(fg, &br)) {
+      RECT client_screen{tl.x, tl.y, br.x, br.y};
+      if (!PtInRect(&client_screen, POINT{x, y})) return TextFocusState::not_editable;
+    }
+  }
+  return TextFocusState::editable;
+}
 } // namespace
 bool SupportsTextFocus() { return true; }
 
@@ -146,49 +282,84 @@ float TextFocusDisplayScale(int x, int y) {
 TextFocusState QueryTextFocus(int x, int y) {
   if (!IsCurrentSessionUserDesktopActive()) return TextFocusState::not_editable;
   const auto automation = Automation(COINIT_MULTITHREADED);
+  HWND fg = GetForegroundWindow();
+  DWORD fg_pid = 0;
+  if (fg) GetWindowThreadProcessId(fg, &fg_pid);
+  bool is_terminal_app =
+      (fg && IsTerminalWindowClassWin(fg)) || IsKnownTerminalApp(ProcessPathFromPid(fg_pid));
+
   ComPtr<IUIAutomationElement> element;
-  if (FAILED(automation->GetFocusedElement(&element)) || !element) return TextFocusState::unknown;
+  if (FAILED(automation->GetFocusedElement(&element)) || !element)
+    return is_terminal_app ? TerminalAppTextFocusWin(automation.Get(), fg, x, y) : TextFocusState::unknown;
+  int elem_pid = 0;
+  if (!is_terminal_app && SUCCEEDED(element->get_CurrentProcessId(&elem_pid)) && elem_pid > 0)
+    is_terminal_app = IsKnownTerminalApp(ProcessPathFromPid(DWORD(elem_pid)));
+
+  const auto terminal_fallback = [&](TextFocusState fallback) {
+    return is_terminal_app ? TerminalAppTextFocusWin(automation.Get(), fg, x, y) : fallback;
+  };
+
   BOOL password, enabled, focused;
   CONTROLTYPEID type;
   RECT bounds{};
-  if (FAILED(element->get_CurrentIsPassword(&password))) return TextFocusState::not_editable;
+  if (FAILED(element->get_CurrentIsPassword(&password))) return terminal_fallback(TextFocusState::not_editable);
   if (password) return TextFocusState::secure;
   if (FAILED(element->get_CurrentHasKeyboardFocus(&focused)) || !focused ||
-      FAILED(element->get_CurrentIsEnabled(&enabled)) ||
+      FAILED(element->get_CurrentIsEnabled(&enabled)) || !enabled ||
       FAILED(element->get_CurrentControlType(&type)) ||
-      FAILED(element->get_CurrentBoundingRectangle(&bounds)) || IsRectEmpty(&bounds))
-    return TextFocusState::not_editable;
-  // Clicking a toolbar can leave the previous editor focused.
-  if (!enabled || !PtInRect(&bounds, POINT{x, y})) return TextFocusState::not_editable;
-  if (type == UIA_ImageControlTypeId || type == UIA_CustomControlTypeId || type == UIA_PaneControlTypeId)
-    return TextFocusState::unknown;
+      FAILED(element->get_CurrentBoundingRectangle(&bounds)))
+    return terminal_fallback(TextFocusState::not_editable);
+
+  const bool inside_bounds = !IsRectEmpty(&bounds) && PtInRect(&bounds, POINT{x, y});
+  if (type == UIA_ImageControlTypeId || type == UIA_CustomControlTypeId || type == UIA_PaneControlTypeId) {
+    if (is_terminal_app) return TerminalAppTextFocusWin(automation.Get(), fg, x, y);
+    return inside_bounds ? TextFocusState::unknown : TextFocusState::not_editable;
+  }
   // Chromium exposes contenteditable regions as groups and numeric fields as
   // spinners. A stepper can have a writable value without accepting text.
   const bool require_text = type == UIA_GroupControlTypeId || type == UIA_SpinnerControlTypeId;
   if (type != UIA_EditControlTypeId && type != UIA_DocumentControlTypeId &&
-      type != UIA_ComboBoxControlTypeId && !require_text) return TextFocusState::not_editable;
-  ComPtr<IUIAutomationValuePattern> value;
-  BOOL read_only;
-  if (SUCCEEDED(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value &&
-      SUCCEEDED(value->get_CurrentIsReadOnly(&read_only))) {
-    if (read_only) return TextFocusState::not_editable;
-    if (!require_text) return TextFocusState::editable;
-  }
+      type != UIA_ComboBoxControlTypeId && !require_text)
+    return terminal_fallback(TextFocusState::not_editable);
 
-  // Multiline editors may expose only TextPattern. TextPattern alone also
-  // exists on selectable, read-only documents.
-  ComPtr<IUIAutomationTextPattern> text;
-  ComPtr<IUIAutomationTextRange> range;
-  if (SUCCEEDED(element->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&text))) && text &&
-      SUCCEEDED(text->get_DocumentRange(&range)) && range) {
-    VARIANT attr{};
-    const auto result = range->GetAttributeValue(UIA_IsReadOnlyAttributeId, &attr);
-    const bool known = SUCCEEDED(result) && attr.vt == VT_BOOL;
-    const bool writable = known && !attr.boolVal;
-    VariantClear(&attr);
-    if (known) return writable ? TextFocusState::editable : TextFocusState::not_editable;
+  auto check_editable = [&]() -> TextFocusState {
+    ComPtr<IUIAutomationValuePattern> value;
+    BOOL read_only;
+    if (SUCCEEDED(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value &&
+        SUCCEEDED(value->get_CurrentIsReadOnly(&read_only))) {
+      if (read_only) return TextFocusState::not_editable;
+      if (!require_text) return TextFocusState::editable;
+    }
+
+    // Multiline editors may expose only TextPattern. TextPattern alone also
+    // exists on selectable, read-only documents.
+    ComPtr<IUIAutomationTextPattern> text;
+    ComPtr<IUIAutomationTextRange> range;
+    if (SUCCEEDED(element->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&text))) && text &&
+        SUCCEEDED(text->get_DocumentRange(&range)) && range) {
+      VARIANT attr{};
+      const auto result = range->GetAttributeValue(UIA_IsReadOnlyAttributeId, &attr);
+      const bool known = SUCCEEDED(result) && attr.vt == VT_BOOL;
+      const bool writable = known && !attr.boolVal;
+      VariantClear(&attr);
+      if (known) return writable ? TextFocusState::editable : TextFocusState::not_editable;
+    }
+    return TextFocusState::unknown;
+  };
+
+  const auto state = check_editable();
+  // Clicking a toolbar can leave the previous editor focused, except for
+  // embedded xterm.js helper textareas whose bounds track only the cursor.
+  if (!inside_bounds) {
+    if ((type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId) &&
+        state != TextFocusState::not_editable &&
+        IsEmbeddedTerminalTapWin(automation.Get(), element.Get(), x, y)) {
+      return TextFocusState::editable;
+    }
+    return terminal_fallback(TextFocusState::not_editable);
   }
-  return TextFocusState::unknown;
+  if (state == TextFocusState::editable) return TextFocusState::editable;
+  return terminal_fallback(state);
 }
 
 nlohmann::json DesktopCapabilities() {

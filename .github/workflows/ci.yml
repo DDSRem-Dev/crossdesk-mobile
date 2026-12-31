@@ -132,10 +132,11 @@ jobs:
       - name: Build & run desktop and terminal unit tests
         run: |
           xmake f -m release --CROSSDESK_BUILD_DESKTOP=true --target_minver=13.0 --USE_CUDA=false -y
-          xmake b macos_keyboard_capturer_test disconnect_lock_policy_test ssh_terminal_test version_checker_test update_checker_test slint_ui_smoke_test
+          xmake b macos_keyboard_capturer_test disconnect_lock_policy_test ssh_terminal_test text_focus_terminal_test version_checker_test update_checker_test slint_ui_smoke_test
           xmake run macos_keyboard_capturer_test
           xmake run disconnect_lock_policy_test
           xmake run ssh_terminal_test
+          xmake run text_focus_terminal_test
           xmake run version_checker_test
           xmake run update_checker_test
           xmake run slint_ui_smoke_test

@@ -4,13 +4,18 @@
 #import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include <unistd.h>
+#include <cmath>
 #include <deque>
 #include <future>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 #ifndef kAXEditableAncestorAttribute
 #define kAXEditableAncestorAttribute CFSTR("AXEditableAncestor")
+#endif
+#ifndef kAXDOMClassListAttribute
+#define kAXDOMClassListAttribute CFSTR("AXDOMClassList")
 #endif
 
 namespace crossdesk {
@@ -107,7 +112,135 @@ DesktopSnapshot Tree(Element root, int limit, int depth) {
   return result;
 }
 
+bool GetElementRectMac(AXUIElementRef element, CGRect& out, bool allow_empty = false) {
+  if (!element) return false;
+  CGPoint point{};
+  CGSize size{};
+  auto origin = Attribute(element, kAXPositionAttribute);
+  auto extent = Attribute(element, kAXSizeAttribute);
+  const bool valid = origin && extent && CFGetTypeID(origin) == AXValueGetTypeID() &&
+      CFGetTypeID(extent) == AXValueGetTypeID() &&
+      AXValueGetValue(static_cast<AXValueRef>(origin), kAXValueTypeCGPoint, &point) &&
+      AXValueGetValue(static_cast<AXValueRef>(extent), kAXValueTypeCGSize, &size);
+  if (origin) CFRelease(origin);
+  if (extent) CFRelease(extent);
+  if (!valid) return false;
+  if (!allow_empty && (size.width <= 0 || size.height <= 0)) return false;
+  out = CGRect{point, size};
+  return true;
+}
+
+bool IsNonInputChromeMac(AXUIElementRef element) {
+  if (!element) return false;
+  const auto role = Text(element, kAXRoleAttribute);
+  const auto subrole = Text(element, kAXSubroleAttribute);
+  if (subrole == "AXCloseButton" || subrole == "AXMinimizeButton" ||
+      subrole == "AXZoomButton" || subrole == "AXFullScreenButton" ||
+      subrole == "AXToolbarButton" || subrole == "AXTabButton" ||
+      subrole == "AXSortButton") {
+    return true;
+  }
+  return role == "AXButton" || role == "AXCheckBox" || role == "AXRadioButton" ||
+         role == "AXPopUpButton" || role == "AXMenuButton" || role == "AXMenu" ||
+         role == "AXMenuItem" || role == "AXMenuBar" || role == "AXMenuBarItem" ||
+         role == "AXTab" || role == "AXToolbar" || role == "AXScrollBar" ||
+         role == "AXValueIndicator" || role == "AXSplitter" ||
+         role == "AXDisclosureTriangle" || role == "AXLink" ||
+         role == "AXSlider" || role == "AXColorWell" ||
+         role == "AXBusyIndicator" || role == "AXProgressIndicator" ||
+         role == "AXRelevanceIndicator";
+}
+
+std::optional<TextFocusState> HitTestGuardMac(AXUIElementRef app, int x, int y) {
+  AXUIElementRef hit_raw = nullptr;
+  if (AXUIElementCopyElementAtPosition(app, float(x), float(y), &hit_raw) != kAXErrorSuccess || !hit_raw)
+    return std::nullopt;
+  auto hit = Own(hit_raw);
+  AXUIElementSetMessagingTimeout(hit.get(), .08f);
+  if (Text(hit.get(), kAXSubroleAttribute) == "AXSecureTextField") return TextFocusState::secure;
+  if (IsNonInputChromeMac(hit.get())) return TextFocusState::not_editable;
+  return std::nullopt;
+}
+
+bool HasTerminalHintMac(AXUIElementRef element) {
+  if (!element) return false;
+  if (IsEmbeddedTerminalHint(Text(element, kAXDescriptionAttribute)) ||
+      IsEmbeddedTerminalHint(Text(element, kAXTitleAttribute)) ||
+      IsEmbeddedTerminalHint(Text(element, kAXRoleDescriptionAttribute))) {
+    return true;
+  }
+  auto classes = Attribute(element, kAXDOMClassListAttribute);
+  if (!classes) return false;
+  bool matched = false;
+  if (CFGetTypeID(classes) == CFArrayGetTypeID()) {
+    const auto array = static_cast<CFArrayRef>(classes);
+    const CFIndex count = std::min<CFIndex>(CFArrayGetCount(array), 16);
+    for (CFIndex i = 0; i < count; ++i) {
+      if (IsEmbeddedTerminalHint(String(CFArrayGetValueAtIndex(array, i)))) {
+        matched = true;
+        break;
+      }
+    }
+  } else if (CFGetTypeID(classes) == CFStringGetTypeID()) {
+    matched = IsEmbeddedTerminalHint(String(classes));
+  }
+  CFRelease(classes);
+  return matched;
+}
+
+bool IsEmbeddedTerminalTapMac(AXUIElementRef app, AXUIElementRef focus, int x, int y) {
+  if (!HasTerminalHintMac(focus)) return false;
+  if (HitTestGuardMac(app, x, y).has_value()) return false;
+  Element current;
+  auto parent = Own(static_cast<AXUIElementRef>(Attribute(focus, kAXParentAttribute)));
+  for (int depth = 0; depth < 4 && parent; ++depth) {
+    AXUIElementSetMessagingTimeout(parent.get(), .08f);
+    const auto role = Text(parent.get(), kAXRoleAttribute);
+    if (role == "AXWindow" || role == "AXApplication" || role == "AXWebArea" ||
+        role == "AXSplitGroup" || role == "AXMenuBar") {
+      break;
+    }
+    CGRect rect{};
+    if (GetElementRectMac(parent.get(), rect) && rect.size.width >= 120 && rect.size.height >= 60 &&
+        CGRectContainsPoint(rect, CGPointMake(x, y))) {
+      return true;
+    }
+    current = std::move(parent);
+    parent = Own(static_cast<AXUIElementRef>(Attribute(current.get(), kAXParentAttribute)));
+  }
+  return false;
+}
+
+TextFocusState TerminalAppTextFocusMac(AXUIElementRef app, AXUIElementRef focus, int x, int y) {
+  if (const auto guarded = HitTestGuardMac(app, x, y)) return *guarded;
+  auto window = Own(static_cast<AXUIElementRef>(Attribute(app, kAXFocusedWindowAttribute)));
+  if (!window) window = Own(static_cast<AXUIElementRef>(Attribute(app, kAXMainWindowAttribute)));
+  if (!window && focus) window = Own(static_cast<AXUIElementRef>(Attribute(focus, kAXWindowAttribute)));
+  if (!window) return TextFocusState::unknown;
+  AXUIElementSetMessagingTimeout(window.get(), .08f);
+  const auto subrole = Text(window.get(), kAXSubroleAttribute);
+  if (subrole == "AXDialog" || subrole == "AXSystemDialog" || subrole == "AXFloatingWindow")
+    return TextFocusState::not_editable;
+  CGRect rect{};
+  if (!GetElementRectMac(window.get(), rect)) return TextFocusState::unknown;
+  const int left = int(std::floor(rect.origin.x));
+  const int top = int(std::floor(rect.origin.y));
+  const int right = int(std::ceil(rect.origin.x + rect.size.width));
+  const int bottom = int(std::ceil(rect.origin.y + rect.size.height));
+  return IsPointInTerminalContentRect(x, y, left, top, right, bottom, 1.0f)
+             ? TextFocusState::editable
+             : TextFocusState::not_editable;
+}
+
 TextFocusState ApplicationTextFocus(pid_t pid, int x, int y) {
+  NSRunningApplication* running = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+  const std::string bundle_id = running && running.bundleIdentifier ? running.bundleIdentifier.UTF8String : "";
+  const std::string exec_name =
+      running && running.executableURL && running.executableURL.lastPathComponent
+          ? running.executableURL.lastPathComponent.UTF8String
+          : "";
+  const bool is_terminal_app = IsKnownTerminalApp(bundle_id) || IsKnownTerminalApp(exec_name);
+
   auto app = Own(AXUIElementCreateApplication(pid));
   if (!app) return TextFocusState::unknown;
   AXUIElementSetMessagingTimeout(app.get(), .08f);
@@ -115,44 +248,53 @@ TextFocusState ApplicationTextFocus(pid_t pid, int x, int y) {
   // role is queried. The worker retries if focus is still unavailable.
   if (auto app_role = Attribute(app.get(), kAXRoleAttribute)) CFRelease(app_role);
   auto focus = Own(static_cast<AXUIElementRef>(Attribute(app.get(), kAXFocusedUIElementAttribute)));
-  if (!focus) return TextFocusState::unknown;
+  if (!focus) return is_terminal_app ? TerminalAppTextFocusMac(app.get(), nullptr, x, y) : TextFocusState::unknown;
   AXUIElementSetMessagingTimeout(focus.get(), .08f);
   const auto role = Text(focus.get(), kAXRoleAttribute);
-  if (role.empty()) return TextFocusState::unknown;
+  if (role.empty())
+    return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::unknown;
   if (Text(focus.get(), kAXSubroleAttribute) == "AXSecureTextField") return TextFocusState::secure;
   // Canvas and custom views may take keyboard focus without a text role.
   const bool custom = role == "AXImage" || role == "AXGroup" || role == "AXWebArea" || role == "AXUnknown";
+  const bool standard_text = role == "AXTextField" || role == "AXTextArea" ||
+                             role == "AXComboBox" || role == "AXSearchField";
   if (role == "AXIncrementor") {
     // Numeric text fields and standalone steppers share this role.
     auto editor = Own(static_cast<AXUIElementRef>(Attribute(focus.get(), kAXEditableAncestorAttribute)));
-    if (!editor || !CFEqual(editor.get(), focus.get())) return TextFocusState::not_editable;
-  } else if (role != "AXTextField" && role != "AXTextArea" && role != "AXComboBox" &&
-             role != "AXSearchField" && !custom) {
-    return TextFocusState::not_editable;
+    if (!editor || !CFEqual(editor.get(), focus.get()))
+      return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::not_editable;
+  } else if (!standard_text && !custom) {
+    return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::not_editable;
   }
 
-  CGPoint point{};
-  CGSize size{};
-  auto origin = Attribute(focus.get(), kAXPositionAttribute);
-  auto extent = Attribute(focus.get(), kAXSizeAttribute);
-  const bool valid = origin && extent && CFGetTypeID(origin) == AXValueGetTypeID() &&
-      CFGetTypeID(extent) == AXValueGetTypeID() &&
-      AXValueGetValue(static_cast<AXValueRef>(origin), kAXValueTypeCGPoint, &point) &&
-      AXValueGetValue(static_cast<AXValueRef>(extent), kAXValueTypeCGSize, &size);
-  if (origin) CFRelease(origin);
-  if (extent) CFRelease(extent);
-  if (!valid) return TextFocusState::unknown;
-  if (!CGRectContainsPoint(CGRect{point, size}, CGPointMake(x, y))) return TextFocusState::not_editable;
+  CGRect focus_rect{};
+  const bool valid = GetElementRectMac(focus.get(), focus_rect, true);
+  if (!valid)
+    return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::unknown;
   if (auto enabled = Attribute(focus.get(), kAXEnabledAttribute)) {
     const bool disabled = CFEqual(enabled, kCFBooleanFalse);
     CFRelease(enabled);
-    if (disabled) return TextFocusState::not_editable;
+    if (disabled)
+      return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::not_editable;
   }
-  if (custom) return TextFocusState::unknown;
+  const bool inside_focus = CGRectContainsPoint(focus_rect, CGPointMake(x, y));
+  if (custom) {
+    if (is_terminal_app) return TerminalAppTextFocusMac(app.get(), focus.get(), x, y);
+    return inside_focus ? TextFocusState::unknown : TextFocusState::not_editable;
+  }
+
   Boolean writable = false;
-  if (AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) != kAXErrorSuccess)
-    return TextFocusState::unknown;
-  return writable ? TextFocusState::editable : TextFocusState::not_editable;
+  const bool writable_known =
+      AXUIElementIsAttributeSettable(focus.get(), kAXValueAttribute, &writable) == kAXErrorSuccess;
+  if (!inside_focus) {
+    if (standard_text && (!writable_known || writable) && IsEmbeddedTerminalTapMac(app.get(), focus.get(), x, y))
+      return TextFocusState::editable;
+    return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::not_editable;
+  }
+  if (!writable_known)
+    return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::unknown;
+  if (writable) return TextFocusState::editable;
+  return is_terminal_app ? TerminalAppTextFocusMac(app.get(), focus.get(), x, y) : TextFocusState::not_editable;
 }
 } // namespace
 
