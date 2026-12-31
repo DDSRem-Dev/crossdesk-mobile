@@ -431,6 +431,13 @@ inline int ApplyMainWindowStrings(
       "SSH チャネルを管理", "SSH 채널 관리", "SSH-Kanal verwalten", "Gérer le canal SSH",
       "Gestionar canal SSH", "Gerenciar canal SSH", "SSH kanalını yönet", "נהל ערוץ SSH",
       "Quản lý kênh SSH", "إدارة قناة SSH"};
+  static constexpr const char* kToggleBarShortcut[14] = {
+      "显示 / 隐藏操作栏", "Show / hide control bar", "Показать / скрыть панель",
+      "顯示 / 隱藏操作列", "操作バーの表示 / 非表示", "제어 막대 표시 / 숨기기",
+      "Steuerleiste anzeigen / ausblenden", "Afficher / masquer la barre",
+      "Mostrar / ocultar barra", "Mostrar / ocultar barra",
+      "Kontrol çubuğunu göster / gizle", "הצג / הסתר סרגל בקרה",
+      "Hiện / ẩn thanh điều khiển", "إظهار / إخفاء شريط التحكم"};
 
   strings.set_allow_remote_terminal_label(pick14(kAllowTerm));
   strings.set_allow_remote_terminal_hint(pick14(kAllowTermHint));
@@ -441,6 +448,133 @@ inline int ApplyMainWindowStrings(
   strings.set_terminal_tooltip(pick14(kTermTip));
   strings.set_open_host_terminal(pick14(kOpenHostTerm));
   strings.set_manage_ssh_channel(pick14(kManageSsh));
+  strings.set_toggle_control_bar_shortcut_label(pick14(kToggleBarShortcut));
+
+  static constexpr const char* kShareBtn[14] = {
+      "一键分享", "Share", "Поделиться", "一鍵分享", "共有", "공유", "Teilen",
+      "Partager", "Compartir", "Compartilhar", "Paylaş", "שתף", "Chia sẻ", "مشاركة"};
+  static constexpr const char* kShareTitle[14] = {
+      "一键远控分享", "One-Click Remote Share", "Поделиться доступом", "一鍵遠控分享",
+      "ワンクリック共有", "원클릭 원격 공유", "Remote-Freigabe", "Partage rapide",
+      "Compartir acceso", "Compartilhar acesso", "Tek tıkla paylaş", "שיתוף מהיר",
+      "Chia sẻ nhanh", "مشاركة سريعة"};
+  static constexpr const char* kShareIncPwd[14] = {
+      "包含访问密码", "Include access password", "Включить пароль", "包含存取密碼",
+      "パスワードを含める", "비밀번호 포함", "Passwort einschließen", "Inclure le mot de passe",
+      "Incluir contraseña", "Incluir senha", "Parolayı dahil et", "כלול סיסמה",
+      "Kèm mật khẩu", "تضمين كلمة المرور"};
+  static constexpr const char* kShareUseTemp[14] = {
+      "改用一次性临时密码", "Use one-time temp password", "Временный пароль", "改用一次性臨時密碼",
+      "一時パスワードを使う", "일회용 임시 비밀번호", "Einmalpasswort nutzen", "Mot de passe temporaire",
+      "Usar clave temporal", "Usar senha temporária", "Tek kullanımlık şifre", "סיסמה חד-פעמית",
+      "Dùng mật khẩu tạm", "كلمة مرور مؤقتة"};
+  static constexpr const char* kShareCopy[14] = {
+      "复制分享口令", "Copy share card", "Копировать ссылку", "複製分享口令",
+      "共有リンクをコピー", "공유 링크 복사", "Freigabelink kopieren", "Copier le lien",
+      "Copiar enlace", "Copiar link", "Bağlantıyı kopyala", "העתק קישור",
+      "Sao chép liên kết", "نسخ رابط المشاركة"};
+  static constexpr const char* kShareCopied[14] = {
+      "已复制分享口令", "Copied!", "Скопировано", "已複製", "コピーしました", "복사됨",
+      "Kopiert", "Copié", "Copiado", "Copiado", "Kopyalandı", "הועתק", "Đã sao chép", "تم النسخ"};
+  static constexpr const char* kShareQrHint[14] = {
+      "手机端扫码直接连接，或复制口令发给对方", "Scan with CrossDesk Mobile or copy the share card",
+      "Отсканируйте в CrossDesk Mobile или скопируйте ссылку", "手機端掃碼直連，或複製口令傳送給對方",
+      "CrossDesk Mobileでスキャンするかリンクをコピー", "모바일 앱으로 스캔하거나 링크를 복사하세요",
+      "Mit CrossDesk Mobile scannen oder Link kopieren", "Scannez avec CrossDesk Mobile ou copiez le lien",
+      "Escanea con CrossDesk Mobile o copia el enlace", "Escaneie no CrossDesk Mobile ou copie o link",
+      "CrossDesk Mobile ile tarayın veya kopyalayın", "סרוק באפליקציה או העתק קישור",
+      "Quét bằng CrossDesk Mobile hoặc sao chép", "امسح بالتطبيق أو انسخ رابط المشاركة"};
+  static constexpr const char* kShareDevice[14] = {
+      "分享连接信息", "Share connection", "Поделиться хостом", "分享連線資訊",
+      "接続情報を共有", "연결 정보 공유", "Verbindung teilen", "Partager l'appareil",
+      "Compartir conexión", "Compartilhar conexão", "Bağlantıyı paylaş", "שתף חיבור",
+      "Chia sẻ kết nối", "مشاركة الاتصال"};
+  static constexpr const char* kImportBtn[14] = {
+      "导入分享", "Import", "Импорт", "匯入分享", "インポート", "가져오기", "Importieren",
+      "Importer", "Importar", "Importar", "İçe aktar", "ייבוא", "Nhập", "استيراد"};
+  static constexpr const char* kImportTitle[14] = {
+      "导入远控分享", "Import Remote Share", "Импорт подключения", "匯入遠控分享",
+      "共有リンクのインポート", "원격 공유 가져오기", "Freigabe importieren", "Importer un partage",
+      "Importar acceso", "Importar acesso", "Paylaşımı içe aktar", "ייבוא שיתוף",
+      "Nhập chia sẻ", "استيراد المشاركة"};
+  static constexpr const char* kImportPh[14] = {
+      "粘贴 crossdesk:// 口令或整段分享文本…", "Paste crossdesk:// link or full share card…",
+      "Вставьте ссылку crossdesk://…", "貼上 crossdesk:// 口令或整段分享文字…",
+      "crossdesk:// リンクや共有テキストを貼り付け…", "crossdesk:// 링크 또는 공유 텍스트 붙여넣기…",
+      "crossdesk://-Link oder Freigabetext einfügen…", "Collez le lien crossdesk://…",
+      "Pega el enlace crossdesk://…", "Cole o link crossdesk://…",
+      "crossdesk:// bağlantısını yapıştırın…", "הדבק קישור crossdesk://…",
+      "Dán liên kết crossdesk://…", "الصق رابط crossdesk://…"};
+  static constexpr const char* kImportParse[14] = {
+      "识别口令", "Parse", "Распознать", "識別口令", "解析", "분석", "Erkennen",
+      "Analyser", "Analizar", "Analisar", "Çözümle", "פענח", "Phân tích", "تحليل"};
+  static constexpr const char* kImportConnect[14] = {
+      "立即连接", "Connect now", "Подключиться", "立即連線", "今すぐ接続", "지금 연결",
+      "Jetzt verbinden", "Connecter", "Conectar ahora", "Conectar agora",
+      "Şimdi bağlan", "התחבר עכשיו", "Kết nối ngay", "اتصل الآن"};
+  static constexpr const char* kImportTemp[14] = {
+      "仅本次临时切换连接（断开自动切回）", "Connect temporarily (auto-restore server)",
+      "Временно переключить (вернуть после)", "僅本次臨時切換連線（斷開自動切回）",
+      "一時切替して接続（切断後に自動復元）", "임시 서버로 연결 (종료 시 자동 복원)",
+      "Temporär verbinden (Server wiederherstellen)", "Connexion temporaire (restauration auto)",
+      "Conectar temporalmente (restaurar servidor)", "Conectar temporariamente (restaurar servidor)",
+      "Geçici bağlan (sunucu otomatik geri yüklenir)", "התחבר זמנית (שחזור אוטומטי)",
+      "Kết nối tạm (tự khôi phục máy chủ)", "اتصال مؤقت (استعادة تلقائية للخادم)"};
+  static constexpr const char* kImportSave[14] = {
+      "保存该服务器并切换", "Save server & switch", "Сохранить и переключить", "儲存該伺服器並切換",
+      "サーバーを保存して切替", "서버 저장 후 전환", "Speichern & wechseln", "Enregistrer et basculer",
+      "Guardar y cambiar", "Salvar e alternar", "Kaydet ve geç", "שמור והחלף",
+      "Lưu máy chủ & chuyển", "حفظ الخادم والتبديل"};
+  static constexpr const char* kImportMismatch[14] = {
+      "对方使用了不同的信令服务器节点", "This share uses a different signal server",
+      "Другой сигнальный сервер", "對方使用了不同的信令伺服器節點",
+      "異なるシグナリングサーバーです", "다른 시그널링 서버를 사용합니다",
+      "Anderer Signalserver als aktuell", "Serveur différent de votre configuration",
+      "Servidor diferente al actual", "Servidor diferente do atual",
+      "Farklı bir sinyal sunucusu kullanıyor", "שרת איתות שונה מההגדרה הנוכחית",
+      "Máy chủ khác với cấu hình hiện tại", "خادم مختلف عن الإعداد الحالي"};
+  static constexpr const char* kImportPwdInc[14] = {
+      "已含访问密码", "Password included", "Пароль включён", "已含存取密碼",
+      "パスワード含む", "비밀번호 포함", "Mit Passwort", "Mot de passe inclus",
+      "Con contraseña", "Com senha", "Parola dahil", "כולל סיסמה", "Có mật khẩu", "مع كلمة مرور"};
+  static constexpr const char* kImportPwdReq[14] = {
+      "连接时输入密码", "Password required on connect", "Пароль при подключении", "連線時輸入密碼",
+      "接続時にパスワード入力", "연결 시 비밀번호 입력", "Passwort bei Verbindung", "Mot de passe requis",
+      "Pedir contraseña", "Pedir senha", "Bağlanırken parola", "נדרשת סיסמה", "Nhập mật khẩu khi kết nối", "كلمة مرور عند الاتصال"};
+  static constexpr const char* kBannerPrefix[14] = {
+      "检测到 CrossDesk 分享口令", "CrossDesk share link detected", "Найдена ссылка CrossDesk",
+      "偵測到 CrossDesk 分享口令", "CrossDesk 共有リンクを検出", "CrossDesk 공유 링크 감지됨",
+      "CrossDesk-Freigabe erkannt", "Lien CrossDesk détecté", "Enlace CrossDesk detectado",
+      "Link CrossDesk detectado", "CrossDesk paylaşımı algılandı", "זוהה קישור CrossDesk",
+      "Phát hiện chia sẻ CrossDesk", "تم اكتشاف رابط CrossDesk"};
+  static constexpr const char* kBannerAction[14] = {
+      "导入连接", "Import", "Импорт", "匯入連線", "インポート", "가져오기", "Import",
+      "Importer", "Importar", "Importar", "İçe aktar", "ייבא", "Nhập", "استيراد"};
+  static constexpr const char* kCloseLbl[14] = {
+      "关闭", "Close", "Закрыть", "關閉", "閉じる", "닫기", "Schließen",
+      "Fermer", "Cerrar", "Fechar", "Kapat", "סגור", "Đóng", "إغلاق"};
+
+  strings.set_share_local_button(pick14(kShareBtn));
+  strings.set_share_dialog_title(pick14(kShareTitle));
+  strings.set_share_include_password(pick14(kShareIncPwd));
+  strings.set_share_use_temp_password(pick14(kShareUseTemp));
+  strings.set_share_copy_card(pick14(kShareCopy));
+  strings.set_share_copied_card(pick14(kShareCopied));
+  strings.set_share_qr_hint(pick14(kShareQrHint));
+  strings.set_share_device_action(pick14(kShareDevice));
+  strings.set_import_share_button(pick14(kImportBtn));
+  strings.set_import_dialog_title(pick14(kImportTitle));
+  strings.set_import_paste_placeholder(pick14(kImportPh));
+  strings.set_import_parse_button(pick14(kImportParse));
+  strings.set_import_connect_now(pick14(kImportConnect));
+  strings.set_import_temp_switch_connect(pick14(kImportTemp));
+  strings.set_import_save_switch_connect(pick14(kImportSave));
+  strings.set_import_server_mismatch(pick14(kImportMismatch));
+  strings.set_import_password_included(pick14(kImportPwdInc));
+  strings.set_import_password_prompt(pick14(kImportPwdReq));
+  strings.set_import_banner_prefix(pick14(kBannerPrefix));
+  strings.set_import_banner_action(pick14(kBannerAction));
+  strings.set_close_label(pick14(kCloseLbl));
   return language;
 }
 
@@ -1000,6 +1134,27 @@ inline int ApplyStreamWindowStrings(
       "ディスプレイ切替", "디스플레이 전환", "Monitor wechseln", "Changer d'écran",
       "Cambiar pantalla", "Trocar tela", "Ekran değiştir", "החלף צג",
       "Chuyển màn hình", "تبديل الشاشة"};
+  static constexpr const char* kHideControlBar[14] = {
+      "完全隐藏操作栏", "Hide toolbar completely", "Скрыть панель полностью", "完全隱藏操作列",
+      "操作バーを完全に隠す", "도구 모음 완전히 숨기기", "Leiste vollständig ausblenden",
+      "Masquer totalement la barre", "Ocultar barra por completo", "Ocultar barra completamente",
+      "Çubuğu tamamen gizle", "הסתר סרגל לגמרי", "Ẩn hoàn toàn thanh công cụ", "إخفاء الشريط بالكامل"};
+  static constexpr const char* kHiddenToastTpl[14] = {
+      "操作栏已隐藏 · 按 {0} 重新显示", "Toolbar hidden · Press {0} to show",
+      "Панель скрыта · Нажмите {0}, чтобы показать", "操作列已隱藏 · 按 {0} 重新顯示",
+      "操作バーを非表示中 · {0} で再表示", "도구 모음 숨김 · {0} 키로 다시 표시",
+      "Leiste ausgeblendet · {0} zum Einblenden", "Barre masquée · Appuyez sur {0} pour afficher",
+      "Barra oculta · Pulsa {0} para mostrar", "Barra oculta · Pressione {0} para mostrar",
+      "Çubuk gizlendi · Göstermek için {0}", "הסרגל מוסתר · הקש {0} להצגה",
+      "Đã ẩn thanh công cụ · Nhấn {0} để hiện", "تم إخفاء الشريط · اضغط {0} للإظهار"};
+  static constexpr const char* kHiddenToastUnbound[14] = {
+      "操作栏已隐藏（未绑定快捷键）", "Toolbar hidden (shortcut unbound)",
+      "Панель скрыта (клавиша не назначена)", "操作列已隱藏（未綁定快捷鍵）",
+      "操作バーを非表示中（ショートカット未設定）", "도구 모음 숨김 (단축키 미지정)",
+      "Leiste ausgeblendet (kein Kürzel)", "Barre masquée (aucun raccourci)",
+      "Barra oculta (sin atajo)", "Barra oculta (sem atalho)",
+      "Çubuk gizlendi (kısayol atanmadı)", "הסרגל מוסתר (ללא קיצור)",
+      "Đã ẩn thanh công cụ (chưa gán phím tắt)", "تم إخفاء الشريط (بلا اختصار)"};
   const int l = (language >= 0 && language < 14) ? language : 1;
   strings.set_control_center(Text(kControlCenter[l]));
   strings.set_pin_control_bar(Text(kPinBar[l]));
@@ -1014,6 +1169,18 @@ inline int ApplyStreamWindowStrings(
   strings.set_cursor_mode_short(std::make_shared<slint::VectorModel<slint::SharedString>>(
       std::vector{Text(kCursorLocalShort[l]), Text(kCursorRemoteShort[l]), Text(kCursorHiddenShort[l])}));
   strings.set_display_switch(Text(kDisplaySwitch[l]));
+  strings.set_hide_control_bar(Text(kHideControlBar[l]));
+  const auto bar_shortcut = shortcuts::Label(bindings[shortcuts::ToggleControlBar]);
+  strings.set_toggle_control_bar_shortcut(Text(bar_shortcut));
+  if (bar_shortcut.empty()) {
+    strings.set_control_bar_hidden_toast(Text(kHiddenToastUnbound[l]));
+  } else {
+    std::string toast = kHiddenToastTpl[l];
+    if (const auto pos = toast.find("{0}"); pos != std::string::npos)
+      toast.replace(pos, 3, bar_shortcut);
+    strings.set_control_bar_hidden_toast(Text(toast));
+  }
+  strings.set_control_bar_hidden_toast_unbound(Text(kHiddenToastUnbound[l]));
   return language;
 }
 

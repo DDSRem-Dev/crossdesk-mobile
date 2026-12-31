@@ -116,11 +116,16 @@ final class SshHostEditorDialog {
             }
         });
 
+        // Centered max-width container so wide tablets/landscape match MainActivity formPage
+        int screenW = activity.getResources().getDisplayMetrics().widthPixels;
+        int maxContentW = dp(680);
+        int sidePad = screenW > maxContentW ? (screenW - maxContentW) / 2 : 0;
+
         // Top Navigation Bar
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bar.setPadding(dp(14) + sidePad, dp(10), dp(14) + sidePad, dp(10));
 
         TextView cancelBtn = LiquidGlass.secondaryButton(activity, L10n.tr("取消"), true, () -> dialog.dismiss());
         bar.addView(cancelBtn, new LinearLayout.LayoutParams(-2, dp(36)));
@@ -142,7 +147,7 @@ final class SshHostEditorDialog {
         TextView topBanner = new TextView(activity);
         topBanner.setTextColor(LiquidGlass.ACCENT_CORAL);
         topBanner.setTextSize(12.5f);
-        topBanner.setPadding(dp(16), dp(6), dp(16), dp(6));
+        topBanner.setPadding(dp(16) + sidePad, dp(6), dp(16) + sidePad, dp(6));
         topBanner.setVisibility(View.GONE);
         root.addView(topBanner, new LinearLayout.LayoutParams(-1, -2));
 
@@ -150,7 +155,7 @@ final class SshHostEditorDialog {
         scroll.setFillViewport(true);
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(16), dp(4), dp(16), dp(28));
+        form.setPadding(dp(16) + sidePad, dp(4), dp(16) + sidePad, dp(28));
         scroll.addView(form);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -344,6 +349,8 @@ final class SshHostEditorDialog {
                     shellPickerBtn[0].setText(shellLabels.get(pos) + " ▾");
                     customShellWrap.setVisibility(pos == SshHostStore.SHELL_CUSTOM_INDEX + 1 ? View.VISIBLE : View.GONE);
                 }));
+        shellPickerBtn[0].setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        shellPickerBtn[0].setPadding(dp(12), 0, dp(12), 0);
         addLabeled(advCard, L10n.tr("默认 Shell"), shellPickerBtn[0]);
         advCard.addView(customShellWrap, new LinearLayout.LayoutParams(-1, -2));
 
@@ -366,6 +373,8 @@ final class SshHostEditorDialog {
                     jumpHostId = pos == 0 ? "" : jumpCandidates.get(pos - 1).id;
                     jumpPickerBtn[0].setText(jumpLabels.get(pos) + " ▾");
                 }));
+        jumpPickerBtn[0].setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        jumpPickerBtn[0].setPadding(dp(12), 0, dp(12), 0);
         addLabeled(advCard, L10n.tr("跳板机"), jumpPickerBtn[0]);
 
         EditText cmdField = inputField("如 tmux attach || tmux new -s main", InputType.TYPE_CLASS_TEXT, true);
@@ -405,16 +414,36 @@ final class SshHostEditorDialog {
         pflLp.topMargin = dp(8);
         pfCard.addView(pfLabelField, pflLp);
 
+        LinearLayout pfHeaderRow = new LinearLayout(activity);
+        pfHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        pfHeaderRow.setPadding(0, dp(8), 0, dp(3));
+        String[] pfCols = {L10n.tr("本地端口"), L10n.tr("远端主机"), L10n.tr("远端端口")};
+        float[] pfWeights = {1f, 1.4f, 1f};
+        for (int ci = 0; ci < 3; ci++) {
+            TextView colLbl = new TextView(activity);
+            colLbl.setText(pfCols[ci]);
+            colLbl.setTextColor(LiquidGlass.INK_SECONDARY);
+            colLbl.setTextSize(11f);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, pfWeights[ci]);
+            if (ci > 0) clp.setMarginStart(dp(8));
+            pfHeaderRow.addView(colLbl, clp);
+        }
+        pfCard.addView(pfHeaderRow);
+
         LinearLayout pfAddRow = new LinearLayout(activity);
         pfAddRow.setOrientation(LinearLayout.HORIZONTAL);
-        pfAddRow.setPadding(0, dp(6), 0, 0);
-        EditText lpField = inputField("如 1455", InputType.TYPE_CLASS_NUMBER, true);
-        EditText rhField = inputField("远端主机", InputType.TYPE_CLASS_TEXT, true);
+        EditText lpField = inputField(L10n.tr("本地如 1455"), InputType.TYPE_CLASS_NUMBER, true);
+        EditText rhField = inputField("127.0.0.1", InputType.TYPE_CLASS_TEXT, true);
         rhField.setText("127.0.0.1");
-        EditText rpField = inputField("如 1455", InputType.TYPE_CLASS_NUMBER, true);
-        pfAddRow.addView(lpField, new LinearLayout.LayoutParams(0, dp(40), 1));
-        pfAddRow.addView(rhField, new LinearLayout.LayoutParams(0, dp(40), 1.4f));
-        pfAddRow.addView(rpField, new LinearLayout.LayoutParams(0, dp(40), 1));
+        EditText rpField = inputField(L10n.tr("远端如 1455"), InputType.TYPE_CLASS_NUMBER, true);
+        LinearLayout.LayoutParams lpLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        LinearLayout.LayoutParams rhLp = new LinearLayout.LayoutParams(0, dp(40), 1.4f);
+        rhLp.setMarginStart(dp(8));
+        LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        rpLp.setMarginStart(dp(8));
+        pfAddRow.addView(lpField, lpLp);
+        pfAddRow.addView(rhField, rhLp);
+        pfAddRow.addView(rpField, rpLp);
         pfCard.addView(pfAddRow);
 
         LinearLayout pfBtns = new LinearLayout(activity);
@@ -644,6 +673,13 @@ final class SshHostEditorDialog {
         dialog.setContentView(root);
         Window w = dialog.getWindow();
         if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            }
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.setStatusBarColor(Color.TRANSPARENT);

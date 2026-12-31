@@ -8,6 +8,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - _No unreleased changes yet._
 
+## [1.7.14.1] - 2027-01-01
+
+### Added — Desktop Obsidian HUD Island, Complete-Hide Hotkey & Cross-Platform One-Click Remote Share
+- **Desktop Obsidian Precision HUD Island (`stream_window.slint`)**:
+  - Redesigned the floating remote-session control bar into a top-center dynamic HUD island with 17 unified `1.5px`-stroke vector icons: collapses into a live telemetry micro-pill (`ms · fps`) with `180ms` hover-expand debounce, `2.5s` idle dim, `2s` unpinned auto-collapse, Pin toggle, and magnetic center-snap dragging.
+  - Added a 2×3 Bento Control Center + Quick Shortcuts popover, unified Obsidian dark display/quality/telemetry/disconnect/file-transfer panels, fullscreen multi-display switcher chip, and unified `#13161C` macOS/Windows stream titlebar chrome.
+- **Complete-Hide Toolbar + Configurable Hotkey (`Ctrl+Alt+B` / macOS `Control+Option+B`)**:
+  - Added `Action::ToggleControlBar` to Desktop local shortcuts (`Settings → Shortcuts`) and a "Hide toolbar completely" action inside the HUD Control Center.
+  - Completely hiding the HUD clears its click hit-test bounds and shows a 2.5s anti-trap toast displaying the active shortcut; pressing the shortcut toggles directly between completely hidden and the expanded HUD island (per-session state).
+- **One-Click Remote Share, QR Code Scan & Temporary Server Routing (Desktop + iOS + Android)**:
+  - Introduced unified cross-platform share links (`crossdesk://connect?v=1&p=<Base64URL>`) with readable share cards and built-in QR code generation (zero-dependency ISO/IEC 18004 C++ QR encoder on Desktop, CoreImage on iOS, ZXing on Android).
+  - Added Desktop one-click local/device sharing (with password inclusion toggle and one-click one-time temporary password issuance), one-click import modal, paste auto-detection, and foreground clipboard banner across all 3 platforms.
+  - Added live camera QR scanning + photo library QR decoding on iOS & Android and `crossdesk://` URL scheme / deep-link handling.
+  - When importing a share from a different signaling server, users can choose **"Connect temporarily (auto-restore original server on disconnect)"** or **"Save server & switch"**.
+- **Mobile Multi-Server Saved List (iOS & Android)**:
+  - Upgraded Mobile "Network & Server" settings to match Desktop's multi-server list, automatically migrating existing custom server configs and supporting 1-tap switching between Official and multiple saved self-hosted nodes.
+
+### Improved — Auto-Keyboard for Terminal / TUI CLIs & Mobile QA Parity
+- **Terminal / TUI Auto-Keyboard (`text_focus`)**: Improved macOS, Windows, and Linux `text_focus` detection and `CaretBlinkDetector` block/underline cursor handling so tapping terminal/CLI inputs (e.g. Warp, Claude Code, `agy`) reliably triggers the mobile keyboard.
+- **Android & iOS UI/UX Polish**:
+  - Fixed Android 11/12 fullscreen `Dialog` black status bars across SSH Host Editor, Terminal Workbench, and SFTP Browser; centered wide tablet/landscape editors; fixed inverted primary/secondary buttons in terminal dialogs; added clear 3-column labels and spacing for `-L` port forwarding; unified `SSH 直连` password fields/eye toggles and footnotes; guarded SFTP/Port Forwarding buttons when disconnected; and synced matching improvements + higher contrast `inkTertiary` tokens to iOS.
+
+### Fixed
+- **Android 11/12 Instant Crash on Opening SSH / Terminal Dialogs**: Guarded `Window.getInsetsController()` calls until `Dialog.show()` installs `DecorView` in `UuTerminalOverlayView` and `SshHostEditorDialog`.
+- **Mobile IME Dismissal Loop**: Fixed Android and iOS soft keyboard re-summon loop so dismissing the IME during remote sessions stays reliably closed.
+
+### Build & Metadata
+- Monotonically incremented mobile build numbers for `v1.7.14.1` (`android_build=25`, `ios_build=26`, base semantic version `1.7.14`, artifact version `v1.7.14-1-<date>`).
+- Added `remote_share_test` to `apps/desktop/xmake/targets.lua` and `.github/workflows/ci.yml`.
+
 ## [1.7.14] - 2026-12-31
 
 ### Added — Upstream v1.7.14 & v1.7.14-1 Sync (All 5 Platforms + MiniRTC `6b7ea04c`)

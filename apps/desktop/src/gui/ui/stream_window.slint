@@ -134,6 +134,10 @@ export global StreamStrings {
     in-out property <string> cursor-short: "Cursor";
     in-out property <[string]> cursor-mode-short: ["Local", "Remote", "Hidden"];
     in-out property <string> display-switch: "Switch display";
+    in-out property <string> hide-control-bar: "Hide toolbar";
+    in-out property <string> toggle-control-bar-shortcut: "Ctrl+Alt+B";
+    in-out property <string> control-bar-hidden-toast: "Toolbar hidden · Press {0} to show";
+    in-out property <string> control-bar-hidden-toast-unbound: "Toolbar hidden (shortcut unbound)";
 }
 
 // Cohesive Obsidian Precision HUD design tokens for the floating remote-session
@@ -1821,6 +1825,36 @@ export component StreamWindow inherits Window {
     callback change-remote-scale(int);
     in property <bool> fullscreen-enabled: false;
     in property <string> fullscreen-shortcut-label;
+    in property <string> toggle-control-bar-shortcut-label;
+    in-out property <bool> control-completely-hidden: false;
+    private property <bool> control-hide-toast-visible: false;
+    out property <bool> control-bar-hidden: root.control-completely-hidden;
+    out property <bool> control-bar-hide-toast-shown: root.control-hide-toast-visible;
+    control-hide-toast-timer := Timer {
+        interval: 2500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.control-hide-toast-visible = false;
+        }
+    }
+    public function toggle-control-bar-visibility() {
+        if root.control-completely-hidden {
+            root.control-completely-hidden = false;
+            root.control-hide-toast-visible = false;
+            control-hide-toast-timer.running = false;
+            root.control-idle = false;
+            root.control-expanded = true;
+        } else {
+            root.close-control-menus();
+            root.control-expanded = false;
+            root.finish-control-collapse();
+            root.control-completely-hidden = true;
+            root.control-hide-toast-visible = true;
+            control-hide-toast-timer.running = true;
+            control-hide-toast-timer.restart();
+        }
+    }
     in-out property <bool> fullscreen-transitioning: false;
     changed fullscreen-transitioning => { if self.fullscreen-transitioning { root.close-control-menus(); } }
     pure callback fullscreen-video-inset(length, length) -> length;
@@ -1978,7 +2012,8 @@ export component StreamWindow inherits Window {
             || audio-button.has-hover || control-center-button.has-hover
             || minimize-button.has-hover || fullscreen-button.has-hover
             || pin-button.has-hover || close-button.has-hover;
-    private property <bool> control-can-idle: !root.control-visual-expanded
+    private property <bool> control-can-idle: !root.control-completely-hidden
+        && !root.control-visual-expanded
         && !root.control-drag-pending && !root.control-dragging
         && !root.control-any-hover && !root.fullscreen-transitioning;
     private property <bool> control-idle: false;
@@ -1991,7 +2026,8 @@ export component StreamWindow inherits Window {
         triggered => { root.control-idle = true; }
     }
     // 180ms hover-to-expand debounce prevents accidental reveals when brushing the top edge.
-    private property <bool> control-hover-arm: !root.control-expanded
+    private property <bool> control-hover-arm: !root.control-completely-hidden
+        && !root.control-expanded
         && collapsed-touch.has-hover && root.window-active
         && !root.control-dragging && !root.control-drag-pending
         && !root.modal-visible && !root.game-mouse-active && !root.fullscreen-transitioning;
@@ -2062,7 +2098,7 @@ export component StreamWindow inherits Window {
     private property <bool> control-center-open: false;
     private property <length> control-center-width: min(278px, video.width - 12px);
     private property <length> control-center-height:
-        min(28px + 12px + 3 * 58px + 2 * 8px + (root.shortcuts-visible ? 62px : 0px) + 24px,
+        min(28px + 12px + 3 * 58px + 2 * 8px + (root.shortcuts-visible ? 62px : 0px) + 42px + 24px,
             max(120px, video.height - root.control-active-height - root.control-panel-gap - 12px));
     private property <length> control-center-x: clamp(
         root.control-center-button-center-x - root.control-center-width / 2,
@@ -2491,11 +2527,12 @@ export component StreamWindow inherits Window {
 
     is-local-control-area(pointer-x, pointer-y) => {
         if root.modal-visible { return true; }
-        let over-control = pointer-x >= root.control-surface-x
+        let over-control = !root.control-completely-hidden
+            && pointer-x >= root.control-surface-x
             && pointer-x <= root.control-surface-x + root.control-surface-width
             && pointer-y >= control.y
             && pointer-y <= control.y + control.height;
-        let over-stats = root.stats-visible && root.control-content-visible
+        let over-stats = !root.control-completely-hidden && root.stats-visible && root.control-content-visible
             && pointer-x >= stats-bounds.x && pointer-x <= stats-bounds.x + stats-bounds.width
             && pointer-y >= root.stats-panel-y && pointer-y <= root.stats-panel-y + root.stats-panel-height;
         let over-control-center = root.control-center-open
@@ -2781,9 +2818,11 @@ export component StreamWindow inherits Window {
             // Top-Center Dynamic HUD Island ("Obsidian Precision"):
             // Collapses into a whisper-thin live telemetry micro-pill when idle,
             // and expands symmetrically into a grouped dark-glass HUD capsule.
+            // Supports complete hide toggled via configurable hotkey (1A/2A/3A).
             control := Rectangle {
-                visible: !root.fullscreen-transitioning;
-                opacity: root.fullscreen-transitioning ? 0 : (!root.control-visual-expanded && root.control-idle) ? 0.55 : 1;
+                visible: !root.fullscreen-transitioning && !root.control-completely-hidden;
+                opacity: (root.fullscreen-transitioning || root.control-completely-hidden) ? 0
+                    : (!root.control-visual-expanded && root.control-idle) ? 0.55 : 1;
                 animate opacity {
                     duration: root.fullscreen-transitioning ? 0ms : 180ms;
                     easing: ease-out;
@@ -3255,6 +3294,47 @@ export component StreamWindow inherits Window {
                 }
             }
 
+            // Anti-trap 2.5s obsidian toast shown when the HUD island is completely hidden.
+            if root.control-completely-hidden && root.control-hide-toast-visible && !root.fullscreen-transitioning: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 12px;
+                width: min(parent.width - 32px, hide-toast-row.preferred-width + 26px);
+                height: 32px;
+                border-radius: 16px;
+                background: #15181ff2;
+                border-width: 1px;
+                border-color: HudTheme.rim;
+                drop-shadow-blur: 18px;
+                drop-shadow-offset-y: 5px;
+                drop-shadow-color: HudTheme.shadow;
+                z: 14;
+                hide-toast-row := HorizontalLayout {
+                    x: 13px;
+                    width: parent.width - 26px;
+                    height: parent.height;
+                    spacing: 7px;
+                    alignment: center;
+                    Rectangle {
+                        width: 14px; height: parent.height;
+                        Image {
+                            y: (parent.height - self.height) / 2;
+                            width: 14px; height: 14px;
+                            source: @image-url("icons/hud-hide.svg");
+                            colorize: HudTheme.accent;
+                            accessible-role: none;
+                        }
+                    }
+                    Text {
+                        text: StreamStrings.control-bar-hidden-toast;
+                        color: HudTheme.text;
+                        font-size: 11.5px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
             // -----------------------------------------------------------------
             // Detached Popover 1: Live Network Telemetry Card (Obsidian HUD)
             // -----------------------------------------------------------------
@@ -3263,7 +3343,7 @@ export component StreamWindow inherits Window {
                 width: min(max(316px, control.width), video.width - 16px);
                 x: clamp(root.stats-button-center-x - self.width / 2, 8px, max(8px, video.width - self.width - 8px));
             }
-            if root.stats-visible && root.control-content-visible: stats-panel := StreamControlSurface {
+            if !root.control-completely-hidden && root.stats-visible && root.control-content-visible: stats-panel := StreamControlSurface {
                 x: stats-bounds.x; y: root.stats-panel-y;
                 width: stats-bounds.width; height: root.stats-panel-height;
                 opacity: root.control-content-progress;
@@ -3785,6 +3865,57 @@ export component StreamWindow inherits Window {
                                         input-focus.focus();
                                         root.send-shortcut(command);
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Action: Complete Hide HUD Island (with active hotkey badge)
+                    VerticalLayout {
+                        spacing: 7px;
+                        Rectangle { height: 1px; background: HudTheme.divider; }
+                        hide-hud-row := Rectangle {
+                            height: 30px;
+                            border-radius: 8px;
+                            background: hide-hud-touch.pressed ? HudTheme.tile-pressed
+                                : hide-hud-touch.has-hover ? HudTheme.tile-hover : HudTheme.tile;
+                            border-width: 1px;
+                            border-color: hide-hud-touch.has-hover ? HudTheme.rim : HudTheme.rim-subtle;
+                            animate background, border-color { duration: 90ms; }
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; spacing: 7px;
+                                Rectangle {
+                                    width: 14px; height: parent.height;
+                                    Image {
+                                        y: (parent.height - self.height) / 2;
+                                        width: 14px; height: 14px;
+                                        source: @image-url("icons/hud-hide.svg");
+                                        colorize: HudTheme.icon;
+                                        accessible-role: none;
+                                    }
+                                }
+                                Text {
+                                    text: StreamStrings.hide-control-bar;
+                                    color: HudTheme.text;
+                                    font-size: 11.5px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                if StreamStrings.toggle-control-bar-shortcut != "": Text {
+                                    text: StreamStrings.toggle-control-bar-shortcut;
+                                    color: HudTheme.text-muted;
+                                    font-size: 10.5px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            hide-hud-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                scroll-event(event) => { accept }
+                                clicked => {
+                                    input-focus.focus();
+                                    root.toggle-control-bar-visibility();
                                 }
                             }
                         }

@@ -460,5 +460,27 @@ int main() {
   stream->set_host_cursor(position);
   tick();
   if (red(mx, my)) return 1;
-  std::cout << "Stream stats and cursor retained-buffer rendering passed.\n";
+
+  // Verify complete-hide + hotkey toggle (1A/2A/3A):
+  // Hiding removes local control hit-testing and shows the anti-trap toast;
+  // toggling again reveals the expanded HUD island directly.
+  stream->invoke_toggle_control_bar_visibility();
+  settle(4);
+  if (!stream->get_control_bar_hidden() || !stream->get_control_bar_hide_toast_shown()) {
+    std::cerr << "Complete hide must set control-bar-hidden and display anti-trap toast\n";
+    return 1;
+  }
+  const float bar_cx = stream->get_control_bar_x() + stream->get_control_bar_width() / 2;
+  const float bar_cy = stream->get_control_bar_y() + stream->get_control_bar_height() / 2;
+  if (stream->invoke_is_local_control_area(bar_cx, bar_cy)) {
+    std::cerr << "Hidden control bar must not block remote clicks at its former bounds\n";
+    return 1;
+  }
+  stream->invoke_toggle_control_bar_visibility();
+  settle(16);
+  if (stream->get_control_bar_hidden() || !stream->get_control_bar_expanded()) {
+    std::cerr << "Toggling back from complete hide must restore the expanded HUD island\n";
+    return 1;
+  }
+  std::cout << "Stream stats, HUD complete-hide, and cursor retained-buffer rendering passed.\n";
 }

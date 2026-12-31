@@ -412,11 +412,13 @@ int ConfigCenter::Load(LoadMode mode) {
       shortcut(shortcuts::NextTab, "shortcut_next_tab"),
       shortcut(shortcuts::ToggleWindow, "shortcut_toggle_window"),
       shortcut(shortcuts::PrivacyUnlock, "shortcut_privacy_unlock"),
-      shortcut(shortcuts::CycleCursor, "shortcut_cycle_cursor")};
+      shortcut(shortcuts::CycleCursor, "shortcut_cycle_cursor"),
+      shortcut(shortcuts::ToggleControlBar, "shortcut_toggle_control_bar")};
   const long disabled = ini_->GetLongValue(section_, "shortcut_disabled_mask", 0);
   local_shortcuts_.disabled = disabled > 0 ? disabled : 0;
   // Preserve existing custom shortcuts if an older profile already uses the new default.
-  for (auto action : {shortcuts::ToggleWindow, shortcuts::PrivacyUnlock, shortcuts::CycleCursor}) {
+  for (auto action : {shortcuts::ToggleWindow, shortcuts::PrivacyUnlock,
+                      shortcuts::CycleCursor, shortcuts::ToggleControlBar}) {
     const auto active = LocalShortcuts();
     for (int i = 0; i < action; ++i)
       if (active[action] && active[i] == active[action]) local_shortcuts_.disabled.set(action);
@@ -1424,6 +1426,7 @@ int ConfigCenter::SetLocalShortcuts(const shortcuts::Settings& settings) {
                    {"shortcut_toggle_window", std::to_string(values[shortcuts::ToggleWindow])},
                    {"shortcut_privacy_unlock", std::to_string(values[shortcuts::PrivacyUnlock])},
                    {"shortcut_cycle_cursor", std::to_string(values[shortcuts::CycleCursor])},
+                   {"shortcut_toggle_control_bar", std::to_string(values[shortcuts::ToggleControlBar])},
                    {"shortcut_disabled_mask", std::to_string(settings.disabled.to_ulong())}}) != 0)
     return -1;
   local_shortcuts_ = settings;

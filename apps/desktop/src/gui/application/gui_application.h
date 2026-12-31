@@ -342,6 +342,14 @@ private:
 
   void OpenFileDialog(const std::string& title,
                       std::function<void(std::string)> completion);
+  void OpenLocalShareDialog();
+  void OpenRecentShareDialog(const std::string& remote_id, const std::string& display_name);
+  void RefreshSharePreview(bool include_password);
+  void OpenImportShareDialog(std::optional<std::string> initial_text = std::nullopt);
+  bool ParseImportShareText(const std::string& text, bool open_dialog_if_valid);
+  void ConfirmImportShareConnect(bool temp_switch);
+  void CheckClipboardForShareLink();
+  void TickShareState();
 #if _WIN32
   void PollWindowsPathDialog();
   void CancelWindowsPathDialog();

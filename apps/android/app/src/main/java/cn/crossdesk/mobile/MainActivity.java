@@ -62,6 +62,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final int REQUEST_SFTP_UPLOAD = 2901;
     private static final int REQUEST_SFTP_DOWNLOAD = 2902;
     private static final int REQUEST_PEM_IMPORT = 2903;
+    private static final int REQUEST_QR_GALLERY = 2904;
+    private static final int CAMERA_PERMISSION = 2905;
+    private String lastSelfSharedToken = "";
+    private String lastDismissedShareToken = "";
+    private RemoteShareSupport.Payload clipboardBannerPayload = null;
+    private RemoteShareSupport.Payload pendingShareConnect = null;
+    private boolean hasPendingTempServerRestore = false;
+    private String tempRestoreHost = "api.crossdesk.cn";
+    private int tempRestorePort = 9099;
+    private LinearLayout clipboardShareBannerView = null;
+    private TextView clipboardBannerTitleView = null;
+    private TextView clipboardBannerSubView = null;
     private String pendingSftpUploadDir = "";
     private int pendingSftpUploadTabId = 0;
     private Runnable pendingSftpUploadDone = null;
@@ -312,6 +324,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         restoreThemePage(state);
+        handleShareIntent(getIntent());
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
     }
     // Keep the in-memory catalog across a theme change, including paged and offline items.
     // close() detaches the old activity's callbacks before the new one binds them.
@@ -737,7 +755,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             shell.addView(sep, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), -1));
 
             homeTabContainer = new FrameLayout(this);
-            shell.addView(homeTabContainer, new LinearLayout.LayoutParams(0, -1, 1));
+            FrameLayout tabletDetailWrap = new FrameLayout(this);
+            tabletDetailWrap.addView(homeTabContainer, new FrameLayout.LayoutParams(-1, -1));
+            clipboardShareBannerView = buildClipboardShareBanner();
+            FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(
+                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(260), dp(520)),
+                    -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            bannerLp.bottomMargin = dp(20);
+            tabletDetailWrap.addView(clipboardShareBannerView, bannerLp);
+            shell.addView(tabletDetailWrap, new LinearLayout.LayoutParams(0, -1, 1));
         } else {
             FrameLayout shell = new FrameLayout(this);
             shell.setClipChildren(false);
@@ -745,6 +771,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
             homeTabContainer = new FrameLayout(this);
             shell.addView(homeTabContainer, new FrameLayout.LayoutParams(-1, -1));
+
+            clipboardShareBannerView = buildClipboardShareBanner();
+            FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            bannerLp.setMargins(dp(16), 0, dp(16), dp(84));
+            shell.addView(clipboardShareBannerView, bannerLp);
 
             // Floating Active Terminal Resume Pill visible across ALL 3 Home tabs
             activeTerminalPill = buildActiveTerminalPill();
@@ -809,6 +840,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         selectHomeTab(homeTab);
         refreshActiveTerminalBadge();
         renderAppUpdates();
+        renderClipboardShareBanner();
 
         if (!message.isEmpty()) pendingConnectionMessage = message;
         showConnectionMessage();
@@ -1027,7 +1059,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View buildConnectTab(int bottomPad) {
         LinearLayout pageCol = column();
 
-        // Minimal Top Header: Bold 连接 + Signal Status Pill | EMPTY Right Side
+        // Top Header: Bold 连接 + Signal Status Pill | Right: Scan QR & Import Share
         LinearLayout header = row();
         header.setPadding(dp(18), dp(10), dp(18), dp(12));
         header.addView(text(L10n.tr("连接"), 26, true));
@@ -1035,6 +1067,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout.LayoutParams sigLp = ui.size(-2, 30);
         sigLp.setMarginStart(dp(10));
         header.addView(signalBadge, sigLp);
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+
+        TextView scanQrBtn = text(L10n.tr("扫码"), 12, true);
+        scanQrBtn.setTextColor(LiquidGlass.ACCENT_BLUE);
+        scanQrBtn.setGravity(Gravity.CENTER);
+        scanQrBtn.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable scanBg = new GradientDrawable();
+        scanBg.setCornerRadius(dp(999));
+        scanBg.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.11f : 0.18f));
+        scanQrBtn.setBackground(scanBg);
+        LiquidGlass.attachPressFeedback(scanQrBtn, false);
+        scanQrBtn.setOnClickListener(v -> { hideKeyboard(); openQrScanner(); });
+        header.addView(scanQrBtn, ui.size(-2, 32));
+
+        TextView importShareBtn = text(L10n.tr("导入分享"), 12, true);
+        importShareBtn.setTextColor(LiquidGlass.ACCENT_BLUE);
+        importShareBtn.setGravity(Gravity.CENTER);
+        importShareBtn.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable impBg = new GradientDrawable();
+        impBg.setCornerRadius(dp(999));
+        impBg.setColor(LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, LiquidGlass.isLightTheme() ? 0.11f : 0.18f));
+        importShareBtn.setBackground(impBg);
+        LiquidGlass.attachPressFeedback(importShareBtn, false);
+        importShareBtn.setOnClickListener(v -> { hideKeyboard(); openImportShareFromClipboardOrManual(); });
+        LinearLayout.LayoutParams impLp = ui.size(-2, 32);
+        impLp.setMarginStart(dp(8));
+        header.addView(importShareBtn, impLp);
         pageCol.addView(header);
 
         ScrollView scroll = new ScrollView(this);
@@ -1063,7 +1122,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             if (hintHolder[0] != null) {
                 hintHolder[0].setText(connectChannelIndex == 1
-                        ? L10n.tr("临时快速直连一次（不保存凭据）；如需私钥、2FA、跳板机或保存主机请使用下方完整配置")
+                        ? L10n.tr("临时快速直连（不保存凭据）；私钥、2FA 或跳板机请用上方完整配置")
                         : (connectModeIndex == 2
                             ? L10n.tr("无需开启 SSH 服务，通过 CrossDesk 加密隧道免视频流直达宿主持久化终端")
                             : L10n.tr("支持 9 位设备 ID、局域网 IP:端口 或域名直连")));
@@ -1141,30 +1200,43 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sshFormBox.addView(sshTargetBox, ui.size(-1, 52));
         ui.gap(sshFormBox, 14);
 
-        final boolean[] quickPwdVis = {false};
-        LinearLayout sshPwdRow = row();
+        TextView sshPwdLbl = text(L10n.tr("SSH 登录密码"), 12, true);
+        LiquidGlass.applyMicro(sshPwdLbl, 12f, false);
+        sshPwdLbl.setTextColor(ui.secondary);
+        sshFormBox.addView(sshPwdLbl);
+        ui.gap(sshFormBox, 7);
+
+        LinearLayout sshPwdBox = row();
+        sshPwdBox.setPadding(dp(14), 0, dp(6), 0);
+        sshPwdBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
         EditText sshPwdInput = new EditText(this);
-        sshPwdInput.setHint("SSH 登录密码");
+        sshPwdInput.setHint(L10n.tr("输入 SSH 登录密码"));
         sshPwdInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         sshPwdInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
         sshPwdInput.setSingleLine(true);
+        sshPwdInput.setTextSize(14);
         sshPwdInput.setTextColor(ui.ink);
         sshPwdInput.setHintTextColor(ui.mutedIcon);
-        sshPwdInput.setPadding(dp(14), 0, dp(14), 0);
-        sshPwdInput.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, false));
-        sshPwdRow.addView(sshPwdInput, new LinearLayout.LayoutParams(0, dp(48), 1));
-        TextView[] sshPwdToggle = new TextView[1];
-        sshPwdToggle[0] = LiquidGlass.secondaryButton(this, "显示", true, () -> {
-            quickPwdVis[0] = !quickPwdVis[0];
-            sshPwdInput.setTransformationMethod(quickPwdVis[0]
-                    ? android.text.method.HideReturnsTransformationMethod.getInstance()
-                    : PasswordTransformationMethod.getInstance());
-            sshPwdToggle[0].setText(quickPwdVis[0] ? "隐藏" : "显示");
+        sshPwdInput.setBackgroundColor(Color.TRANSPARENT);
+        sshPwdInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        sshPwdInput.setOnFocusChangeListener((v, focused) ->
+                sshPwdBox.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_MD, focused)));
+        sshPwdBox.addView(sshPwdInput, new LinearLayout.LayoutParams(0, dp(48), 1));
+
+        MobileUi.Icon sshEyeIcon = ui.icon("eye", ui.secondary);
+        FrameLayout sshEyeBtn = new FrameLayout(this);
+        sshEyeBtn.addView(sshEyeIcon, new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
+        sshEyeBtn.setContentDescription(L10n.tr("显示密码"));
+        sshEyeBtn.setClickable(true);
+        sshEyeBtn.setFocusable(true);
+        sshEyeBtn.setOnClickListener(v -> {
+            boolean hidden = sshPwdInput.getTransformationMethod() != null;
+            sshPwdInput.setTransformationMethod(hidden ? null : PasswordTransformationMethod.getInstance());
+            sshEyeIcon.setName(hidden ? "eye_off" : "eye");
+            sshPwdInput.setSelection(sshPwdInput.length());
         });
-        LinearLayout.LayoutParams sptLp = ui.size(-2, 42);
-        sptLp.setMarginStart(dp(6));
-        sshPwdRow.addView(sshPwdToggle[0], sptLp);
-        sshFormBox.addView(sshPwdRow, ui.size(-1, -2));
+        sshPwdBox.addView(sshEyeBtn, ui.size(38, 38));
+        sshFormBox.addView(sshPwdBox, ui.size(-1, 48));
         ui.gap(sshFormBox, 16);
 
         TextView sshConnectBtn = ui.primary("连接 SSH 终端 →", () -> {
@@ -1251,6 +1323,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 CharSequence clip = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
                 String textVal = clip == null ? "" : clip.toString().trim();
                 if (!textVal.isEmpty()) {
+                    RemoteShareSupport.Payload share = RemoteShareSupport.extractAndParse(textVal);
+                    if (share != null) {
+                        hideKeyboard();
+                        showShareImportDialog(share);
+                        return;
+                    }
                     remote.setText(formatId(textVal));
                     remote.setSelection(remote.getText().length());
                 }
@@ -2453,6 +2531,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         ImageButton more = new ImageButton(this);
         more.setImageResource(R.drawable.ic_more_horizontal);
+        more.setContentDescription(L10n.tr("更多操作"));
         more.setScaleType(ImageView.ScaleType.CENTER);
         more.setBackgroundColor(Color.TRANSPARENT);
         more.setColorFilter(ui.secondary);
@@ -2493,6 +2572,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         ImageButton cardMore = new ImageButton(this);
         cardMore.setImageResource(R.drawable.ic_more_horizontal);
+        cardMore.setContentDescription(L10n.tr("更多操作"));
         cardMore.setScaleType(ImageView.ScaleType.CENTER);
         cardMore.setColorFilter(Color.WHITE);
         GradientDrawable cmBg = new GradientDrawable();
@@ -2554,6 +2634,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (SHOW_WAKE_ON_LAN) actions.add(1, "远程开机");
         if (RecentConnections.supportsWindowsUnlock(item)) actions.add("修改锁屏密码");
         actions.add("设备专属设置");
+        actions.add("分享连接信息");
         actions.add("删除记录");
         String[] labels = actions.stream().map(L10n::tr).toArray(String[]::new);
         new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
@@ -2576,6 +2657,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         case "修改连接密码": editRecentPassword(server, item, false); break;
                         case "修改锁屏密码": editRecentPassword(server, item, true); break;
                         case "设备专属设置": controlsSettingsPage(item, true); break;
+                        case "分享连接信息": showShareDeviceDialog(server, item); break;
                         case "删除记录": history.delete(server, id); renderRecentConnections(); break;
                     }
                 })
@@ -3168,10 +3250,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 home("");
                 ensureTerminalOverlay().openSshHost(fb);
                 toast("P2P 不可达，已自动切换至 SSH 通道");
+                restoreTemporaryShareServerIfNeeded();
                 appUpdates.checkNow();
                 return;
             }
         }
+        restoreTemporaryShareServerIfNeeded();
         home(reason);
         appUpdates.checkNow();
     }
@@ -3350,35 +3434,40 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         preferenceSwitch(relay, L10n.tr("强制中继连接"), NativeSession.FORCE_RELAY_PREFERENCE, false, checked -> {});
         ui.gap(content, 16);
 
-        boolean custom = !host.equals("api.crossdesk.cn") || port != 9099;
-        LinearLayout serverCard = section(content, L10n.tr("信令服务器与代理"), MobileUi.SETTINGS_CARD_RADIUS);
+        // Multi-Server Saved List (4A) — 1-tap switch between Official and multiple self-hosted nodes
+        LinearLayout serverListCard = section(content, L10n.tr("常用信令服务器（点选即切换）"), MobileUi.SETTINGS_CARD_RADIUS);
+        boolean isOfficialActive = RemoteShareSupport.OFFICIAL_HOST.equalsIgnoreCase(host) && port == RemoteShareSupport.DEFAULT_SIGNAL_PORT;
+        addServerListRow(serverListCard, L10n.tr("官方服务器（默认）"), "api.crossdesk.cn:9099", isOfficialActive,
+                () -> applySignalServerEndpoint(RemoteShareSupport.OFFICIAL_HOST, RemoteShareSupport.DEFAULT_SIGNAL_PORT, true), null);
+
+        List<RemoteShareSupport.SavedServer> savedServers = RemoteShareSupport.SavedServerStore.load(preferences, host, port);
+        for (RemoteShareSupport.SavedServer srv : savedServers) {
+            ui.divider(serverListCard);
+            boolean active = srv.host.equalsIgnoreCase(host) && srv.port == port;
+            addServerListRow(serverListCard, srv.name, srv.endpointKey(), active,
+                    () -> applySignalServerEndpoint(srv.host, srv.port, true),
+                    () -> new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                            .setTitle(L10n.tr("删除已保存服务器？"))
+                            .setMessage(srv.name + " (" + srv.endpointKey() + ")")
+                            .setNegative(L10n.tr("取消"), null)
+                            .setDestructive(L10n.tr("删除"), () -> {
+                                RemoteShareSupport.SavedServerStore.remove(preferences, srv.host, srv.port);
+                                if (srv.host.equalsIgnoreCase(host) && srv.port == port) {
+                                    applySignalServerEndpoint(RemoteShareSupport.OFFICIAL_HOST, RemoteShareSupport.DEFAULT_SIGNAL_PORT, false);
+                                }
+                                networkSettingsPage();
+                            }).show());
+        }
+        ui.divider(serverListCard);
+        serverListCard.addView(ui.action(L10n.tr("+ 添加自建服务器"), ui.blue, this::showAddSignalServerDialog));
+        ui.gap(content, 16);
+
+        LinearLayout proxyCard = section(content, L10n.tr("网络代理"), MobileUi.SETTINGS_CARD_RADIUS);
         LinearLayout form = column();
         form.setPaddingRelative(dp(16), dp(6), dp(16), dp(14));
-        serverCard.addView(form);
+        proxyCard.addView(form);
 
-        LinearLayout customRow = row();
-        customRow.setPadding(0, dp(8), 0, dp(10));
-        customRow.addView(text(L10n.tr("使用自定义服务器"), 15, false), new LinearLayout.LayoutParams(0, -2, 1));
-        LiquidGlass.GlassSwitch toggle = new LiquidGlass.GlassSwitch(this);
-        toggle.setId(R.id.custom_server);
-        toggle.setContentDescription(L10n.tr("使用自定义服务器"));
-        toggle.setChecked(custom, false, false);
-        customRow.addView(toggle);
-        form.addView(customRow, ui.size(-1, -2));
-
-        LinearLayout endpoint = column();
-        form.addView(endpoint);
         int addressType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
-        EditText address = serverField(endpoint, R.id.server_address, L10n.tr("服务器地址"), "server.example.com", addressType);
-        address.setText(custom ? host : "");
-        ui.gap(endpoint, 12);
-        EditText number = serverField(endpoint, R.id.server_port, L10n.tr("服务器端口"), "9099", InputType.TYPE_CLASS_NUMBER);
-        number.setText(custom ? String.valueOf(port) : "");
-        ui.gap(endpoint, 12);
-        endpoint.setVisibility(custom ? View.VISIBLE : View.GONE);
-        toggle.setOnCheckedChangeListener((button, checked) ->
-                endpoint.setVisibility(checked ? View.VISIBLE : View.GONE));
-
         EditText proxy = serverField(form, R.id.network_proxy, L10n.tr("网络代理"), "proxy:8080", addressType);
         proxy.setText(preferences.getString(NativeSession.PROXY_PREFERENCE, ""));
         ui.gap(form, 6);
@@ -3396,15 +3485,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         proxyRow.addView(sessionProxy);
         form.addView(proxyRow);
 
-        ui.divider(serverCard);
-        serverCard.addView(ui.action(L10n.tr("保存配置"), ui.blue, () -> {
-            if (!saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) return;
+        ui.divider(proxyCard);
+        proxyCard.addView(ui.action(L10n.tr("保存代理配置"), ui.blue, () -> {
+            if (!saveProxySettingsOnly(proxy, sessionProxy.isChecked())) return;
             hideKeyboard();
-            toast(L10n.tr("网络配置已保存"));
+            toast(L10n.tr("代理配置已保存"));
         }));
 
         backAction = () -> {
-            if (saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
+            if (saveProxySettingsOnly(proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
                 openHomeTab(2);
             }
@@ -3415,6 +3504,119 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         link(diag, L10n.tr("复制诊断 ID"), "", () -> copyDiagnostics(false));
         ui.divider(diag);
         link(diag, L10n.tr("复制最近故障信息"), "", () -> copyDiagnostics(true));
+    }
+
+    private void addServerListRow(LinearLayout parent, String title, String subtitle, boolean active,
+                                  Runnable onSelect, Runnable onDelete) {
+        LinearLayout r = row();
+        r.setPadding(dp(16), dp(11), dp(12), dp(11));
+        r.setMinimumHeight(dp(54));
+        LinearLayout textCol = column();
+        TextView t = text(title, 15, active);
+        if (active) t.setTextColor(LiquidGlass.ACCENT_BLUE);
+        textCol.addView(t);
+        TextView sub = text(subtitle, 12, false);
+        LiquidGlass.applyMono(sub, 12f, false);
+        sub.setTextColor(ui.secondary);
+        textCol.addView(sub);
+        r.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
+        if (active) {
+            TextView chk = text("✓", 16, true);
+            chk.setTextColor(LiquidGlass.ACCENT_BLUE);
+            chk.setPadding(dp(8), 0, dp(8), 0);
+            r.addView(chk);
+        }
+        if (onDelete != null) {
+            TextView del = text(L10n.tr("删除"), 12, true);
+            del.setTextColor(ui.red);
+            del.setPadding(dp(10), dp(6), dp(6), dp(6));
+            del.setOnClickListener(v -> onDelete.run());
+            r.addView(del);
+        }
+        r.setClickable(true);
+        r.setFocusable(true);
+        LiquidGlass.attachPressFeedback(r, false);
+        r.setOnClickListener(v -> onSelect.run());
+        parent.addView(r, ui.size(-1, -2));
+    }
+
+    private void showAddSignalServerDialog() {
+        LinearLayout box = column();
+        EditText nameEt = new EditText(this);
+        nameEt.setHint(L10n.tr("备注名称（可选，如 家庭节点）"));
+        nameEt.setSingleLine(true);
+        nameEt.setTextColor(LiquidGlass.INK_PRIMARY);
+        nameEt.setHintTextColor(LiquidGlass.INK_TERTIARY);
+        nameEt.setPadding(dp(12), dp(8), dp(12), dp(8));
+        nameEt.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_SM, false));
+        box.addView(nameEt, ui.size(-1, 42));
+        ui.gap(box, 10);
+
+        EditText hostEt = new EditText(this);
+        hostEt.setHint(L10n.tr("服务器地址（如 server.example.com）"));
+        hostEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        hostEt.setSingleLine(true);
+        hostEt.setTextColor(LiquidGlass.INK_PRIMARY);
+        hostEt.setHintTextColor(LiquidGlass.INK_TERTIARY);
+        hostEt.setPadding(dp(12), dp(8), dp(12), dp(8));
+        hostEt.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_SM, false));
+        box.addView(hostEt, ui.size(-1, 42));
+        ui.gap(box, 10);
+
+        EditText portEt = new EditText(this);
+        portEt.setHint("9099");
+        portEt.setText("9099");
+        portEt.setInputType(InputType.TYPE_CLASS_NUMBER);
+        portEt.setSingleLine(true);
+        portEt.setTextColor(LiquidGlass.INK_PRIMARY);
+        portEt.setHintTextColor(LiquidGlass.INK_TERTIARY);
+        portEt.setPadding(dp(12), dp(8), dp(12), dp(8));
+        portEt.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_SM, false));
+        box.addView(portEt, ui.size(-1, 42));
+
+        new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(L10n.tr("添加自建信令服务器"))
+                .setView(box)
+                .setNegative(L10n.tr("取消"), null)
+                .setPositive(L10n.tr("保存并切换"), () -> {
+                    String h = hostEt.getText().toString().trim();
+                    if (h.isEmpty() || h.length() > 253 || !h.matches("[A-Za-z0-9.-]+") || h.startsWith(".") || h.endsWith(".")) {
+                        toast(L10n.tr("填写主机名或 IPv4 地址，不含协议和路径"));
+                        return;
+                    }
+                    int p;
+                    try { p = Integer.parseInt(portEt.getText().toString().trim()); }
+                    catch (Exception e) { toast(L10n.tr("请输入 1–65535 范围内的端口")); return; }
+                    if (p < 1 || p > 65535) { toast(L10n.tr("端口范围为 1–65535")); return; }
+                    RemoteShareSupport.SavedServerStore.upsert(preferences, nameEt.getText().toString().trim(), h, p);
+                    applySignalServerEndpoint(h, p, true);
+                })
+                .show();
+    }
+
+    private void applySignalServerEndpoint(String nextHost, int nextPort, boolean refreshPage) {
+        if (session != null) { toast(L10n.tr("请先断开当前远控会话再切换服务器")); return; }
+        host = nextHost;
+        port = nextPort;
+        preferences.edit().putString("host", host).putInt("port", port).apply();
+        ensureSignaling();
+        if (refreshPage) {
+            toast(L10n.tr("已切换服务器：") + (RemoteShareSupport.OFFICIAL_HOST.equalsIgnoreCase(host) ? L10n.tr("官方服务器") : host + ":" + port));
+            networkSettingsPage();
+        }
+    }
+
+    private boolean saveProxySettingsOnly(EditText proxy, boolean full) {
+        String normalized = NativeSession.normalizeProxy(proxy.getText().toString(), full);
+        if (normalized == null) {
+            proxy.setError(L10n.tr("请检查代理地址和账号设置。"));
+            return false;
+        }
+        preferences.edit()
+                .putString(NativeSession.PROXY_PREFERENCE, normalized)
+                .putBoolean(NativeSession.SESSION_PROXY_PREFERENCE, full && !normalized.isEmpty()).apply();
+        ensureSignaling();
+        return true;
     }
 
     private void privacySecurityPage() {
@@ -3501,7 +3703,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
         addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
         addModeSwitch(mouse, L10n.tr("全屏时自动捕获外接鼠标"), defaults, AUTO_CAPTURE_MOUSE, false);
-        mouse.addView(text(L10n.tr("捕获后更容易点击桌面边缘，但鼠标速度可能改变。按 Ctrl+Alt+Enter 可切换捕获。"), 12, false));
+        TextView captureHint = text(L10n.tr("捕获后更容易点击桌面边缘，但鼠标速度可能改变。按 Ctrl+Alt+Enter 可切换捕获。"), 12, false);
+        captureHint.setTextColor(SECONDARY);
+        mouse.addView(captureHint);
         LinearLayout keyboard = section(content, L10n.tr("键盘"), MobileUi.SETTINGS_CARD_RADIUS);
         keyboard.setPadding(dp(12), dp(12), dp(12), dp(12));
         addModeSwitch(keyboard, L10n.tr("点击输入框自动弹出键盘"), defaults, SessionControls.AUTO_KEYBOARD, false);
@@ -3846,6 +4050,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(appUpdateInstaller.onActivityResult(request,data))return;
+        if (request == REQUEST_QR_GALLERY) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                SFTP_IO.execute(() -> {
+                    try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                        android.graphics.Bitmap bmp = in != null ? android.graphics.BitmapFactory.decodeStream(in) : null;
+                        String decoded = RemoteShareSupport.decodeQrFromBitmap(bmp);
+                        if (bmp != null) bmp.recycle();
+                        mainHandler.post(() -> {
+                            if (decoded == null || decoded.isEmpty()) {
+                                toast(L10n.tr("图片中未识别到二维码"));
+                            } else {
+                                handleScannedQrText(decoded);
+                            }
+                        });
+                    } catch (Exception e) {
+                        mainHandler.post(() -> toast(L10n.tr("读取二维码图片失败")));
+                    }
+                });
+            }
+            return;
+        }
         if (request == REQUEST_PEM_IMPORT) {
             endTerminalPickerGuard();
             java.util.function.Consumer<String> cb = pendingPemCallback;
@@ -4214,6 +4440,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         recentPresence.setConnected(foreground&&preferences.getBoolean("networkConsent",false)&&state==1&&!deviceId.isEmpty(),now);
         mainHandler.removeCallbacks(presenceTick);if(recentPresence.isConnected())mainHandler.postDelayed(presenceTick,1000);
         if(preferences.getBoolean("networkConsent",false)){announcementInbox.configure(host,port,deviceId);announcementInbox.setConnected(state==1);}
+        if (state == 1 && pendingShareConnect != null) {
+            RemoteShareSupport.Payload pending = pendingShareConnect;
+            pendingShareConnect = null;
+            launchImportedSharePayload(pending);
+        }
     }
     @Override public void presence(JSONObject message){recentPresence.receive(message,android.os.SystemClock.elapsedRealtime());}
     @Override public void status(String value){if(session!=null&&status!=null)status.setText(value);}
@@ -4586,6 +4817,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == CAMERA_PERMISSION) {
+            showQrScannerDialogNow();
+            return;
+        }
         if (code != MICROPHONE_PERMISSION) return;
         if (session != null && session == microphonePermissionSession && foreground && !pictureInPictureUi)
             session.microphonePermission(microphonePermissionRequest,
@@ -5021,7 +5256,337 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         super.onPictureInPictureUiStateChanged(state);
         if(android.os.Build.VERSION.SDK_INT>=35&&state.isTransitioningToPip())setPictureInPictureUi(true);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();updateClipboardFocus();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();if(UuSshNative.shared().activeTabCount()>0){UuSshNative.shared().probeSshAlive();refreshActiveTerminalBadge();}}
+    @Override protected void onResume(){super.onResume();resumed=true;verifySignaling();privacyChanged();if(!isInPictureInPictureMode())enteredPictureInPicture=false;setPictureInPictureUi(isInPictureInPictureMode());updatePictureInPicture();updateClipboardFocus();if(ready&&!canUsePictureInPicture())prepareBackgroundSession(true);if(backgroundSession!=null)requestBackgroundNotifications();if(UuSshNative.shared().activeTabCount()>0){UuSshNative.shared().probeSshAlive();refreshActiveTerminalBadge();}mainHandler.postDelayed(this::checkClipboardForShareLink, 300);}
+
+    // =========================================================================
+    // One-Click Remote Share / Import / QR Scanner / Clipboard Detection (1A/2A/3A/4A)
+    // =========================================================================
+    private LinearLayout buildClipboardShareBanner() {
+        LinearLayout bar = row();
+        bar.setPadding(dp(14), dp(10), dp(10), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(LiquidGlass.isLightTheme() ? 0xF5FFFFFF : 0xF2121D2E);
+        bg.setStroke(Math.max(1, dp(1f)), LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.55f));
+        bar.setBackground(bg);
+        bar.setElevation(dp(14));
+        bar.setVisibility(View.GONE);
+
+        LinearLayout textCol = column();
+        clipboardBannerTitleView = text("", 13, true);
+        clipboardBannerTitleView.setSingleLine(true);
+        clipboardBannerTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(clipboardBannerTitleView);
+        clipboardBannerSubView = text("", 11, false);
+        clipboardBannerSubView.setTextColor(ui.secondary);
+        clipboardBannerSubView.setSingleLine(true);
+        clipboardBannerSubView.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(clipboardBannerSubView);
+        bar.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView importBtn = LiquidGlass.primaryButton(this, L10n.tr("导入"), true, () -> {
+            RemoteShareSupport.Payload p = clipboardBannerPayload;
+            if (p != null) {
+                lastDismissedShareToken = p.rawToken;
+                clipboardBannerPayload = null;
+                renderClipboardShareBanner();
+                showShareImportDialog(p);
+            }
+        });
+        LinearLayout.LayoutParams ibLp = ui.size(-2, 32);
+        ibLp.setMarginStart(dp(8));
+        bar.addView(importBtn, ibLp);
+
+        TextView closeBtn = text("×", 18, true);
+        closeBtn.setTextColor(ui.secondary);
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setOnClickListener(v -> {
+            if (clipboardBannerPayload != null) lastDismissedShareToken = clipboardBannerPayload.rawToken;
+            clipboardBannerPayload = null;
+            renderClipboardShareBanner();
+        });
+        LinearLayout.LayoutParams cbLp = ui.size(32, 32);
+        cbLp.setMarginStart(dp(4));
+        bar.addView(closeBtn, cbLp);
+        return bar;
+    }
+
+    private void renderClipboardShareBanner() {
+        if (clipboardShareBannerView == null) return;
+        if (clipboardBannerPayload == null || session != null) {
+            clipboardShareBannerView.setVisibility(View.GONE);
+            return;
+        }
+        String title = clipboardBannerPayload.deviceName.isEmpty()
+                ? clipboardBannerPayload.formattedId()
+                : (clipboardBannerPayload.deviceName + " · " + clipboardBannerPayload.formattedId());
+        String sub = clipboardBannerPayload.serverDisplayName() + " · "
+                + (clipboardBannerPayload.password.isEmpty() ? L10n.tr("连接时输入密码") : L10n.tr("已含密码"));
+        clipboardBannerTitleView.setText(L10n.tr("检测到远控分享 · ") + title);
+        clipboardBannerSubView.setText(sub);
+        clipboardShareBannerView.setVisibility(View.VISIBLE);
+    }
+
+    private void checkClipboardForShareLink() {
+        if (session != null || isFinishing()) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return;
+            CharSequence clip = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (clip == null) return;
+            RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(clip.toString());
+            if (parsed == null) return;
+            if (parsed.rawToken.equals(lastSelfSharedToken) || parsed.rawToken.equals(lastDismissedShareToken)) return;
+            if (localIdentity != null && !localIdentity.isEmpty() && parsed.remoteId.equals(localIdentity)) return;
+            clipboardBannerPayload = parsed;
+            renderClipboardShareBanner();
+        } catch (Exception ignored) {}
+    }
+
+    private void handleShareIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        String url = intent.getData().toString();
+        RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(url);
+        if (parsed != null) {
+            intent.setData(null);
+            mainHandler.post(() -> showShareImportDialog(parsed));
+        }
+    }
+
+    private void openQrScanner() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+            return;
+        }
+        showQrScannerDialogNow();
+    }
+
+    private void showQrScannerDialogNow() {
+        new RemoteShareSupport.QrScannerDialog(this, new RemoteShareSupport.QrScannerDialog.Listener() {
+            public void onQrDecoded(String text) { handleScannedQrText(text); }
+            public void onPickFromGallery() {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                try { startActivityForResult(intent, REQUEST_QR_GALLERY); }
+                catch (Exception e) { toast(L10n.tr("此设备没有可用的图片选择器")); }
+            }
+        }).show();
+    }
+
+    private void handleScannedQrText(String text) {
+        RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(text);
+        if (parsed != null) {
+            showShareImportDialog(parsed);
+        } else {
+            toast(L10n.tr("未识别到有效的 CrossDesk 分享二维码"));
+        }
+    }
+
+    private void openImportShareFromClipboardOrManual() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence clip = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if (clip != null) {
+                    RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(clip.toString());
+                    if (parsed != null) {
+                        showShareImportDialog(parsed);
+                        return;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        LinearLayout box = column();
+        EditText input = new EditText(this);
+        input.setHint(L10n.tr("粘贴 crossdesk:// 口令或整段分享文本…"));
+        input.setMinLines(3);
+        input.setMaxLines(6);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setTextColor(LiquidGlass.INK_PRIMARY);
+        input.setHintTextColor(LiquidGlass.INK_TERTIARY);
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setBackground(LiquidGlass.inputFieldDrawable(this, LiquidGlass.R_SM, false));
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+
+        new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(L10n.tr("导入远控分享"))
+                .setView(box)
+                .setNegative(L10n.tr("取消"), null)
+                .setNeutral(L10n.tr("扫码"), this::openQrScanner)
+                .setPositive(L10n.tr("识别口令"), () -> {
+                    RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(input.getText().toString());
+                    if (parsed == null) {
+                        toast(L10n.tr("未识别到有效的 CrossDesk 分享口令"));
+                    } else {
+                        showShareImportDialog(parsed);
+                    }
+                })
+                .show();
+    }
+
+    private void showShareDeviceDialog(String server, JSONObject item) {
+        String id = item.optString("id", "");
+        String name = RecentConnections.displayName(item);
+        String savedPwd = "";
+        try {
+            String loaded = history.password(server, item);
+            if (loaded != null) savedPwd = loaded;
+        } catch (Exception ignored) {}
+        final String finalSavedPwd = savedPwd;
+        final boolean[] includePwd = {false};
+
+        LinearLayout box = column();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView qrIv = new ImageView(this);
+        qrIv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        GradientDrawable qrBg = new GradientDrawable();
+        qrBg.setCornerRadius(dp(14));
+        qrBg.setColor(Color.WHITE);
+        qrIv.setBackground(qrBg);
+        box.addView(qrIv, new LinearLayout.LayoutParams(dp(188), dp(188)));
+        ui.gap(box, 10);
+
+        TextView metaTv = text("", 12, false);
+        metaTv.setTextColor(ui.secondary);
+        metaTv.setGravity(Gravity.CENTER);
+        box.addView(metaTv);
+
+        java.util.function.Supplier<RemoteShareSupport.Payload> buildPayload = () -> {
+            RemoteShareSupport.Payload p = new RemoteShareSupport.Payload();
+            p.remoteId = id;
+            p.deviceName = name;
+            p.password = includePwd[0] ? finalSavedPwd : "";
+            if (!id.contains(":") && !RemoteShareSupport.OFFICIAL_HOST.equalsIgnoreCase(host)) {
+                p.serverHost = host;
+                p.serverPort = port;
+            }
+            return p;
+        };
+        Runnable refresh = () -> {
+            RemoteShareSupport.Payload p = buildPayload.get();
+            android.graphics.Bitmap bmp = RemoteShareSupport.generateQrBitmap(RemoteShareSupport.encodeUri(p), dp(180));
+            if (bmp != null) qrIv.setImageBitmap(bmp);
+            metaTv.setText(p.formattedId() + " · " + p.serverDisplayName()
+                    + (p.password.isEmpty() ? "" : (" · " + L10n.tr("含密码"))));
+        };
+        refresh.run();
+
+        if (!finalSavedPwd.isEmpty()) {
+            ui.gap(box, 10);
+            LinearLayout swRow = row();
+            swRow.addView(text(L10n.tr("包含已保存的访问密码"), 13, false), new LinearLayout.LayoutParams(0, -2, 1));
+            LiquidGlass.GlassSwitch sw = new LiquidGlass.GlassSwitch(this);
+            sw.setChecked(false, false, false);
+            sw.setOnCheckedChangeListener((btn, checked) -> { includePwd[0] = checked; refresh.run(); });
+            swRow.addView(sw);
+            box.addView(swRow, ui.size(-1, -2));
+        }
+
+        new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(L10n.tr("分享远控连接"))
+                .setView(box)
+                .setNegative(L10n.tr("关闭"), null)
+                .setPositive(L10n.tr("复制分享口令"), () -> {
+                    String card = RemoteShareSupport.formatShareCard(buildPayload.get());
+                    RemoteShareSupport.Payload parsed = RemoteShareSupport.extractAndParse(card);
+                    if (parsed != null) lastSelfSharedToken = parsed.rawToken;
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("CrossDesk Share", card));
+                    toast(L10n.tr("已复制分享口令"));
+                })
+                .show();
+    }
+
+    private void showShareImportDialog(RemoteShareSupport.Payload payload) {
+        if (payload == null) return;
+        boolean differs = !payload.isLan() && !payload.endpointKey().equalsIgnoreCase(serverKey());
+        String currentLabel = (RemoteShareSupport.OFFICIAL_HOST.equalsIgnoreCase(host) && port == RemoteShareSupport.DEFAULT_SIGNAL_PORT)
+                ? L10n.tr("官方服务器") : (host + ":" + port);
+
+        LinearLayout box = column();
+        TextView titleTv = text(payload.deviceName.isEmpty() ? payload.formattedId() : payload.deviceName, 16, true);
+        box.addView(titleTv);
+        ui.gap(box, 4);
+        TextView idTv = text("ID: " + payload.formattedId() + (payload.viewOnly ? (" · " + L10n.tr("仅观看")) : ""), 13, false);
+        LiquidGlass.applyMono(idTv, 13f, false);
+        idTv.setTextColor(ui.secondary);
+        box.addView(idTv);
+        ui.gap(box, 6);
+        TextView nodeTv = text(L10n.tr("目标节点：") + payload.serverDisplayName() + " · "
+                + (payload.password.isEmpty() ? L10n.tr("连接时输入密码") : L10n.tr("已含访问密码")), 13, false);
+        nodeTv.setTextColor(differs ? LiquidGlass.ACCENT_AMBER : LiquidGlass.ACCENT_BLUE);
+        box.addView(nodeTv);
+
+        if (differs) {
+            ui.gap(box, 8);
+            TextView warn = text(L10n.tr("与当前服务器不同：") + currentLabel + " → " + payload.serverDisplayName(), 12, false);
+            warn.setTextColor(LiquidGlass.ACCENT_AMBER);
+            box.addView(warn);
+        }
+
+        LiquidGlass.GlassDialog dlg = new LiquidGlass.GlassDialog(this,
+                differs ? LiquidGlass.AuroraPreset.WARNING_AMBER : LiquidGlass.AuroraPreset.BRAND_BLUE)
+                .setTitle(L10n.tr("导入远控分享"))
+                .setView(box)
+                .setNegative(L10n.tr("取消"), null);
+        if (differs) {
+            dlg.setNeutral(L10n.tr("保存并切换"), () -> executeImportedShareConnect(payload, false));
+            dlg.setPositive(L10n.tr("仅本次临时连接"), () -> executeImportedShareConnect(payload, true));
+        } else {
+            dlg.setPositive(L10n.tr("立即连接"), () -> executeImportedShareConnect(payload, false));
+        }
+        dlg.show();
+    }
+
+    private void executeImportedShareConnect(RemoteShareSupport.Payload payload, boolean tempSwitch) {
+        if (session != null) { toast(L10n.tr("请先断开当前远控会话")); return; }
+        if (payload.isLan() || payload.endpointKey().equalsIgnoreCase(serverKey())) {
+            launchImportedSharePayload(payload);
+            return;
+        }
+        if (tempSwitch) {
+            hasPendingTempServerRestore = true;
+            tempRestoreHost = host;
+            tempRestorePort = port;
+        } else {
+            hasPendingTempServerRestore = false;
+            if (payload.isSelfHosted()) {
+                RemoteShareSupport.SavedServerStore.upsert(preferences, payload.serverHost,
+                        payload.serverHost, payload.effectiveServerPort());
+            }
+        }
+        pendingShareConnect = payload;
+        host = payload.effectiveHost();
+        port = payload.effectiveServerPort();
+        preferences.edit().putString("host", host).putInt("port", port).apply();
+        toast(L10n.tr("正在切换至 ") + payload.serverDisplayName() + "…");
+        ensureSignaling();
+    }
+
+    private void launchImportedSharePayload(RemoteShareSupport.Payload payload) {
+        if (payload.password.isEmpty()) {
+            promptConnection(payload.remoteId, payload.viewOnly);
+        } else {
+            promptConnectionWithInlinePassword(payload.remoteId, payload.password, false, payload.viewOnly, false);
+        }
+    }
+
+    private void restoreTemporaryShareServerIfNeeded() {
+        if (!hasPendingTempServerRestore || pendingShareConnect != null) return;
+        hasPendingTempServerRestore = false;
+        String restoreH = tempRestoreHost;
+        int restoreP = tempRestorePort;
+        mainHandler.post(() -> {
+            if (session != null) return;
+            host = restoreH;
+            port = restoreP;
+            preferences.edit().putString("host", host).putInt("port", port).apply();
+            ensureSignaling();
+            toast(L10n.tr("已自动切回原服务器"));
+        });
+    }
     // onStart marks a new visit; focus/resume callbacks must not reopen a refused notice.
     @Override protected void onPause(){resumed=false;if(session!=null)session.cancelTextFocus();updateClipboardFocus();dismissWindowsUnlock();if(session!=null)session.setUnlockForeground(false);syncKeyboardCapture();releaseKeys();if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();super.onPause();}
     @Override protected void onStart(){super.onStart();foreground=true;restoreBackgroundSession();appUpdates.setEnabled(hasNetworkConsent());if(!skipThemeConsent&&!hasNetworkConsent())consent(this::renderSignaling);skipThemeConsent=false;ensureSignaling();showConnectionMessage();}

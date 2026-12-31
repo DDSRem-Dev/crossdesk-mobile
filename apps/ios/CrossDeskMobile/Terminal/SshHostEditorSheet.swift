@@ -278,6 +278,7 @@ struct SshHostEditorSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(passphraseVisible ? NSLocalizedString("隐藏口令", comment: "") : NSLocalizedString("显示口令", comment: ""))
                         }
                     } else {
                         HStack {
@@ -295,6 +296,7 @@ struct SshHostEditorSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
                         }
                     }
                 } header: {
@@ -354,29 +356,36 @@ struct SshHostEditorSheet: View {
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                TextField("1455", text: $newLocalPort)
-                                    .keyboardType(.numberPad)
-                                    .font(LGFonts.mono(12.5))
-                                    .frame(width: 74)
-                                Text("→").foregroundStyle(.secondary)
-                                TextField("远端主机", text: $newRemoteHost)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .font(LGFonts.mono(12.5))
-                                Text(":").foregroundStyle(.secondary)
-                                TextField("1455", text: $newRemotePort)
-                                    .keyboardType(.numberPad)
-                                    .font(LGFonts.mono(12.5))
-                                    .frame(width: 64)
-                            }
                             HStack(spacing: 8) {
-                                TextField("标签（可选）", text: $newRuleLabel)
-                                    .font(.caption)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("本地端口").font(.caption2).foregroundStyle(.secondary)
+                                    TextField("本地如 1455", text: $newLocalPort)
+                                        .keyboardType(.numberPad)
+                                        .font(LGFonts.mono(12.5))
+                                }
+                                .frame(width: 82)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("远端主机").font(.caption2).foregroundStyle(.secondary)
+                                    TextField("127.0.0.1", text: $newRemoteHost)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                        .font(LGFonts.mono(12.5))
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("远端端口").font(.caption2).foregroundStyle(.secondary)
+                                    TextField("远端如 1455", text: $newRemotePort)
+                                        .keyboardType(.numberPad)
+                                        .font(LGFonts.mono(12.5))
+                                }
+                                .frame(width: 82)
+                            }
+                            TextField("转发标签（可选，如 AI CLI OAuth）", text: $newRuleLabel)
+                                .font(.caption)
+                            HStack(spacing: 8) {
                                 Button("添加规则") { addPortForwardRule() }
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
-                                Button("OAuth 1455") {
+                                Button("+ OAuth 1455") {
                                     portForwardError = nil
                                     if portForwards.contains(where: { $0.localPort == 1455 && $0.remotePort == 1455 }) {
                                         portForwardError = "已存在本地 1455 端口转发规则"

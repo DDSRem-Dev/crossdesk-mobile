@@ -200,6 +200,9 @@ struct CrossDeskMobileApp: App {
         WindowGroup {
             ContentView(session: session)
                 .preferredColorScheme(themeMode.colorScheme)
+                .onOpenURL { url in
+                    session.handleIncomingShareURL(url)
+                }
         }
     }
 }

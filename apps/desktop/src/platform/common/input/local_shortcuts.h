@@ -17,7 +17,7 @@ namespace crossdesk::shortcuts {
 // These indices also identify bits in the saved shortcut_disabled_mask.
 enum Action {
   Fullscreen = 0, ExitGame = 1, ReleaseGallery = 2, PreviousTab = 3, NextTab = 4,
-  ToggleWindow = 5, PrivacyUnlock = 6, CycleCursor = 7, Count
+  ToggleWindow = 5, PrivacyUnlock = 6, CycleCursor = 7, ToggleControlBar = 8, Count
 };
 inline constexpr bool Available(int action) {
 #ifdef __OHOS__
@@ -47,7 +47,7 @@ inline constexpr int kPrimary = kCtrl;
 inline constexpr Bindings kDefaults{
     kDefaultFullscreen, kCtrl | kAlt | 0x0D, kPrimary | kShift | 0x1B,
     kCtrl | kShift | 0x09, kCtrl | 0x09, kCtrl | kAlt | 'H', kDefaultPrivacyUnlock,
-    kCtrl | kAlt | 'C'};
+    kCtrl | kAlt | 'C', kCtrl | kAlt | 'B'};
 
 struct Settings {
   Bindings bindings = kDefaults;
@@ -93,7 +93,8 @@ inline bool Valid(Action action, int chord) {
   if (action == Fullscreen && !FunctionKey(key)) allowed |= kGlobe;
   // Option-only typing can arrive as composed text instead of a session key.
   if ((action == ExitGame || action == PreviousTab || action == NextTab ||
-       action == ToggleWindow || action == CycleCursor) &&
+       action == ToggleWindow || action == CycleCursor ||
+       action == ToggleControlBar) &&
       !(mods & (kCtrl | kMeta)) && (mods & kAlt) &&
       (key == 0x20 || (key >= '0' && key <= 'Z'))) return false;
 #else

@@ -47,6 +47,8 @@
 #include "features/file_transfer/transfer_notification_layout.h"
 #include "features/file_transfer/transfer_notification_state.h"
 #include "features/file_transfer/file_browser_window.h"
+#include "features/share/qr_code.h"
+#include "features/share/remote_share_link.h"
 #include "features/terminal/terminal_window_controller.h"
 #include "features/gallery/gallery_fullscreen_transition.h"
 #include "features/gallery/gallery_window_state.h"
@@ -2088,6 +2090,33 @@ struct GuiApplication::SlintUi {
   std::string transfer_details_peer;
   std::chrono::steady_clock::time_point next_transfer_sync{};
   bool transfers_pending = false;
+
+  struct PendingShareConnect {
+    share::RemoteSharePayload payload;
+    SignalServer target_server;
+    SignalServer previous_server;
+    bool temp_switch = false;
+    bool waiting_switch = false;
+    bool connecting = false;
+    bool session_seen = false;
+    std::chrono::steady_clock::time_point switch_deadline{};
+    std::chrono::steady_clock::time_point connect_started{};
+  };
+  struct ShareState {
+    share::RemoteSharePayload draft;
+    std::string draft_password;
+    bool draft_is_local = true;
+    bool draft_using_temp = false;
+    bool awaiting_temp_invite = false;
+    std::string prev_invite_code;
+    std::optional<share::RemoteSharePayload> import_draft;
+    std::optional<share::RemoteSharePayload> banner_payload;
+    std::string last_self_copied_token;
+    std::string last_dismissed_token;
+    bool prev_main_active = false;
+    bool initial_clipboard_checked = false;
+    std::optional<PendingShareConnect> pending_connect;
+  } share_state;
   std::optional<slint::ComponentHandle<ui::ClipboardFileNotification>> clipboard_notification;
   uint64_t clipboard_notification_id = 0;
   SDL_DisplayID clipboard_notification_display = 0;
@@ -2626,6 +2655,12 @@ void GuiApplication::InitializeUi() {
           : view->cursor_mode == StreamCursorMode::Local ? StreamCursorMode::Remote : StreamCursorMode::Hidden;
       return SelectStreamCursorMode(*view, next);
     }
+    if (action == shortcuts::ToggleControlBar) {
+      if (!focus_on_stream_window_ || !ui_->gallery_control_id.empty() || ui_->releasing_input ||
+          view->window->get_modal_visible()) return false;
+      view->window->invoke_toggle_control_bar_visibility();
+      return true;
+    }
     if (action == shortcuts::ToggleWindow) {
       if (!focus_on_stream_window_ || ui_->input_display >= 0 || !ui_->gallery_control_id.empty() ||
           view->window->get_local_input_active() || ui_->releasing_input) return false;
@@ -2732,10 +2767,17 @@ void GuiApplication::InitializeUi() {
         if (!ui_ || exit_ || !target || target != GetForegroundWindow()) return false;
         const auto bindings = config_center_->LocalShortcuts();
         const bool toggle = chord == bindings[shortcuts::ToggleWindow];
-        if (!toggle && chord != bindings[shortcuts::Fullscreen]) return false;
+        const bool toggle_bar = chord == bindings[shortcuts::ToggleControlBar];
+        if (!toggle && !toggle_bar && chord != bindings[shortcuts::Fullscreen]) return false;
         for (auto& [_, view] : ui_->streams) {
-          if (view.Visible() && target == view.window->window().win32_hwnd())
+          if (view.Visible() && target == view.window->window().win32_hwnd()) {
+            if (toggle_bar) {
+              if (view.window->get_modal_visible()) return false;
+              view.window->invoke_toggle_control_bar_visibility();
+              return true;
+            }
             return RequestWindowShortcut(view, toggle ? shortcuts::ToggleWindow : shortcuts::Fullscreen);
+          }
         }
         return false;
       }, [this](const MSG& release) { devices_.ObserveWindowKeyRelease(release); })) {
@@ -3463,6 +3505,57 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_copy_password([this](slint::SharedString password) {
     return !server_switching_ && !password.empty() && clipboard_.SetLocalTextWithoutSync(std::string(password));
+  });
+  main->on_open_local_share([this] { OpenLocalShareDialog(); });
+  main->on_open_recent_share([this](slint::SharedString id, slint::SharedString name) {
+    OpenRecentShareDialog(std::string(id), std::string(name));
+  });
+  main->on_refresh_share_preview([this](bool include_password) {
+    RefreshSharePreview(include_password);
+  });
+  main->on_share_use_temp_password([this, main] {
+    if (!ui_) return;
+    ui_->share_state.awaiting_temp_invite = true;
+    ui_->share_state.prev_invite_code = std::string(main->get_invite_code());
+    main->set_share_temp_pending(true);
+    ManageInvite(main->get_lan_mode(), "issue", 10, 1);
+    SyncTemporaryPassword();
+  });
+  main->on_copy_share_card([this, main] {
+    if (!ui_) return false;
+    auto payload = ui_->share_state.draft;
+    if (!main->get_share_include_password()) payload.password.clear();
+    const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+    const std::string card = share::FormatShareCard(payload, zh);
+    if (const auto parsed = share::ExtractAndParseShareLink(card)) {
+      ui_->share_state.last_self_copied_token = parsed->raw_token;
+    }
+    return clipboard_.SetLocalTextWithoutSync(card);
+  });
+  main->on_open_import_share([this] { OpenImportShareDialog(); });
+  main->on_try_import_pasted_share([this](slint::SharedString text) {
+    return ParseImportShareText(std::string(text), true);
+  });
+  main->on_parse_import_text([this](slint::SharedString text) {
+    ParseImportShareText(std::string(text), false);
+  });
+  main->on_confirm_import_connect([this](bool temp_switch) {
+    ConfirmImportShareConnect(temp_switch);
+  });
+  main->on_dismiss_share_banner([this, main] {
+    if (ui_ && ui_->share_state.banner_payload) {
+      ui_->share_state.last_dismissed_token = ui_->share_state.banner_payload->raw_token;
+      ui_->share_state.banner_payload.reset();
+    }
+    main->set_share_banner_visible(false);
+  });
+  main->on_accept_share_banner([this, main] {
+    main->set_share_banner_visible(false);
+    if (!ui_ || !ui_->share_state.banner_payload) return;
+    const auto payload = *ui_->share_state.banner_payload;
+    ui_->share_state.last_dismissed_token = payload.raw_token;
+    ui_->share_state.banner_payload.reset();
+    OpenImportShareDialog(share::EncodeShareUri(payload));
   });
   main->on_signal_reconnect_requested([this](bool register_device) {
     if (!server_switching_ && (!HasRegistration() ||
@@ -4850,6 +4943,14 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
         return;
       }
       const auto& bindings = config_center_->LocalShortcuts();
+      if (chord == bindings[shortcuts::ToggleControlBar]) {
+        SetStreamKeyboardFocus(view, true);
+        if (focus_on_stream_window_ && ui_->gallery_control_id.empty() &&
+            !view.window->get_modal_visible()) {
+          view.window->invoke_toggle_control_bar_visibility();
+        }
+        return;
+      }
       if (chord == bindings[shortcuts::ToggleWindow]) {
         SetStreamKeyboardFocus(view, true);
         if (focus_on_stream_window_ && ui_->gallery_control_id.empty() &&
@@ -6283,6 +6384,7 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->invoke_reset_remote_id();
     re_enter_remote_id_ = false;
   }
+  TickShareState();
   SyncServerControls();
   ui_->main->set_local_id(server_switching_ ? slint::SharedString{} : UiText(FormatPeerId(client_id_)));
   ui_->main->set_local_password(server_switching_ ? "" : password_saved_);
@@ -11438,6 +11540,345 @@ void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
   }
 
   ConnectTo(remote_id, "", false, false, {.view_only = view_only, .load_saved_password = true});
+}
+
+namespace {
+slint::Image RenderShareQrSlintImage(const std::string& uri) {
+  const auto qr = share::EncodeQrCode(uri);
+  if (!qr) return slint::Image();
+  int w = 0, h = 0;
+  const auto rgba = share::RenderQrRgba(*qr, 6, 4, w, h);
+  if (w <= 0 || h <= 0) return slint::Image();
+  slint::SharedPixelBuffer<slint::Rgba8Pixel> pixels(static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+  std::memcpy(pixels.begin(), rgba.data(), rgba.size());
+  return slint::Image(pixels);
+}
+
+std::string ServerDisplayLabel(const SignalServer& server, bool zh) {
+  if (server.Public()) return zh ? "官方服务器" : "Official Server";
+  return server.host + ":" + std::to_string(server.port > 0 ? server.port : share::kDefaultSignalPort);
+}
+}  // namespace
+
+void GuiApplication::OpenLocalShareDialog() {
+  if (!ui_) return;
+  auto& main = ui_->main;
+  const bool lan_mode = main->get_lan_mode();
+  auto& st = ui_->share_state;
+  st.draft = {};
+  st.draft_is_local = true;
+  st.awaiting_temp_invite = false;
+  st.draft.device_name = GetHostName();
+  if (lan_mode) {
+    st.draft.remote_id = std::string(main->get_lan_listener_address());
+    if (main->get_show_invite() && !main->get_invite_code().empty()) {
+      st.draft_password = std::string(main->get_invite_code());
+      st.draft_using_temp = true;
+    } else {
+      st.draft_password = std::string(main->get_lan_new_password());
+      st.draft_using_temp = false;
+    }
+  } else {
+    st.draft.remote_id = client_id_;
+    const auto active = config_center_->ActiveServer();
+    if (!active.Public()) {
+      st.draft.server_host = active.host;
+      st.draft.server_port = active.port;
+    }
+    if (main->get_show_invite() && !main->get_invite_code().empty()) {
+      st.draft_password = std::string(main->get_invite_code());
+      st.draft_using_temp = true;
+    } else {
+      st.draft_password = password_saved_;
+      st.draft_using_temp = false;
+    }
+  }
+  if (st.draft.remote_id.empty()) return;
+  st.draft.password = st.draft_password;
+  main->set_share_is_local(true);
+  main->set_share_temp_pending(false);
+  main->set_share_password_available(!st.draft_password.empty());
+  main->set_share_include_password(!st.draft_password.empty());
+  main->set_share_copied(false);
+  RefreshSharePreview(!st.draft_password.empty());
+  main->set_share_dialog_open(true);
+}
+
+void GuiApplication::OpenRecentShareDialog(const std::string& remote_id, const std::string& display_name) {
+  if (!ui_ || remote_id.empty()) return;
+  auto& main = ui_->main;
+  auto& st = ui_->share_state;
+  st.draft = {};
+  st.draft_is_local = false;
+  st.draft_using_temp = false;
+  st.awaiting_temp_invite = false;
+  st.draft_password.clear();
+  st.draft.device_name = display_name;
+
+  std::string saved_pwd;
+  const auto it = std::find_if(recent_connections_.begin(), recent_connections_.end(),
+                               [&](const auto& entry) { return entry.second.remote_id == remote_id; });
+  if (it != recent_connections_.end() && !it->second.lan.address.empty()) {
+    st.draft.remote_id = lan::FormatEndpoint(it->second.lan.address, it->second.lan.port);
+    if (thumbnail_ && it->second.remember_password) {
+      saved_pwd = thumbnail_->LoadConnectionPassword(
+          remote_id, Thumbnail::ConnectionOrigin::Foreground, it->second.lan.fingerprint);
+    }
+  } else {
+    st.draft.remote_id = CompactPeerId(remote_id);
+    const auto active = config_center_->ActiveServer();
+    if (!active.Public()) {
+      st.draft.server_host = active.host;
+      st.draft.server_port = active.port;
+    }
+    if (thumbnail_ && it != recent_connections_.end() && it->second.remember_password) {
+      saved_pwd = thumbnail_->LoadConnectionPassword(
+          remote_id, Thumbnail::ConnectionOrigin::Foreground, "");
+    }
+  }
+  st.draft_password = saved_pwd;
+  st.draft.password = saved_pwd;
+  main->set_share_is_local(false);
+  main->set_share_temp_pending(false);
+  main->set_share_password_available(!saved_pwd.empty());
+  // Default OFF when sharing another saved device for safety (user can opt in).
+  main->set_share_include_password(false);
+  main->set_share_copied(false);
+  RefreshSharePreview(false);
+  main->set_share_dialog_open(true);
+}
+
+void GuiApplication::RefreshSharePreview(bool include_password) {
+  if (!ui_) return;
+  auto& main = ui_->main;
+  auto& st = ui_->share_state;
+  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  share::RemoteSharePayload effective = st.draft;
+  effective.password = include_password ? st.draft_password : "";
+  const std::string uri = share::EncodeShareUri(effective);
+  main->set_share_device_name(UiText(effective.device_name));
+  main->set_share_device_id(UiText(share::FormatSpacedId(effective.remote_id)));
+  main->set_share_server_label(UiText(effective.ServerDisplay(zh)));
+  if (include_password && !st.draft_password.empty()) {
+    main->set_share_password_summary(UiText(
+        st.draft_using_temp ? (zh ? "含一次性临时密码" : "One-time temp password")
+                            : (zh ? "含访问密码" : "Password included")));
+  } else {
+    main->set_share_password_summary(UiText(zh ? "不含密码" : "No password"));
+  }
+  main->set_share_qr_image(RenderShareQrSlintImage(uri));
+}
+
+void GuiApplication::OpenImportShareDialog(std::optional<std::string> initial_text) {
+  if (!ui_) return;
+  auto& main = ui_->main;
+  ui_->share_state.import_draft.reset();
+  main->set_import_parsed(false);
+  main->set_import_error("");
+  main->set_import_raw_input("");
+
+  std::string candidate;
+  if (initial_text) {
+    candidate = *initial_text;
+  } else if (char* clip = SDL_GetClipboardText()) {
+    candidate = clip;
+    SDL_free(clip);
+  }
+  if (!candidate.empty() && ParseImportShareText(candidate, false)) {
+    main->set_import_dialog_open(true);
+    return;
+  }
+  main->set_import_dialog_open(true);
+}
+
+bool GuiApplication::ParseImportShareText(const std::string& text, bool open_dialog_if_valid) {
+  if (!ui_) return false;
+  auto& main = ui_->main;
+  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const auto parsed = share::ExtractAndParseShareLink(text);
+  if (!parsed) {
+    if (!open_dialog_if_valid) {
+      main->set_import_error(UiText(zh ? "未识别到有效的 CrossDesk 分享口令（crossdesk://connect?...）"
+                                       : "No valid CrossDesk share link found (crossdesk://connect?...)"));
+    }
+    return false;
+  }
+  ui_->share_state.import_draft = *parsed;
+  main->set_import_error("");
+  main->set_import_parsed(true);
+  main->set_import_device_name(UiText(parsed->device_name));
+  main->set_import_device_id(UiText(share::FormatSpacedId(parsed->remote_id)));
+  main->set_import_server_label(UiText(parsed->ServerDisplay(zh)));
+  main->set_import_has_password(!parsed->password.empty());
+  main->set_import_view_only(parsed->view_only);
+
+  const bool is_lan = parsed->remote_id.find(':') != std::string::npos;
+  const auto current_srv = config_center_->ActiveServer();
+  const SignalServer target_srv = parsed->IsSelfHosted()
+      ? SignalServer{"", parsed->server_host, parsed->EffectiveServerPort()}
+      : SignalServer{};
+  const bool differs = !is_lan && (target_srv.Key() != current_srv.Key());
+  main->set_import_server_differs(differs);
+  main->set_import_current_server_label(UiText(ServerDisplayLabel(current_srv, zh)));
+  if (open_dialog_if_valid) {
+    main->set_share_banner_visible(false);
+    main->set_import_dialog_open(true);
+  }
+  return true;
+}
+
+void GuiApplication::ConfirmImportShareConnect(bool temp_switch) {
+  if (!ui_ || !ui_->share_state.import_draft) return;
+  auto& main = ui_->main;
+  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const auto payload = *ui_->share_state.import_draft;
+
+  // LAN endpoint direct connect
+  if (payload.remote_id.find(':') != std::string::npos) {
+    main->set_import_dialog_open(false);
+    ui_->share_state.import_draft.reset();
+    main->invoke_request_lan_connection(
+        UiText(payload.remote_id), UiText(payload.password), false, payload.view_only);
+    return;
+  }
+
+  const auto current_srv = config_center_->ActiveServer();
+  SignalServer target_srv = payload.IsSelfHosted()
+      ? SignalServer{payload.server_host, payload.server_host, payload.EffectiveServerPort()}
+      : SignalServer{};
+  if (target_srv.Key() == current_srv.Key()) {
+    main->set_import_dialog_open(false);
+    ui_->share_state.import_draft.reset();
+    ConnectTo(payload.remote_id, payload.password.c_str(), false, false,
+              {.view_only = payload.view_only, .load_saved_password = payload.password.empty()});
+    return;
+  }
+
+  if (server_switching_ || ServerBusy()) {
+    main->set_import_error(UiText(zh ? "当前有活跃远控会话或正在切换节点，请先断开后再试。"
+                                     : "Cannot switch servers while a session is active or switching."));
+    return;
+  }
+
+  // Save server to saved_signal_servers when user chose persistent save & switch
+  if (!temp_switch && !target_srv.Public()) {
+    auto saved = config_center_->SavedServers();
+    const bool exists = std::any_of(saved.begin(), saved.end(),
+                                    [&](const SignalServer& s) { return s.Key() == target_srv.Key(); });
+    if (!exists) {
+      saved.push_back(target_srv);
+      config_center_->SaveServers(saved);
+    }
+  }
+
+  SlintUi::PendingShareConnect pending;
+  pending.payload = payload;
+  pending.target_server = target_srv;
+  pending.previous_server = current_srv;
+  pending.temp_switch = temp_switch;
+  pending.waiting_switch = true;
+  pending.switch_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(22);
+  ui_->share_state.pending_connect = std::move(pending);
+  ui_->share_state.import_draft.reset();
+  main->set_import_dialog_open(false);
+  SwitchServer(target_srv);
+}
+
+void GuiApplication::CheckClipboardForShareLink() {
+  if (!ui_ || ui_->main->get_gallery_mode()) return;
+  char* clip = SDL_GetClipboardText();
+  if (!clip) return;
+  std::string text(clip);
+  SDL_free(clip);
+  if (text.empty()) return;
+  const auto parsed = share::ExtractAndParseShareLink(text);
+  if (!parsed) return;
+  auto& st = ui_->share_state;
+  if (parsed->raw_token == st.last_self_copied_token ||
+      parsed->raw_token == st.last_dismissed_token) return;
+  if (client_id_[0] && parsed->remote_id == client_id_) return;
+  if (st.banner_payload && st.banner_payload->raw_token == parsed->raw_token &&
+      ui_->main->get_share_banner_visible()) return;
+
+  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  st.banner_payload = *parsed;
+  const std::string title = (zh ? "检测到远控分享 · " : "Remote share · ") +
+      (parsed->device_name.empty() ? share::FormatSpacedId(parsed->remote_id)
+                                   : (parsed->device_name + " (" + share::FormatSpacedId(parsed->remote_id) + ")"));
+  const std::string sub = parsed->ServerDisplay(zh) + " · " +
+      (!parsed->password.empty() ? (zh ? "已含密码" : "Password included")
+                                 : (zh ? "连接时输入密码" : "Password on connect"));
+  ui_->main->set_share_banner_title(UiText(title));
+  ui_->main->set_share_banner_subtitle(UiText(sub));
+  ui_->main->set_share_banner_visible(true);
+}
+
+void GuiApplication::TickShareState() {
+  if (!ui_) return;
+  auto& st = ui_->share_state;
+  auto& main = ui_->main;
+
+  // 1. Update Share modal QR automatically once one-time temp invite arrives
+  if (st.awaiting_temp_invite) {
+    const std::string code(main->get_invite_code());
+    const bool pending = main->get_invite_pending();
+    if (!code.empty() && (code != st.prev_invite_code || !pending)) {
+      st.awaiting_temp_invite = false;
+      st.draft_password = code;
+      st.draft.password = code;
+      st.draft_using_temp = true;
+      main->set_share_temp_pending(false);
+      main->set_share_password_available(true);
+      main->set_share_include_password(true);
+      RefreshSharePreview(true);
+    } else if (!pending && code.empty()) {
+      st.awaiting_temp_invite = false;
+      main->set_share_temp_pending(false);
+    }
+  }
+
+  // 2. Foreground clipboard auto-detect on main window activation (3A)
+  const bool active = main->get_window_active();
+  if ((!st.initial_clipboard_checked && active) || (active && !st.prev_main_active)) {
+    st.initial_clipboard_checked = true;
+    CheckClipboardForShareLink();
+  }
+  st.prev_main_active = active;
+
+  // 3. Pending cross-server share connection & temporary server auto-restore
+  if (!st.pending_connect) return;
+  auto& pending = *st.pending_connect;
+  const auto now = std::chrono::steady_clock::now();
+  if (pending.waiting_switch) {
+    if (!server_switching_ && signal_connected_.load() && HasRegistration() &&
+        config_center_->ActiveServer().Key() == pending.target_server.Key()) {
+      pending.waiting_switch = false;
+      pending.connecting = true;
+      pending.connect_started = now;
+      ConnectTo(pending.payload.remote_id, pending.payload.password.c_str(), false, false,
+                {.view_only = pending.payload.view_only,
+                 .load_saved_password = pending.payload.password.empty()});
+      if (!pending.temp_switch) st.pending_connect.reset();
+    } else if (now > pending.switch_deadline ||
+               (!server_switching_ && server_switch_.state != SwitchState::Idle &&
+                server_switch_.state != SwitchState::Connecting)) {
+      st.pending_connect.reset();
+    }
+  } else if (pending.temp_switch && pending.connecting) {
+    const auto session = FindRemoteSession(pending.payload.remote_id);
+    if (session && !session->closing_) {
+      pending.session_seen = true;
+    } else if ((pending.session_seen && !HasActiveSession()) ||
+               (!pending.session_seen && !HasActiveSession() &&
+                !show_connection_status_window_ &&
+                now - pending.connect_started > std::chrono::seconds(4))) {
+      const auto restore = pending.previous_server;
+      st.pending_connect.reset();
+      if (!server_switching_ && config_center_->ActiveServer().Key() != restore.Key()) {
+        SwitchServer(restore);
+      }
+    }
+  }
 }
 
 void GuiApplication::SetSessionViewOnly(const std::shared_ptr<RemoteSession>& session, bool view_only) {

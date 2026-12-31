@@ -238,8 +238,8 @@ enum LGColors {
     static let inkSecondary = Color(uiColor: inkSecondaryUI)
 
     static let inkTertiaryUI = dynamicUI(
-        dark: UIColor(red: 0.459, green: 0.561, blue: 0.659, alpha: 0.68),  // #758FA8
-        light: UIColor(red: 0.392, green: 0.490, blue: 0.600, alpha: 0.78)  // #647D99
+        dark: UIColor(red: 0.545, green: 0.643, blue: 0.741, alpha: 0.80),  // #8BA4BD
+        light: UIColor(red: 0.302, green: 0.396, blue: 0.502, alpha: 0.88)  // #4D6580
     )
     static let inkTertiary = Color(uiColor: inkTertiaryUI)
 

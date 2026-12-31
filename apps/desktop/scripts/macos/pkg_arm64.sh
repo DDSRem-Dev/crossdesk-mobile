@@ -114,6 +114,17 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <true/>
     <key>NSScreenCaptureUsageDescription</key>
     <string>应用需要录屏权限以捕获屏幕内容</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>cn.crossdesk.connect</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>crossdesk</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>
 EOF

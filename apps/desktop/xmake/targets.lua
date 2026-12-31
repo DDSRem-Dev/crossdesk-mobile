@@ -215,6 +215,14 @@ function setup_targets()
             add_frameworks("CoreVideo")
         end
 
+    target("remote_share_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_packages("nlohmann_json")
+        add_includedirs("apps/desktop/src", "apps/desktop/src/gui")
+        add_files("apps/desktop/tests/remote_share_test.cpp")
+
     target("single_instance")
         set_kind("object")
         add_includedirs("apps/desktop/src", {public = true})

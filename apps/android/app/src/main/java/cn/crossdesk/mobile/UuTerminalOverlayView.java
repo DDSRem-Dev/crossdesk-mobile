@@ -119,6 +119,7 @@ final class UuTerminalOverlayView {
     private TextView altKeyBtn;
     private TextView kbToggleBtn;
     private TextView sftpBtn;
+    private int activeTabState = 0;
     private TextView forwardBtn;
     private TextView p2pListBtn;
     private TextView closeTopBtn;
@@ -609,6 +610,13 @@ final class UuTerminalOverlayView {
 
         Window w = dialog.getWindow();
         if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            }
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.setStatusBarColor(Color.TRANSPARENT);
@@ -1300,13 +1308,15 @@ final class UuTerminalOverlayView {
         if (statusEmptySshBtn != null) statusEmptySshBtn.setVisibility(View.GONE);
 
         boolean isP2p = "p2p".equals(activeTabObj.optString("track"));
-        sftpBtn.setVisibility(isP2p ? View.GONE : View.VISIBLE);
-        forwardBtn.setVisibility(isP2p ? View.GONE : View.VISIBLE);
-        p2pListBtn.setVisibility(isP2p ? View.VISIBLE : View.GONE);
-
         // Matches C++ ssh_term::TerminalTabState:
         // 0=Connecting, 1=Connected, 2=HostKeyVerify, 3=Disconnected(Error), 4=Exited, 5=AuthChallenge
         int st = activeTabObj.optInt("state", 0);
+        activeTabState = st;
+        sftpBtn.setVisibility(isP2p ? View.GONE : View.VISIBLE);
+        sftpBtn.setAlpha(st == 1 ? 1.0f : 0.45f);
+        forwardBtn.setVisibility(isP2p ? View.GONE : View.VISIBLE);
+        forwardBtn.setAlpha(st == 1 ? 1.0f : 0.45f);
+        p2pListBtn.setVisibility(isP2p ? View.VISIBLE : View.GONE);
         if (st == 1) {
             dismissedErrorTabs.remove(activeTabId);
         }
@@ -1753,6 +1763,10 @@ final class UuTerminalOverlayView {
     // -------------------------------------------------------------------------
     private void openSftpDialog() {
         if (activeTabId <= 0) return;
+        if (activeTabState != 1) {
+            toast(L10n.tr("请先建立 SSH 连接后再使用 SFTP 文件管理"));
+            return;
+        }
         final int tabId = activeTabId;
         final String[] currentPath = {"~"};
         final List<JSONObject> allEntries = new ArrayList<>();
@@ -1764,17 +1778,25 @@ final class UuTerminalOverlayView {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(LiquidGlass.auroraPage(LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO));
+        // Prevent search EditText from stealing initial focus so a single Back press closes SFTP cleanly
+        root.setFocusable(true);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+
+        int sftpScreenW = activity.getResources().getDisplayMetrics().widthPixels;
+        int sftpMaxW = dp(760);
+        int sftpSidePad = sftpScreenW > sftpMaxW ? (sftpScreenW - sftpMaxW) / 2 : 0;
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets sys = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout()
                         | WindowInsets.Type.ime());
-                v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                v.setPadding(sys.left + sftpSidePad, sys.top, sys.right + sftpSidePad, sys.bottom);
                 return WindowInsets.CONSUMED;
             } else {
-                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                v.setPadding(insets.getSystemWindowInsetLeft() + sftpSidePad, insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight() + sftpSidePad, insets.getSystemWindowInsetBottom());
                 return insets.consumeSystemWindowInsets();
             }
         });
@@ -2165,7 +2187,16 @@ final class UuTerminalOverlayView {
         sftpDlg.setContentView(root);
         Window sw = sftpDlg.getWindow();
         if (sw != null) {
+            sw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            sw.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            sw.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            if (Build.VERSION.SDK_INT >= 30) {
+                sw.setDecorFitsSystemWindows(false);
+            }
             sw.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            sw.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             sw.setStatusBarColor(Color.TRANSPARENT);
             sw.setNavigationBarColor(Color.TRANSPARENT);
         }
@@ -2476,8 +2507,8 @@ final class UuTerminalOverlayView {
         dlgHolder[0] = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.BRAND_BLUE)
                 .setTitle(L10n.tr("快捷命令片段（点击即发送）"))
                 .setView(outer)
-                .setNeutral(L10n.tr("+ 新建片段"), () -> openEditor.accept(null))
-                .setPositive(L10n.tr("关闭"), null)
+                .setNegative(L10n.tr("关闭"), null)
+                .setPositive(L10n.tr("+ 新建片段"), () -> openEditor.accept(null))
                 .show();
     }
 
@@ -2670,7 +2701,7 @@ final class UuTerminalOverlayView {
             addedTopItem = true;
         }
 
-        TextView addSshBtn = LiquidGlass.secondaryButton(activity, L10n.tr("+ 新建 SSH 主机配置"), true, () -> {
+        TextView addSshBtn = LiquidGlass.primaryButton(activity, L10n.tr("+ 新建 SSH 主机配置"), true, () -> {
             if (holder[0] != null) holder[0].dismiss();
             new SshHostEditorDialog(activity, null, "", "", record -> openSshHost(record)).show();
         });
@@ -2692,7 +2723,7 @@ final class UuTerminalOverlayView {
         holder[0] = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.BRAND_BLUE)
                 .setTitle(L10n.tr("新建终端标签"))
                 .setView(sv)
-                .setPositive(L10n.tr("关闭"), null)
+                .setNegative(L10n.tr("关闭"), null)
                 .show();
     }
 

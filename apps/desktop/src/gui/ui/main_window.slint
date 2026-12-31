@@ -308,8 +308,30 @@ export global UiStrings {
     in-out property <string> custom-terminal-shell-placeholder: "e.g. pwsh -NoProfile or /opt/homebrew/bin/fish -l";
     in-out property <string> terminal-button: "Terminal";
     in-out property <string> terminal-tooltip: "Remote terminal / SSH";
+    in-out property <string> toggle-control-bar-shortcut-label: "Show / hide control bar";
     in-out property <string> open-host-terminal: "Open host terminal";
     in-out property <string> manage-ssh-channel: "Manage SSH channel";
+    in-out property <string> share-local-button: "Share";
+    in-out property <string> share-dialog-title: "One-Click Remote Share";
+    in-out property <string> share-include-password: "Include access password";
+    in-out property <string> share-use-temp-password: "Use one-time temp password";
+    in-out property <string> share-copy-card: "Copy share link";
+    in-out property <string> share-copied-card: "Copied";
+    in-out property <string> share-qr-hint: "Scan with CrossDesk Mobile or copy the share card";
+    in-out property <string> share-device-action: "Share connection";
+    in-out property <string> import-share-button: "Import";
+    in-out property <string> import-dialog-title: "Import Remote Share";
+    in-out property <string> import-paste-placeholder: "Paste crossdesk:// link or full share card…";
+    in-out property <string> import-parse-button: "Parse";
+    in-out property <string> import-connect-now: "Connect now";
+    in-out property <string> import-temp-switch-connect: "Connect temporarily (auto-restore server)";
+    in-out property <string> import-save-switch-connect: "Save server & connect";
+    in-out property <string> import-server-mismatch: "Different server from your current setting";
+    in-out property <string> import-password-included: "Access password included";
+    in-out property <string> import-password-prompt: "Enter password on connect";
+    in-out property <string> import-banner-prefix: "Share link detected";
+    in-out property <string> import-banner-action: "Import";
+    in-out property <string> close-label: "Close";
     in-out property <string> permission-migration-running: "Migrating permissions…";
     in-out property <string> permission-migration-failed;
     in-out property <string> retry-permission-migration: "Retry migration";
@@ -1311,11 +1333,52 @@ export component MainWindow inherits Window {
     }
     in property <bool> release-welcome-pending: false;
     in-out property <bool> release-welcome-open: false;
+
+    // One-click remote share & import (1A/2A/3A/4A)
+    in-out property <bool> share-dialog-open: false;
+    in-out property <string> share-device-name;
+    in-out property <string> share-device-id;
+    in-out property <string> share-server-label;
+    in-out property <bool> share-include-password: true;
+    in-out property <bool> share-password-available: true;
+    in-out property <bool> share-is-local: true;
+    in-out property <bool> share-temp-pending: false;
+    in-out property <string> share-password-summary;
+    in-out property <image> share-qr-image;
+    in-out property <bool> share-copied: false;
+    callback open-local-share();
+    callback open-recent-share(string, string);
+    callback refresh-share-preview(bool);
+    callback share-use-temp-password();
+    callback copy-share-card() -> bool;
+
+    in-out property <bool> import-dialog-open: false;
+    in-out property <string> import-raw-input;
+    in-out property <string> import-error;
+    in-out property <bool> import-parsed: false;
+    in-out property <string> import-device-name;
+    in-out property <string> import-device-id;
+    in-out property <string> import-server-label;
+    in-out property <bool> import-has-password: false;
+    in-out property <bool> import-view-only: false;
+    in-out property <bool> import-server-differs: false;
+    in-out property <string> import-current-server-label;
+    in-out property <bool> share-banner-visible: false;
+    in-out property <string> share-banner-title;
+    in-out property <string> share-banner-subtitle;
+    callback open-import-share();
+    callback try-import-pasted-share(string) -> bool;
+    callback parse-import-text(string);
+    callback confirm-import-connect(bool);
+    callback dismiss-share-banner();
+    callback accept-share-banner();
+
     // Automatic prompts must not interrupt another dialog or menu.
     private property <bool> main-unobstructed: !root.gallery-mode
         && !root.controller-panel-open && !root.menu-open && !root.settings-open
         && !root.self-host-settings-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
+        && !root.share-dialog-open && !root.import-dialog-open
         && !root.confirm-registration && root.server-notice == "" && !root.update-confirm-open
         && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
         && !root.rename-group-open && !root.delete-open
@@ -1603,6 +1666,14 @@ export component MainWindow inherits Window {
                     if event.text == Key.Escape { root.messages-open = false; }
                     return accept;
                 }
+                if root.share-dialog-open {
+                    if event.text == Key.Escape { root.share-dialog-open = false; }
+                    return accept;
+                }
+                if root.import-dialog-open {
+                    if event.text == Key.Escape { root.import-dialog-open = false; }
+                    return accept;
+                }
                 if root.settings-open && !root.self-host-settings-open && !root.trusted-devices-open {
                     if root.recording-shortcut >= 0 {
                         if event.repeat { return accept; }
@@ -1755,7 +1826,20 @@ export component MainWindow inherits Window {
             local-card := WorkbenchCard {
                 x: 0px; y: 0px;
                 width: (parent.width - 16px) / 2; height: parent.height;
-                Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
+                Text { x: 16px; y: 14px; width: share-local-btn.x - 22px; height: 24px; overflow: elide; text: UiStrings.local-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
+                share-local-btn := WorkbenchButton {
+                    x: parent.width - self.width - 12px; y: 12px;
+                    width: max(56px, self.content-width); height: 26px;
+                    quiet: true;
+                    icon: FontAwesomeIcons.arrow-up-right-from-square;
+                    icon-size: 11px;
+                    text: UiStrings.share-local-button;
+                    text-size: 11.5px;
+                    text-color: WorkbenchStyle.accent;
+                    icon-color: WorkbenchStyle.accent;
+                    enabled: root.lan-mode ? root.lan-listener-address != "" : (root.local-id != "" && !root.server-switching);
+                    clicked => { root.open-local-share(); }
+                }
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 29px; wrap: word-wrap; text: root.lan-mode ? GalleryStrings.texts[69] : GalleryStrings.texts[70]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
                 local-address-label := Text { x: 16px; y: 68px; height: 18px; text: root.lan-mode ? GalleryStrings.texts[71] : UiStrings.local-id; font-size: 12px; color: WorkbenchStyle.muted-text; vertical-alignment: top; }
                 lan-switch-ip-metrics := Text {
@@ -2064,7 +2148,20 @@ export component MainWindow inherits Window {
             }
             WorkbenchCard {
                 x: local-card.width + 16px; y: 0px; width: local-card.width; height: parent.height;
-                Text { x: 16px; y: 14px; width: parent.width - 32px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
+                Text { x: 16px; y: 14px; width: import-share-btn.x - 22px; height: 24px; overflow: elide; text: UiStrings.remote-desktop; font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; }
+                import-share-btn := WorkbenchButton {
+                    x: parent.width - self.width - 12px; y: 12px;
+                    width: max(56px, self.content-width); height: 26px;
+                    quiet: true;
+                    icon: FontAwesomeIcons.clipboard;
+                    icon-size: 11px;
+                    text: UiStrings.import-share-button;
+                    text-size: 11.5px;
+                    text-color: WorkbenchStyle.accent;
+                    icon-color: WorkbenchStyle.accent;
+                    enabled: !root.connection-pending && !root.lan-connecting;
+                    clicked => { root.open-import-share(); }
+                }
                 Text { x: 16px; y: 38px; width: parent.width - 32px; height: 29px; wrap: word-wrap; text: root.lan-mode ? GalleryStrings.texts[235] : GalleryStrings.texts[84]; font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide; }
                 HorizontalLayout {
                     x: 16px; y: 65px; width: parent.width - 32px; height: 23px; spacing: 6px;
@@ -2121,6 +2218,10 @@ export component MainWindow inherits Window {
                         selection-foreground-color: white; selection-background-color: ButtonStyle.selected;
                         edited => {
                             root.connection-input-error = "";
+                            if root.try-import-pasted-share(self.text) {
+                                self.text = "";
+                                return;
+                            }
                             // Enforce the digit limit before the next frame can
                             // render the text from typing, paste, or replacement.
                             let formatted = root.lan-mode ? self.text : root.format-remote-id(self.text);
@@ -2411,10 +2512,11 @@ export component MainWindow inherits Window {
                                      disabled-reason: connection.platform == "macos" ? GalleryStrings.texts[255] : GalleryStrings.texts[256]},
                                     {label: GalleryStrings.texts[313], icon: FontAwesomeIcons.power-off, enabled: true},
                                     {label: UiStrings.manage-ssh-channel, icon: FontAwesomeIcons.code, enabled: true},
+                                    {label: UiStrings.share-device-action, icon: FontAwesomeIcons.arrow-up-right-from-square, enabled: true},
                                     {label: GalleryStrings.texts[95], icon: FontAwesomeIcons.trash-can, enabled: true},
                                 ];
                                 items: connection.incoming ? self.incoming-actions : self.outgoing-actions;
-                                destructive-index: connection.incoming ? 1 : 6;
+                                destructive-index: connection.incoming ? 1 : 7;
                                 private property <string> power-disabled-reason;
                                 submenu-index: connection.incoming ? -1 : 4;
                                 submenu-width: root.compact-language ? 116px : 178px;
@@ -2453,6 +2555,8 @@ export component MainWindow inherits Window {
                                         root.password-device-id = connection.remote-id;
                                     } else if action == 5 && !connection.incoming {
                                         root.recent-ssh-fallback(connection.remote-id, connection.display-name);
+                                    } else if action == 6 && !connection.incoming {
+                                        root.open-recent-share(connection.remote-id, connection.display-name);
                                     } else if action == 1 && !connection.incoming {
                                         root.open-device-groups(connection.remote-id, connection.display-name, connection.endpoint);
                                     }
@@ -3129,6 +3233,338 @@ export component MainWindow inherits Window {
         icon: FontAwesomeIcons.xmark;
         text: GalleryStrings.texts[102];
         z: 30;
+    }
+
+    // Foreground clipboard share detection floating toast banner (3A).
+    if !root.gallery-mode && root.share-banner-visible && root.main-unobstructed: FlatSurface {
+        x: 20px;
+        y: parent.height - self.height - 36px;
+        width: parent.width - 40px;
+        height: 44px;
+        border-radius: UiRadius.menu;
+        background: WorkbenchStyle.surface;
+        outline-color: WorkbenchStyle.accent;
+        z: 28;
+        HorizontalLayout {
+            padding-left: 12px; padding-right: 8px; spacing: 10px;
+            Text {
+                text: FontAwesomeIcons.clipboard;
+                font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 13px;
+                color: WorkbenchStyle.accent; vertical-alignment: center;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1; alignment: center; spacing: 1px;
+                Text {
+                    text: root.share-banner-title;
+                    color: WorkbenchStyle.text; font-size: 12px; font-weight: 600; overflow: elide;
+                }
+                Text {
+                    text: root.share-banner-subtitle;
+                    color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide;
+                }
+            }
+            WorkbenchButton {
+                y: (parent.height - self.height) / 2;
+                width: max(68px, self.content-width); height: 28px;
+                primary: true;
+                text: UiStrings.import-banner-action;
+                text-size: 11.5px;
+                clicked => { root.accept-share-banner(); }
+            }
+            WorkbenchButton {
+                y: (parent.height - self.height) / 2;
+                width: 26px; height: 26px;
+                quiet: true;
+                icon: FontAwesomeIcons.xmark;
+                icon-size: 12px;
+                clicked => { root.dismiss-share-banner(); }
+            }
+        }
+    }
+
+    // One-Click Share Modal with QR Code & Password Controls (1A / 2A).
+    if root.share-dialog-open: Rectangle {
+        background: UiTheme.scrim(#15223855);
+        z: 42;
+        TouchArea { clicked => { root.share-dialog-open = false; } }
+        DialogSurface {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(390px, parent.width - 36px);
+            height: min(share-modal-body.preferred-height, parent.height - 28px);
+            TouchArea { }
+            share-modal-body := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    height: 24px;
+                    Text {
+                        text: UiStrings.share-dialog-title;
+                        color: WorkbenchStyle.text; font-size: 15px; font-weight: 600;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    WorkbenchButton {
+                        width: 24px; height: 24px; quiet: true;
+                        icon: FontAwesomeIcons.xmark; icon-size: 13px;
+                        clicked => { root.share-dialog-open = false; }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 172px; height: 172px;
+                        border-radius: 12px;
+                        background: white;
+                        border-width: 1px;
+                        border-color: UiSurface.edge;
+                        Image {
+                            x: 6px; y: 6px; width: 160px; height: 160px;
+                            source: root.share-qr-image;
+                            image-fit: contain;
+                        }
+                    }
+                }
+                Text {
+                    text: UiStrings.share-qr-hint;
+                    color: WorkbenchStyle.muted-text; font-size: 11px;
+                    horizontal-alignment: center; wrap: word-wrap;
+                }
+                FlatSurface {
+                    border-radius: UiRadius.control;
+                    background: ControlStyle.input-surface;
+                    outline-color: UiSurface.edge;
+                    VerticalLayout {
+                        padding: 10px; spacing: 4px;
+                        Text {
+                            text: root.share-device-name != "" ? (root.share-device-name + " · " + root.share-device-id) : root.share-device-id;
+                            color: WorkbenchStyle.text; font-size: 12.5px; font-weight: 600; overflow: elide;
+                        }
+                        Text {
+                            text: root.share-server-label + (root.share-password-summary != "" ? (" · " + root.share-password-summary) : "");
+                            color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide;
+                        }
+                    }
+                }
+                if root.share-password-available: HorizontalLayout {
+                    height: 26px; spacing: 8px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: parent.height;
+                        HorizontalLayout {
+                            spacing: 7px;
+                            ImGuiCheckBox {
+                                y: (parent.height - self.height) / 2;
+                                checked <=> root.share-include-password;
+                                changed checked => {
+                                    root.share-copied = false;
+                                    root.refresh-share-preview(root.share-include-password);
+                                }
+                            }
+                            Text {
+                                text: UiStrings.share-include-password;
+                                color: WorkbenchStyle.text; font-size: 12px;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.share-include-password = !root.share-include-password;
+                                root.share-copied = false;
+                                root.refresh-share-preview(root.share-include-password);
+                            }
+                        }
+                    }
+                    if root.share-is-local: WorkbenchButton {
+                        width: self.content-width; height: 24px; quiet: true;
+                        label-padding: 6px;
+                        text: UiStrings.share-use-temp-password;
+                        text-size: 11px;
+                        text-color: WorkbenchStyle.accent;
+                        enabled: !root.share-temp-pending && root.invite-available;
+                        clicked => { root.share-copied = false; root.share-use-temp-password(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px; height: 36px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: parent.height;
+                        WorkbenchButton {
+                            width: parent.width; height: parent.height;
+                            text: UiStrings.close-label;
+                            clicked => { root.share-dialog-open = false; }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 2; height: parent.height;
+                        WorkbenchButton {
+                            width: parent.width; height: parent.height;
+                            primary: true;
+                            icon: root.share-copied ? FontAwesomeIcons.check : FontAwesomeIcons.copy;
+                            text: root.share-copied ? UiStrings.share-copied-card : UiStrings.share-copy-card;
+                            clicked => { root.share-copied = root.copy-share-card(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One-Click Import & Server Conflict Confirmation Modal (1A / 3A / 4A).
+    if root.import-dialog-open: Rectangle {
+        background: UiTheme.scrim(#15223855);
+        z: 42;
+        TouchArea { clicked => { root.import-dialog-open = false; } }
+        DialogSurface {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(420px, parent.width - 36px);
+            height: min(import-modal-body.preferred-height, parent.height - 28px);
+            TouchArea { }
+            import-modal-body := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    height: 24px;
+                    Text {
+                        text: UiStrings.import-dialog-title;
+                        color: WorkbenchStyle.text; font-size: 15px; font-weight: 600;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    WorkbenchButton {
+                        width: 24px; height: 24px; quiet: true;
+                        icon: FontAwesomeIcons.xmark; icon-size: 13px;
+                        clicked => { root.import-dialog-open = false; }
+                    }
+                }
+                if !root.import-parsed: VerticalLayout {
+                    spacing: 8px;
+                    RoundedLineEdit {
+                        height: 36px;
+                        text <=> root.import-raw-input;
+                        placeholder-text: UiStrings.import-paste-placeholder;
+                        accepted => { root.parse-import-text(root.import-raw-input); }
+                    }
+                    if root.import-error != "": Text {
+                        text: root.import-error;
+                        color: UiTheme.error-text(#c53e3e); font-size: 11.5px; wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px; height: 36px;
+                        Rectangle {
+                            horizontal-stretch: 1; height: parent.height;
+                            WorkbenchButton {
+                                width: parent.width; height: parent.height;
+                                text: UiStrings.cancel;
+                                clicked => { root.import-dialog-open = false; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1; height: parent.height;
+                            WorkbenchButton {
+                                width: parent.width; height: parent.height;
+                                primary: true;
+                                text: UiStrings.import-parse-button;
+                                clicked => { root.parse-import-text(root.import-raw-input); }
+                            }
+                        }
+                    }
+                }
+                if root.import-parsed: VerticalLayout {
+                    spacing: 10px;
+                    FlatSurface {
+                        border-radius: UiRadius.control;
+                        background: ControlStyle.input-surface;
+                        outline-color: UiSurface.edge;
+                        VerticalLayout {
+                            padding: 12px; spacing: 6px;
+                            Text {
+                                text: root.import-device-name != "" ? root.import-device-name : root.import-device-id;
+                                color: WorkbenchStyle.text; font-size: 14px; font-weight: 600; overflow: elide;
+                            }
+                            Text {
+                                text: "ID: " + root.import-device-id + (root.import-view-only ? (" · " + UiStrings.view-only) : "");
+                                color: WorkbenchStyle.muted-text; font-size: 12px;
+                            }
+                            Text {
+                                text: root.import-server-label + " · " + (root.import-has-password ? UiStrings.import-password-included : UiStrings.import-password-prompt);
+                                color: root.import-server-differs ? WorkbenchStyle.accent : WorkbenchStyle.muted-text;
+                                font-size: 11.5px; font-weight: root.import-server-differs ? 600 : 400; wrap: word-wrap;
+                            }
+                        }
+                    }
+                    if root.import-server-differs: FlatSurface {
+                        border-radius: UiRadius.control;
+                        background: UiTheme.warning-fill(#fff4e5);
+                        outline-color: UiTheme.pick(#eab95f, #8f6f36);
+                        VerticalLayout {
+                            padding: 10px; spacing: 3px;
+                            Text {
+                                text: UiStrings.import-server-mismatch;
+                                color: UiTheme.warning-text(#784308); font-size: 11.5px; font-weight: 600; wrap: word-wrap;
+                            }
+                            Text {
+                                text: root.import-current-server-label + " → " + root.import-server-label;
+                                color: UiTheme.warning-text(#784308); font-size: 11px; overflow: elide;
+                            }
+                        }
+                    }
+                    if root.import-error != "": Text {
+                        text: root.import-error;
+                        color: UiTheme.error-text(#c53e3e); font-size: 11.5px; wrap: word-wrap;
+                    }
+                    if root.import-server-differs: VerticalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            height: 36px;
+                            WorkbenchButton {
+                                width: parent.width; height: parent.height; primary: true;
+                                text: UiStrings.import-temp-switch-connect;
+                                clicked => { root.confirm-import-connect(true); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px; height: 34px;
+                            Rectangle {
+                                horizontal-stretch: 1; height: parent.height;
+                                WorkbenchButton {
+                                    width: parent.width; height: parent.height;
+                                    text: UiStrings.cancel;
+                                    clicked => { root.import-dialog-open = false; }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 2; height: parent.height;
+                                WorkbenchButton {
+                                    width: parent.width; height: parent.height;
+                                    text: UiStrings.import-save-switch-connect;
+                                    clicked => { root.confirm-import-connect(false); }
+                                }
+                            }
+                        }
+                    }
+                    if !root.import-server-differs: HorizontalLayout {
+                        spacing: 10px; height: 36px;
+                        Rectangle {
+                            horizontal-stretch: 1; height: parent.height;
+                            WorkbenchButton {
+                                width: parent.width; height: parent.height;
+                                text: UiStrings.cancel;
+                                clicked => { root.import-dialog-open = false; }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 2; height: parent.height;
+                            WorkbenchButton {
+                                width: parent.width; height: parent.height;
+                                primary: true;
+                                text: UiStrings.import-connect-now;
+                                clicked => { root.confirm-import-connect(false); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Reset password modal.
@@ -4333,6 +4769,7 @@ export component MainWindow inherits Window {
                 height: max(0px, parent.height - self.y - 66px - settings-dialog.error-space);
                 gutter: settings-dialog.scrollbar-gutter;
                 session-title: UiStrings.remote-desktop;
+                toggle-control-bar-label: UiStrings.toggle-control-bar-shortcut-label;
                 privacy-available: root.privacy-setting-available;
                 bindings: root.shortcut-bindings;
                 recording: root.recording-shortcut;

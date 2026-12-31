@@ -514,14 +514,27 @@ struct UuTerminalSessionView: View {
             // Right Action Buttons (44pt minimum hit areas)
             if let tab = controller.activeTab {
                 if tab.isSsh {
-                    topIconBtn(icon: "folder.fill", tint: LGColors.blue, label: "SFTP") {
+                    topIconBtn(
+                        icon: "folder.fill",
+                        tint: tab.isConnected ? LGColors.blue : barFgColor.opacity(0.32),
+                        label: "SFTP"
+                    ) {
+                        guard tab.isConnected else {
+                            controller.showToast(NSLocalizedString("请先建立 SSH 连接后再使用 SFTP 文件管理", comment: ""))
+                            return
+                        }
                         activeSheet = .sftp
                     }
                     topIconBtn(
                         icon: "arrow.left.arrow.right.circle",
-                        tint: controller.portForwards.isEmpty ? barFgColor.opacity(0.72) : LGColors.emerald,
+                        tint: !tab.isConnected ? barFgColor.opacity(0.32)
+                            : (controller.portForwards.isEmpty ? barFgColor.opacity(0.72) : LGColors.emerald),
                         label: "端口转发"
                     ) {
+                        guard tab.isConnected else {
+                            controller.showToast(NSLocalizedString("请先建立 SSH 连接后再管理端口转发", comment: ""))
+                            return
+                        }
                         controller.refreshPortForwards()
                         activeSheet = .portForwards
                     }
@@ -549,7 +562,7 @@ struct UuTerminalSessionView: View {
         .padding(.leading, max(6, leadingInset))
         .padding(.trailing, max(6, trailingInset))
         .padding(.vertical, 4)
-        .background(barBgColor)
+        .background(barBgColor.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(isLight ? Color.black.opacity(0.09) : Color(red: 0.73, green: 0.90, blue: 0.99).opacity(0.14))
@@ -1095,7 +1108,9 @@ private struct SftpBrowserSheet: View {
                     Text(errorMessage)
                         .font(.caption)
                         .foregroundStyle(LGColors.coral)
-                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                 }
 
                 if loading && entries.isEmpty {
@@ -1163,6 +1178,8 @@ private struct SftpBrowserSheet: View {
                     .scrollContentBackground(.hidden)
                 }
             }
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(LGAuroraBackground(preset: .substageIndigo))
             .searchable(text: $searchQuery, prompt: "筛选当前目录")
             .navigationTitle("SFTP 文件管理")
@@ -1172,9 +1189,11 @@ private struct SftpBrowserSheet: View {
                     Button("关闭") { dismiss() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    let sftpReady = (controller.activeTab?.isConnected ?? false)
                     Button { mkdirAlert = true } label: { Image(systemName: "folder.badge.plus") }
+                        .disabled(!sftpReady)
                     Button { uploadingPicker = true } label: { Image(systemName: "arrow.up.doc") }
-                        .disabled(sftpTransfer.activeTransferId != nil)
+                        .disabled(!sftpReady || sftpTransfer.activeTransferId != nil)
                 }
             }
             .task { await loadDir(currentPath) }

@@ -28,8 +28,21 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>CrossDesk 需要访问相机以扫描分享二维码并快速建立远控连接。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>cn.crossdesk.connect</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>crossdesk</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSMotionUsageDescription</key>
 	<string>开启自动旋转后，CrossDesk 在本机使用加速度计判断手机方向，让远程画面随手机旋转。</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -139,7 +139,92 @@ struct ContentView: View {
             Text(session.connectionFailureMessage ?? "")
         }
         .preferredColorScheme(themeMode.scheme)
-        .modifier(TerminalFullScreenHostModifier())
+        .modifier(TerminalFullScreenHostModifier(colorScheme: themeMode.scheme))
+        .sheet(item: $session.pendingImportShareSheetPayload) { payload in
+            RemoteShareImportSheet(
+                session: session,
+                initialPayload: payload,
+                onOpenScanner: { session.showShareQrScanner = true },
+                onDismiss: { session.pendingImportShareSheetPayload = nil }
+            )
+            .preferredColorScheme(themeMode.scheme)
+        }
+        .sheet(isPresented: $session.showManualImportShareSheet) {
+            RemoteShareImportSheet(
+                session: session,
+                initialPayload: nil,
+                onOpenScanner: { session.showShareQrScanner = true },
+                onDismiss: { session.showManualImportShareSheet = false }
+            )
+            .preferredColorScheme(themeMode.scheme)
+        }
+        .sheet(item: $session.activeShareDeviceRequest) { req in
+            RemoteSharePreviewSheet(
+                deviceID: req.id,
+                deviceName: req.name,
+                serverConfig: req.id.contains(":") ? nil : session.customServer,
+                savedPassword: req.savedPassword,
+                onCopiedToken: { session.markSelfSharedToken($0) }
+            )
+            .preferredColorScheme(themeMode.scheme)
+        }
+        .fullScreenCover(isPresented: $session.showShareQrScanner) {
+            QRCodeScannerSheet { scanned in
+                session.handleScannedQRCode(scanned)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let banner = session.clipboardShareBanner, !session.sessionVisible {
+                HStack(spacing: 10) {
+                    Image(systemName: "link.badge.plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(LGColors.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(banner.deviceName.isEmpty ? banner.formattedID : "\(banner.deviceName) · \(banner.formattedID)")
+                            .font(LGFonts.headline(13, bold: true))
+                            .foregroundStyle(LGColors.inkPrimary)
+                            .lineLimit(1)
+                        Text("\(banner.serverDisplayName) · \(banner.password.isEmpty ? NSLocalizedString("连接时输入密码", comment: "") : NSLocalizedString("已含密码", comment: ""))")
+                            .font(.caption2)
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        session.acceptClipboardShareBanner()
+                    } label: {
+                        Text(NSLocalizedString("导入", comment: ""))
+                            .font(LGFonts.micro(12, bold: true))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(LGColors.blue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        session.dismissClipboardShareBanner()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LGColors.inkSecondary)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(MobileTheme.opaqueSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(LGColors.blue.opacity(0.42), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 86)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .onAppear {
             UuTerminalController.shared.attachToRemoteSession(session)
             if !session.sessionVisible {
@@ -165,6 +250,7 @@ struct ContentView: View {
 /// Isolated fullScreenCover presenter so `RemoteSessionModel` presence/cursor/video ticks
 /// inside `ContentView` NEVER re-evaluate `UuTerminalSessionView` or its presented sheets.
 private struct TerminalFullScreenHostModifier: ViewModifier {
+    let colorScheme: ColorScheme?
     @ObservedObject private var terminalController = UuTerminalController.shared
 
     func body(content: Content) -> some View {
@@ -173,6 +259,7 @@ private struct TerminalFullScreenHostModifier: ViewModifier {
                 controller: terminalController,
                 onDismiss: { terminalController.isPresented = false }
             )
+            .preferredColorScheme(colorScheme)
         }
     }
 }
@@ -1313,6 +1400,7 @@ private struct DevicesTabView: View {
                                 editGroups: { editGroups(connection) },
                                 editPassword: { editPassword(connection, $0) },
                                 openDeviceSettings: { openDeviceSettings(connection) },
+                                shareDevice: { session.presentShareSheet(for: connection) },
                                 delete: { confirmDeleteDevice = connection }
                             )
                         }
@@ -1348,6 +1436,7 @@ private struct DevicesTabView: View {
                             editGroups: { editGroups(connection) },
                             editPassword: { editPassword(connection, $0) },
                             openDeviceSettings: { openDeviceSettings(connection) },
+                            shareDevice: { session.presentShareSheet(for: connection) },
                             delete: { confirmDeleteDevice = connection }
                         )
                         .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
@@ -1495,6 +1584,7 @@ private struct CompactDeviceRow: View {
     let editGroups: () -> Void
     let editPassword: (Bool) -> Void
     let openDeviceSettings: () -> Void
+    let shareDevice: () -> Void
     let delete: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -1700,6 +1790,9 @@ private struct CompactDeviceRow: View {
         Button(action: openDeviceSettings) {
             Label(NSLocalizedString("设备专属设置", comment: ""), systemImage: "slider.horizontal.3")
         }
+        Button(action: shareDevice) {
+            Label(NSLocalizedString("分享连接信息", comment: ""), systemImage: "square.and.arrow.up")
+        }
         Divider()
         Button(role: .destructive, action: delete) {
             Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
@@ -1785,6 +1878,7 @@ private struct CompactSshHostRow: View {
                     .frame(width: 32, height: 36)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel(NSLocalizedString("更多操作", comment: ""))
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
@@ -1971,6 +2065,44 @@ private struct QuickConnectTabView: View {
                 }
 
                 Spacer()
+
+                Button {
+                    focusedField = nil
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    session.showShareQrScanner = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(LGColors.blue)
+                        .frame(width: 34, height: 34)
+                        .background(LGColors.blue.opacity(isDark ? 0.16 : 0.10), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NSLocalizedString("扫码连接", comment: ""))
+
+                Button {
+                    focusedField = nil
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if let clip = UIPasteboard.general.string,
+                       let parsed = RemoteSharePayload.extractAndParse(clip) {
+                        session.pendingImportShareSheetPayload = parsed
+                    } else {
+                        session.showManualImportShareSheet = true
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.on.clipboard")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(NSLocalizedString("导入", comment: ""))
+                            .font(LGFonts.micro(12, bold: true))
+                    }
+                    .foregroundStyle(LGColors.blue)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .background(LGColors.blue.opacity(isDark ? 0.16 : 0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NSLocalizedString("导入远控分享", comment: ""))
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -2011,7 +2143,7 @@ private struct QuickConnectTabView: View {
 
                     Text(
                         channel == .ssh
-                            ? NSLocalizedString("临时快速直连一次（不保存凭据）；如需私钥、2FA、跳板机或保存主机请使用下方完整配置", comment: "")
+                            ? NSLocalizedString("临时快速直连（不保存凭据）；私钥、2FA 或跳板机请用上方完整配置", comment: "")
                             : (connectMode == .terminal
                                 ? NSLocalizedString("无需开启 SSH 服务，通过 CrossDesk 加密隧道免视频流直达宿主持久化终端", comment: "")
                                 : NSLocalizedString("支持 9 位设备 ID、局域网 IP:端口 或域名直连", comment: ""))
@@ -2066,6 +2198,11 @@ private struct QuickConnectTabView: View {
                 Button {
                     if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        if let share = RemoteSharePayload.extractAndParse(pasted) {
+                            focusedField = nil
+                            session.pendingImportShareSheetPayload = share
+                            return
+                        }
                         let compact = pasted.allSatisfy({ $0.isNumber || $0 == " " })
                             ? pasted.replacingOccurrences(of: " ", with: "")
                             : pasted
@@ -2216,17 +2353,28 @@ private struct QuickConnectTabView: View {
         }
 
         VStack(alignment: .leading, spacing: 7) {
-            Text("SSH 密码")
+            Text(NSLocalizedString("SSH 登录密码", comment: ""))
                 .font(LGFonts.micro(12))
+                .tracking(0.35)
                 .foregroundStyle(LGColors.inkSecondary)
             HStack(spacing: 8) {
                 Group {
                     if passwordVisible {
-                        TextField("输入 SSH 登录密码", text: $sshPassword)
+                        TextField(
+                            NSLocalizedString("输入 SSH 登录密码", comment: ""),
+                            text: $sshPassword,
+                            prompt: Text(NSLocalizedString("输入 SSH 登录密码", comment: "")).foregroundColor(MobileTheme.placeholder)
+                        )
                     } else {
-                        SecureField("输入 SSH 登录密码", text: $sshPassword)
+                        SecureField(
+                            NSLocalizedString("输入 SSH 登录密码", comment: ""),
+                            text: $sshPassword,
+                            prompt: Text(NSLocalizedString("输入 SSH 登录密码", comment: "")).foregroundColor(MobileTheme.placeholder)
+                        )
                     }
                 }
+                .keyboardType(.asciiCapable)
+                .textContentType(.password)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.system(size: 15))
@@ -2237,10 +2385,12 @@ private struct QuickConnectTabView: View {
 
                 Button { passwordVisible.toggle() } label: {
                     Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                        .font(.system(size: 15))
                         .foregroundStyle(LGColors.inkSecondary)
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
             }
             .padding(.leading, 14)
             .padding(.trailing, 8)
@@ -2808,6 +2958,7 @@ private struct RecentConnectionCard: View {
     let editGroups: () -> Void
     let editPassword: (Bool) -> Void
     let openDeviceSettings: () -> Void
+    let shareDevice: () -> Void
     let delete: () -> Void
 
     private var platformColors: [Color] {
@@ -2999,6 +3150,7 @@ private struct RecentConnectionCard: View {
             Button { editPassword(true) } label: { Label(NSLocalizedString("修改锁屏密码", comment: ""), systemImage: "lock") }
         }
         Button(action: openDeviceSettings) { Label(NSLocalizedString("设备专属设置", comment: ""), systemImage: "slider.horizontal.3") }
+        Button(action: shareDevice) { Label(NSLocalizedString("分享连接信息", comment: ""), systemImage: "square.and.arrow.up") }
         Divider()
         Button(role: .destructive, action: delete) {
             Label(NSLocalizedString("删除记录", comment: ""), systemImage: "trash")
@@ -3561,26 +3713,27 @@ private struct ControlsAndDisplaySettingsView: View {
 
 private struct NetworkServerSettingsView: View {
     @ObservedObject var session: RemoteSessionModel
-    @State private var usesCustomServer: Bool
-    @State private var customServerHost: String
-    @State private var customServerPort: String
+    @State private var newServerName = ""
+    @State private var newServerHost = ""
+    @State private var newServerPort = "9099"
+    @State private var showAddServerForm = false
     @State private var proxyRemoteSession: Bool
     @State private var proxyAddress: String
     @State private var serverConfigurationError: String?
     @FocusState private var focusedField: ServerField?
 
     private enum ServerField: Hashable {
-        case host, port, proxy
+        case name, host, port, proxy
     }
 
     init(session: RemoteSessionModel) {
         self.session = session
         _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
         _proxyAddress = State(initialValue: session.signalingProxy)
-        let server = session.customServer
-        _usesCustomServer = State(initialValue: server != nil)
-        _customServerHost = State(initialValue: server?.host ?? "")
-        _customServerPort = State(initialValue: server.map { String($0.signalPort) } ?? "")
+    }
+
+    private var activeEndpoint: String {
+        (session.customServer ?? .official).historyEndpoint
     }
 
     var body: some View {
@@ -3592,31 +3745,110 @@ private struct NetworkServerSettingsView: View {
             .listRowBackground(MobileTheme.surface)
 
             Section {
-                Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
-                if usesCustomServer {
-                    LabeledContent(NSLocalizedString("地址", comment: "")) {
-                        TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    session.selectSignalServer(nil)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(NSLocalizedString("官方服务器（默认）", comment: ""))
+                                .font(.body.weight(session.customServer == nil ? .semibold : .regular))
+                                .foregroundStyle(LGColors.inkPrimary)
+                            Text("api.crossdesk.cn:9099")
+                                .font(LGFonts.mono(11.5))
+                                .foregroundStyle(LGColors.inkSecondary)
+                        }
+                        Spacer()
+                        if session.customServer == nil {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(LGColors.blue)
+                        }
+                    }
+                }
+                .disabled(session.isConnecting || session.isConnected)
+
+                ForEach(session.savedServers) { server in
+                    let isSelected = activeEndpoint == server.configuration.historyEndpoint
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        session.selectSignalServer(server.configuration)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(server.displayName)
+                                    .font(.body.weight(isSelected ? .semibold : .regular))
+                                    .foregroundStyle(LGColors.inkPrimary)
+                                Text(server.endpointLabel)
+                                    .font(LGFonts.mono(11.5))
+                                    .foregroundStyle(LGColors.inkSecondary)
+                            }
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(LGColors.blue)
+                            }
+                        }
+                    }
+                    .disabled(session.isConnecting || session.isConnected)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            session.deleteSavedSignalServer(server)
+                        } label: {
+                            Label(NSLocalizedString("删除", comment: ""), systemImage: "trash")
+                        }
+                    }
+                }
+
+                if showAddServerForm {
+                    LabeledContent(NSLocalizedString("备注名称", comment: "")) {
+                        TextField(NSLocalizedString("可选（如 家庭节点）", comment: ""), text: $newServerName)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedField, equals: .name)
+                    }
+                    LabeledContent(NSLocalizedString("服务器地址", comment: "")) {
+                        TextField(NSLocalizedString("填写域名或 IP", comment: ""), text: $newServerHost)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .host)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .port }
                     }
                     LabeledContent(NSLocalizedString("端口", comment: "")) {
-                        TextField(NSLocalizedString("填写端口", comment: ""), text: $customServerPort)
+                        TextField("9099", text: $newServerPort)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .port)
                     }
+                    HStack {
+                        Button(NSLocalizedString("取消", comment: ""), role: .cancel) {
+                            showAddServerForm = false
+                            serverConfigurationError = nil
+                            focusedField = nil
+                        }
+                        Spacer()
+                        Button(NSLocalizedString("保存并切换", comment: "")) {
+                            addAndSelectServer()
+                        }
+                        .fontWeight(.semibold)
+                    }
+                } else {
+                    Button {
+                        showAddServerForm = true
+                        serverConfigurationError = nil
+                    } label: {
+                        Label(NSLocalizedString("添加自建服务器", comment: ""), systemImage: "plus.circle.fill")
+                            .foregroundStyle(LGColors.blue)
+                    }
+                    .disabled(session.isConnecting || session.isConnected)
                 }
             } header: {
-                Text(NSLocalizedString("信令服务器", comment: ""))
+                Text(NSLocalizedString("常用信令服务器（点选即切换）", comment: ""))
             } footer: {
                 if let serverConfigurationError {
                     Text(serverConfigurationError)
                         .foregroundStyle(MobileTheme.error)
+                } else {
+                    Text(NSLocalizedString("支持保存多个自建节点一键切换；左滑自建节点可删除。", comment: ""))
                 }
             }
             .listRowBackground(MobileTheme.surface)
@@ -3649,24 +3881,15 @@ private struct NetworkServerSettingsView: View {
         .navigationTitle(NSLocalizedString("网络与服务器", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .onValueChange(of: usesCustomServer) { isCustom in
-            if !isCustom {
-                serverConfigurationError = nil
-                focusedField = nil
-                customServerHost = ""
-                customServerPort = ""
-                validateAndApplyServerConfiguration()
-            }
-        }
         .onValueChange(of: proxyRemoteSession) { _ in
-            validateAndApplyServerConfiguration()
+            validateAndApplyProxy()
         }
         .onValueChange(of: focusedField) { field in
-            if field == nil { validateAndApplyServerConfiguration() }
+            if field == nil { validateAndApplyProxy() }
         }
         .onDisappear {
             focusedField = nil
-            validateAndApplyServerConfiguration()
+            validateAndApplyProxy()
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -3678,30 +3901,33 @@ private struct NetworkServerSettingsView: View {
         }
     }
 
-    private func validateAndApplyServerConfiguration() {
+    private func addAndSelectServer() {
+        let host = newServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let port = newServerPort.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else {
+            serverConfigurationError = NSLocalizedString("请输入服务器地址。", comment: "")
+            return
+        }
+        guard let portNumber = Int(port), (1...65535).contains(portNumber) else {
+            serverConfigurationError = NSLocalizedString("请输入 1–65535 范围内的端口。", comment: "")
+            return
+        }
+        serverConfigurationError = nil
+        focusedField = nil
+        session.saveCustomSignalServer(name: newServerName, host: host, port: portNumber, activate: true)
+        newServerName = ""
+        newServerHost = ""
+        newServerPort = "9099"
+        showAddServerForm = false
+    }
+
+    private func validateAndApplyProxy() {
         guard let proxy = CrossDeskRTCBridge.normalizedProxy(proxyAddress, full: proxyRemoteSession) else {
             serverConfigurationError = NSLocalizedString("请检查代理地址和账号设置。", comment: "")
             return
         }
-        guard usesCustomServer else {
-            serverConfigurationError = nil
-            session.setNetworkSettings(server: nil, proxy: proxy, full: proxyRemoteSession)
-            return
-        }
-        let host = customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        let port = customServerPort.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty else {
-            serverConfigurationError = NSLocalizedString("请输入服务器地址，或关闭“使用自定义服务器”。", comment: "")
-            return
-        }
-        guard let portNumber = Int(port), (1...65535).contains(portNumber) else {
-            serverConfigurationError = NSLocalizedString("请输入 1–65535 范围内的端口，或关闭“使用自定义服务器”。", comment: "")
-            return
-        }
         serverConfigurationError = nil
-        customServerHost = host
-        customServerPort = String(portNumber)
-        session.setNetworkSettings(server: SignalServerConfiguration(host: host, signalPort: portNumber), proxy: proxy, full: proxyRemoteSession)
+        session.setNetworkSettings(server: session.customServer, proxy: proxy, full: proxyRemoteSession)
     }
 }
 

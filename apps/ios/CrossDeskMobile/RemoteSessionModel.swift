@@ -570,6 +570,24 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private static let proxyKey = "crossdesk.mobile.signaling-proxy"
     @Published private(set) var signalingProxy = UserDefaults.standard.string(forKey: RemoteSessionModel.proxyKey) ?? ""
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
+    @Published private(set) var savedServers = SavedSignalServer.loadAll(migrating: SignalServerConfiguration.loadCustom())
+    @Published var clipboardShareBanner: RemoteSharePayload?
+    @Published var pendingImportShareSheetPayload: RemoteSharePayload?
+    @Published var showManualImportShareSheet = false
+    @Published var showShareQrScanner = false
+
+    struct ShareDeviceRequest: Identifiable {
+        let id: String
+        let name: String
+        let savedPassword: String?
+    }
+    @Published var activeShareDeviceRequest: ShareDeviceRequest?
+
+    private var lastSelfSharedToken = ""
+    private var lastDismissedShareToken = ""
+    private var pendingShareConnect: RemoteSharePayload?
+    private var hasPendingTempServerRestore = false
+    private var tempServerRestoreTarget: SignalServerConfiguration?
     @Published private(set) var preferences = MobileSessionPreferences.global
     private var activeProfileKey: String?
 
@@ -940,6 +958,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         refreshAnnouncements()
         resumeVideoAfterForeground()
         resumeClipboardSync()
+        checkClipboardForShareLink()
     }
 
     func applicationDidEnterBackground() {
@@ -1371,6 +1390,157 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         audioPlayer.endSession()
         AppOrientation.endSession()
         appUpdates.checkIfNeeded()
+        restoreTemporaryShareServerIfNeeded()
+    }
+
+    // MARK: - Multi-Server List (4A) & One-Click Remote Share / Import (1A/2A/3A)
+
+    func selectSignalServer(_ server: SignalServerConfiguration?) {
+        setNetworkSettings(server: server, proxy: signalingProxy, full: proxyRemoteSession)
+    }
+
+    func saveCustomSignalServer(name: String, host: String, port: Int, activate: Bool) {
+        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanHost.isEmpty, (1...65535).contains(port) else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entry = SavedSignalServer(name: cleanName.isEmpty ? cleanHost : cleanName, host: cleanHost, port: port)
+        var list = savedServers
+        if let idx = list.firstIndex(where: { $0.configuration.historyEndpoint == entry.configuration.historyEndpoint }) {
+            list[idx] = entry
+        } else {
+            list.append(entry)
+        }
+        savedServers = list
+        SavedSignalServer.saveAll(list)
+        if activate {
+            selectSignalServer(entry.configuration)
+        }
+    }
+
+    func deleteSavedSignalServer(_ server: SavedSignalServer) {
+        savedServers.removeAll { $0.id == server.id }
+        SavedSignalServer.saveAll(savedServers)
+        if customServer?.historyEndpoint == server.configuration.historyEndpoint {
+            selectSignalServer(nil)
+        }
+    }
+
+    func presentShareSheet(for connection: RecentConnection) {
+        activeShareDeviceRequest = ShareDeviceRequest(
+            id: connection.remoteID,
+            name: connection.displayName,
+            savedPassword: savedCredential(for: connection.remoteID)
+        )
+    }
+
+    func markSelfSharedToken(_ token: String) {
+        lastSelfSharedToken = token
+    }
+
+    func dismissClipboardShareBanner() {
+        if let banner = clipboardShareBanner {
+            lastDismissedShareToken = banner.rawToken
+        }
+        clipboardShareBanner = nil
+    }
+
+    func acceptClipboardShareBanner() {
+        guard let banner = clipboardShareBanner else { return }
+        lastDismissedShareToken = banner.rawToken
+        clipboardShareBanner = nil
+        pendingImportShareSheetPayload = banner
+    }
+
+    func checkClipboardForShareLink() {
+        guard !sessionVisible, !isConnecting, !isConnected,
+              pendingImportShareSheetPayload == nil, !showManualImportShareSheet else { return }
+        guard UIPasteboard.general.hasStrings, let clip = UIPasteboard.general.string else { return }
+        guard let parsed = RemoteSharePayload.extractAndParse(clip) else { return }
+        guard parsed.rawToken != lastSelfSharedToken,
+              parsed.rawToken != lastDismissedShareToken else { return }
+        if !localIdentity.isEmpty && parsed.remoteID == localIdentity { return }
+        clipboardShareBanner = parsed
+    }
+
+    func handleIncomingShareURL(_ url: URL) {
+        guard let parsed = RemoteSharePayload.extractAndParse(url.absoluteString) else { return }
+        clipboardShareBanner = nil
+        pendingImportShareSheetPayload = parsed
+    }
+
+    func handleScannedQRCode(_ code: String) {
+        if let parsed = RemoteSharePayload.extractAndParse(code) {
+            clipboardShareBanner = nil
+            pendingImportShareSheetPayload = parsed
+        } else {
+            connectionFailureMessage = NSLocalizedString("扫描到的二维码不是有效的 CrossDesk 分享口令。", comment: "")
+        }
+    }
+
+    func importAndConnect(payload: RemoteSharePayload, temporaryServerSwitch: Bool) {
+        clipboardShareBanner = nil
+        if payload.isLAN {
+            remoteID = payload.remoteID
+            if payload.password.isEmpty {
+                requestedPasswordPrompt = .init(target: payload.remoteID, expectedKey: "")
+            } else {
+                connect(password: payload.password, rememberPassword: false, viewOnly: payload.viewOnly)
+            }
+            return
+        }
+
+        let currentEndpoint = (customServer ?? .official).historyEndpoint
+        let targetConfig = payload.serverConfiguration
+        let targetEndpoint = (targetConfig ?? .official).historyEndpoint
+
+        if targetEndpoint == currentEndpoint {
+            launchImportedSharePayload(payload)
+            return
+        }
+
+        if temporaryServerSwitch {
+            hasPendingTempServerRestore = true
+            tempServerRestoreTarget = customServer
+        } else {
+            hasPendingTempServerRestore = false
+            tempServerRestoreTarget = nil
+            if let targetConfig {
+                saveCustomSignalServer(name: targetConfig.host, host: targetConfig.host, port: targetConfig.signalPort, activate: false)
+            }
+        }
+        pendingShareConnect = payload
+        setNetworkSettings(server: targetConfig, proxy: signalingProxy, full: proxyRemoteSession)
+    }
+
+    private func launchImportedSharePayload(_ payload: RemoteSharePayload) {
+        remoteID = payload.remoteID
+        if payload.password.isEmpty {
+            if let saved = savedCredential(for: payload.remoteID) {
+                connect(password: saved, rememberPassword: true, viewOnly: payload.viewOnly, saved: true)
+            } else {
+                connectViewOnly = payload.viewOnly
+                requestedPasswordPrompt = .init(target: payload.remoteID, expectedKey: "")
+            }
+        } else {
+            connect(password: payload.password, rememberPassword: false, viewOnly: payload.viewOnly)
+        }
+    }
+
+    private func triggerPendingShareConnectIfReady() {
+        guard signalConnected, let payload = pendingShareConnect else { return }
+        pendingShareConnect = nil
+        launchImportedSharePayload(payload)
+    }
+
+    private func restoreTemporaryShareServerIfNeeded() {
+        guard hasPendingTempServerRestore, pendingShareConnect == nil else { return }
+        let target = tempServerRestoreTarget
+        hasPendingTempServerRestore = false
+        tempServerRestoreTarget = nil
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isConnecting, !self.isConnected else { return }
+            self.setNetworkSettings(server: target, proxy: self.signalingProxy, full: self.proxyRemoteSession)
+        }
     }
 
     func retry() {
@@ -2701,6 +2871,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if let pendingPresenceRemoteID {
                 requestPresenceProbe(pendingPresenceRemoteID)
             }
+            triggerPendingShareConnectIfReady()
         } else {
             stopPresenceMonitoring()
             cancelPendingPresenceConnection()
