@@ -29,7 +29,7 @@ class ScreenCapturerLinux : public ScreenCapturer {
  public:
   int Init(const int fps, cb_desktop_data cb) override;
   void SetCaptureFrameRate(int fps) override;
-  void SetCursorCapture(bool enabled) override;
+  void SetDynamicCursorCapture(bool enabled) override;
   bool SupportsCursorCaptureControl() const override {
     return backend_ == BackendType::kX11 && impl_ && impl_->SupportsCursorCaptureControl();
   }

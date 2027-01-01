@@ -302,8 +302,8 @@ void ScreenCapturerLinux::SetCaptureFrameRate(int fps) {
   if (impl_) impl_->SetCaptureFrameRate(fps);
 }
 
-void ScreenCapturerLinux::SetCursorCapture(bool enabled) {
-  if (impl_) impl_->SetCursorCapture(enabled);
+void ScreenCapturerLinux::SetDynamicCursorCapture(bool enabled) {
+  if (impl_) impl_->SetDynamicCursorCapture(enabled);
 }
 
 void ScreenCapturerLinux::SetVideoWanted(bool wanted) {

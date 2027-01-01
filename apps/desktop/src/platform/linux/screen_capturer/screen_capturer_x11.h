@@ -39,7 +39,7 @@ class ScreenCapturerX11 : public ScreenCapturer {
  public:
   int Init(const int fps, cb_desktop_data cb) override;
   void SetCaptureFrameRate(int fps) override;
-  void SetCursorCapture(bool enabled) override {
+  void SetDynamicCursorCapture(bool enabled) override {
     show_cursor_.store(enabled, std::memory_order_relaxed);
   }
   bool SupportsCursorCaptureControl() const override { return true; }

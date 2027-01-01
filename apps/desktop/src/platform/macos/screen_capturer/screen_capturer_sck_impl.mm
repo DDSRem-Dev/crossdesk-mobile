@@ -166,7 +166,7 @@ class ScreenCapturerSckImpl : public ScreenCapturer {
  public:
   int Init(const int fps, cb_desktop_data cb) override;
   void SetCaptureFrameRate(int fps) override;
-  void SetCursorCapture(bool enabled) override;
+  void SetDynamicCursorCapture(bool enabled) override;
   bool SupportsCursorCaptureControl() const override { return true; }
   void SetPrivacyController(PrivacyController* privacy) override { privacy_ = privacy; }
 
@@ -660,7 +660,7 @@ void ScreenCapturerSckImpl::SetCaptureFrameRate(int fps) {
   StartOrReconfigureCapturer();
 }
 
-void ScreenCapturerSckImpl::SetCursorCapture(bool enabled) {
+void ScreenCapturerSckImpl::SetDynamicCursorCapture(bool enabled) {
   {
     std::lock_guard lock(lock_);
     if (show_cursor_ == enabled) return;

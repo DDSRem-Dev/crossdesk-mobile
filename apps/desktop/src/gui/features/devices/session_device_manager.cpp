@@ -1104,7 +1104,7 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
   if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
       screen_capturer_ && cursor_capture_dirty_.load(std::memory_order_relaxed)) {
     cursor_capture_dirty_.store(false, std::memory_order_relaxed);
-    screen_capturer_->SetCursorCapture(ShouldCaptureCursor());
+    screen_capturer_->SetDynamicCursorCapture(ShouldCaptureCursor());
   }
   const int capture_rate = owner_.preview_subscriptions_.CaptureFrameRate(controllers);
   // Decide on the device thread from the current controllers. Never hold

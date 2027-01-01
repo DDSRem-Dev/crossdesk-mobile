@@ -66,7 +66,7 @@ class ScreenCapturer {
   // Name with static lifetime for the active capture backend, or empty if unknown.
   virtual const char* CaptureMethod() const { return ""; }
   // Dynamic host cursor embedding control (append at end for WGC vtable compatibility).
-  virtual void SetCursorCapture(bool /*enabled*/) {}
+  virtual void SetDynamicCursorCapture(bool /*enabled*/) {}
   virtual bool SupportsCursorCaptureControl() const { return false; }
 };
 }  // namespace crossdesk

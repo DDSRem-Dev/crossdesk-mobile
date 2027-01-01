@@ -36,8 +36,8 @@ void ScreenCapturerSck::SetCaptureFrameRate(int fps) {
   if (screen_capturer_sck_impl_) screen_capturer_sck_impl_->SetCaptureFrameRate(fps);
 }
 
-void ScreenCapturerSck::SetCursorCapture(bool enabled) {
-  if (screen_capturer_sck_impl_) screen_capturer_sck_impl_->SetCursorCapture(enabled);
+void ScreenCapturerSck::SetDynamicCursorCapture(bool enabled) {
+  if (screen_capturer_sck_impl_) screen_capturer_sck_impl_->SetDynamicCursorCapture(enabled);
 }
 
 int ScreenCapturerSck::Destroy() {
