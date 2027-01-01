@@ -8,9 +8,11 @@ import re
 from zoneinfo import ZoneInfo
 
 
-def resolve_version(version_name, version_code, tag="", patch="0", today=None):
+def resolve_version(version_name, version_code, tag="", patch="0", today=None,
+                    dev_suffix="", artifact_version_override=""):
     build_date = today or datetime.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d")
     patch = patch if re.fullmatch(r"[0-9]+", patch) else "0"
+    dev_suffix = (dev_suffix or "").strip()
     if tag:
         independent = tag.startswith("android-v")
         source_version = tag.removeprefix("android-")
@@ -36,9 +38,15 @@ def resolve_version(version_name, version_code, tag="", patch="0", today=None):
     if not re.fullmatch(r"[0-9]+", version_code) or not 0 < int(version_code) <= 2100000000:
         raise ValueError(f"Invalid Android versionCode: {version_code!r}")
     datetime.datetime.strptime(build_date, "%Y%m%d")
-    if patch != "0":
-        version_name = f"{version_name}-{patch}"
-    artifact_version = f"v{version_name}-{build_date}"
+    if dev_suffix:
+        if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.-]*", dev_suffix):
+            raise ValueError(f"Invalid Android dev version suffix: {dev_suffix!r}")
+        version_name = f"{version_name}-{dev_suffix}"
+        artifact_version = artifact_version_override or f"v{version_name}-{build_date}"
+    else:
+        if patch != "0":
+            version_name = f"{version_name}-{patch}"
+        artifact_version = f"v{version_name}-{build_date}"
     if tag.startswith("android-v") and tag.removeprefix("android-") != artifact_version:
         raise ValueError(f"Android source tag does not match the artifact version: {tag} vs {artifact_version}")
     return {"ANDROID_VERSION_NAME": version_name, "ANDROID_VERSION_CODE": str(int(version_code)),
@@ -50,13 +58,16 @@ def main():
                       (Path(__file__).resolve().parents[1] / "gradle.properties").read_text().splitlines()
                       if "=" in line and not line.lstrip().startswith("#"))
     tag = os.environ.get("CROSSDESK_SOURCE_TAG", "")
-    if not tag and os.environ.get("GITHUB_REF_TYPE") == "tag":
+    dev_suffix = os.environ.get("DEV_VERSION_SUFFIX", "")
+    artifact_override = os.environ.get("DEV_ARTIFACT_VERSION", "")
+    if not tag and not dev_suffix and os.environ.get("GITHUB_REF_TYPE") == "tag":
         ref_name = os.environ["GITHUB_REF_NAME"]
         # Moving aliases such as "latest" are builds, not versioned releases.
         if ref_name.startswith(("v", "android-v")):
             tag = ref_name
     values = resolve_version(properties["crossdeskVersionName"], properties["crossdeskVersionCode"],
-                             tag, os.environ.get("PATCH_NUMBER", "0"))
+                             tag, os.environ.get("PATCH_NUMBER", "0"),
+                             dev_suffix=dev_suffix, artifact_version_override=artifact_override)
     text = "".join(f"{key}={value}\n" for key, value in values.items())
     if os.environ.get("GITHUB_ENV"):
         with open(os.environ["GITHUB_ENV"], "a") as stream:

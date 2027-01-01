@@ -33,10 +33,11 @@ jobs:
           python3 scripts/version.py show client
           python3 scripts/version.py check client
 
-      - name: Self-test release notes & version manifest generators
+      - name: Self-test release notes, version manifest & dev release scripts
         run: |
           python3 .github/scripts/generate_release_notes.py --self-test
           python3 .github/scripts/generate_version_manifest.py --self-test
+          python3 .github/scripts/dev_release_manager.py --self-test
 
       - name: Validate Markdown links
         shell: python
