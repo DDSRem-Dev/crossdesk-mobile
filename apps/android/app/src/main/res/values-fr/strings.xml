@@ -561,7 +561,7 @@
     <string name="text_c25686ae83767293" formatted="false">"Le paquet de mise à jour n’a pas pu être vérifié. Téléchargez-le depuis le site officiel pour l’installer manuellement."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Autorisez CrossDesk à installer des applications inconnues, puis revenez et réessayez."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"La mise à jour n\'a pas été effectuée. Réessayez ou installez manuellement."</string>
-<string name="text_5e57c58892b37c70" formatted="false">"Réveil réseau"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"Réveil réseau"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"ID du relais (vide pour un envoi local)"</string>
     <string name="text_17838e237721df39" formatted="false">"Envoi de la demande…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"Paquet envoyé. En attente de l’appareil…"</string>
@@ -569,7 +569,7 @@
     <string name="text_be900ccc5305eefc" formatted="false">"Relais indisponible. Vérifiez les droits et la version du serveur."</string>
     <string name="text_3b998d095d2dcfc7" formatted="false">"Délai dépassé. Vérifiez l’alimentation et WoL."</string>
     <string name="text_583d7fd572a7b5b3" formatted="false">"Vérifiez MAC, IPv4 et les ID."</string>
-<string name="text_bce49bd65b83b1fa" formatted="false">"+ Hôte SSH"</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ Hôte SSH"</string>
     <string name="text_c098fa71c67bd3d4" formatted="false">"Hôte CrossDesk"</string>
     <string name="text_b6d4c490a35deb95" formatted="false">"Maintien terminal CrossDesk"</string>
     <string name="text_e85de87722768aa6" formatted="false">"SSH direct"</string>
@@ -632,7 +632,7 @@
     <string name="text_34f23819e75f7da6" formatted="false">"Tactile"</string>
     <string name="text_b06325c5660f0c29" formatted="false">"Direct"</string>
     <string name="text_05ac66be7337fd35" formatted="false">"Le fichier de clé privée est trop volumineux (&gt; 64 Ko)"</string>
-    <string name="text_378b1baef87dbddf" formatted="false">"Connecter maintenant"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"Connecter"</string>
     <string name="text_c472138863ae6fe5" formatted="false">"Connecter →"</string>
     <string name="text_c9ece0215b4cde8c" formatted="false">"IME système prêt. Le texte saisi est envoyé directement au PC distant."</string>
     <string name="text_711316b8f4e2140e" formatted="false">"Terminal"</string>
@@ -640,10 +640,10 @@
     <string name="text_d3b41fd7421462b8" formatted="false">"Réseau et serveur"</string>
     <string name="text_daa33584003096ce" formatted="false">"Diagnostic réseau"</string>
     <string name="text_6acc45682b156485" formatted="false">"Paramètres réseau enregistrés"</string>
-    <string name="text_7eb336e42cb5076b" formatted="false">"Auto"</string>
+    <string name="text_7eb336e42cb5076b" formatted="false">"Automatique"</string>
     <string name="text_857be64561580c76" formatted="false">"L\'hôte distant ne prend pas en charge la saisie directe de ce caractère"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"Pavé tactile"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"Appareils"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"appareil"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"Identité de l\'hôte modifiée"</string>
     <string name="text_61862c4c901b9003" formatted="false">"Mot de passe d\'accès (optionnel)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"Échec de lecture de la clé privée : "</string>
@@ -684,7 +684,7 @@
     <string name="text_8413957fccdea20e" formatted="false">"Options du terminal"</string>
     <string name="text_12ca3951134162da" formatted="false">"A- Réduire"</string>
     <string name="text_d8d8328a05cb1708" formatted="false">"A+ Agrandir"</string>
-    <string name="text_866c47563b5ae1eb" formatted="false">"Effacer l\'écran"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"Effacer le terminal"</string>
     <string name="text_9f3310be7f89bf81" formatted="false">"Garder l\'écran allumé : Activé"</string>
     <string name="text_4a33eca8a5740ec8" formatted="false">"Garder l\'écran allumé : Désactivé"</string>
     <string name="text_6d42f96d610df233" formatted="false">"Écran toujours allumé activé"</string>
@@ -720,7 +720,7 @@
     <string name="text_1c36bc58950ff244" formatted="false">"Fermer et déconnecter"</string>
     <string name="text_4cd1648b5821c57f" formatted="false">"Redirection de port locale (-L)"</string>
     <string name="text_64e6164731cc00e4" formatted="false">"Aucun tunnel local actif"</string>
-    <string name="text_0f2798b5310d895f" formatted="false">"Démarrer la redirection"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"Démarrer"</string>
     <string name="text_a9445b63136edc53" formatted="false">"Libellé de redirection (optionnel)"</string>
     <string name="text_6bdadcc3504b1ab9" formatted="false">"Libellé (optionnel, ex. AI CLI OAuth)"</string>
     <string name="text_a4c961e03ef43789" formatted="false">"Le port doit être compris entre 1 et 65535"</string>
@@ -741,7 +741,7 @@
     <string name="text_7e18d0731e359a4b" formatted="false">"Confirmer la suppression ?"</string>
     <string name="text_a3ea3c17b401bd2f" formatted="false">"Supprimer"</string>
     <string name="text_b3f21f65eb1bd07c" formatted="false">"⚠ Empreinte de clé hôte modifiée !"</string>
-    <string name="text_627075e138c25b6b" formatted="false">"Vérifier l\'empreinte de l\'hôte SSH"</string>
+    <string name="text_627075e138c25b6b" formatted="false">"Vérifier l\'empreinte SSH"</string>
     <string name="text_b184b0e9dd4c30ea" formatted="false">"Déconnecter (Recommandé)"</string>
     <string name="text_1cb9a9155f07569d" formatted="false">"Accepter le risque et mettre à jour"</string>
     <string name="text_60d8fbd14c9ce47d" formatted="false">"Faire confiance et connecter"</string>
@@ -763,7 +763,7 @@
     <string name="text_93ac45692091f920" formatted="false">"Analyse impossible. Utilisez user@host:port ou ssh -p 22 user@host."</string>
     <string name="text_82479cb6ca73042d" formatted="false">"Connexion"</string>
     <string name="text_1968cbaf31a13f0e" formatted="false">"Alias (ex. Bastion Prod)"</string>
-    <string name="text_e87d9f23a3f5a830" formatted="false">"Hôte"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"Hôtes"</string>
     <string name="text_c51f9a9997825661" formatted="false">"Nom d\'hôte ou IP"</string>
     <string name="text_e71ac32b544b0ebf" formatted="false">"Port"</string>
     <string name="text_1a3f0617d6de8e52" formatted="false">"Nom d\'utilisateur"</string>
@@ -791,7 +791,7 @@
     <string name="text_d998de760376b77a" formatted="false">"Préférer SSH"</string>
     <string name="text_0d6f286a3dea71a4" formatted="false">"P2P uniquement"</string>
     <string name="text_fcee5133cfbbe276" formatted="false">"Empreinte TOFU et test de connexion"</string>
-    <string name="text_0a98a48eaaac4175" formatted="false">"Tester la connexion"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"Tester"</string>
     <string name="text_a1e1dc1bc4e12ce7" formatted="false">"Test du handshake et de l\'authentification SSH…"</string>
     <string name="text_b8e59846d4a574c0" formatted="false">"Empreinte mémorisée effacée"</string>
     <string name="text_a0c24b72b322a35c" formatted="false">"L\'empreinte de clé hôte a changé !"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"Hôte enregistré, mais échec du chiffrement KeyStore"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"Réinitialiser"</string>
     <string name="text_c771248e511fbf93" formatted="false">"Ouvrir"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [Insérer seul.]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [Ouvert]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ Nouveau terminal P2P ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ Ajouter un serveur"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  Tactile et zoom par pincement"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  Barre, centre de contrôle et boule"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"Échec de l\'authentification 2FA / interactive"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  Clavier, touches de jeu et fichiers"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"Vue 3D"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"Partage distant CrossDesk"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"Conteneurs Docker"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/Symb ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"État du GPU"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"État Git"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"Échec de l\'analyse JSON"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA et stratégie"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"P2P inaccessible, basculé vers SSH"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"Connexion P2P interrompue"</string>
+    <string name="text_3746d59f09037809" formatted="false">"SFTP nécessite une session SSH active"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"Échec d\'écriture SFTP"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"Échec de lecture SFTP"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"Chiffré SRTP"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"Aucune clé chargée dans l\'agent SSH"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"Toutes les clés de l\'agent SSH ont été refusées"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"Échec d\'auth de l\'agent SSH ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"Session SSH non connectée"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"Échec d\'écriture SSH, connexion perdue"</string>
+    <string name="text_750756b25558dc72" formatted="false">"Échec du keepalive SSH, déconnecté"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"Échec de la négociation SSH"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"Mot de passe de connexion SSH"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"Cible SSH (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"Échec de l\'analyse de la cible SSH"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"Terminal SSH"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"Connexion SSH interrompue"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"SSH déconnecté"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[Rebond #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[Hôte rebond #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"Échec d\'initialisation de la session libssh2"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (Actuel)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0} appareils"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"{0} (copie)"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0} options"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0} touches"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (échange de clés incompatible)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (délai de négociation dépassé)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0} : échec de l\'opération (vérifiez que le dossier est vide)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0} : fichier ou dossier introuvable"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0} : permission refusée"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0} : cible en lecture seule ou protégée"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0} : existe déjà"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0} : espace disque distant insuffisant"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• Appui simple pour clic gauche, appui long (300 ms) pour glisser (ou clic droit dans Avancé).\n• Appui à deux doigts pour clic droit ; pincement pour zoomer 1,0x–6,0x ; glissement à deux doigts pour défiler."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• Barre compacte à 5 accès (Actions, Souris, Clavier, Bureau, Fenêtres) et rail de défilement en paysage.\n• Touchez Actions pour changer de mode ou replier en boule flottante semi-transparente."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• Panneau clavier avec IME, raccourcis 1 à 4 touches et clavier PC complet flottant.\n• Prend en charge les contrôles de jeu (roue 8 directions, macros, dossiers) et le transfert de fichiers bidirectionnel."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ Princ."</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ Connecté et authentifié · {0} ms ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ Clavier flottant"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"Vous pouvez fermer l\'onglet « {0} » (exécution en arrière-plan) ou terminer le shell distant."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"« P2P d\'abord » bascule sur SSH si P2P échoue ; « SSH d\'abord » se connecte directement via SSH (SFTP et tunnels)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"Précédent"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"Parent"</string>
+    <string name="text_e224df004234456a" formatted="false">"Envoi de {0}…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"Échec de l\'envoi : {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"Suivant"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"Suivant : organiser"</string>
+    <string name="text_add677b477e0af32" formatted="false">"Téléchargement de {0}…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"Échec du téléchargement : {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"Demande de téléchargement échouée : {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"Télécharger la sélection"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"Ne plus afficher"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"Jamais"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"Différent du serveur actuel :"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"Milieu"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"Connexion rapide temporaire (sans enregistrement). Utilisez la configuration complète pour clés, 2FA ou rebond."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"Local"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"Empreinte de clé hôte modifiée"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"Princ."</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"Touches princ. (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"Améliorations tactiles"</string>
+    <string name="text_515283eabadec460" formatted="false">"Relâcher seul."</string>
+    <string name="text_7cf79038488b6264" formatted="false">"Appuyer seul."</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"Déconnecter uniquement"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"Temporaire pour cette session"</string>
+    <string name="text_03d6075c82276445" formatted="false">"Cette session uniquement. Synchronise automatiquement le texte copié entre les deux appareils."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"Molette seule"</string>
+    <string name="text_8988298623fcc612" formatted="false">"La souris virtuelle est indisponible en mode Visualisation"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"Choisir dans Photos"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"Télécharger du PC"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"Choisir un QR dans Photos"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"Paramètres proxy enregistrés"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"Session fermée"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"En cours ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"Transfert {0} % ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"Échec du transfert"</string>
+    <string name="text_081015e3418faea3" formatted="false">"Transferts"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"Actif"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"Échec de l\'enregistrement du fichier : {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"Enregistrer proxy"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"Enregistrer localement"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"Enregistrer macro"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"Enregistrer et basculer"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"Enregistrer dossier"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"Enregistrer combo"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"Échec de l\'enregistrement du fichier envoyé"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"Double-tap ou glissement haut pour verrouiller"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"Mappage des modificateurs"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"Stop"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"Ancrer"</string>
+    <string name="text_ecc15babed489537" formatted="false">"Opacité globale : {0} %"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"Échelle globale : {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"Afficher/masquer les touches"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"Global"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"Toujours"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"Roue WASD 8 directions"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"Roue fléchée 8 directions"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"{0} contrôles ({1} à l\'écran, {2} dans dossiers)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"La fermeture coupera la session SSH et les tunnels actifs de « {0} »."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"Désactivé : appui long pour glisser, deux doigts pour clic droit"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"Autres réglages"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"Intégrés"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"Intégrés ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"Enregistrer encore"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"Échec d\'écriture sur le disque local (vérifiez l\'espace ou les droits)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"Partager la connexion"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"Partager l\'appareil"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"Changer de profil"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"Liste"</string>
+    <string name="text_12c445c783821e48" formatted="false">"Dossier liste"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"Échec de création du tunnel de rebond local"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"Échec de création du répertoire distant"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"Suppr."</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"Supprimer l\'hôte"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"Échec de suppression : {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"Supprimer le serveur enregistré ?"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"Supprimer case"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"Échec de suppression du fichier distant"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"Échec de suppression du dossier distant"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"Synchronisation du presse-papiers"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"Synchro presse-papiers"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"Productivité"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"Fn et symboles (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"Outils et roues"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"Canal chiffré"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"Action et Souls"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"Inclure le mot de passe enregistré"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"Défilement haut continu"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"Défilement bas continu"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"Appui long (300 ms) pour clic droit"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"Historique +{0} lignes · Bas"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"Multi-touch natif direct"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"Originale"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"Envoi · Réception · Parcourir"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"Molette bidirectionnelle"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"Synchronisation auto du presse-papiers"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"Zoom par pincement"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"Inverser le défilement vertical (gestes, souris virtuelle et physique)"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"Échec du lancement du téléchargement distant. Vérifiez la connexion."</string>
+    <string name="text_a179538643a33f92" formatted="false">"Photos et vidéos"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"Retirer des favoris"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"Lien :"</string>
+    <string name="text_357748a536c45b67" formatted="false">"Alt droit vers Échap"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"Ctrl droit vers Win / Cmd"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"Droit"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"Basculer caméra clic droit"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"Avec mot de passe"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"Avec mot de passe d\'accès"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"Échec du démarrage : {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"Clavier PC flottant redimensionnable"</string>
+    <string name="text_798615860b696389" formatted="false">"Afficher/masquer le clavier"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"Invite de commandes (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"Épingler le micro en haut"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"Aucun code QR détecté dans l\'image"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"Remplace Alt+Tab intercepté sur Windows / Linux"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"Utiliser un clavier flottant déplaçable (75 %–100 %) dans l\'onglet Clavier PC"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"Toujours afficher dans la barre rapide du centre de contrôle"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"Afficher latence et FPS en haut à gauche"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"Échec de résolution DNS ({0}) : {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"Paramètres de base"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"Nom (optionnel, ex. Maison)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"Copier le lien"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"Copiez ce message et ouvrez CrossDesk pour vous connecter en un geste"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"Mode souris externe"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"Périphériques"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"Barre complète"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"ex. 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"ex. pwsh -NoProfile ou /usr/bin/fish -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"ex. tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"Afficher le curseur localement pour une latence minimale"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"Toujours verrouiller la souris relative (curseur distant)"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"Taille {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"Sécurité"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"Macro"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"Nom de la macro"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"Combo macro"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"Serveur officiel"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"Serveur officiel (par défaut)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"Clavier"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"Mappage clavier physique"</string>
+    <string name="text_49387a11407838e7" formatted="false">"Fréquence d\'images"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"Échec d\'authentification par mot de passe. Vérifiez vos identifiants."</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"Pointez vers le code QR de partage CrossDesk"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"Importer"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"Importer JSON"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"Importer"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"Importer un profil de touches"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"Importer un partage"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"Exporter"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"Tir et tactique"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"Les identifiants chiffrés pour « {0} » dans le KeyStore seront aussi supprimés."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"Transmettre jusqu\'à 10 points tactiles directement au système distant"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"Supprimer définitivement le fichier distant {0} ? Action irréversible."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"Supprimer définitivement le dossier distant {0} ? Action irréversible."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"Cela terminera {0} shells d\'arrière-plan détachés."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"La session distante « {0} » et ses processus seront immédiatement arrêtés."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"PiP"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"Pavé num."</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"Taille +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"Taille -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"Tactile"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"Déplier la barre droite"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"Alt gauche + Verr. maj vers Tab"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"Stick dynamique bas gauche (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"Gauche"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"{0} envoyé"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"{0} téléchargé"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"Serveur basculé : "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"Envoyés ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"Envoyé au PC"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"Authentification 2FA annulée"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"Envoi annulé"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"Téléchargement annulé"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"Vérification 2FA annulée"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"Vérification interactive annulée"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"Connexion annulée"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"Téléchargement demandé — voir « En cours / Reçus »"</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"Mot de passe inclus"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"Mot de passe inclus"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"Empreinte épinglée : {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"{0} copié"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"Copié"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"Copié dans « Mes profils »"</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"Profil appliqué : {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"Tunnel local démarré sur 127.0.0.1:{0}"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"Reçus ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"Reçu"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"{0} session(s) persistante(s) nettoyée(s)"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"Session distante {0} terminée et supprimée"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"Serveur d\'origine restauré automatiquement"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"Presse-papiers du PC synchronisé"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"Personnalisé"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"Déverrouillé"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"Limite maximale de touches du dossier atteinte"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"Périphériques physiques connectés"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"Sélectionné : {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"{0} sélectionné(s)"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"Verrouillé"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"Muet"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"Serveurs enregistrés (toucher pour basculer)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"Toujours afficher l\'état réseau"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"Appliquer"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"Dév"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"Activer l\'écran de confidentialité distant"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"Commencer"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"Monde ouvert et anime"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"Forcer à quitter"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"Actuel : {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"Replié sur le bord droit ; touchez ou glissez vers la gauche pour déplier"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"Session bureau active — terminal ouvert via SSH"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"Aucun clavier ou souris USB / Bluetooth détecté"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"Action de déclenchement :"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"Aucun transfert en cours"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"L\'hôte distant ne prend pas en charge le verrouillage relatif"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"Aucune résolution disponible signalée par l\'hôte"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"La navigation de dossiers distants n\'est pas activée sur cet hôte"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"Aucune caméra disponible ; choisissez un QR dans Photos"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"Choisir"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"Ctrl+Alt+Entrée ou touchez la boule pour déverrouiller la souris"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"Raccourci enregistré"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"Raccourci : {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"Déclencher rapidement Échap à distance"</string>
+    <string name="text_39f35699e347e443" formatted="false">"Total Desc. / Mont."</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"Attacher / créer tmux"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"Pavé flottant avec boutons G/M/D et barre de défilement"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"Mes profils"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"Mes profils ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"Modifier / envoyer le presse-papiers"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"Gestes · Clavier flottant"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"Faire pivoter la session plein écran avec le téléphone malgré le verrouillage"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"Ouvrir le terminal"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"Scanner"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"Scanner pour connecter"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"Relâcher"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"Écriture refusée vers un chemin invalide"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"Sensibilité caméra : {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"Glisser"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"Curseur fixé au centre ; glisser déplace l\'écran"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"Centré"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"Appuyer"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"Taille touches"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"Profil de touches enregistré et activé"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"Autoriser le zoom par pincement avec les touches"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"Réglages globaux des touches"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"Autoriser le zoom par pincement lorsque les touches sont actives"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"Mappage des touches"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"Libellé affiché (optionnel)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"Modifier le raccourci"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"Rechercher jeux, apps ou tags (ex. WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"Caméra indisponible ; choisissez un QR dans Photos"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"Contrôles"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"Retour"</string>
+    <string name="text_95d528f963a05494" formatted="false">"Guide tactile"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"Mode de contrôle"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"Dispositions de contrôle"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"Un dossier doit conserver au moins 1 touche assignée"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"Ajouter aux favoris"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"Ajouter aux favoris"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"Replier la barre droite"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"Réduire la barre de défilement droite"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"Réduire"</string>
+    <string name="text_3441804940632876" formatted="false">"Modif."</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"Renommer"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"Zoomer"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"Fichiers · Réseau · Avancé"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"Nouveau dossier de touches"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"Pratique pour les claviers portables sans touche Win"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"Nav / Édit."</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"JSON du profil copié dans le presse-papiers"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"Nom du profil"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"Profil importé"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"Profil supprimé"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"Pivoter"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"Aucun périphérique externe"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"JSON invalide : champ virtual_keys manquant"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"Nom de fichier distant invalide"</string>
+    <string name="text_811635f099db7735" formatted="false">"Impossible d\'écrire le fichier local : {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"Impossible d\'allouer un PTY distant ou de démarrer le shell"</string>
+    <string name="text_fc687799c4746166" formatted="false">"Impossible d\'initialiser l\'agent SSH"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"Impossible d\'initialiser la session SSH du rebond"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"Impossible d\'initialiser le sous-système SFTP sur l\'hôte distant"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"Impossible de créer le fichier temporaire distant {0}"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"Impossible d\'ouvrir le fichier cible"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"Impossible d\'ouvrir le fichier distant {0}"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"Impossible d\'ouvrir le répertoire distant {0}"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"Impossible d\'ouvrir le lien : {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"Impossible d\'écouter sur le port local {0} (port utilisé ou adresse invalide)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"Impossible de lire la liste des clés de l\'agent SSH"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"Impossible de lire le fichier local : {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"Impossible de lire ce répertoire distant ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"Impossible de se connecter à {0}"</string>
+    <string name="text_028021cab630ba16" formatted="false">"Masquer si mappé"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"Écran {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"Afficher"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"Souris intelligente"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"Aucun fichier envoyé"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"Aucun fichier reçu"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"Aucun profil personnalisé. Touchez « Nouveau » ou copiez un profil intégré."</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"Plus"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"Remplacer la touche"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"Adresse du serveur (ex. server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"Profil sans nom"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"Aucun profil intégré trouvé. Essayez des abréviations (wow / lol / cs2 / cad)."</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"Aucun profil correspondant"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"Aucun profil personnalisé correspondant"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"Accès caméra refusé. Touchez ci-dessous pour choisir un QR code dans la galerie."</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"Aucun agent SSH en cours d\'exécution détecté"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"Erreur inconnue"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"Aucun QR code de partage CrossDesk valide détecté"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"Aucun jeton de partage CrossDesk valide reconnu"</string>
+    <string name="text_79f884126ba34792" formatted="false">"Aucune touche sélectionnée"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"Libre"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"Local ex. 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"Port local"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"Une règle existe déjà pour le port local {0}"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"Décodeur local"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"Voir les détails"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"Voir sortie"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"Actions pour l\'emplacement #{0} :"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"Emplacement ajouté"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"Emplacement supprimé"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"Format invalide. Utilisez user@host:port ou ssh -p 22 user@host"</string>
+    <string name="text_239e6134f737962d" formatted="false">"Faible latence sur le bureau, verrouillage auto en jeu"</string>
+    <string name="text_96c9802873b51927" formatted="false">"Partage distant détecté · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"Mode : Maintenir"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"Mode : Glisser vue"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"Mode : Verrouiller"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"Barre droite en paysage"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"Affiche molette et raccourcis souris à droite en mode paysage ; glissez à droite ou touchez pour réduire."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"Transfert de fichiers avec {0}"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"Basculement vers "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"Basculement de l\'écran de confidentialité…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"Envoi · {0}%"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"Réception · {0}%"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"Lecture du répertoire du PC distant…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"Collecte des métriques de liaison en direct…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"Ce répertoire est vide"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"Aucun sélecteur d\'images disponible sur cet appareil"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"Aucun navigateur disponible pour ouvrir la page web"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"Échec du test : {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"Parcourir les documents locaux"</string>
+    <string name="text_28044e12672be418" formatted="false">"Parcourir le disque distant"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"Ajouter"</string>
+    <string name="text_5658f16219c55193" formatted="false">"Ajouter un serveur de signalisation"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"Nettoyer les sessions en arrière-plan ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"Effacer"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"Effacer toutes les étapes de macro ?"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"Effacer le canevas ?"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"Contrôles de jeu"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"Souris jeu verrouillée · Appuyez sur Ctrl+Alt+Entrée pour libérer"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"Vitesse souris jeu"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"Molette"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"Molette ↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"Molette ↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"Molette ↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"Clic"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"Appui (presser puis relâcher)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"Touchez le clavier ci-dessous pour choisir 1 à 4 touches"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"Vibrer à l\'appui des touches"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"Retour haptique sur les touches virtuelles"</string>
+    <string name="text_97506579dcf02340" formatted="false">"Ouvrir automatiquement le clavier en touchant un champ de texte distant"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"Survie et bac à sable"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"Pour la saisie vocale ou les appels à distance"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"Ouvrir via le canal SSH lié ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"Disque du PC"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"Échec du changement de qualité. Touchez pour réessayer."</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"Zoom rapide 2x"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"Port d\'écoute"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"Répertoire"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"Échec de l\'envoi de la requête de répertoire, réessayez"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"Nœud cible :"</string>
+    <string name="text_987973e73433fca0" formatted="false">"Caméra indisponible. Touchez ci-dessous pour choisir un QR code dans la galerie."</string>
+    <string name="text_1242d358801312a5" formatted="false">"Échec de l\'aperçu caméra. Vous pouvez choisir un QR code dans la galerie."</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"Voulez-vous vraiment effacer toutes les étapes de macro ?"</string>
+    <string name="text_4358315f576c280b" formatted="false">"Voulez-vous vraiment effacer toutes les touches du canevas ?"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"Supprimer « {0} » ?"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"Utilisation du disque"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"Clé privée"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"La clé privée PEM est vide. Collez une clé ou choisissez un fichier."</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"La clé privée est protégée ou la phrase secrète est incorrecte."</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"Format de clé privée invalide ou non pris en charge (OpenSSH Ed25519 / RSA PEM recommandé)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"Échec d\'authentification par clé privée"</string>
+    <string name="text_0525225d758ea521" formatted="false">"Supprimer la touche"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"Emplacement vide #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"Fenêtres"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"Course et simulation"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"Latence de trame E2E"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"La redirection de port nécessite une session SSH active"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"Paramètres de règle de redirection invalides"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"Symboles"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"Gérer le canal SSH"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"Collez le lien crossdesk://…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"Collez le JSON du profil de touches virtuelles…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"Actions système"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"Moniteur système (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"Par défaut du système"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"Les raccourcis prennent en charge jusqu\'à 4 touches"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"Combinaison"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"Combo : ON"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"Les combinaisons acceptent jusqu\'à 4 touches"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"En mode combo, double-tapez ou glissez vers le haut (48dp) pour verrouiller Ctrl/Shift/Alt/Win"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"Éditer combinaison (choisir 2–4 touches)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"Sélectionnez au moins 2 touches pour une combinaison"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"Hôte lié"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Continuer l\'édition"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"Modifier le contenu"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"Modifier le profil actuel"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"Modifier la configuration"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"Réseau"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"Réseau inaccessible ({0}) : vérifiez le réseau ou le routage"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"Réseau interrompu : délai du keepalive SSH dépassé"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"Réseau interrompu : connexion SSH expirée"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"Latence : {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"Coop et détente"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"Auto"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"Auto (pwsh préféré sous Windows)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"Adapter automatiquement la résolution et le ratio à cet écran"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"Masquer la barre auto"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"Commande personnalisée…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"Commande personnalisée (ex. pwsh -NoProfile ou /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"Profils personnalisés"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"Curseur libre"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"Déplacez le curseur librement ; la vue suit en douceur aux bords"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"Évitement du clavier"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"Nœud :"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"Mode souris virtuelle"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"Grille"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"Dossier grille (2–10 emplacements sur 2 colonnes)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"Le verrouillage auto à la déconnexion est activé sur l\'hôte"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"L\'hôte distant ne prend pas encore en charge ce texte multiligne"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"Écran de confidentialité actif"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"Écran de confidentialité activé"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"Caméra"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"Perte de paquets vidéo"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"Débit vidéo reçu"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"Activer le retour haptique"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"Guide tactile et gestes"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"Réglages propres à l\'appareil"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"Appareil :"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"Accès refusé"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"Analyser"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"L\'hôte a désactivé le terminal sans SSH ; basculé vers SSH"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"Ce fichier a déjà été enregistré localement. Enregistrer une nouvelle copie ?"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"Connectez-vous d\'abord en SSH pour utiliser SFTP"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"Déconnectez d\'abord la session distante en cours"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"Déconnectez la session distante en cours avant de changer de serveur"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"Modifiez d\'abord la touche actuelle"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"Sélectionnez d\'abord {0} touche(s)"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"Sélectionnez au moins 1 touche"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"Saisissez l\'adresse SSH"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"Saisissez un nom pour le raccourci"</string>
+    <string name="text_9765f655240de661" formatted="false">"Échec de lecture de l\'image QR code"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"Échec de lecture : {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"Échec de lecture du fichier local : {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"Échec de lecture du répertoire distant"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"Suivre le réglage global ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"Par défaut du serveur / système"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"Échec de validation du chemin"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"Rebond"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"Hôte rebond ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"L\'hôte rebond ({0}) a refusé la redirection vers {1} (vérifiez AllowTcpForwarding)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"Échec de négociation SSH du rebond ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"L\'empreinte de l\'hôte rebond a changé"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"Passer le guide"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"Transférer le microphone local vers le PC"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"Roue"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"Menu radial"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"Menu radial (2–6 secteurs)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"Saisissez le mot de passe SSH"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"Nom (requis, 12 car. max)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"Clavier"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"Exploit."</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"Retour au canevas"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"Processus terminé (code : {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"Centre de contrôle"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"L\'empreinte de l\'hôte distant {0} ({1}) a changé ! Réinstallation ou attaque MITM possible.\n\nAncienne empreinte :\n{2}\n\nNouvelle empreinte :\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"Fichiers du PC distant"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"Verrouiller le PC à la fin"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"Le processus shell distant s\'est terminé"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"Hôte distant"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"Terminal sans SSH désactivé sur l\'hôte ; basculé vers SSH"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"Terminal sans SSH inactif sur l\'hôte ; basculé vers SSH"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"Distant ex. 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"Refusé par l\'hôte"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"Téléchargement du fichier distant interrompu : {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"Écran distant"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"La cible distante a refusé la connexion redirigée"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"Port distant"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"Encodeur distant"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"Échelle distante"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"Appareil distant hors ligne ; connexion directe via SSH de secours"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"Connecter au terminal SSH →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"Conn. : {0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"Connecter au terminal sans SSH"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"Connexion : {0}{1}\nLatence aller-retour (RTT) : {2}\nFréquence de rendu : {3} FPS ({4})\nLatence vidéo E2E : {5}\nDébit vidéo : {6}\nDébit total DL / UL : {7} / {8}\nPerte de paquets vidéo : {9}\nEnc. distant / Déc. local : {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"Mot de passe requis"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"Connexion refusée ({0}) : vérifiez que le service SSH est actif et que le port est correct"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"Délai dépassé ({0}) : réseau inaccessible ou bloqué par un pare-feu"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"Délai dépassé ({0}) : vérifiez l\'IP, le port et le pare-feu"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"Suivre les journaux"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"Quitter"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"Les modifications non enregistrées du profil seront perdues."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"Quitter l\'éditeur ?"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"Déconnecter"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"Verrouiller l\'écran du PC distant à la déconnexion"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"Quitter l\'écran de confidentialité"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"Choisir les touches ({0} / {1})"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"Choisir une touche pour cet emplacement"</string>
+    <string name="text_6a396f493c965427" formatted="false">"Choisir le type de contrôle virtuel"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"Opacité {0}%"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"Général"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"FPS de capture"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"Échec du renommage : {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"Renommer le profil"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"Échec du renommage du chemin distant"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"Confirmer l\'exportation"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"Réinitialiser le zoom à 100 %"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"Verrouiller l\'écran"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"Opacité des touches"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"Décaler l\'écran selon le curseur à l\'ouverture du clavier"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"Touche clavier"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"Clavier et souris"</string>
+    <string name="text_882ed236329c637d" formatted="false">"Sensibilité caméra"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"Vérification de l\'empreinte de l\'hôte requise"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"Vérification de l\'empreinte de l\'hôte rebond requise"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"Clé privée / 2FA / rebond ou sauvegarde ? Config complète →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"Nom de fichier invalide"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"Première connexion à {0} ({1}). Vérifiez l\'empreinte SHA-256 ci-dessous :\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"Avancé"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"Microphone"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"Masquer l\'écran distant en noir et bloquer clavier/souris locaux"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"Profil par défaut"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"Profil clavier/souris par défaut"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"Souris"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"Souris / Trackpad"</string>
+    <string name="text_a2b509448991924d" formatted="false">"Souris et molette"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"Clic molette"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"Bouton droit de la souris"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"Bouton gauche de la souris"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"Souris libérée · Cliquez sur l\'écran pour reprendre"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"Curseur de souris"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"+ Suivant"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"+ Nouveau"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"+ Touche"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"+ Macro"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"+ Ajout rapide"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"+ Dossier"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"+ Ajouter une touche à cet emplacement"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"+ Ajouter un emplacement"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"+ Combinaison"</string>
 </resources>

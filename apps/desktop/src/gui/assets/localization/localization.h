@@ -7,7 +7,9 @@
 #define _LOCALIZATION_H_
 
 #include <cstddef>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -85,6 +87,35 @@ inline const std::string& GetTranslatedText(const std::string& key, int language
 
 inline const std::string& Literal(const std::string& key, int language) {
   return detail::GetLiteralText(key, language);
+}
+
+inline std::string LiteralOrKey(const std::string& key, int language) {
+  const auto& value = detail::GetLiteralText(key, language);
+  return value.empty() ? key : value;
+}
+
+inline std::string Format(const std::string& key, int language,
+                          std::initializer_list<std::string_view> args) {
+  const std::string tpl = LiteralOrKey(key, language);
+  std::vector<std::string_view> values(args);
+  std::string out;
+  out.reserve(tpl.size() + 32);
+  for (size_t i = 0; i < tpl.size();) {
+    if (tpl[i] == '{') {
+      size_t j = i + 1;
+      while (j < tpl.size() && tpl[j] >= '0' && tpl[j] <= '9') ++j;
+      if (j > i + 1 && j < tpl.size() && tpl[j] == '}') {
+        const size_t idx = static_cast<size_t>(std::stoul(tpl.substr(i + 1, j - i - 1)));
+        if (idx < values.size()) {
+          out.append(values[idx].data(), values[idx].size());
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    out.push_back(tpl[i++]);
+  }
+  return out;
 }
 
 inline const std::string& LocalizedString::operator[](

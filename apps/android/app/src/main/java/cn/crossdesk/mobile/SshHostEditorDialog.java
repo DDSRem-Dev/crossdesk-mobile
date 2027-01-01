@@ -161,7 +161,7 @@ final class SshHostEditorDialog {
 
         // Linked device banner
         if (!linkedDeviceId.isEmpty()) {
-            LinearLayout card = sectionCard(form, "绑定主机");
+            LinearLayout card = sectionCard(form, L10n.tr("绑定主机"));
             TextView devLbl = new TextView(activity);
             devLbl.setText((linkedDeviceName.isEmpty() ? linkedDeviceId : linkedDeviceName) + " · " + linkedDeviceId);
             devLbl.setTextColor(LiquidGlass.INK_PRIMARY);
@@ -194,7 +194,7 @@ final class SshHostEditorDialog {
             card.addView(policySeg, new LinearLayout.LayoutParams(-1, -2));
 
             TextView policyHint = new TextView(activity);
-            policyHint.setText("「优先 P2P」会在免 SSH 不可达时自动回退至此 SSH 通道；「优先 SSH」将直接连接此 SSH（带 SFTP / 端口转发）。");
+            policyHint.setText(L10n.tr("「优先 P2P」会在免 SSH 不可达时自动回退至此 SSH 通道；「优先 SSH」将直接连接此 SSH（带 SFTP / 端口转发）。"));
             policyHint.setTextColor(LiquidGlass.INK_TERTIARY);
             policyHint.setTextSize(11.5f);
             policyHint.setPadding(0, dp(6), 0, 0);
@@ -326,13 +326,13 @@ final class SshHostEditorDialog {
         // Default Shell, ProxyJump & Startup Command (using Glacier Mist pickers — no white native Spinners!)
         LinearLayout advCard = sectionCard(form, L10n.tr("默认 Shell、跳板机与启动命令"));
         List<String> shellLabels = new ArrayList<>();
-        shellLabels.add("跟随全局设置 (" + SshHostStore.shellShortLabel(store.getDefaultTerminalShell()) + ")");
-        for (String lbl : SshHostStore.SHELL_PRESET_LABELS) shellLabels.add(lbl);
+        shellLabels.add(L10n.format("跟随全局设置 ({0})", SshHostStore.shellShortLabel(store.getDefaultTerminalShell())));
+        for (String lbl : SshHostStore.SHELL_PRESET_LABELS) shellLabels.add(L10n.tr(lbl));
         String existingShell = existing != null && existing.preferredShell != null
                 ? existing.preferredShell.trim() : "";
         selectedShellIndex = existingShell.isEmpty() ? 0 : (SshHostStore.shellPresetIndex(existingShell) + 1);
 
-        customShellField = inputField("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l", InputType.TYPE_CLASS_TEXT, true);
+        customShellField = inputField(L10n.tr("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l"), InputType.TYPE_CLASS_TEXT, true);
         if (selectedShellIndex == SshHostStore.SHELL_CUSTOM_INDEX + 1) {
             customShellField.setText(existingShell);
         }
@@ -377,7 +377,7 @@ final class SshHostEditorDialog {
         jumpPickerBtn[0].setPadding(dp(12), 0, dp(12), 0);
         addLabeled(advCard, L10n.tr("跳板机"), jumpPickerBtn[0]);
 
-        EditText cmdField = inputField("如 tmux attach || tmux new -s main", InputType.TYPE_CLASS_TEXT, true);
+        EditText cmdField = inputField(L10n.tr("如 tmux attach || tmux new -s main"), InputType.TYPE_CLASS_TEXT, true);
         cmdField.setText(existing != null ? existing.startupCommand : "");
         addLabeled(advCard, L10n.tr("启动命令"), cmdField);
 
@@ -457,7 +457,7 @@ final class SshHostEditorDialog {
                 if (lp >= 1 && lp <= 65535 && rp >= 1 && rp <= 65535 && !rh.isEmpty()) {
                     for (SshHostStore.PortForwardRule existingRule : portForwards) {
                         if (existingRule.localPort == lp) {
-                            Toast.makeText(activity, "本地端口 " + lp + " 已存在规则", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity, L10n.format("本地端口 {0} 已存在规则", lp), Toast.LENGTH_SHORT).show();
                             return;
                         }
                     }
@@ -507,7 +507,7 @@ final class SshHostEditorDialog {
         TextView fpText = new TextView(activity);
         fpText.setTextColor(LiquidGlass.ACCENT_EMERALD);
         LiquidGlass.applyMono(fpText, 11f, false);
-        fpText.setText("已固定指纹: " + pinnedFingerprint);
+        fpText.setText(L10n.format("已固定指纹: {0}", pinnedFingerprint));
         fpRow.addView(fpText, new LinearLayout.LayoutParams(0, -2, 1));
         TextView resetFpBtn = LiquidGlass.destructiveButton(activity, L10n.tr("重置"), true, () -> {
             pinnedFingerprint = "";
@@ -559,12 +559,12 @@ final class SshHostEditorDialog {
                             String fp = res.optString("fingerprintSha256", "");
                             if (!fp.isEmpty()) {
                                 pinnedFingerprint = fp;
-                                fpText.setText("已固定指纹: " + fp);
+                                fpText.setText(L10n.format("已固定指纹: {0}", fp));
                                 fpRow.setVisibility(View.VISIBLE);
                             }
                             testResultView.setTextColor(LiquidGlass.ACCENT_EMERALD);
-                            testResultView.setText("✓ 连接与认证成功 · 延迟 " + res.optInt("latencyMs")
-                                    + " ms (" + res.optString("algorithm") + ")");
+                            testResultView.setText(L10n.format("✓ 连接与认证成功 · 延迟 {0} ms ({1})",
+                                    res.optInt("latencyMs"), res.optString("algorithm")));
                         } else if (res.has("hostKeyPrompt")) {
                             JSONObject p = res.getJSONObject("hostKeyPrompt");
                             boolean changed = p.optBoolean("isChanged");
@@ -572,9 +572,9 @@ final class SshHostEditorDialog {
                             String pHost = p.optString("host", "");
                             int pPort = p.optInt("port", 22);
                             String fp = p.optString("fingerprintSha256");
-                            String hopTag = jumpHopIdx >= 0 ? ("[跳板 #" + (jumpHopIdx + 1) + " " + pHost + ":" + pPort + "] ") : "";
+                            String hopTag = jumpHopIdx >= 0 ? (L10n.format("[跳板 #{0} {1}] ", (jumpHopIdx + 1), pHost + ":" + pPort)) : "";
                             testResultView.setTextColor(changed ? LiquidGlass.ACCENT_CORAL : LiquidGlass.ACCENT_AMBER);
-                            testResultView.setText(changed ? ("⚠ " + hopTag + L10n.tr("主机公钥指纹发生变化！")) : (hopTag + "首次连接，请核对主机 SHA-256 指纹："));
+                            testResultView.setText(changed ? ("⚠ " + hopTag + L10n.tr("主机公钥指纹发生变化！")) : (hopTag + L10n.tr("首次连接，请核对主机 SHA-256 指纹：")));
                             tofuPromptBox.removeAllViews();
                             TextView fLbl = new TextView(activity);
                             fLbl.setText(p.optString("algorithm") + " · " + fp);
@@ -588,7 +588,7 @@ final class SshHostEditorDialog {
                                             if (hop != null) store.pinFingerprint(hop.id, fp);
                                         } else {
                                             pinnedFingerprint = fp;
-                                            fpText.setText("已固定指纹: " + fp);
+                                            fpText.setText(L10n.format("已固定指纹: {0}", fp));
                                             fpRow.setVisibility(View.VISIBLE);
                                         }
                                         acceptFpHolder[0] = fp;
@@ -600,7 +600,7 @@ final class SshHostEditorDialog {
                                             if (hop != null) store.pinFingerprint(hop.id, fp);
                                         } else {
                                             pinnedFingerprint = fp;
-                                            fpText.setText("已固定指纹: " + fp);
+                                            fpText.setText(L10n.format("已固定指纹: {0}", fp));
                                             fpRow.setVisibility(View.VISIBLE);
                                         }
                                         acceptFpHolder[0] = fp;
@@ -616,7 +616,7 @@ final class SshHostEditorDialog {
                         }
                     } catch (Exception e) {
                         testResultView.setTextColor(LiquidGlass.ACCENT_CORAL);
-                        testResultView.setText("测试失败: " + e.getMessage());
+                        testResultView.setText(L10n.format("测试失败: {0}", e.getMessage()));
                     }
                 });
             });

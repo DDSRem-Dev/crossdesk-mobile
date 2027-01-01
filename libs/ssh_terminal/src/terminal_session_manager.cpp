@@ -197,7 +197,8 @@ void TerminalSessionManager::StartSshLocked(int32_t tab_id,
       it->second->info.state = TerminalTabState::HostKeyVerify;
       it->second->info.host_key_prompt = prompt;
       it->second->info.auth_challenge.reset();
-      it->second->info.last_error = prompt.is_changed ? "主机公钥指纹已变更" : "需要核对主机公钥指纹";
+      it->second->info.last_error =
+          TrMsg(prompt.is_changed ? "主机公钥指纹已变更" : "需要核对主机公钥指纹");
       snap = it->second->info;
       cb = callbacks_.on_tab_updated;
     }
@@ -802,7 +803,7 @@ void TerminalSessionManager::MarkP2pDeviceDisconnected(const std::string& device
           (tab->info.state == TerminalTabState::Connected ||
            tab->info.state == TerminalTabState::Connecting)) {
         tab->info.state = TerminalTabState::Disconnected;
-        tab->info.last_error = reason.empty() ? "P2P 连接已断开" : reason;
+        tab->info.last_error = reason.empty() ? TrMsg("P2P 连接已断开") : reason;
         updated.push_back(tab->info);
       }
     }
@@ -1106,7 +1107,7 @@ bool TerminalSessionManager::AddPortForward(int32_t tab_id, const PortForwardRul
                                             std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "端口转发仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("端口转发仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->AddPortForward(rule, error_out);
@@ -1130,7 +1131,7 @@ bool TerminalSessionManager::SftpListDir(int32_t tab_id, const std::string& remo
                                          std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpListDir(remote_path, entries_out, resolved_path_out, error_out);
@@ -1142,7 +1143,7 @@ bool TerminalSessionManager::SftpDownloadFile(
     std::atomic<bool>* cancel_flag, std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpDownloadFile(remote_path, local_path, std::move(progress), cancel_flag, error_out);
@@ -1154,7 +1155,7 @@ bool TerminalSessionManager::SftpUploadFile(
     std::atomic<bool>* cancel_flag, std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpUploadFile(local_path, remote_path, std::move(progress), cancel_flag, error_out);
@@ -1164,7 +1165,7 @@ bool TerminalSessionManager::SftpMkdir(int32_t tab_id, const std::string& remote
                                        std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpMkdir(remote_path, error_out);
@@ -1174,7 +1175,7 @@ bool TerminalSessionManager::SftpRename(int32_t tab_id, const std::string& old_p
                                         const std::string& new_path, std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpRename(old_path, new_path, error_out);
@@ -1184,7 +1185,7 @@ bool TerminalSessionManager::SftpRemove(int32_t tab_id, const std::string& remot
                                         bool is_dir, std::string& error_out) {
   auto tab = FindTab(tab_id);
   if (!tab || !tab->ssh) {
-    error_out = "SFTP 仅适用于活跃的 SSH 会话";
+    error_out = TrMsg("SFTP 仅适用于活跃的 SSH 会话");
     return false;
   }
   return tab->ssh->SftpRemove(remote_path, is_dir, error_out);

@@ -138,7 +138,7 @@ final class GamePadView extends FrameLayout {
         updateTools();
         pad.invalidate();
         if (value) {
-            String hint = controls.isEmpty() ? "点 + 添加控件，或点布局名称切换方案" : "轻点选中，双指缩放，再点编辑";
+            String hint = L10n.tr(controls.isEmpty() ? "点 + 添加控件，或点布局名称切换方案" : "轻点选中，双指缩放，再点编辑");
             Toast.makeText(getContext(), L10n.tr(hint), Toast.LENGTH_SHORT).show();
         }
     }

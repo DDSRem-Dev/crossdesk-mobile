@@ -477,12 +477,12 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         privIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_safety, LiquidGlass.ACCENT_AMBER));
         privacyBanner.addView(privIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 16), UuTheme.dp(context, 16)));
 
-        privacyBannerText = UuTheme.label(context, "被控端隐私屏已开启", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
+        privacyBannerText = UuTheme.label(context, L10n.tr("被控端隐私屏已开启"), 12f, UuTheme.TEXT_PRIMARY_DARK, true);
         LiquidGlass.applyGlassTextShadow(context, privacyBannerText);
         privacyBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         privacyBanner.addView(privacyBannerText);
 
-        privacyBannerActionBtn = LiquidGlass.primaryButton(context, "退出隐私屏", true, () -> hostCallbacks.onTogglePrivacyScreen());
+        privacyBannerActionBtn = LiquidGlass.primaryButton(context, L10n.tr("退出隐私屏"), true, () -> hostCallbacks.onTogglePrivacyScreen());
         privacyBannerActionBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
         privacyBannerActionBtn.setMinHeight(UuTheme.dp(context, 26));
         privacyBannerActionBtn.setPadding(UuTheme.dp(context, 10), UuTheme.dp(context, 3),
@@ -508,12 +508,12 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         clipIcon.setImageDrawable(UuTheme.icon(context, R.drawable.uu_ic_clipboard, LiquidGlass.ACCENT_BLUE));
         clipboardBanner.addView(clipIcon, new LinearLayout.LayoutParams(UuTheme.dp(context, 15), UuTheme.dp(context, 15)));
 
-        clipboardBannerText = UuTheme.label(context, "已自动同步电脑剪贴板内容到本机", 12f, UuTheme.TEXT_PRIMARY_DARK, false);
+        clipboardBannerText = UuTheme.label(context, L10n.tr("已自动同步电脑剪贴板内容到本机"), 12f, UuTheme.TEXT_PRIMARY_DARK, false);
         LiquidGlass.applyGlassTextShadow(context, clipboardBannerText);
         clipboardBannerText.setPadding(UuTheme.dp(context, 7), 0, UuTheme.dp(context, 10), 0);
         clipboardBanner.addView(clipboardBannerText);
 
-        TextView suppressBtn = UuTheme.label(context, "不再提示", 11.5f, LiquidGlass.ACCENT_BLUE, true);
+        TextView suppressBtn = UuTheme.label(context, L10n.tr("不再提示"), 11.5f, LiquidGlass.ACCENT_BLUE, true);
         suppressBtn.setPadding(UuTheme.dp(context, 6), UuTheme.dp(context, 2),
                 UuTheme.dp(context, 6), UuTheme.dp(context, 2));
         suppressBtn.setOnClickListener(v -> {
@@ -541,7 +541,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         LinearLayout.LayoutParams rdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 8), UuTheme.dp(context, 8));
         rdLp.rightMargin = UuTheme.dp(context, 7);
         mouseResumePill.addView(resumeDot, rdLp);
-        TextView resumeTv = UuTheme.label(context, "鼠标已解锁 · 点击画面恢复游戏鼠标", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
+        TextView resumeTv = UuTheme.label(context, L10n.tr("鼠标已解锁 · 点击画面恢复游戏鼠标"), 12f, UuTheme.TEXT_PRIMARY_DARK, true);
         LiquidGlass.applyGlassTextShadow(context, resumeTv);
         mouseResumePill.addView(resumeTv);
         mouseResumePill.setOnClickListener(v -> engine.onVideoAreaTappedForMouseLock());
@@ -1095,7 +1095,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 privacyBanner.setVisibility(GONE);
             }
         } else {
-            String nextText = ps.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中";
+            String nextText = L10n.tr(ps.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中");
             if (!nextText.contentEquals(privacyBannerText.getText())) {
                 privacyBannerText.setText(nextText);
             }
@@ -1120,7 +1120,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         if (text.equals(lastSyncedClipboard)) return;
         lastSyncedClipboard = text;
         if (!prefs.suppressClipboardToast() && !pictureInPicture) {
-            showClipboardSyncBanner("已自动同步电脑剪贴板内容到本机");
+            showClipboardSyncBanner(L10n.tr("已自动同步电脑剪贴板内容到本机"));
         }
     }
 
@@ -1350,17 +1350,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         onboardingOverlay.removeAllViews();
 
         String[] titles = {
-                "1 / 3  屏幕触控与双指无极缩放",
-                "2 / 3  五项导航栏、控制中心与悬浮球",
-                "3 / 3  三栏键盘、游戏虚拟按键与文件互传"
+                L10n.tr("1 / 3  屏幕触控与双指无极缩放"),
+                L10n.tr("2 / 3  五项导航栏、控制中心与悬浮球"),
+                L10n.tr("3 / 3  三栏键盘、游戏虚拟按键与文件互传")
         };
         String[] descriptions = {
-                "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n"
-                        + "• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
-                "• 横屏左侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，横屏右侧提供滚轮与鼠标快捷外设条。\n"
-                        + "• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
-                "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n"
-                        + "• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"
+                L10n.tr("• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。"),
+                L10n.tr("• 横屏左侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，横屏右侧提供滚轮与鼠标快捷外设条。\n• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。"),
+                L10n.tr("• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。")
         };
         int[] icons = {
                 R.drawable.uu_ic_touch_mode,
@@ -1392,7 +1389,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         titleTv.setPadding(UuTheme.dp(ctx, 12), 0, UuTheme.dp(ctx, 10), 0);
         topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView skipBtn = UuTheme.label(ctx, "跳过指南", 12.5f, LiquidGlass.INK_SECONDARY, true);
+        TextView skipBtn = UuTheme.label(ctx, L10n.tr("跳过指南"), 12.5f, LiquidGlass.INK_SECONDARY, true);
         skipBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 4));
         skipBtn.setOnClickListener(v -> closeOnboardingGuide());
         topRow.addView(skipBtn);
@@ -1431,7 +1428,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         bottomRow.addView(dots, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (onboardingStep > 0) {
-            TextView prevBtn = UuTheme.pillButton(ctx, "上一步", false, () -> {
+            TextView prevBtn = UuTheme.pillButton(ctx, L10n.tr("上一步"), false, () -> {
                 onboardingStep = Math.max(0, onboardingStep - 1);
                 renderOnboardingStep();
             });
@@ -1442,7 +1439,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         }
 
         boolean isLast = (onboardingStep == 2);
-        TextView nextBtn = UuTheme.pillButton(ctx, isLast ? "开始远控" : "下一步", true, () -> {
+        TextView nextBtn = UuTheme.pillButton(ctx, L10n.tr(isLast ? "开始远控" : "下一步"), true, () -> {
             if (isLast) {
                 closeOnboardingGuide();
             } else {

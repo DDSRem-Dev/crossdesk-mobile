@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -534,6 +535,12 @@ inline ResolvedSshShellPlan ResolveSshShellPlan(
   // Custom command / absolute path
   return {true, pref};
 }
+
+// Global UI message translator (key -> localized template). Identity fallback when unset.
+using MessageTranslator = std::function<std::string(const std::string& key)>;
+void SetMessageTranslator(MessageTranslator translator);
+std::string TrMsg(const std::string& key);
+std::string FmtMsg(const std::string& key, std::initializer_list<std::string_view> args);
 
 }  // namespace crossdesk::ssh_term
 

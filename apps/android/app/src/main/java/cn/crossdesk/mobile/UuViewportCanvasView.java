@@ -1111,7 +1111,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             ImageView icon = UuTheme.iconView(ctx, R.drawable.uu_ic_virtual_mouse, Color.WHITE, 14);
             header.addView(icon);
 
-            TextView title = UuTheme.label(ctx, " 虚拟鼠标", 11, UuTheme.TEXT_SECONDARY_DARK, true);
+            TextView title = UuTheme.label(ctx, " " + L10n.tr("虚拟鼠标"), 11, UuTheme.TEXT_SECONDARY_DARK, true);
             LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
             header.addView(title, titleLp);
 
@@ -1272,7 +1272,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 34));
             rowLp.topMargin = UuTheme.dp(ctx, 5);
 
-            String[] labels = {"左键", "中键", "右键"};
+            String[] labels = {L10n.tr("左键"), L10n.tr("中键"), L10n.tr("右键")};
             int[] ledgerCodes = {1, 3, 2}; // 1=Left, 3=Middle, 2=Right
             for (int i = 0; i < 3; i++) {
                 final int slot = i;

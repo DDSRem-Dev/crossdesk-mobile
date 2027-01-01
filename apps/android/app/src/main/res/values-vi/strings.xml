@@ -561,7 +561,7 @@
     <string name="text_c25686ae83767293" formatted="false">"Không thể xác minh gói cập nhật. Hãy tải gói từ trang web chính thức để cài đặt thủ công."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"Cho phép CrossDesk cài đặt ứng dụng không xác định, sau đó quay lại và thử lại."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Cập nhật chưa hoàn tất. Hãy thử lại hoặc cài đặt thủ công."</string>
-<string name="text_5e57c58892b37c70" formatted="false">"Bật máy từ xa"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"Bật máy từ xa"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"ID trung gian (để trống để gửi nội bộ)"</string>
     <string name="text_17838e237721df39" formatted="false">"Đang gửi yêu cầu…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"Đã gửi gói tin. Đang chờ thiết bị…"</string>
@@ -569,7 +569,7 @@
     <string name="text_be900ccc5305eefc" formatted="false">"Máy trung gian không khả dụng. Kiểm tra quyền và phiên bản máy chủ."</string>
     <string name="text_3b998d095d2dcfc7" formatted="false">"Hết thời gian. Kiểm tra nguồn và cài đặt WoL."</string>
     <string name="text_583d7fd572a7b5b3" formatted="false">"Kiểm tra MAC, IPv4 và ID thiết bị."</string>
-<string name="text_bce49bd65b83b1fa" formatted="false">"+ Máy chủ SSH"</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ Máy chủ SSH"</string>
     <string name="text_c098fa71c67bd3d4" formatted="false">"Máy chủ CrossDesk"</string>
     <string name="text_b6d4c490a35deb95" formatted="false">"Duy trì Terminal CrossDesk"</string>
     <string name="text_e85de87722768aa6" formatted="false">"SSH trực tiếp"</string>
@@ -619,7 +619,7 @@
     <string name="text_60bdaf0d8da347f4" formatted="false">"Vân tay ghép nối cục bộ"</string>
     <string name="text_c423c36984d86b32" formatted="false">"Thiết bị này chỉ dùng để điều khiển và không có mật khẩu truy cập."</string>
     <string name="text_10b8094406eae11d" formatted="false">"Xác minh vân tay khóa công khai bên dưới rồi nhập lại mật khẩu."</string>
-    <string name="text_f48d334495f6e4f4" formatted="false">"Máy tính"</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"Màn hình nền"</string>
     <string name="text_8d12eb181c10aeb9" formatted="false">"Đang gõ: "</string>
     <string name="text_04485798ff3ae770" formatted="false">"Không có thiết bị hoặc máy chủ SSH phù hợp"</string>
     <string name="text_6e704afcd7adfd23" formatted="false">"Mượt"</string>
@@ -643,7 +643,7 @@
     <string name="text_7eb336e42cb5076b" formatted="false">"Tự động"</string>
     <string name="text_857be64561580c76" formatted="false">"Máy chủ từ xa không hỗ trợ nhập trực tiếp ký tự này"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"Bàn di chuột"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"Thiết bị"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"thiết bị"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"Danh tính máy chủ đã thay đổi"</string>
     <string name="text_61862c4c901b9003" formatted="false">"Mật khẩu truy cập (tùy chọn)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"Đọc khóa riêng thất bại: "</string>
@@ -720,13 +720,13 @@
     <string name="text_1c36bc58950ff244" formatted="false">"Đóng và ngắt kết nối"</string>
     <string name="text_4cd1648b5821c57f" formatted="false">"Chuyển tiếp cổng cục bộ (-L)"</string>
     <string name="text_64e6164731cc00e4" formatted="false">"Không có đường hầm cục bộ nào đang hoạt động"</string>
-    <string name="text_0f2798b5310d895f" formatted="false">"Bắt đầu chuyển tiếp"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"Bắt đầu"</string>
     <string name="text_a9445b63136edc53" formatted="false">"Nhãn chuyển tiếp (tùy chọn)"</string>
     <string name="text_6bdadcc3504b1ab9" formatted="false">"Nhãn (tùy chọn, vd. AI CLI OAuth)"</string>
     <string name="text_a4c961e03ef43789" formatted="false">"Cổng phải nằm trong khoảng 1–65535"</string>
     <string name="text_889c2534bb408b37" formatted="false">"Tham số không hợp lệ"</string>
     <string name="text_e1a79e4be4d24ed3" formatted="false">"Quản lý tệp SFTP"</string>
-    <string name="text_70dee9730f36e8e4" formatted="false">"Lọc tệp trong thư mục hiện tại…"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"Lọc tệp trong thư mục này…"</string>
     <string name="text_9e07e3c0532d4976" formatted="false">"Tải lên"</string>
     <string name="text_047c45a54bd1f83d" formatted="false">"+ Thư mục"</string>
     <string name="text_2d5a8e9c45578560" formatted="false">"Thư mục từ xa mới"</string>
@@ -748,7 +748,7 @@
     <string name="text_d38ebd0933cae70d" formatted="false">"Xác thực tương tác (2FA)"</string>
     <string name="text_97aea23c5d4893b2" formatted="false">"Nhập mã OTP hoặc câu trả lời"</string>
     <string name="text_bb015c60bafc8a96" formatted="false">"Mã xác minh"</string>
-    <string name="text_d2e4ba88c1a772de" formatted="false">"Gửi"</string>
+    <string name="text_d2e4ba88c1a772de" formatted="false">"Gửi xác thực"</string>
     <string name="text_d1d1628ba6793bb3" formatted="false">"Vui lòng nhập mã xác minh"</string>
     <string name="text_d408d7ef77080d7b" formatted="false">"Phiên P2P hiện đang ngoại tuyến. Vui lòng kết nối lại máy chủ trước."</string>
     <string name="text_899df7e244729296" formatted="false">"Đã thoát"</string>
@@ -791,7 +791,7 @@
     <string name="text_d998de760376b77a" formatted="false">"Ưu tiên SSH"</string>
     <string name="text_0d6f286a3dea71a4" formatted="false">"Chỉ P2P"</string>
     <string name="text_fcee5133cfbbe276" formatted="false">"Vân tay TOFU &amp; kiểm tra kết nối"</string>
-    <string name="text_0a98a48eaaac4175" formatted="false">"Kiểm tra kết nối"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"Kiểm tra"</string>
     <string name="text_a1e1dc1bc4e12ce7" formatted="false">"Đang kiểm tra bắt tay và xác thực SSH…"</string>
     <string name="text_b8e59846d4a574c0" formatted="false">"Đã xóa vân tay đã ghim"</string>
     <string name="text_a0c24b72b322a35c" formatted="false">"Vân tay khóa máy chủ đã thay đổi!"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"Đã lưu máy chủ nhưng mã hóa thông tin KeyStore thất bại"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"Đặt lại"</string>
     <string name="text_c771248e511fbf93" formatted="false">"Mở"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [Chỉ điền]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [Đang mở]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ Tạo terminal P2P ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ Thêm máy chủ riêng"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  Cảm ứng &amp; thu phóng hai ngón"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  Thanh điều hướng, Trung tâm &amp; Nút nổi"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"Xác thực 2FA / tương tác thất bại"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  Bàn phím, phím ảo game &amp; truyền tệp"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"Góc nhìn 3D"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"Chia sẻ điều khiển từ xa CrossDesk"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"Container Docker"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/Ký tự ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"Trạng thái GPU"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"Trạng thái Git"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"Phân tích cú pháp JSON thất bại"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA &amp; Chiến thuật"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"P2P không khả dụng, đã chuyển sang SSH"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"Kết nối P2P đã ngắt"</string>
+    <string name="text_3746d59f09037809" formatted="false">"SFTP chỉ khả dụng với phiên SSH đang hoạt động"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"Ghi SFTP thất bại"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"Đọc SFTP thất bại"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"Mã hóa SRTP"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"Không có khóa nào trong SSH Agent"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"Tất cả khóa trong SSH Agent đều bị máy chủ từ chối"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"Xác thực SSH Agent thất bại ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"Phiên SSH chưa kết nối"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"Ghi SSH thất bại, kết nối bị gián đoạn"</string>
+    <string name="text_750756b25558dc72" formatted="false">"Nhịp giữ kết nối SSH thất bại, đã ngắt"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"Bắt tay SSH thất bại"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"Mật khẩu đăng nhập SSH"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"Địa chỉ đích SSH (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"Phân tích địa chỉ SSH thất bại"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"Terminal SSH"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"Kết nối SSH bị gián đoạn"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"SSH đã ngắt kết nối"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[Trạm #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[Máy chủ trung gian #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"Khởi tạo phiên libssh2 thất bại"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (Hiện tại)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0} thiết bị"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"{0} Bản sao"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0} tùy chọn"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0} phím"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (thuật toán trao đổi khóa không tương thích)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (hết thời gian bắt tay)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0}: thao tác thất bại (hãy đảm bảo thư mục trống)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0}: tệp hoặc thư mục không tồn tại"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0}: không đủ quyền"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0}: đích chỉ đọc hoặc được bảo vệ ghi"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0}: đã tồn tại"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0}: không đủ dung lượng ổ đĩa từ xa"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• Chạm 1 ngón để nhấp trái, nhấn giữ 300ms để kéo (có thể đổi sang nhấp phải trong Nâng cao).\n• Chạm 2 ngón để nhấp phải; chụm để thu phóng 1.0x–6.0x; vuốt 2 ngón để cuộn hoặc di chuyển."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• Thanh 5 nút gọn (Thao tác, Chuột, Bàn phím, Màn hình, Cửa sổ) và thanh cuộn phải khi xoay ngang.\n• Chạm Thao tác để đổi chế độ hoặc thu gọn thành nút nổi bán trong suốt ở cạnh màn hình."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• Bảng bàn phím gồm bộ gõ, phím tắt 1–4 phím tùy chỉnh và bàn phím PC đầy đủ dạng nổi.\n• Hỗ trợ phím ảo game (vòng 8 hướng, macro, thư mục) cùng truyền tệp hai chiều và duyệt thư mục từ xa."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ Chính"</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ Kết nối &amp; xác thực thành công · Độ trễ {0} ms ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ Bàn phím nổi"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"Bạn có thể chỉ đóng thẻ “{0}” để chạy nền hoặc chấm dứt hoàn toàn Shell từ xa."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"“Ưu tiên P2P” tự động chuyển sang SSH khi P2P lỗi; “Ưu tiên SSH” kết nối trực tiếp SSH (có SFTP / chuyển tiếp cổng)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"Trước"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"Lên cấp"</string>
+    <string name="text_e224df004234456a" formatted="false">"Đang tải lên {0}…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"Tải lên thất bại: {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"Tiếp theo"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"Tiếp: Sắp xếp ô"</string>
+    <string name="text_add677b477e0af32" formatted="false">"Đang tải xuống {0}…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"Tải xuống thất bại: {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"Yêu cầu tải xuống thất bại: {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"Tải tệp đã chọn"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"Không hiện lại"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"Không ẩn"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"Khác với máy chủ hiện tại:"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"Giữa"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"Kết nối nhanh tạm thời (không lưu thông tin). Dùng cấu hình đầy đủ ở trên cho khóa riêng, 2FA hoặc trạm trung gian."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"Máy điều khiển"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"Vân tay khóa máy chủ đã thay đổi"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"Chính"</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"Phím chính (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"Cải tiến tương tác"</string>
+    <string name="text_515283eabadec460" formatted="false">"Chỉ nhả"</string>
+    <string name="text_7cf79038488b6264" formatted="false">"Chỉ nhấn"</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"Chỉ ngắt kết nối"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"Tạm thời cho phiên này"</string>
+    <string name="text_03d6075c82276445" formatted="false">"Chỉ có hiệu lực trong phiên này. Tự động đồng bộ sao chép văn bản hai chiều."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"Chỉ cuộn"</string>
+    <string name="text_8988298623fcc612" formatted="false">"Không thể bật chuột ảo ở chế độ Chỉ xem"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"Chọn từ thư viện ảnh"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"Tải từ máy tính"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"Chọn ảnh mã QR từ thư viện"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"Đã lưu cấu hình proxy"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"Phiên đã đóng"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"Đang truyền ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"Đang truyền {0}% ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"Truyền thất bại"</string>
+    <string name="text_081015e3418faea3" formatted="false">"Trang truyền"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"Đang dùng"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"Lưu tệp đã tải thất bại: {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"Lưu proxy"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"Lưu vào máy"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"Lưu macro"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"Lưu &amp; chuyển"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"Lưu thư mục"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"Lưu tổ hợp"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"Lưu tệp tải lên từ xa thất bại"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"Chạm đúp hoặc vuốt lên để khóa phím bổ trợ"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"Ánh xạ phím bổ trợ"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"Dừng"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"Ghim"</string>
+    <string name="text_ecc15babed489537" formatted="false">"Độ mờ phím chung: {0}%"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"Tỷ lệ kích thước phím chung: {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"Bật/tắt hiển thị tất cả phím"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"Cài đặt chung"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"Luôn ẩn"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"Vòng di chuyển WASD 8 hướng"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"Vòng phím mũi tên 8 hướng"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"Tổng {0} nút ({1} trên màn hình, {2} trong thư mục)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"Đóng sẽ ngắt phiên SSH và chuyển tiếp cổng đang chạy với “{0}”."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"Khi tắt: nhấn giữ kéo chuột trái, chạm hai ngón nhấp phải"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"Cài đặt khác"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"Có sẵn"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"Có sẵn ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"Lưu lại"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"Ghi vào ổ đĩa cục bộ thất bại (kiểm tra dung lượng hoặc quyền)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"Chia sẻ kết nối từ xa"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"Chia sẻ kết nối"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"Đổi sơ đồ điều khiển"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"Danh sách"</string>
+    <string name="text_12c445c783821e48" formatted="false">"Thư mục bảng"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"Tạo đường hầm trạm trung gian thất bại"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"Tạo thư mục từ xa thất bại"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"Xóa"</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"Xóa máy chủ"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"Xóa thất bại: {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"Xóa máy chủ đã lưu?"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"Xóa ô"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"Xóa tệp từ xa thất bại"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"Xóa thư mục từ xa thất bại"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"Đồng bộ bảng nhớ tạm"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"Đã bật đồng bộ bảng tạm"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"Văn phòng"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"Chức năng &amp; ký hiệu (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"Công cụ &amp; vòng"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"Kênh mã hóa"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"Hành động"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"Kèm mật khẩu truy cập đã lưu"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"Cuộn lên liên tục"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"Cuộn xuống liên tục"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"Nhấn giữ 1 ngón (300ms) để nhấp phải"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"Cuộn ngược +{0} dòng · Về cuối"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"Đa chạm gốc trực tiếp"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"Gốc"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"Gửi nhận hai chiều · Tải về"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"Con lăn hai chiều"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"Tự động đồng bộ bảng nhớ tạm hai chiều"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"Thu phóng hai ngón"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"Đảo chiều cuộn dọc cho hai ngón, chuột ảo và chuột vật lý"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"Không thể bắt đầu tải xuống từ xa, vui lòng kiểm tra kết nối"</string>
+    <string name="text_a179538643a33f92" formatted="false">"Gửi ảnh &amp; video"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"Bỏ yêu thích"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"Liên kết:"</string>
+    <string name="text_357748a536c45b67" formatted="false">"Ánh xạ Alt phải thành Esc"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"Ánh xạ Ctrl phải thành Win / Cmd"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"Chuột phải"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"Bật/tắt kéo góc nhìn chuột phải"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"Có mật khẩu"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"Kèm mật khẩu truy cập"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"Khởi chạy thất bại: {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"Bật bàn phím PC nổi có thể thu phóng"</string>
+    <string name="text_798615860b696389" formatted="false">"Bật/tắt bàn phím ảo"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"Dấu nhắc lệnh (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"Ghim micrô lên thanh trên"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"Không tìm thấy mã QR trong ảnh"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"Thay thế Alt+Tab bị hệ thống chặn trên Windows / Linux"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"Dùng bàn phím nổi kéo thả và thu phóng 75%–100% trong thẻ Bàn phím PC"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"Luôn hiển thị trên thanh nhanh của Trung tâm điều khiển"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"Hiển thị khung độ trễ và FPS thời gian thực ở góc trên trái"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"Phân giải tên miền thất bại ({0}): {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"Cài đặt cơ bản"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"Tên ghi chú (tùy chọn, vd: Máy chủ nhà)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"Sao chép liên kết"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"Sao chép toàn bộ nội dung này và mở CrossDesk để kết nối ngay"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"Chế độ chuột ngoài"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"Thiết bị ngoại vi"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"Thanh đầy đủ"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"vd: 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"vd. pwsh -NoProfile hoặc /usr/bin/fish -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"vd: tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"Luôn vẽ con trỏ cục bộ cho độ trễ bằng 0 khi làm việc"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"Luôn khóa chuột tương đối, máy từ xa hiển thị con trỏ"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"Cỡ chữ {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"Bảo mật"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"Macro"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"Tên macro"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"Chuỗi macro"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"Máy chủ chính thức"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"Máy chủ chính thức (Mặc định)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"Bàn phím vật lý"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"Ánh xạ bàn phím vật lý"</string>
+    <string name="text_49387a11407838e7" formatted="false">"Tốc độ khung hình"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"Xác thực mật khẩu thất bại, vui lòng kiểm tra tên đăng nhập và mật khẩu"</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"Hướng camera vào mã QR chia sẻ CrossDesk"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"Nhập"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"Nhập JSON"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"Nhập"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"Nhập sơ đồ phím ảo"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"Nhập chia sẻ"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"Xuất"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"Bắn súng &amp; Chiến thuật"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"Thông tin xác thực mã hóa của “{0}” trong KeyStore cũng sẽ bị xóa."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"Truyền trực tiếp tối đa 10 điểm chạm vào hệ điều hành từ xa"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"Sẽ xóa vĩnh viễn tệp từ xa {0}, không thể hoàn tác."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"Sẽ xóa vĩnh viễn thư mục từ xa {0}, không thể hoàn tác."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"Sẽ chấm dứt {0} Shell nền từ xa chưa mở."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"Sẽ chấm dứt phiên từ xa “{0}” và các tiến trình bên trong ngay lập tức."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"PiP"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"Phím số"</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"Cỡ +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"Cỡ -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"Cảm ứng"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"Mở rộng thanh công cụ phải"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"Ánh xạ Alt trái + Caps thành Tab"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"Cần gạt động góc trái dưới (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"Chuột trái"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"Đã tải lên {0}"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"Đã tải xuống {0}"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"Đã chuyển máy chủ: "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"Đã gửi ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"Đã gửi tới máy tính"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"Đã hủy xác thực 2FA / tương tác"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"Đã hủy tải lên"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"Đã hủy tải xuống"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"Đã hủy xác minh 2 bước"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"Đã hủy xác minh tương tác"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"Đã hủy kết nối"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"Đã gửi yêu cầu tải, vui lòng xem tại “Đang truyền / Đã nhận”"</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"Đã có mật khẩu"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"Có mật khẩu"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"Vân tay đã ghim: {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"Đã sao chép {0}"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"Đã sao chép"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"Đã sao chép vào “Của tôi”"</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"Đã áp dụng sơ đồ: {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"Đã bật chuyển tiếp cổng cục bộ 127.0.0.1:{0}"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"Đã nhận ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"Đã nhận xong"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"Đã dọn {0} phiên nền bền bỉ"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"Đã chấm dứt và xóa phiên từ xa {0}"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"Đã tự động quay lại máy chủ ban đầu"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"Đã tự động đồng bộ bảng nhớ tạm máy tính về máy"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"Tùy chỉnh"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"Đã mở khóa"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"Đã đạt giới hạn số phím tối đa của thư mục"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"Thiết bị ngoại vi vật lý đã kết nối"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"Đã chọn: {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"Đã chọn {0} mục"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"Đã khóa"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"Đã tắt tiếng"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"Máy chủ tín hiệu hay dùng (chạm để chuyển)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"Luôn hiển thị trạng thái mạng"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"Áp dụng"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"Phát triển"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"Bật màn hình riêng tư máy từ xa"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"Bắt đầu điều khiển"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"Thế giới mở"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"Buộc thoát ứng dụng"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"Hiện tại: {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"Đang thu gọn thành thanh nắm cạnh phải, chạm hoặc vuốt trái để mở"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"Đang có phiên màn hình, đã mở terminal qua kênh SSH"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"Chưa phát hiện bàn phím hoặc chuột USB / Bluetooth ngoài"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"Hành động kích hoạt bước này:"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"Hiện không có tệp nào đang truyền"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"Máy từ xa không hỗ trợ khóa chuột tương đối"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"Máy từ xa chưa báo danh sách độ phân giải khả dụng"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"Phiên bản máy từ xa chưa bật tính năng duyệt thư mục từ xa"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"Thiết bị không có camera, có thể chọn mã QR từ thư viện"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"Chọn phím"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"Nhấn Ctrl+Alt+Enter hoặc chạm nút nổi để mở khóa chuột"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"Đã lưu phím tắt"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"Phím tắt: {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"Kích hoạt nhanh phím Esc từ xa"</string>
+    <string name="text_39f35699e347e443" formatted="false">"Tổng xuống / lên"</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"Mở lại / Tạo tmux"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"Bàn di chuột nổi với nút trái/giữa/phải và thanh cuộn"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"Sơ đồ của tôi"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"Của tôi ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"Chỉnh sửa / gửi văn bản bảng tạm"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"Cử chỉ · Bàn phím nổi"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"Khi toàn màn hình, tự xoay theo điện thoại bất kể khóa hướng hệ thống"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"Mở terminal"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"Quét"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"Quét mã để kết nối"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"Nhả"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"Từ chối ghi vào đường dẫn không hợp lệ"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"Độ nhạy xoay góc nhìn: {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"Kéo"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"Cố định con trỏ ở giữa, vuốt chuột ảo để di chuyển khung hình"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"Cố định giữa"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"Nhấn"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"Phóng to phím"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"Đã lưu và bật sơ đồ phím"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"Cho phép thu phóng hai ngón khi bật ánh xạ phím"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"Cài đặt chung ánh xạ phím"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"Cho phép chụm hai ngón để thu phóng khi đang bật ánh xạ phím"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"Ánh xạ phím"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"Tên hiển thị phím (tùy chọn)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"Sửa phím tắt"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"Tìm trò chơi, ứng dụng hoặc tên tắt (vd: WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"Camera không khả dụng, hãy chọn mã QR từ thư viện"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"Điều khiển"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"Phản hồi"</string>
+    <string name="text_95d528f963a05494" formatted="false">"Hướng dẫn điều khiển"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"Chế độ điều khiển"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"Bố cục điều khiển"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"Thư mục phải giữ lại ít nhất 1 phím hợp lệ"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"Yêu thích máy chủ"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"Yêu thích thiết bị"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"Thu gọn thanh công cụ phải"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"Thu gọn thanh cuộn bên phải"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"Thu gọn"</string>
+    <string name="text_3441804940632876" formatted="false">"Sửa"</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"Đổi tên"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"Phóng to"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"Tệp · Mạng · Nâng cao"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"Tạo thư mục phím mới"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"Hữu ích cho bàn phím rời không có phím Win"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"Điều hướng"</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"Đã sao chép JSON bộ phím vào bảng nhớ tạm"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"Tên bộ phím"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"Đã nhập bộ phím thành công"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"Đã xóa bộ phím"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"Xoay"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"Không có thiết bị ngoài"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"JSON bộ phím không hợp lệ: thiếu virtual_keys"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"Tên tệp từ xa không hợp lệ"</string>
+    <string name="text_811635f099db7735" formatted="false">"Không thể ghi tệp cục bộ: {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"Không thể cấp phát PTY từ xa hoặc khởi chạy Shell"</string>
+    <string name="text_fc687799c4746166" formatted="false">"Không thể khởi tạo SSH Agent"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"Không thể khởi tạo phiên SSH máy chủ trung gian"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"Không thể khởi tạo phân hệ SFTP trên máy chủ từ xa"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"Không thể tạo tệp tạm từ xa {0}"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"Không thể mở tệp đích"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"Không thể mở tệp từ xa {0}"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"Không thể mở thư mục từ xa {0}"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"Không thể mở liên kết: {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"Không thể lắng nghe cổng cục bộ {0} (cổng có thể đang bận hoặc địa chỉ không hợp lệ)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"Không thể đọc danh sách khóa SSH Agent"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"Không thể đọc tệp cục bộ: {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"Không thể đọc thư mục từ xa này ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"Không thể kết nối tới {0}"</string>
+    <string name="text_028021cab630ba16" formatted="false">"Ẩn khi bật phím ảo"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"Màn hình {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"Ẩn/Hiện"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"Chuột thông minh"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"Chưa có tệp đã gửi"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"Chưa có tệp đã nhận"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"Chưa có bộ phím tùy chỉnh. Nhấn \'Tạo mới\' hoặc \'Sao chép\' từ mẫu có sẵn."</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"Xem thêm"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"Thay thế phím"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"Địa chỉ máy chủ (vd: server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"Bộ phím chưa đặt tên"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"Không tìm thấy mẫu có sẵn phù hợp. Hãy thử tên viết tắt (vd: wow / lol / cs2 / cad)."</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"Không tìm thấy bộ phím phù hợp"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"Không tìm thấy bộ phím tùy chỉnh phù hợp"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"Chưa cấp quyền camera. Nhấn bên dưới để chọn mã QR từ thư viện ảnh."</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"Không phát hiện SSH Agent đang chạy"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"Lỗi không xác định"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"Không nhận diện được mã QR chia sẻ CrossDesk hợp lệ"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"Không nhận diện được mã chia sẻ CrossDesk hợp lệ"</string>
+    <string name="text_79f884126ba34792" formatted="false">"Chưa chọn phím"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"Đã mở"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"Cục bộ vd 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"Cổng cục bộ"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"Đã tồn tại quy tắc cho cổng cục bộ {0}"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"Giải mã cục bộ"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"Xem chi tiết"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"Xem đầu ra"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"Thao tác ô #{0}:"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"Đã thêm ô"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"Đã xóa ô"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"Định dạng không hợp lệ, hãy dùng user@host:port hoặc ssh -p 22 user@host"</string>
+    <string name="text_239e6134f737962d" formatted="false">"Độ trễ thấp trên màn hình nền, tự khóa con trỏ khi vào game"</string>
+    <string name="text_96c9802873b51927" formatted="false">"Phát hiện chia sẻ điều khiển · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"Chế độ: Nhấn giữ"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"Chế độ: Kéo góc nhìn"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"Chế độ: Nhấn để khóa"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"Thanh chuột phải khi xoay ngang"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"Hiển thị thanh cuộn và nút chuột nhanh bên phải khi xoay ngang; vuốt phải hoặc nhấn để thu gọn."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"Đang truyền tệp với {0}"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"Đang chuyển sang "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"Đang chuyển trạng thái màn hình riêng tư…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"Đang gửi · {0}%"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"Đang nhận · {0}%"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"Đang đọc thư mục máy tính từ xa…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"Đang thu thập dữ liệu kết nối thời gian thực…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"Thư mục này trống"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"Thiết bị này không có trình chọn ảnh khả dụng"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"Không có trình duyệt khả dụng để mở trang web"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"Kiểm tra thất bại: {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"Duyệt tài liệu trên máy"</string>
+    <string name="text_28044e12672be418" formatted="false">"Duyệt ổ đĩa từ xa"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"Thêm"</string>
+    <string name="text_5658f16219c55193" formatted="false">"Thêm máy chủ tín hiệu tự lưu trữ"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"Dọn phiên chạy nền chưa mở ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"Xóa hết"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"Xóa toàn bộ bước macro?"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"Xóa toàn bộ phím trên bảng?"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"Phím chuột chơi game"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"Chuột game đã khóa · Nhấn Ctrl+Alt+Enter để mở khóa"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"Tốc độ chuột game"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"Cuộn"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"Cuộn ↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"Cuộn ↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"Cuộn ↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"Nhấn"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"Nhấn (bấm và thả)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"Nhấn bàn phím bên dưới để chọn 1–4 phím"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"Rung khi nhấn phím"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"Phản hồi rung khi nhấn phím ảo"</string>
+    <string name="text_97506579dcf02340" formatted="false">"Tự động mở bàn phím khi chạm vào ô nhập liệu trên màn hình từ xa"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"Sinh tồn &amp; Sandbox"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"Dùng cho nhập giọng nói hoặc gọi từ xa"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"Mở qua kênh SSH liên kết ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"Ổ đĩa máy tính"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"Điều chỉnh chất lượng thất bại, nhấn để thử lại."</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"Phóng to nhanh 2x"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"Cổng lắng nghe"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"Thư mục"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"Gửi yêu cầu thư mục thất bại, vui lòng thử lại"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"Nút đích:"</string>
+    <string name="text_987973e73433fca0" formatted="false">"Camera không khả dụng. Nhấn bên dưới để chọn mã QR từ thư viện ảnh."</string>
+    <string name="text_1242d358801312a5" formatted="false">"Khởi tạo xem trước camera thất bại, bạn có thể chọn mã QR từ ảnh."</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"Bạn có chắc muốn xóa toàn bộ các bước macro không?"</string>
+    <string name="text_4358315f576c280b" formatted="false">"Bạn có chắc muốn xóa tất cả phím trên bảng không?"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"Xác nhận xóa \'{0}\'?"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"Dung lượng đĩa"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"Khóa riêng"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"Khóa riêng PEM đang trống. Hãy dán khóa hoặc chọn tệp khóa."</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"Khóa riêng có mật khẩu bảo vệ hoặc mật khẩu sai, vui lòng nhập đúng."</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"Định dạng khóa riêng không hợp lệ hoặc không hỗ trợ (khuyên dùng OpenSSH Ed25519 / RSA PEM)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"Xác thực bằng khóa riêng thất bại"</string>
+    <string name="text_0525225d758ea521" formatted="false">"Xóa phím"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"Ô trống #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"Cửa sổ"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"Đua xe &amp; Mô phỏng"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"Độ trễ khung hình E2E"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"Chuyển tiếp cổng chỉ khả dụng trong phiên SSH đang hoạt động"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"Tham số quy tắc chuyển tiếp cổng không hợp lệ"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"Ký hiệu"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"Quản lý kênh SSH"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"Dán liên kết crossdesk://…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"Dán JSON bộ phím ảo…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"Thao tác hệ thống"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"Giám sát hệ thống (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"Mặc định hệ thống"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"Tổ hợp phím tắt hỗ trợ tối đa 4 phím"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"Tổ hợp phím"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"Tổ hợp: BẬT"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"Tổ hợp phím hỗ trợ tối đa 4 phím"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"Trong chế độ tổ hợp, nhấn đúp hoặc vuốt lên 48dp để khóa giữ Ctrl/Shift/Alt/Win"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"Sửa tổ hợp phím (chọn 2–4 phím)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"Cần chọn ít nhất 2 phím cho tổ hợp phím"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"Máy chủ liên kết"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Tiếp tục chỉnh sửa"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"Sửa nội dung"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"Chỉnh sửa bộ phím hiện tại"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"Sửa cấu hình"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"Mạng"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"Không thể truy cập mạng ({0}): kiểm tra lại mạng hoặc định tuyến"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"Mất mạng, nhịp tim SSH quá thời gian không phản hồi"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"Mất mạng, kết nối SSH đã ngắt do quá thời gian"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"Độ trễ mạng: {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"Chơi mạng &amp; Giải trí"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"Tự động chọn tối ưu"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"Tự động (ưu tiên pwsh trên Win)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"Tự động khớp độ phân giải và tỷ lệ màn hình thiết bị"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"Tự ẩn thanh công cụ"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"Lệnh tùy chỉnh…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"Lệnh tùy chỉnh (vd: pwsh -NoProfile hoặc /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"Bộ phím tùy chỉnh"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"Con trỏ tự do"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"Di chuyển con trỏ từ xa tự do, màn hình trượt theo êm khi chạm mép"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"Tự đẩy tránh che khuất"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"Nút:"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"Chế độ tương tác chuột ảo"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"Thư mục lưới"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"Thư mục dạng lưới (2–10 ô chia 2 cột)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"Máy được điều khiển đã bật sẵn tự khóa màn hình khi ngắt kết nối"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"Máy từ xa chưa hỗ trợ nhập trực tiếp văn bản nhiều dòng này"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"Màn hình riêng tư máy từ xa đang bật"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"Đã bật màn hình riêng tư máy từ xa"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"Góc nhìn"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"Tỷ lệ mất gói video"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"Tốc độ bit video nhận"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"Bật phản hồi rung xúc giác"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"Hướng dẫn cảm ứng &amp; cử chỉ"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"Cài đặt riêng cho thiết bị"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"Thiết bị:"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"Truy cập bị hạn chế"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"Phân tích"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"Máy chủ này chưa bật terminal không cần SSH, đã tự chuyển sang SSH"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"Tệp này đã từng được lưu trước đó, bạn có muốn lưu thêm bản nữa không?"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"Vui lòng kết nối SSH trước khi dùng trình quản lý tệp SFTP"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"Vui lòng ngắt phiên điều khiển hiện tại trước"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"Vui lòng ngắt phiên điều khiển hiện tại trước khi đổi máy chủ"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"Vui lòng chỉnh sửa phím hiện tại trước"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"Vui lòng chọn {0} phím trước"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"Vui lòng chọn ít nhất 1 phím"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"Vui lòng nhập địa chỉ SSH"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"Vui lòng nhập tên phím tắt"</string>
+    <string name="text_9765f655240de661" formatted="false">"Đọc ảnh mã QR thất bại"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"Đọc thất bại: {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"Đọc tệp cục bộ thất bại: {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"Đọc thư mục từ xa thất bại"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"Theo cài đặt chung ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"Theo mặc định máy chủ / hệ thống"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"Xác thực đường dẫn thất bại"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"Trung gian"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"Máy chủ trung gian ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"Máy chủ trung gian ({0}) từ chối chuyển tiếp tới {1} (kiểm tra AllowTcpForwarding)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"Bắt tay SSH với máy chủ trung gian thất bại ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"Dấu vân tay khóa công khai của máy chủ trung gian đã thay đổi"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"Bỏ qua hướng dẫn"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"Chuyển tiếp micro thiết bị sang máy tính"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"Vòng xoay"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"Thư mục vòng tròn"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"Thư mục vòng tròn (2–6 ô quạt)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"Nhập mật khẩu đăng nhập SSH"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"Nhập tên gợi nhớ (bắt buộc, tối đa 12 ký tự)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"Bộ gõ"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"Vận hành"</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"Quay lại bảng phím"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"Tiến trình đã thoát (mã: {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"Trung tâm điều khiển"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"Dấu vân tay khóa công khai của máy chủ {0} ({1}) đã thay đổi! Có thể do cài lại hệ thống hoặc tấn công xen giữa.\n\nDấu vân tay cũ:\n{2}\n\nDấu vân tay mới:\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"Tệp máy tính từ xa"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"Khóa màn hình máy từ xa khi kết thúc"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"Tiến trình Shell từ xa đã kết thúc"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"Máy chủ từ xa"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"Máy chủ từ xa đã tắt terminal không cần SSH, đã chuyển sang SSH"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"Máy chủ từ xa chưa bật terminal không cần SSH, đã chuyển sang SSH"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"Từ xa vd 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"Máy từ xa từ chối"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"Tải tệp từ xa bị gián đoạn: {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"Màn hình từ xa"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"Đích từ xa từ chối kết nối chuyển tiếp"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"Cổng từ xa"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"Mã hóa từ xa"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"Tỷ lệ thu phóng từ xa"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"Thiết bị từ xa đang ngoại tuyến, đã kết nối thẳng qua kênh SSH dự phòng"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"Kết nối Terminal SSH →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"Kết nối: {0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"Kết nối Terminal không cần SSH"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"Kiểu kết nối: {0}{1}\nĐộ trễ mạng (RTT): {2}\nFPS hiển thị: {3} FPS ({4})\nĐộ trễ hình ảnh E2E: {5}\nBitrate video nhận: {6}\nTổng tải xuống / lên: {7} / {8}\nTỷ lệ mất gói video: {9}\nMã hóa từ xa / Giải mã cục bộ: {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"Nhập mật khẩu khi kết nối"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"Kết nối bị từ chối ({0}): kiểm tra dịch vụ SSH đã chạy và đúng cổng chưa"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"Hết thời gian kết nối ({0}): không truy cập được mạng hoặc bị tường lửa chặn"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"Hết thời gian kết nối ({0}): kiểm tra IP máy chủ, cổng và tường lửa"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"Theo dõi nhật ký"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"Thoát"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"Thoát sẽ không lưu các thay đổi chưa lưu của bộ phím."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"Thoát chỉnh sửa?"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"Ngắt kết nối"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"Ưu tiên khóa màn hình máy tính từ xa khi thoát điều khiển"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"Thoát màn hình riêng tư"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"Chọn phím lưu trữ (đã chọn {0}/{1})"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"Chọn phím để đặt vào ô này"</string>
+    <string name="text_6a396f493c965427" formatted="false">"Chọn loại nút điều khiển ảo"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"Độ mờ {0}%"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"Chung"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"FPS thu hình"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"Đổi tên thất bại: {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"Đổi tên bộ phím"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"Đổi tên đường dẫn từ xa thất bại"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"Xác nhận xuất lại"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"Đặt lại thu phóng về 100%"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"Khóa màn hình"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"Độ mờ phím ảo"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"Tự động đẩy màn hình lên theo vị trí con trỏ khi bàn phím hiện ra"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"Phím bàn phím"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"Phím &amp; chuột tích hợp"</string>
+    <string name="text_882ed236329c637d" formatted="false">"Độ nhạy góc nhìn"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"Cần xác minh dấu vân tay khóa công khai máy chủ"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"Cần xác minh dấu vân tay khóa công khai máy chủ trung gian"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"Cần khóa riêng / 2FA / trung gian hoặc lưu máy chủ? Cấu hình đầy đủ →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"Tên tệp không hợp lệ"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"Kết nối lần đầu tới {0} ({1}), vui lòng xác minh dấu vân tay SHA-256 sau:\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"Nâng cao"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"Micrô"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"Làm đen màn hình từ xa và chặn bàn phím/chuột tại chỗ"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"Bộ phím mặc định"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"Bộ phím chuột mặc định"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"Chuột"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"Chuột / Bàn di chuột"</string>
+    <string name="text_a2b509448991924d" formatted="false">"Chuột &amp; Cuộn"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"Nhấp chuột giữa"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"Nút chuột phải"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"Nút chuột trái"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"Đã mở khóa chuột · Nhấp vào màn hình để tiếp tục"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"Con trỏ chuột"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"+ Tiếp theo"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"+ Tạo mới"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"+ Phím đơn"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"+ Phím macro"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"+ Thêm nhanh"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"+ Thư mục"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"+ Thêm phím vào ô trống này"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"+ Thêm ô"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"+ Tổ hợp phím"</string>
 </resources>

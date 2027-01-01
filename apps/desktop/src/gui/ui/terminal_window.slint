@@ -76,6 +76,115 @@ export global TerminalStrings {
     in-out property <string> cancel: "取消";
     in-out property <string> confirm: "确认";
     in-out property <string> terminate: "终止";
+    in-out property <string> status-ready: "就绪";
+    in-out property <string> jump-direct: "直连（无跳板机）";
+    in-out property <string> auth-code-label: "验证码";
+    in-out property <string> shortcuts-prefix: "快捷键：";
+    in-out property <string> shortcut-new: " 新建";
+    in-out property <string> shortcut-close: " 关闭";
+    in-out property <string> shortcut-sidebar: " 侧栏";
+    in-out property <string> shortcut-clear: " 清屏";
+    in-out property <string> shortcut-tabs: " 切标签";
+    in-out property <string> open-p2p-prefix: "打开 P2P 持久化终端 · ";
+    in-out property <string> open-p2p-sub: "免 SSH 直连当前远端主机 · 断线保留后台进程 · 0ms Ctrl+C";
+    in-out property <string> import-ssh-tip: "从本机 ~/.ssh/config 一键导入主机";
+    in-out property <string> launchpad-no-hosts: "尚未保存 SSH 主机，可在上方输入地址直连、点击顶栏「+ SSH」新建，或从 ~/.ssh/config 导入。";
+    in-out property <string> jump-tag: " · 跳板机";
+    in-out property <string> jump-short-tag: " · 跳板";
+    in-out property <string> edit-host-tip: "编辑主机";
+    in-out property <string> import-ssh-drawer-tip: "导入本机 ~/.ssh/config 主机";
+    in-out property <string> collapse-sidebar-tip: "收起侧栏";
+    in-out property <string> drawer-no-hosts: "尚未保存 SSH 主机，点击顶栏「+ SSH」或上方「导入」本机 ~/.ssh/config。";
+    in-out property <string> drawer-no-match-prefix: "没有匹配「";
+    in-out property <string> drawer-no-match-suffix: "」的主机。";
+    in-out property <string> sftp-home-tip: "返回主目录 (~)";
+    in-out property <string> sftp-up-tip: "返回上级目录";
+    in-out property <string> sftp-refresh-tip: "刷新目录";
+    in-out property <string> sftp-rename-title: "重命名文件 / 目录";
+    in-out property <string> sftp-rename-ph: "输入新名称";
+    in-out property <string> ok-btn: "确定";
+    in-out property <string> sftp-loading-text: "正在读取目录…";
+    in-out property <string> sftp-download-tip: "下载到本地";
+    in-out property <string> sftp-rename-tip: "重命名";
+    in-out property <string> sftp-delete-tip: "删除";
+    in-out property <string> pf-copy-addr-tip: "复制本地监听地址";
+    in-out property <string> pf-open-browser-prefix: "浏览器打开 ";
+    in-out property <string> pf-add-label: "添加转发规则（本地端口 → 远端主机:端口）";
+    in-out property <string> pf-port-ph: "如 1455";
+    in-out property <string> pf-remote-host-ph: "远端主机";
+    in-out property <string> snippet-edit-title: "编辑自定义片段";
+    in-out property <string> snippet-new-title: "新建快捷片段";
+    in-out property <string> snippet-title-ph: "片段标题";
+    in-out property <string> snippet-cmd-ph: "Shell 命令（回车保存）";
+    in-out property <string> snippet-auto-run: "↵ 自动执行";
+    in-out property <string> snippet-fill-only: "✎ 仅填入";
+    in-out property <string> snippet-fill-only-tag: " · 仅填入";
+    in-out property <string> snippet-auto-tip: "切换点击片段时是否自动发送回车执行";
+    in-out property <string> snippet-update-btn: "更新";
+    in-out property <string> snippet-save-btn: "+ 保存";
+    in-out property <string> snippet-edit-tip: "编辑片段";
+    in-out property <string> snippet-delete-tip: "删除片段";
+    in-out property <string> p2p-refresh-tip: "刷新会话列表";
+    in-out property <string> p2p-clean-prefix: "清理未打开的后台会话 (";
+    in-out property <string> p2p-clean-suffix: ")";
+    in-out property <string> p2p-confirm-clean-prefix: "确认终止 ";
+    in-out property <string> p2p-confirm-clean-suffix: " 个后台会话?";
+    in-out property <string> p2p-opened-tag: " [已打开]";
+    in-out property <string> p2p-delete-tip: "终止并删除此远端会话";
+    in-out property <string> font-dec-tip: "缩小字号";
+    in-out property <string> font-reset-tip: "点击重置字号为 14pt";
+    in-out property <string> font-inc-tip: "放大字号";
+    in-out property <string> editor-channel-prefix: "SSH 通道 · ";
+    in-out property <string> editor-policy-label: "终端通道策略";
+    in-out property <string> editor-policy-p2p-fb: "优先 P2P（自动回退）";
+    in-out property <string> editor-policy-p2p-only: "仅 P2P";
+    in-out property <string> editor-policy-ssh: "优先 SSH";
+    in-out property <string> editor-quick-parse-label: "快速识别（可选）";
+    in-out property <string> editor-quick-parse-ph: "粘贴 ssh -p 22 user@host";
+    in-out property <string> editor-parse-btn: "识别";
+    in-out property <string> editor-name-label: "备注名称";
+    in-out property <string> editor-name-ph: "如：生产服务器 / Mac Studio";
+    in-out property <string> editor-host-label: "主机 IP / 域名";
+    in-out property <string> editor-host-ph: "192.168.1.10 或 example.com";
+    in-out property <string> editor-port-label: "端口";
+    in-out property <string> editor-user-label: "用户名";
+    in-out property <string> editor-auth-label: "认证方式";
+    in-out property <string> editor-auth-pwd: "密码";
+    in-out property <string> editor-auth-pem: "私钥 PEM";
+    in-out property <string> editor-auth-2fa: "2FA / 交互";
+    in-out property <string> editor-pwd-2fa-label: "主密码（可选，连接时自动弹出 2FA 验证码输入框）";
+    in-out property <string> editor-pwd-label: "SSH 密码（安全存入系统凭据库）";
+    in-out property <string> editor-pwd-2fa-ph: "留空则在连接时输入全部 2FA 提示";
+    in-out property <string> editor-pwd-ph: "输入登录密码";
+    in-out property <string> hide-pwd-tip: "隐藏密码";
+    in-out property <string> show-pwd-tip: "显示密码";
+    in-out property <string> editor-browse-key: "选择密钥文件…";
+    in-out property <string> editor-pem-ph: "-----BEGIN OPENSSH PRIVATE KEY-----\n粘贴完整多行私钥 PEM，或点击上方「选择密钥文件…」";
+    in-out property <string> editor-passphrase-ph: "私钥口令（选填）";
+    in-out property <string> hide-passphrase-tip: "隐藏口令";
+    in-out property <string> show-passphrase-tip: "显示口令";
+    in-out property <string> editor-agent-label: "本机 SSH Agent / 私钥路径（选填）";
+    in-out property <string> editor-agent-ph: "留空自动使用 ssh-agent 与 ~/.ssh/id_ed25519 / id_rsa";
+    in-out property <string> editor-agent-hint: "优先通过系统 SSH_AUTH_SOCK / Windows OpenSSH Agent 认证，自动回退读取本机默认密钥文件。";
+    in-out property <string> editor-shell-label: "默认 Shell";
+    in-out property <string> editor-shell-cmd: "命令提示符 (CMD)";
+    in-out property <string> editor-shell-custom-ph: "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l";
+    in-out property <string> editor-jump-label: "跳板机 (ProxyJump)";
+    in-out property <string> editor-jump-a11y: "跳板机";
+    in-out property <string> editor-startup-label: "启动命令（可选）";
+    in-out property <string> editor-startup-ph: "如 tmux attach";
+    in-out property <string> editor-tofu-prefix: "TOFU 指纹: ";
+    in-out property <string> editor-reset-btn: "重置";
+    in-out property <string> tofu-jump-prefix: "跳板机 #";
+    in-out property <string> tofu-old-fp-label: "旧指纹：\n";
+    in-out property <string> tofu-cur-fp-label: "\n\n当前指纹：\n";
+    in-out property <string> tofu-sha256-label: "SHA-256 指纹：\n";
+    in-out property <string> tofu-changed-warn: "远端主机指纹与之前保存的不一致，可能存在中间人攻击或系统重装。请核实后再决定是否信任。";
+    in-out property <string> tofu-new-hint: "首次连接到此服务器，确认指纹无误后将固定保存用于后续防劫持校验。";
+    in-out property <string> auth-code-ph: "请输入一次性验证码或回答";
+    in-out property <string> auth-secret-ph: "请输入验证口令";
+    in-out property <string> auth-answer-ph: "请输入回答";
+    in-out property <string> auth-pwd-ph: "请输入密码/口令";
 }
 
 export struct TermTabItem {
@@ -260,7 +369,7 @@ export component TerminalWindow inherits Window {
     in property <bool> status-overlay-dismissed: false;
     in property <string> active-status-title: "";
     in property <string> active-status-detail: "";
-    in property <string> active-status-badge: "就绪";
+    in property <string> active-status-badge: TerminalStrings.status-ready;
     in property <string> active-grid-size: "";
     in property <string> active-cwd: "";
     in property <int> scroll-offset: 0;
@@ -324,7 +433,7 @@ export component TerminalWindow inherits Window {
     in-out property <int> edit-shell-index: 0;
     in-out property <string> edit-shell-custom: "";
     in-out property <string> edit-startup-cmd: "";
-    in property <[string]> edit-jump-options: ["直连（无跳板机）"];
+    in property <[string]> edit-jump-options: [TerminalStrings.jump-direct];
     in-out property <int> edit-jump-index: 0;
     in-out property <string> edit-pinned-fp: "";
     in-out property <bool> edit-testing: false;
@@ -346,7 +455,7 @@ export component TerminalWindow inherits Window {
     in property <string> auth-challenge-title: "";
     in property <string> auth-challenge-instruction: "";
     in property <int> auth-prompt-count: 1;
-    in property <string> auth-prompt-1-label: "验证码";
+    in property <string> auth-prompt-1-label: TerminalStrings.auth-code-label;
     in property <bool> auth-prompt-1-echo: true;
     in-out property <string> auth-answer-1: "";
     in property <string> auth-prompt-2-label: "";
@@ -1110,7 +1219,7 @@ export component TerminalWindow inherits Window {
                                                 }
                                             }
                                             Text {
-                                                text: "快捷键：" + root.shortcut-mod + "T 新建 · " + root.shortcut-mod + "W 关闭 · " + root.shortcut-mod + "B 侧栏 · " + root.shortcut-mod + "K 清屏 · " + root.shortcut-mod + "1-9 切标签";
+                                                text: TerminalStrings.shortcuts-prefix + root.shortcut-mod + "T" + TerminalStrings.shortcut-new + " · " + root.shortcut-mod + "W" + TerminalStrings.shortcut-close + " · " + root.shortcut-mod + "B" + TerminalStrings.shortcut-sidebar + " · " + root.shortcut-mod + "K" + TerminalStrings.shortcut-clear + " · " + root.shortcut-mod + "1-9" + TerminalStrings.shortcut-tabs;
                                                 color: root.viewport-muted;
                                                 font-size: 11px;
                                                 overflow: elide;
@@ -1152,13 +1261,13 @@ export component TerminalWindow inherits Window {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; min-width: 0px; spacing: 3px;
                                                 Text {
-                                                    text: "打开 P2P 持久化终端 · " + root.p2p-device-name;
+                                                    text: TerminalStrings.open-p2p-prefix + root.p2p-device-name;
                                                     color: root.viewport-text;
                                                     font-size: 13px; font-weight: 600;
                                                     overflow: elide;
                                                 }
                                                 Text {
-                                                    text: "免 SSH 直连当前远端主机 · 断线保留后台进程 · 0ms Ctrl+C";
+                                                    text: TerminalStrings.open-p2p-sub;
                                                     color: root.viewport-muted;
                                                     font-size: 11px;
                                                     overflow: elide;
@@ -1180,7 +1289,7 @@ export component TerminalWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 6px;
                                             Text {
-                                                text: "已保存 SSH 主机";
+                                                text: TerminalStrings.saved-hosts-title;
                                                 color: root.viewport-muted;
                                                 font-size: 11.5px; font-weight: 600;
                                                 horizontal-stretch: 1; vertical-alignment: center;
@@ -1188,9 +1297,9 @@ export component TerminalWindow inherits Window {
                                             WorkbenchButton {
                                                 width: max(116px, self.content-width); height: 26px; label-padding: 8px; text-size: 11.5px;
                                                 quiet: true;
-                                                text: "导入 ssh/config";
+                                                text: TerminalStrings.import-ssh-config;
                                                 text-color: root.viewport-muted;
-                                                tooltip: "从本机 ~/.ssh/config 一键导入主机";
+                                                tooltip: TerminalStrings.import-ssh-tip;
                                                 clicked => { root.import-openssh-config(); }
                                             }
                                         }
@@ -1202,7 +1311,7 @@ export component TerminalWindow inherits Window {
                                             HorizontalLayout {
                                                 padding: 14px; spacing: 10px;
                                                 Text {
-                                                    text: "尚未保存 SSH 主机，可在上方输入地址直连、点击顶栏「+ SSH」新建，或从 ~/.ssh/config 导入。";
+                                                    text: TerminalStrings.launchpad-no-hosts;
                                                     color: root.viewport-muted;
                                                     font-size: 12px; wrap: word-wrap;
                                                     horizontal-stretch: 1; vertical-alignment: center;
@@ -1243,7 +1352,7 @@ export component TerminalWindow inherits Window {
                                                         overflow: elide;
                                                     }
                                                     Text {
-                                                        text: h.endpoint + " · " + h.auth-label + (h.has-jump ? " · 跳板机" : "");
+                                                        text: h.endpoint + " · " + h.auth-label + (h.has-jump ? TerminalStrings.jump-tag : "");
                                                         color: root.viewport-muted;
                                                         font-size: 11px;
                                                         overflow: elide;
@@ -1252,7 +1361,7 @@ export component TerminalWindow inherits Window {
                                                 WorkbenchButton {
                                                     width: 28px; height: 26px; quiet: true;
                                                     icon: FontAwesomeIcons.pen; icon-size: 11px;
-                                                    tooltip: "编辑主机";
+                                                    tooltip: TerminalStrings.edit-host-tip;
                                                     clicked => { root.start-edit-host(h.id); root.editor-open = true; }
                                                 }
                                             }
@@ -1452,7 +1561,7 @@ export component TerminalWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 5px;
                                         Text {
-                                            text: "SSH 主机列表";
+                                            text: TerminalStrings.ssh-hosts-drawer;
                                             color: WorkbenchStyle.text;
                                             font-size: 14px; font-weight: 600;
                                             horizontal-stretch: 1; min-width: 0px;
@@ -1460,29 +1569,29 @@ export component TerminalWindow inherits Window {
                                         }
                                         WorkbenchButton {
                                             width: max(54px, self.content-width); height: 28px; label-padding: 8px; text-size: 11.5px;
-                                            text: "导入";
-                                            tooltip: "导入本机 ~/.ssh/config 主机";
+                                            text: TerminalStrings.import-short;
+                                            tooltip: TerminalStrings.import-ssh-drawer-tip;
                                             clicked => { root.import-openssh-config(); }
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.xmark; icon-size: 11px;
-                                            tooltip: "收起侧栏 (" + root.shortcut-mod + "B)";
+                                            tooltip: TerminalStrings.collapse-sidebar-tip + " (" + root.shortcut-mod + "B)";
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
                                     RoundedLineEdit {
                                         height: 28px;
                                         surrounding-background: WorkbenchStyle.surface;
-                                        placeholder-text: "搜索主机名称或地址…";
+                                        placeholder-text: TerminalStrings.search-hosts-ph;
                                         text <=> root.host-search;
                                         edited => { root.host-search-changed(root.host-search); }
                                     }
                                     SurfaceSeparator { width: parent.width; }
                                     if root.saved-hosts.length == 0: Text {
                                         text: root.host-search == ""
-                                            ? "尚未保存 SSH 主机，点击顶栏「+ SSH」或上方「导入」本机 ~/.ssh/config。"
-                                            : "没有匹配「" + root.host-search + "」的主机。";
+                                            ? TerminalStrings.drawer-no-hosts
+                                            : TerminalStrings.drawer-no-match-prefix + root.host-search + TerminalStrings.drawer-no-match-suffix;
                                         color: WorkbenchStyle.muted-text;
                                         font-size: 12px; wrap: word-wrap;
                                     }
@@ -1511,12 +1620,12 @@ export component TerminalWindow inherits Window {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; min-width: 0px; spacing: 2px;
                                                 Text { text: h.name; color: WorkbenchStyle.text; font-size: 12.5px; font-weight: 600; overflow: elide; }
-                                                Text { text: h.endpoint + " · " + h.auth-label + (h.has-jump ? " · 跳板" : ""); color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide; }
+                                                Text { text: h.endpoint + " · " + h.auth-label + (h.has-jump ? TerminalStrings.jump-short-tag : ""); color: WorkbenchStyle.muted-text; font-size: 11px; overflow: elide; }
                                             }
                                             WorkbenchButton {
                                                 width: 28px; height: 26px; quiet: true;
                                                 icon: FontAwesomeIcons.pen; icon-size: 11px;
-                                                tooltip: "编辑主机";
+                                                tooltip: TerminalStrings.edit-host-tip;
                                                 clicked => { root.start-edit-host(h.id); root.editor-open = true; }
                                             }
                                         }
@@ -1531,39 +1640,39 @@ export component TerminalWindow inherits Window {
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: "\u{f015}"; icon-size: 11px;
-                                            tooltip: "返回主目录 (~)";
+                                            tooltip: TerminalStrings.sftp-home-tip;
                                             clicked => { root.sftp-home(); }
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.arrow-up; icon-size: 11px;
-                                            tooltip: "返回上级目录";
+                                            tooltip: TerminalStrings.sftp-up-tip;
                                             clicked => { root.sftp-up(); }
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.rotate; icon-size: 11px;
-                                            tooltip: "刷新目录";
+                                            tooltip: TerminalStrings.sftp-refresh-tip;
                                             clicked => { root.sftp-refresh(); }
                                         }
                                         Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                         WorkbenchButton {
                                             width: max(56px, self.content-width); height: 28px; label-padding: 8px; text-size: 12px;
-                                            primary: true; text: "上传";
+                                            primary: true; text: TerminalStrings.sftp-upload;
                                             enabled: !root.sftp-transfer-active;
                                             clicked => { root.sftp-upload(); }
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.xmark; icon-size: 11px;
-                                            tooltip: "收起侧栏";
+                                            tooltip: TerminalStrings.collapse-sidebar-tip;
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
                                     RoundedLineEdit {
                                         height: 28px;
                                         surrounding-background: WorkbenchStyle.surface;
-                                        placeholder-text: "输入远端路径回车跳转…";
+                                        placeholder-text: TerminalStrings.sftp-path-ph;
                                         text <=> root.sftp-path;
                                         accepted => { root.sftp-navigate(root.sftp-path); }
                                     }
@@ -1572,13 +1681,13 @@ export component TerminalWindow inherits Window {
                                         RoundedLineEdit {
                                             horizontal-stretch: 1; min-width: 0px; height: 28px;
                                             surrounding-background: WorkbenchStyle.surface;
-                                            placeholder-text: "新建文件夹名";
+                                            placeholder-text: TerminalStrings.sftp-mkdir-ph;
                                             text <=> root.sftp-mkdir-name;
                                             accepted => { root.sftp-mkdir(root.sftp-mkdir-name); }
                                         }
                                         WorkbenchButton {
                                             width: max(62px, self.content-width); height: 28px; label-padding: 8px; text-size: 12px;
-                                            text: "+ 目录";
+                                            text: TerminalStrings.sftp-mkdir-btn;
                                             clicked => { root.sftp-mkdir(root.sftp-mkdir-name); }
                                         }
                                     }
@@ -1588,19 +1697,19 @@ export component TerminalWindow inherits Window {
                                         outline-color: UiSurface.focus;
                                         VerticalLayout {
                                             padding: 8px; spacing: 6px;
-                                            FieldLabel { text: "重命名文件 / 目录"; }
+                                            FieldLabel { text: TerminalStrings.sftp-rename-title; }
                                             HorizontalLayout {
                                                 spacing: 5px;
                                                 RoundedLineEdit {
                                                     horizontal-stretch: 1; min-width: 0px; height: 28px;
                                                     surrounding-background: WorkbenchStyle.field-surface;
-                                                    placeholder-text: "输入新名称";
+                                                    placeholder-text: TerminalStrings.sftp-rename-ph;
                                                     text <=> root.sftp-rename-input;
                                                     accepted => { root.sftp-rename(root.sftp-rename-path, root.sftp-rename-input); }
                                                 }
                                                 WorkbenchButton {
                                                     width: max(48px, self.content-width); height: 28px; label-padding: 8px; text-size: 11.5px;
-                                                    primary: true; text: "确定";
+                                                    primary: true; text: TerminalStrings.ok-btn;
                                                     clicked => { root.sftp-rename(root.sftp-rename-path, root.sftp-rename-input); }
                                                 }
                                                 WorkbenchButton {
@@ -1632,7 +1741,7 @@ export component TerminalWindow inherits Window {
                                                 }
                                                 SettingsButton {
                                                     width: max(48px, self.label-width); height: 22px; destructive: true; text-size: 11px;
-                                                    text: "取消";
+                                                    text: TerminalStrings.cancel;
                                                     clicked => { root.sftp-cancel-transfer(); }
                                                 }
                                             }
@@ -1652,13 +1761,13 @@ export component TerminalWindow inherits Window {
                                     RoundedLineEdit {
                                         height: 28px;
                                         surrounding-background: WorkbenchStyle.surface;
-                                        placeholder-text: "筛选当前目录文件…";
+                                        placeholder-text: TerminalStrings.sftp-search-ph;
                                         text <=> root.sftp-search;
                                         edited => { root.sftp-search-changed(root.sftp-search); }
                                     }
                                     SurfaceSeparator { width: parent.width; }
                                     if root.sftp-error != "": Text { text: root.sftp-error; color: UiTheme.failure-text; font-size: 11.5px; wrap: word-wrap; }
-                                    if root.sftp-loading: Text { text: "正在读取目录…"; color: WorkbenchStyle.muted-text; font-size: 12px; }
+                                    if root.sftp-loading: Text { text: TerminalStrings.sftp-loading-text; color: WorkbenchStyle.muted-text; font-size: 12px; }
                                     for entry in root.sftp-entries: FlatSurface {
                                         border-radius: UiRadius.control;
                                         background: sftp-row-ta.pressed ? ControlStyle.pressed
@@ -1706,13 +1815,13 @@ export component TerminalWindow inherits Window {
                                                 icon: "\u{f019}"; icon-size: 11px;
                                                 icon-color: WorkbenchStyle.accent;
                                                 enabled: !root.sftp-transfer-active;
-                                                tooltip: "下载到本地";
+                                                tooltip: TerminalStrings.sftp-download-tip;
                                                 clicked => { root.sftp-download(entry.path, entry.name); }
                                             }
                                             WorkbenchButton {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.pen; icon-size: 10px;
-                                                tooltip: "重命名";
+                                                tooltip: TerminalStrings.sftp-rename-tip;
                                                 clicked => {
                                                     root.sftp-rename-path = entry.path;
                                                     root.sftp-rename-input = entry.name;
@@ -1720,7 +1829,7 @@ export component TerminalWindow inherits Window {
                                             }
                                             if root.confirm-sftp-delete-path == entry.path: SettingsButton {
                                                 width: max(48px, self.label-width); height: 24px; destructive: true; text-size: 10.5px;
-                                                text: "确认";
+                                                text: TerminalStrings.confirm;
                                                 clicked => {
                                                     root.confirm-sftp-delete-path = "";
                                                     root.sftp-remove(entry.path, entry.is-dir);
@@ -1730,7 +1839,7 @@ export component TerminalWindow inherits Window {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.trash-can; icon-size: 10.5px;
                                                 icon-color: UiTheme.danger-text;
-                                                tooltip: "删除";
+                                                tooltip: TerminalStrings.sftp-delete-tip;
                                                 clicked => { root.confirm-sftp-delete-path = entry.path; }
                                             }
                                         }
@@ -1743,14 +1852,14 @@ export component TerminalWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Text {
-                                            text: "本地端口转发 (-L)";
+                                            text: TerminalStrings.forwards-title;
                                             color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
                                             horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.xmark; icon-size: 11px;
-                                            tooltip: "收起侧栏";
+                                            tooltip: TerminalStrings.collapse-sidebar-tip;
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
@@ -1769,43 +1878,43 @@ export component TerminalWindow inherits Window {
                                             WorkbenchButton {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.copy; icon-size: 10.5px;
-                                                tooltip: "复制本地监听地址";
+                                                tooltip: TerminalStrings.pf-copy-addr-tip;
                                                 clicked => { root.copy-text(pf.local-endpoint); }
                                             }
                                             WorkbenchButton {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.arrow-up-right-from-square; icon-size: 10.5px;
-                                                tooltip: "浏览器打开 http://" + pf.local-endpoint;
+                                                tooltip: TerminalStrings.pf-open-browser-prefix + "http://" + pf.local-endpoint;
                                                 clicked => { root.open-url("http://" + pf.local-endpoint); }
                                             }
                                             WorkbenchButton {
                                                 width: max(46px, self.content-width); height: 24px; label-padding: 6px; text-size: 11px;
-                                                destructive: true; text: "停止";
+                                                destructive: true; text: TerminalStrings.forwards-stop;
                                                 clicked => { root.remove-port-forward(pf.rule-id); }
                                             }
                                         }
                                     }
                                     VerticalLayout {
                                         spacing: 6px;
-                                        FieldLabel { text: "添加转发规则（本地端口 → 远端主机:端口）"; }
+                                        FieldLabel { text: TerminalStrings.pf-add-label; }
                                         HorizontalLayout {
                                             spacing: 6px;
                                             RoundedLineEdit {
                                                 horizontal-stretch: 1; min-width: 0px; height: 28px;
                                                 surrounding-background: WorkbenchStyle.surface;
-                                                placeholder-text: "如 1455"; text <=> root.pf-local-port;
+                                                placeholder-text: TerminalStrings.pf-port-ph; text <=> root.pf-local-port;
                                                 accepted => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); }
                                             }
                                             RoundedLineEdit {
                                                 horizontal-stretch: 2; min-width: 0px; height: 28px;
                                                 surrounding-background: WorkbenchStyle.surface;
-                                                placeholder-text: "远端主机"; text <=> root.pf-remote-host;
+                                                placeholder-text: TerminalStrings.pf-remote-host-ph; text <=> root.pf-remote-host;
                                                 accepted => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); }
                                             }
                                             RoundedLineEdit {
                                                 horizontal-stretch: 1; min-width: 0px; height: 28px;
                                                 surrounding-background: WorkbenchStyle.surface;
-                                                placeholder-text: "如 1455"; text <=> root.pf-remote-port;
+                                                placeholder-text: TerminalStrings.pf-port-ph; text <=> root.pf-remote-port;
                                                 accepted => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); }
                                             }
                                         }
@@ -1817,7 +1926,7 @@ export component TerminalWindow inherits Window {
                                             horizontal-stretch: 1; min-width: 0px; height: 30px;
                                             WorkbenchButton {
                                                 width: parent.width; height: parent.height; text-size: 12px;
-                                                primary: true; text: "启动转发";
+                                                primary: true; text: TerminalStrings.forwards-start;
                                                 clicked => { root.add-port-forward(root.pf-local-port, root.pf-remote-host, root.pf-remote-port); }
                                             }
                                         }
@@ -1835,21 +1944,21 @@ export component TerminalWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Text {
-                                            text: "快捷命令片段";
+                                            text: TerminalStrings.snippets-title;
                                             color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
                                             horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.xmark; icon-size: 11px;
-                                            tooltip: "收起侧栏";
+                                            tooltip: TerminalStrings.collapse-sidebar-tip;
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
                                     RoundedLineEdit {
                                         height: 28px;
                                         surrounding-background: WorkbenchStyle.surface;
-                                        placeholder-text: "搜索片段标题或命令…";
+                                        placeholder-text: TerminalStrings.snippets-search-ph;
                                         text <=> root.snippet-search;
                                         edited => { root.snippet-search-changed(root.snippet-search); }
                                     }
@@ -1862,12 +1971,12 @@ export component TerminalWindow inherits Window {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 FieldLabel {
-                                                    text: root.edit-snippet-id != "" ? "编辑自定义片段" : "新建快捷片段";
+                                                    text: root.edit-snippet-id != "" ? TerminalStrings.snippet-edit-title : TerminalStrings.snippet-new-title;
                                                     horizontal-stretch: 1; vertical-alignment: center;
                                                 }
                                                 if root.edit-snippet-id != "": WorkbenchButton {
                                                     width: 44px; height: 22px; quiet: true; text-size: 11px;
-                                                    text: "取消";
+                                                    text: TerminalStrings.cancel;
                                                     clicked => {
                                                         root.edit-snippet-id = "";
                                                         root.new-snippet-title = "";
@@ -1878,11 +1987,11 @@ export component TerminalWindow inherits Window {
                                             }
                                             RoundedLineEdit {
                                                 height: 28px; surrounding-background: WorkbenchStyle.field-surface;
-                                                placeholder-text: "片段标题"; text <=> root.new-snippet-title;
+                                                placeholder-text: TerminalStrings.snippet-title-ph; text <=> root.new-snippet-title;
                                             }
                                             RoundedLineEdit {
                                                 height: 28px; surrounding-background: WorkbenchStyle.field-surface;
-                                                placeholder-text: "Shell 命令（回车保存）"; text <=> root.new-snippet-cmd;
+                                                placeholder-text: TerminalStrings.snippet-cmd-ph; text <=> root.new-snippet-cmd;
                                                 accepted => {
                                                     root.save-snippet(root.edit-snippet-id, root.new-snippet-title, root.new-snippet-cmd, root.new-snippet-auto-enter);
                                                 }
@@ -1893,15 +2002,15 @@ export component TerminalWindow inherits Window {
                                                     width: max(92px, self.content-width); height: 26px; label-padding: 8px; text-size: 11px;
                                                     soft: root.new-snippet-auto-enter;
                                                     primary: root.new-snippet-auto-enter;
-                                                    text: root.new-snippet-auto-enter ? "↵ 自动执行" : "✎ 仅填入";
-                                                    tooltip: "切换点击片段时是否自动发送回车执行";
+                                                    text: root.new-snippet-auto-enter ? TerminalStrings.snippet-auto-run : TerminalStrings.snippet-fill-only;
+                                                    tooltip: TerminalStrings.snippet-auto-tip;
                                                     clicked => { root.new-snippet-auto-enter = !root.new-snippet-auto-enter; }
                                                 }
                                                 Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                                 WorkbenchButton {
                                                     width: max(64px, self.content-width); height: 26px; label-padding: 8px; text-size: 11.5px;
                                                     primary: true;
-                                                    text: root.edit-snippet-id != "" ? "更新" : "+ 保存";
+                                                    text: root.edit-snippet-id != "" ? TerminalStrings.snippet-update-btn : TerminalStrings.snippet-save-btn;
                                                     clicked => {
                                                         root.save-snippet(root.edit-snippet-id, root.new-snippet-title, root.new-snippet-cmd, root.new-snippet-auto-enter);
                                                     }
@@ -1935,7 +2044,7 @@ export component TerminalWindow inherits Window {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; min-width: 0px; spacing: 2px;
                                                 Text {
-                                                    text: sn.title + " · " + sn.category + (sn.auto-enter ? "" : " · 仅填入");
+                                                    text: sn.title + " · " + sn.category + (sn.auto-enter ? "" : TerminalStrings.snippet-fill-only-tag);
                                                     color: WorkbenchStyle.text; font-size: 12px; font-weight: 600; overflow: elide;
                                                 }
                                                 Text { text: sn.command; color: WorkbenchStyle.muted-text; font-family: "monospace"; font-size: 10.5px; overflow: elide; }
@@ -1943,7 +2052,7 @@ export component TerminalWindow inherits Window {
                                             if !sn.builtin: WorkbenchButton {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.pen; icon-size: 10px;
-                                                tooltip: "编辑片段";
+                                                tooltip: TerminalStrings.snippet-edit-tip;
                                                 clicked => {
                                                     root.edit-snippet-id = sn.id;
                                                     root.new-snippet-title = sn.title;
@@ -1953,7 +2062,7 @@ export component TerminalWindow inherits Window {
                                             }
                                             if !sn.builtin && root.confirm-snippet-delete-id == sn.id: SettingsButton {
                                                 width: max(48px, self.label-width); height: 24px; destructive: true; text-size: 10.5px;
-                                                text: "确认";
+                                                text: TerminalStrings.confirm;
                                                 clicked => {
                                                     root.confirm-snippet-delete-id = "";
                                                     root.delete-snippet(sn.id);
@@ -1963,7 +2072,7 @@ export component TerminalWindow inherits Window {
                                                 width: 24px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.trash-can; icon-size: 10.5px;
                                                 icon-color: UiTheme.danger-text;
-                                                tooltip: "删除片段";
+                                                tooltip: TerminalStrings.snippet-delete-tip;
                                                 clicked => { root.confirm-snippet-delete-id = sn.id; }
                                             }
                                         }
@@ -1976,27 +2085,27 @@ export component TerminalWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Text {
-                                            text: "远端持久化 P2P 会话";
+                                            text: TerminalStrings.p2p-title;
                                             color: WorkbenchStyle.text; font-size: 14px; font-weight: 600;
                                             horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; overflow: elide;
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.rotate; icon-size: 12px;
-                                            tooltip: "刷新会话列表";
+                                            tooltip: TerminalStrings.p2p-refresh-tip;
                                             clicked => { root.refresh-p2p-sessions(); }
                                         }
                                         WorkbenchButton {
                                             width: 28px; height: 28px; quiet: true;
                                             icon: FontAwesomeIcons.xmark; icon-size: 11px;
-                                            tooltip: "收起侧栏";
+                                            tooltip: TerminalStrings.collapse-sidebar-tip;
                                             clicked => { root.active-drawer = ""; term-focus.focus(); }
                                         }
                                     }
                                     if root.p2p-detached-count > 0 && !root.confirm-p2p-bulk-clean: SettingsButton {
                                         width: parent.width; height: 30px;
                                         destructive: true;
-                                        text: "清理未打开的后台会话 (" + root.p2p-detached-count + ")";
+                                        text: TerminalStrings.p2p-clean-prefix + root.p2p-detached-count + TerminalStrings.p2p-clean-suffix;
                                         clicked => { root.confirm-p2p-bulk-clean = true; }
                                     }
                                     if root.p2p-detached-count > 0 && root.confirm-p2p-bulk-clean: HorizontalLayout {
@@ -2004,7 +2113,7 @@ export component TerminalWindow inherits Window {
                                         SettingsButton {
                                             horizontal-stretch: 1; height: 30px;
                                             destructive: true;
-                                            text: "确认终止 " + root.p2p-detached-count + " 个后台会话?";
+                                            text: TerminalStrings.p2p-confirm-clean-prefix + root.p2p-detached-count + TerminalStrings.p2p-confirm-clean-suffix;
                                             clicked => {
                                                 root.confirm-p2p-bulk-clean = false;
                                                 root.terminate-detached-p2p-sessions();
@@ -2018,7 +2127,7 @@ export component TerminalWindow inherits Window {
                                     }
                                     SurfaceSeparator { width: parent.width; }
                                     if root.p2p-sessions.length == 0: Text {
-                                        text: "远端暂无持久化 P2P 会话。";
+                                        text: TerminalStrings.p2p-empty;
                                         color: WorkbenchStyle.muted-text; font-size: 12px;
                                     }
                                     for s in root.p2p-sessions: FlatSurface {
@@ -2043,7 +2152,7 @@ export component TerminalWindow inherits Window {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; min-width: 0px; spacing: 2px;
                                                 Text {
-                                                    text: s.title + (s.attached ? " [已打开]" : "");
+                                                    text: s.title + (s.attached ? TerminalStrings.p2p-opened-tag : "");
                                                     color: WorkbenchStyle.text; font-size: 12.5px; font-weight: 600; overflow: elide;
                                                 }
                                                 Text {
@@ -2072,7 +2181,7 @@ export component TerminalWindow inherits Window {
                                                 width: 26px; height: 24px; quiet: true;
                                                 icon: FontAwesomeIcons.trash-can; icon-size: 11px;
                                                 icon-color: UiTheme.danger-text;
-                                                tooltip: "终止并删除此远端会话";
+                                                tooltip: TerminalStrings.p2p-delete-tip;
                                                 clicked => { root.confirm-p2p-delete-num = s.term-num; }
                                             }
                                         }
@@ -2158,7 +2267,7 @@ export component TerminalWindow inherits Window {
                             width: max(28px, self.content-width); height: 22px; quiet: true; label-padding: 4px; text-size: 11px;
                             text: "A-";
                             tooltip-above: true;
-                            tooltip: "缩小字号 (" + (root.shortcut-mod == "⌘" ? "⌘-" : "Ctrl+-") + ")";
+                            tooltip: TerminalStrings.font-dec-tip + " (" + (root.shortcut-mod == "⌘" ? "⌘-" : "Ctrl+-") + ")";
                             clicked => { root.adjust-font-size(-1); term-focus.focus(); }
                         }
                         WorkbenchButton {
@@ -2166,14 +2275,14 @@ export component TerminalWindow inherits Window {
                             text: root.font-size-px + "pt";
                             text-color: WorkbenchStyle.muted-text;
                             tooltip-above: true;
-                            tooltip: "点击重置字号为 14pt (" + (root.shortcut-mod == "⌘" ? "⌘0" : "Ctrl+0") + ")";
+                            tooltip: TerminalStrings.font-reset-tip + " (" + (root.shortcut-mod == "⌘" ? "⌘0" : "Ctrl+0") + ")";
                             clicked => { root.reset-font-size(); term-focus.focus(); }
                         }
                         WorkbenchButton {
                             width: max(28px, self.content-width); height: 22px; quiet: true; label-padding: 4px; text-size: 11px;
                             text: "A+";
                             tooltip-above: true;
-                            tooltip: "放大字号 (" + (root.shortcut-mod == "⌘" ? "⌘+" : "Ctrl++") + ")";
+                            tooltip: TerminalStrings.font-inc-tip + " (" + (root.shortcut-mod == "⌘" ? "⌘+" : "Ctrl++") + ")";
                             clicked => { root.adjust-font-size(1); term-focus.focus(); }
                         }
                     }
@@ -2261,9 +2370,9 @@ export component TerminalWindow inherits Window {
             y: root.editor-open ? (parent.height - self.height) / 2 : (parent.height - self.height) / 2 + 12px;
             width: min(560px, parent.width - 48px);
             height: min(640px, parent.height - 32px);
-            title: root.edit-linked-device-id != "" ? ("SSH 通道 · " + root.edit-linked-device-name)
-                : root.edit-host-id == "" ? "新建 SSH 主机" : "编辑 SSH 主机";
-            close-label: "关闭";
+            title: root.edit-linked-device-id != "" ? (TerminalStrings.editor-channel-prefix + root.edit-linked-device-name)
+                : root.edit-host-id == "" ? TerminalStrings.editor-new-title : TerminalStrings.editor-edit-title;
+            close-label: TerminalStrings.editor-close;
             close => { root.editor-open = false; }
             animate y { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -2283,7 +2392,7 @@ export component TerminalWindow inherits Window {
 
                         if root.edit-linked-device-id != "": VerticalLayout {
                             spacing: 6px;
-                            FieldLabel { text: "终端通道策略"; }
+                            FieldLabel { text: TerminalStrings.editor-policy-label; }
                             FlatSurface {
                                 height: 32px;
                                 border-radius: UiRadius.control;
@@ -2292,7 +2401,7 @@ export component TerminalWindow inherits Window {
                                 HorizontalLayout {
                                     padding: 2px; spacing: 2px;
                                     SegmentedOption {
-                                        label: "优先 P2P（自动回退）";
+                                        label: TerminalStrings.editor-policy-p2p-fb;
                                         active: !root.edit-prefer-ssh && root.edit-auto-fallback;
                                         clicked => {
                                             root.edit-prefer-ssh = false;
@@ -2300,7 +2409,7 @@ export component TerminalWindow inherits Window {
                                         }
                                     }
                                     SegmentedOption {
-                                        label: "仅 P2P";
+                                        label: TerminalStrings.editor-policy-p2p-only;
                                         active: !root.edit-prefer-ssh && !root.edit-auto-fallback;
                                         clicked => {
                                             root.edit-prefer-ssh = false;
@@ -2308,7 +2417,7 @@ export component TerminalWindow inherits Window {
                                         }
                                     }
                                     SegmentedOption {
-                                        label: "优先 SSH";
+                                        label: TerminalStrings.editor-policy-ssh;
                                         active: root.edit-prefer-ssh;
                                         clicked => {
                                             root.edit-prefer-ssh = true;
@@ -2321,19 +2430,19 @@ export component TerminalWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 5px;
-                            FieldLabel { text: "快速识别（可选）"; }
+                            FieldLabel { text: TerminalStrings.editor-quick-parse-label; }
                             HorizontalLayout {
                                 spacing: 8px;
                                 RoundedLineEdit {
                                     horizontal-stretch: 1; min-width: 0px; height: 32px;
                                     surrounding-background: UiTheme.panel;
-                                    placeholder-text: "粘贴 ssh -p 22 user@host";
+                                    placeholder-text: TerminalStrings.editor-quick-parse-ph;
                                     text <=> root.edit-quick-parse;
                                     accepted => { root.parse-quick-target(root.edit-quick-parse); }
                                 }
                                 WorkbenchButton {
-                                    width: 64px; height: 32px; text-size: 12px;
-                                    text: "识别";
+                                    width: max(64px, self.content-width); height: 32px; text-size: 12px;
+                                    text: TerminalStrings.editor-parse-btn;
                                     clicked => { root.parse-quick-target(root.edit-quick-parse); }
                                 }
                             }
@@ -2341,10 +2450,10 @@ export component TerminalWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 5px;
-                            FieldLabel { text: "备注名称"; }
+                            FieldLabel { text: TerminalStrings.editor-name-label; }
                             RoundedLineEdit {
                                 height: 32px; surrounding-background: UiTheme.panel;
-                                placeholder-text: "如：生产服务器 / Mac Studio";
+                                placeholder-text: TerminalStrings.editor-name-ph;
                                 text <=> root.edit-name;
                             }
                         }
@@ -2353,16 +2462,16 @@ export component TerminalWindow inherits Window {
                             spacing: 10px;
                             VerticalLayout {
                                 horizontal-stretch: 3; min-width: 0px; spacing: 5px;
-                                FieldLabel { text: "主机 IP / 域名"; }
+                                FieldLabel { text: TerminalStrings.editor-host-label; }
                                 RoundedLineEdit {
                                     height: 32px; surrounding-background: UiTheme.panel;
-                                    placeholder-text: "192.168.1.10 或 example.com";
+                                    placeholder-text: TerminalStrings.editor-host-ph;
                                     text <=> root.edit-host;
                                 }
                             }
                             VerticalLayout {
                                 horizontal-stretch: 1; min-width: 72px; spacing: 5px;
-                                FieldLabel { text: "端口"; }
+                                FieldLabel { text: TerminalStrings.editor-port-label; }
                                 RoundedLineEdit {
                                     height: 32px; surrounding-background: UiTheme.panel;
                                     placeholder-text: "22";
@@ -2373,7 +2482,7 @@ export component TerminalWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 5px;
-                            FieldLabel { text: "用户名"; }
+                            FieldLabel { text: TerminalStrings.editor-user-label; }
                             RoundedLineEdit {
                                 height: 32px; surrounding-background: UiTheme.panel;
                                 placeholder-text: "root";
@@ -2383,7 +2492,7 @@ export component TerminalWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 6px;
-                            FieldLabel { text: "认证方式"; }
+                            FieldLabel { text: TerminalStrings.editor-auth-label; }
                             FlatSurface {
                                 height: 32px;
                                 border-radius: UiRadius.control;
@@ -2391,9 +2500,9 @@ export component TerminalWindow inherits Window {
                                 outline-color: UiSurface.edge;
                                 HorizontalLayout {
                                     padding: 2px; spacing: 2px;
-                                    SegmentedOption { label: "密码"; active: root.edit-auth-kind == 0; clicked => { root.edit-auth-kind = 0; } }
-                                    SegmentedOption { label: "私钥 PEM"; active: root.edit-auth-kind == 1; clicked => { root.edit-auth-kind = 1; } }
-                                    SegmentedOption { label: "2FA / 交互"; active: root.edit-auth-kind == 2; clicked => { root.edit-auth-kind = 2; } }
+                                    SegmentedOption { label: TerminalStrings.editor-auth-pwd; active: root.edit-auth-kind == 0; clicked => { root.edit-auth-kind = 0; } }
+                                    SegmentedOption { label: TerminalStrings.editor-auth-pem; active: root.edit-auth-kind == 1; clicked => { root.edit-auth-kind = 1; } }
+                                    SegmentedOption { label: TerminalStrings.editor-auth-2fa; active: root.edit-auth-kind == 2; clicked => { root.edit-auth-kind = 2; } }
                                     SegmentedOption { label: "SSH Agent"; active: root.edit-auth-kind == 3; clicked => { root.edit-auth-kind = 3; } }
                                 }
                             }
@@ -2401,13 +2510,13 @@ export component TerminalWindow inherits Window {
 
                         if root.edit-auth-kind == 0 || root.edit-auth-kind == 2: VerticalLayout {
                             spacing: 5px;
-                            FieldLabel { text: root.edit-auth-kind == 2 ? "主密码（可选，连接时自动弹出 2FA 验证码输入框）" : "SSH 密码（安全存入系统凭据库）"; }
+                            FieldLabel { text: root.edit-auth-kind == 2 ? TerminalStrings.editor-pwd-2fa-label : TerminalStrings.editor-pwd-label; }
                             HorizontalLayout {
                                 spacing: 6px;
                                 RoundedLineEdit {
                                     horizontal-stretch: 1; min-width: 0px; height: 32px;
                                     surrounding-background: UiTheme.panel;
-                                    placeholder-text: root.edit-auth-kind == 2 ? "留空则在连接时输入全部 2FA 提示" : "输入登录密码";
+                                    placeholder-text: root.edit-auth-kind == 2 ? TerminalStrings.editor-pwd-2fa-ph : TerminalStrings.editor-pwd-ph;
                                     input-type: root.show-edit-password ? InputType.text : InputType.password;
                                     text <=> root.edit-password;
                                     accepted => { root.save-editor-host(true); term-focus.focus(); }
@@ -2416,7 +2525,7 @@ export component TerminalWindow inherits Window {
                                     width: 32px; height: 32px;
                                     icon: root.show-edit-password ? FontAwesomeIcons.eye-slash : FontAwesomeIcons.eye;
                                     icon-size: 12px;
-                                    tooltip: root.show-edit-password ? "隐藏密码" : "显示密码";
+                                    tooltip: root.show-edit-password ? TerminalStrings.hide-pwd-tip : TerminalStrings.show-pwd-tip;
                                     clicked => { root.show-edit-password = !root.show-edit-password; }
                                 }
                             }
@@ -2426,10 +2535,10 @@ export component TerminalWindow inherits Window {
                             spacing: 6px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                FieldLabel { text: "私钥 PEM"; horizontal-stretch: 1; vertical-alignment: center; }
+                                FieldLabel { text: TerminalStrings.editor-auth-pem; horizontal-stretch: 1; vertical-alignment: center; }
                                 WorkbenchButton {
                                     width: max(116px, self.content-width); height: 26px; label-padding: 10px; text-size: 11.5px;
-                                    text: "选择密钥文件…";
+                                    text: TerminalStrings.editor-browse-key;
                                     clicked => { root.browse-pem-file(); }
                                 }
                             }
@@ -2445,7 +2554,7 @@ export component TerminalWindow inherits Window {
                                     height: parent.height - 4px;
                                     font-size: 11px;
                                     wrap: word-wrap;
-                                    placeholder-text: "-----BEGIN OPENSSH PRIVATE KEY-----\n粘贴完整多行私钥 PEM，或点击上方「选择密钥文件…」";
+                                    placeholder-text: TerminalStrings.editor-pem-ph;
                                     text <=> root.edit-pem;
                                 }
                             }
@@ -2454,7 +2563,7 @@ export component TerminalWindow inherits Window {
                                 RoundedLineEdit {
                                     horizontal-stretch: 1; min-width: 0px; height: 32px;
                                     surrounding-background: UiTheme.panel;
-                                    placeholder-text: "私钥口令（选填）";
+                                    placeholder-text: TerminalStrings.editor-passphrase-ph;
                                     input-type: root.show-edit-passphrase ? InputType.text : InputType.password;
                                     text <=> root.edit-passphrase;
                                 }
@@ -2462,7 +2571,7 @@ export component TerminalWindow inherits Window {
                                     width: 32px; height: 32px;
                                     icon: root.show-edit-passphrase ? FontAwesomeIcons.eye-slash : FontAwesomeIcons.eye;
                                     icon-size: 12px;
-                                    tooltip: root.show-edit-passphrase ? "隐藏口令" : "显示口令";
+                                    tooltip: root.show-edit-passphrase ? TerminalStrings.hide-passphrase-tip : TerminalStrings.show-passphrase-tip;
                                     clicked => { root.show-edit-passphrase = !root.show-edit-passphrase; }
                                 }
                             }
@@ -2470,14 +2579,14 @@ export component TerminalWindow inherits Window {
 
                         if root.edit-auth-kind == 3: VerticalLayout {
                             spacing: 6px;
-                            FieldLabel { text: "本机 SSH Agent / 私钥路径（选填）"; }
+                            FieldLabel { text: TerminalStrings.editor-agent-label; }
                             RoundedLineEdit {
                                 height: 32px; surrounding-background: UiTheme.panel;
-                                placeholder-text: "留空自动使用 ssh-agent 与 ~/.ssh/id_ed25519 / id_rsa";
+                                placeholder-text: TerminalStrings.editor-agent-ph;
                                 text <=> root.edit-pem-path;
                             }
                             Text {
-                                text: "优先通过系统 SSH_AUTH_SOCK / Windows OpenSSH Agent 认证，自动回退读取本机默认密钥文件。";
+                                text: TerminalStrings.editor-agent-hint;
                                 color: WorkbenchStyle.muted-text;
                                 font-size: 11px; wrap: word-wrap;
                             }
@@ -2485,20 +2594,20 @@ export component TerminalWindow inherits Window {
 
                         VerticalLayout {
                             spacing: 6px;
-                            FieldLabel { text: "默认 Shell"; }
+                            FieldLabel { text: TerminalStrings.editor-shell-label; }
                             Rectangle {
                                 height: 32px;
                                 SettingsSelect {
                                     width: parent.width;
                                     height: parent.height;
                                     maximum-popup-height: 192px;
-                                    accessible-label: "默认 Shell";
+                                    accessible-label: TerminalStrings.editor-shell-label;
                                     model: [
                                         TerminalStrings.shell-auto,
                                         TerminalStrings.shell-system,
                                         "PowerShell 7 (pwsh)",
                                         "Windows PowerShell",
-                                        "命令提示符 (CMD)",
+                                        TerminalStrings.editor-shell-cmd,
                                         "WSL",
                                         "Git Bash",
                                         "Zsh",
@@ -2512,7 +2621,7 @@ export component TerminalWindow inherits Window {
                             }
                             if root.edit-shell-index == 11: RoundedLineEdit {
                                 height: 32px; surrounding-background: UiTheme.panel;
-                                placeholder-text: "如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l";
+                                placeholder-text: TerminalStrings.editor-shell-custom-ph;
                                 text <=> root.edit-shell-custom;
                             }
                         }
@@ -2521,14 +2630,14 @@ export component TerminalWindow inherits Window {
                             spacing: 10px;
                             VerticalLayout {
                                 horizontal-stretch: 1; min-width: 0px; spacing: 5px;
-                                FieldLabel { text: "跳板机 (ProxyJump)"; }
+                                FieldLabel { text: TerminalStrings.editor-jump-label; }
                                 Rectangle {
                                     height: 32px;
                                     SettingsSelect {
                                         width: parent.width;
                                         height: parent.height;
                                         maximum-popup-height: 192px;
-                                        accessible-label: "跳板机";
+                                        accessible-label: TerminalStrings.editor-jump-a11y;
                                         model: root.edit-jump-options;
                                         current-index <=> root.edit-jump-index;
                                     }
@@ -2536,10 +2645,10 @@ export component TerminalWindow inherits Window {
                             }
                             VerticalLayout {
                                 horizontal-stretch: 1; min-width: 0px; spacing: 5px;
-                                FieldLabel { text: "启动命令（可选）"; }
+                                FieldLabel { text: TerminalStrings.editor-startup-label; }
                                 RoundedLineEdit {
                                     height: 32px; surrounding-background: UiTheme.panel;
-                                    placeholder-text: "如 tmux attach";
+                                    placeholder-text: TerminalStrings.editor-startup-ph;
                                     text <=> root.edit-startup-cmd;
                                 }
                             }
@@ -2552,13 +2661,13 @@ export component TerminalWindow inherits Window {
                             HorizontalLayout {
                                 padding: 8px; spacing: 8px;
                                 Text {
-                                    text: "TOFU 指纹: " + root.edit-pinned-fp;
+                                    text: TerminalStrings.editor-tofu-prefix + root.edit-pinned-fp;
                                     color: UiTheme.success-text(#146c49);
                                     font-family: "monospace"; font-size: 11px;
                                     overflow: elide; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
                                 }
                                 SettingsButton {
-                                    width: 56px; height: 24px; destructive: true; text: "重置";
+                                    width: max(56px, self.label-width); height: 24px; destructive: true; text: TerminalStrings.editor-reset-btn;
                                     clicked => { root.reset-editor-fingerprint(); }
                                 }
                             }
@@ -2589,12 +2698,12 @@ export component TerminalWindow inherits Window {
 
                     if root.edit-host-id != "" && !root.confirm-delete-host: SettingsButton {
                         width: max(68px, self.label-width); height: 34px; destructive: true;
-                        text: "删除";
+                        text: TerminalStrings.editor-delete;
                         clicked => { root.confirm-delete-host = true; }
                     }
                     if root.edit-host-id != "" && root.confirm-delete-host: SettingsButton {
                         width: max(96px, self.label-width); height: 34px; destructive: true;
-                        text: "确认删除?";
+                        text: TerminalStrings.editor-confirm-delete;
                         clicked => {
                             root.confirm-delete-host = false;
                             root.delete-saved-host(root.edit-host-id);
@@ -2605,17 +2714,17 @@ export component TerminalWindow inherits Window {
                     WorkbenchButton {
                         width: max(88px, self.content-width); height: 34px; text-size: 12.5px;
                         enabled: !root.edit-testing;
-                        text: root.edit-testing ? "测试中…" : "测试连接";
+                        text: root.edit-testing ? TerminalStrings.editor-testing : TerminalStrings.editor-test;
                         clicked => { root.test-editor-connection(); }
                     }
                     WorkbenchButton {
                         width: max(72px, self.content-width); height: 34px; text-size: 12.5px;
-                        text: "保存";
+                        text: TerminalStrings.editor-save;
                         clicked => { root.save-editor-host(false); }
                     }
                     WorkbenchButton {
                         width: max(108px, self.content-width); height: 34px; text-size: 12.5px;
-                        primary: true; text: "保存并连接";
+                        primary: true; text: TerminalStrings.editor-save-connect;
                         clicked => { root.save-editor-host(true); term-focus.focus(); }
                     }
                 }
@@ -2639,9 +2748,9 @@ export component TerminalWindow inherits Window {
             y: root.tofu-visible ? (parent.height - self.height) / 2 : (parent.height - self.height) / 2 + 12px;
             width: min(460px, parent.width - 48px);
             height: tofu-col.preferred-height + 84px;
-            title: root.tofu-changed ? "主机公钥指纹已变更" : "核对 SSH 主机指纹";
-            header-badge: root.tofu-jump-hop >= 0 ? ("跳板机 #" + (root.tofu-jump-hop + 1)) : "";
-            close-label: "取消";
+            title: root.tofu-changed ? TerminalStrings.tofu-title-changed : TerminalStrings.tofu-title-new;
+            header-badge: root.tofu-jump-hop >= 0 ? (TerminalStrings.tofu-jump-prefix + (root.tofu-jump-hop + 1)) : "";
+            close-label: TerminalStrings.cancel;
             close => { root.tofu-reject(); }
             animate y { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -2662,12 +2771,12 @@ export component TerminalWindow inherits Window {
                     VerticalLayout {
                         padding: 12px; spacing: 6px;
                         if root.tofu-changed: Text {
-                            text: "旧指纹：\n" + root.tofu-expected-fp + "\n\n当前指纹：\n" + root.tofu-observed-fp;
+                            text: TerminalStrings.tofu-old-fp-label + root.tofu-expected-fp + TerminalStrings.tofu-cur-fp-label + root.tofu-observed-fp;
                             color: UiTheme.danger-text;
                             font-family: "monospace"; font-size: 11.5px; wrap: word-wrap;
                         }
                         if !root.tofu-changed: Text {
-                            text: "SHA-256 指纹：\n" + root.tofu-observed-fp;
+                            text: TerminalStrings.tofu-sha256-label + root.tofu-observed-fp;
                             color: WorkbenchStyle.text;
                             font-family: "monospace"; font-size: 11.5px; wrap: word-wrap;
                         }
@@ -2675,8 +2784,8 @@ export component TerminalWindow inherits Window {
                 }
                 Text {
                     text: root.tofu-changed
-                        ? "远端主机指纹与之前保存的不一致，可能存在中间人攻击或系统重装。请核实后再决定是否信任。"
-                        : "首次连接到此服务器，确认指纹无误后将固定保存用于后续防劫持校验。";
+                        ? TerminalStrings.tofu-changed-warn
+                        : TerminalStrings.tofu-new-hint;
                     color: WorkbenchStyle.muted-text;
                     font-size: 12px; wrap: word-wrap;
                 }
@@ -2724,8 +2833,8 @@ export component TerminalWindow inherits Window {
             y: root.auth-challenge-visible ? (parent.height - self.height) / 2 : (parent.height - self.height) / 2 + 12px;
             width: min(440px, parent.width - 48px);
             height: auth-col.preferred-height + 84px;
-            title: root.auth-challenge-title != "" ? root.auth-challenge-title : "交互式身份验证 (2FA)";
-            close-label: "取消";
+            title: root.auth-challenge-title != "" ? root.auth-challenge-title : TerminalStrings.auth-default-title;
+            close-label: TerminalStrings.cancel;
             close => { root.cancel-auth-challenge(); }
             animate y { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -2757,7 +2866,7 @@ export component TerminalWindow inherits Window {
                     FieldLabel { text: root.auth-prompt-1-label; }
                     auth-input-1 := RoundedLineEdit {
                         height: 34px; surrounding-background: UiTheme.panel;
-                        placeholder-text: root.auth-prompt-1-echo ? "请输入一次性验证码或回答" : "请输入验证口令";
+                        placeholder-text: root.auth-prompt-1-echo ? TerminalStrings.auth-code-ph : TerminalStrings.auth-secret-ph;
                         input-type: root.auth-prompt-1-echo ? InputType.text : InputType.password;
                         text <=> root.auth-answer-1;
                         accepted => {
@@ -2773,7 +2882,7 @@ export component TerminalWindow inherits Window {
                     FieldLabel { text: root.auth-prompt-2-label; }
                     RoundedLineEdit {
                         height: 34px; surrounding-background: UiTheme.panel;
-                        placeholder-text: root.auth-prompt-2-echo ? "请输入回答" : "请输入密码/口令";
+                        placeholder-text: root.auth-prompt-2-echo ? TerminalStrings.auth-answer-ph : TerminalStrings.auth-pwd-ph;
                         input-type: root.auth-prompt-2-echo ? InputType.text : InputType.password;
                         text <=> root.auth-answer-2;
                         accepted => {
@@ -2789,7 +2898,7 @@ export component TerminalWindow inherits Window {
                     FieldLabel { text: root.auth-prompt-3-label; }
                     RoundedLineEdit {
                         height: 34px; surrounding-background: UiTheme.panel;
-                        placeholder-text: root.auth-prompt-3-echo ? "请输入回答" : "请输入密码/口令";
+                        placeholder-text: root.auth-prompt-3-echo ? TerminalStrings.auth-answer-ph : TerminalStrings.auth-pwd-ph;
                         input-type: root.auth-prompt-3-echo ? InputType.text : InputType.password;
                         text <=> root.auth-answer-3;
                         accepted => {

@@ -760,7 +760,7 @@ struct LGFloatingHeaderBackdrop: View {
 
 /// Tactile 44pt-hit-area interactive Liquid Glass capsule Back button (never drops taps on padding!).
 struct LGHeaderBackButton: View {
-    var title: String = "返回"
+    var title: String = L10n.tr("返回")
     var compact: Bool = false
     let action: () -> Void
 

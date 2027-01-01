@@ -76,13 +76,13 @@ bool ContainsInsensitive(std::string_view haystack, std::string_view needle) {
   return h.find(n) != std::string::npos;
 }
 
-std::string AuthKindLabel(ssh_term::SshAuthKind kind) {
+std::string AuthKindLabel(ssh_term::SshAuthKind kind, int lang) {
   switch (kind) {
-    case ssh_term::SshAuthKind::PrivateKey: return "私钥";
+    case ssh_term::SshAuthKind::PrivateKey: return localization::LiteralOrKey("私钥", lang);
     case ssh_term::SshAuthKind::KeyboardInteractive: return "2FA";
     case ssh_term::SshAuthKind::Agent: return "Agent";
     case ssh_term::SshAuthKind::Password:
-    default: return "密码";
+    default: return localization::LiteralOrKey("密码", lang);
   }
 }
 
@@ -204,7 +204,7 @@ TerminalWindowController::TerminalWindowController(std::filesystem::path config_
     PostUiTask([this, alive, text] {
       if (!alive->load()) return;
       SDL_SetClipboardText(text.c_str());
-      ShowToast("已通过 OSC 52 同步远端剪贴板");
+      ShowToast(Tr("已通过 OSC 52 同步远端剪贴板"));
     });
   };
   cbs.on_send_p2p_frame_for_device = [this](const std::string& device_id,
@@ -289,6 +289,7 @@ TerminalWindowController::~TerminalWindowController() { Shutdown(); }
 
 void TerminalWindowController::Shutdown() {
   alive_->store(false);
+  ssh_term::SetMessageTranslator({});
   if (sftp_transfer_cancel_) sftp_transfer_cancel_->store(true);
   PersistUiPrefs();
   for (const auto& t : mgr_.ListTabs()) {
@@ -322,8 +323,28 @@ void TerminalWindowController::SetTheme(ThemePreference preference) {
   RenderActiveGrid(true);
 }
 
+std::string TerminalWindowController::Tr(const char* key) const {
+  return localization::LiteralOrKey(key, language_->load());
+}
+
+std::string TerminalWindowController::Fmt(
+    const char* key, std::initializer_list<std::string_view> args) const {
+  return localization::Format(key, language_->load(), args);
+}
+
 void TerminalWindowController::SetLanguage(int language_index) {
-  ui_localization::ApplyTerminalWindowStrings(window_, language_index);
+  const int lang = ui_localization::ApplyTerminalWindowStrings(window_, language_index);
+  language_->store(lang);
+  auto lang_ref = language_;
+  ssh_term::SetMessageTranslator([lang_ref](const std::string& key) {
+    return localization::LiteralOrKey(key, lang_ref->load());
+  });
+  SyncTabsModel();
+  SyncHostsModel();
+  SyncSftpModel();
+  SyncSnippetsModel();
+  SyncForwardsModel();
+  SyncP2pSessionsModel();
 }
 
 void TerminalWindowController::SetDefaultShell(std::string shell) {
@@ -597,14 +618,14 @@ void TerminalWindowController::CopySelectionOrViewport() {
     ClearSelection();
     if (!txt.empty()) {
       SDL_SetClipboardText(txt.c_str());
-      ShowToast("已复制选中文本");
+      ShowToast(Tr("已复制选中文本"));
     }
     return;
   }
   const auto txt = mgr_.ExtractText(active_tab_id_, offset, 0, 0, last_rows_ - 1, last_cols_ - 1);
   if (!txt.empty()) {
     SDL_SetClipboardText(txt.c_str());
-    ShowToast("已复制终端屏幕文本");
+    ShowToast(Tr("已复制终端屏幕文本"));
   }
 }
 
@@ -764,7 +785,7 @@ void TerminalWindowController::ClearP2pSessionIfMatches(const gui_detail::Remote
   }
   if (!removed_devices.empty()) {
     for (const auto& dev_id : removed_devices) {
-      mgr_.MarkP2pDeviceDisconnected(dev_id, "远端主机 P2P 连接已断开");
+      mgr_.MarkP2pDeviceDisconnected(dev_id, Tr("远端主机 P2P 连接已断开"));
     }
     tabs_dirty_.store(true);
     SyncP2pAvailability();
@@ -808,7 +829,7 @@ void TerminalWindowController::OpenForDevice(
     }
     if (fb && fb->auto_fallback && !fb->host.empty()) {
       OpenSshHostRecord(*fb);
-      ShowToast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+      ShowToast(Tr("该主机未启用免 SSH 终端，已自动切换至 SSH 通道"));
       return;
     }
     EditFallbackForDevice(device_id, device_name);
@@ -823,15 +844,16 @@ void TerminalWindowController::OpenForDevice(
     pending_headless_ = std::move(p);
     window_->set_active_drawer(S(""));
     window_->set_headless_connecting_label(
-        S("正在通过 CrossDesk 免 SSH P2P 隧道直连 " + (device_name.empty() ? device_id : device_name) + "…"));
+        S(Fmt("正在通过 CrossDesk 免 SSH P2P 隧道直连 {0}…",
+              {device_name.empty() ? device_id : device_name})));
     Show(false);
-    ShowToast("正在通过 CrossDesk 免 SSH 隧道直连主机终端…");
+    ShowToast(Tr("正在通过 CrossDesk 免 SSH 隧道直连主机终端…"));
     return;
   }
 
   if (fb && fb->auto_fallback && !fb->host.empty()) {
     OpenSshHostRecord(*fb);
-    ShowToast("P2P 不可达，已自动切换至 SSH 通道");
+    ShowToast(Tr("P2P 不可达，已自动切换至 SSH 通道"));
     return;
   }
   EditFallbackForDevice(device_id, device_name);
@@ -842,7 +864,7 @@ void TerminalWindowController::SyncJumpHostOptions(const std::string& exclude_id
   edit_jump_ids_.clear();
   edit_jump_ids_.push_back("");
   auto model = std::make_shared<slint::VectorModel<slint::SharedString>>();
-  model->push_back(S("直连（无跳板机）"));
+  model->push_back(S(Tr("直连（无跳板机）")));
   int sel_idx = 0;
   for (const auto& h : store_.StandaloneHosts()) {
     if (!exclude_id.empty() &&
@@ -939,7 +961,7 @@ void TerminalWindowController::BindWindowCallbacks() {
         if (!alive->load() || tab_id != active_tab_id_) return;
         window_->set_sftp_loading(false);
         if (!ok) {
-          window_->set_sftp_error(S(err.empty() ? "SFTP 目录读取失败" : err));
+          window_->set_sftp_error(S(err.empty() ? Tr("SFTP 目录读取失败") : err));
           return;
         }
         sftp_loaded_tab_id_ = tab_id;
@@ -1017,14 +1039,14 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (auto info = mgr_.GetTabInfo(id)) {
       const std::string label = info->dynamic_title.empty() ? info->title : info->dynamic_title;
       SDL_SetClipboardText(label.c_str());
-      ShowToast("已复制标签标题");
+      ShowToast(Tr("已复制标签标题"));
     }
   });
 
   window_->on_new_p2p_tab([this] {
     pending_headless_close_at_.reset();
     const std::string dev_id = ActiveP2pDeviceId();
-    std::string title = "P2P 终端";
+    std::string title = Tr("P2P 终端");
     {
       std::lock_guard lock(p2p_mutex_);
       if (auto it = p2p_bindings_.find(dev_id); it != p2p_bindings_.end() &&
@@ -1068,7 +1090,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     SyncTabsModel();
     SyncP2pSessionsModel();
     RenderActiveGrid(true);
-    ShowToast("已终止并删除远端持久化会话 #" + std::to_string(tnum));
+    ShowToast(Fmt("已终止并删除远端持久化会话 #{0}", {std::to_string(tnum)}));
     if (std::string(window_->get_active_drawer()) != "p2p") {
       ScheduleHeadlessP2pCloseIfIdle(true);
     }
@@ -1094,7 +1116,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     SyncP2pSessionsModel();
     RenderActiveGrid(true);
     if (count > 0) {
-      ShowToast("已清理 " + std::to_string(count) + " 个未打开的后台会话");
+      ShowToast(Fmt("已清理 {0} 个未打开的后台会话", {std::to_string(count)}));
     }
   });
 
@@ -1164,7 +1186,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     PersistUiPrefs();
     RecalculateViewportGrid(true);
     RenderActiveGrid(true);
-    ShowToast("字号已重置为 14pt");
+    ShowToast(Tr("字号已重置为 14pt"));
   });
 
   window_->on_send_ctrl_c([this] {
@@ -1398,7 +1420,7 @@ void TerminalWindowController::BindWindowCallbacks() {
         mgr_.CloseTab(old_id, false);
         SyncTabsModel();
       } else {
-        ShowToast("当前 P2P 会话已离线，请先重新连接远端主机");
+        ShowToast(Tr("当前 P2P 会话已离线，请先重新连接远端主机"));
       }
       return;
     }
@@ -1440,7 +1462,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     const auto parsed = ssh_term::ParseSshQuickTarget(raw);
     if (!parsed || parsed->host.empty()) {
-      ShowToast("无法识别，请输入 user@host:port 或 ssh -p 22 user@host");
+      ShowToast(Tr("无法识别，请输入 user@host:port 或 ssh -p 22 user@host"));
       return;
     }
     const uint16_t target_port = parsed->port > 0 ? parsed->port : 22;
@@ -1461,7 +1483,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     window_->set_edit_port(S(std::to_string(target_port)));
     window_->set_edit_username(S(parsed->username.empty() ? "root" : parsed->username));
     window_->set_editor_open(true);
-    ShowToast("已解析连接目标，请补充认证凭据后连接");
+    ShowToast(Tr("已解析连接目标，请补充认证凭据后连接"));
   });
 
   // Full keyboard routing (macOS Slint Cmd<->Ctrl fix + modifier key filter + VT / 0ms OOB SIGINT)
@@ -1609,9 +1631,9 @@ void TerminalWindowController::BindWindowCallbacks() {
     const int imported = store_.ImportFromOpenSshConfig();
     SyncHostsModel();
     if (imported > 0) {
-      ShowToast("已从 ~/.ssh/config 导入 " + std::to_string(imported) + " 台主机");
+      ShowToast(Fmt("已从 ~/.ssh/config 导入 {0} 台主机", {std::to_string(imported)}));
     } else {
-      ShowToast("未在 ~/.ssh/config 中发现可导入的新主机");
+      ShowToast(Tr("未在 ~/.ssh/config 中发现可导入的新主机"));
     }
   });
 
@@ -1661,14 +1683,14 @@ void TerminalWindowController::BindWindowCallbacks() {
   window_->on_delete_saved_host([this](slint::SharedString id) {
     store_.DeleteHost(std::string(id));
     SyncHostsModel();
-    ShowToast("已删除 SSH 主机配置");
+    ShowToast(Tr("已删除 SSH 主机配置"));
   });
 
   window_->on_parse_quick_target([this](slint::SharedString raw) {
     const auto parsed = ssh_term::ParseSshQuickTarget(std::string(raw));
     if (!parsed) {
       window_->set_edit_test_ok(false);
-      window_->set_edit_test_result(S("无法识别，请使用 user@host:port 或 ssh -p 22 user@host"));
+      window_->set_edit_test_result(S(Tr("无法识别，请使用 user@host:port 或 ssh -p 22 user@host")));
       return;
     }
     if (!parsed->host.empty()) window_->set_edit_host(S(parsed->host));
@@ -1679,11 +1701,11 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     window_->set_edit_quick_parse(S(""));
     window_->set_edit_test_ok(true);
-    window_->set_edit_test_result(S("已自动填充主机、端口与用户名"));
+    window_->set_edit_test_result(S(Tr("已自动填充主机、端口与用户名")));
   });
 
   window_->on_browse_pem_file([this] {
-    PickOpenFileAsync("选择 SSH 私钥文件", [this](std::string path) {
+    PickOpenFileAsync(Tr("选择 SSH 私钥文件"), [this](std::string path) {
       if (path.empty()) return;
       std::ifstream in(std::filesystem::path(path), std::ios::binary);
       if (in.is_open()) {
@@ -1692,7 +1714,7 @@ void TerminalWindowController::BindWindowCallbacks() {
         window_->set_edit_pem(S(ss.str()));
         window_->set_edit_pem_path(S(path));
       } else {
-        ShowToast("无法读取私钥文件：" + path);
+        ShowToast(Fmt("无法读取私钥文件：{0}", {path}));
       }
     });
   });
@@ -1718,7 +1740,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     const bool p2p_only_policy =
         allow_p2p_only && !h.linked_device_id.empty() && !h.prefer_ssh && !h.auto_fallback;
     if (!p2p_only_policy && (h.host.empty() || h.username.empty())) {
-      validation_error = "请填写主机地址与用户名";
+      validation_error = Tr("请填写主机地址与用户名");
       return std::nullopt;
     }
     const std::string port_str = ssh_term::TrimShellSpec(std::string(window_->get_edit_port()));
@@ -1727,12 +1749,12 @@ void TerminalWindowController::BindWindowCallbacks() {
         std::size_t consumed = 0;
         const int p = std::stoi(port_str, &consumed);
         if (consumed != port_str.size() || p < 1 || p > 65535) {
-          validation_error = "端口必须为 1–65535 之间的整数";
+          validation_error = Tr("端口必须为 1–65535 之间的整数");
           return std::nullopt;
         }
         h.port = static_cast<uint16_t>(p);
       } catch (...) {
-        validation_error = "端口必须为 1–65535 之间的整数";
+        validation_error = Tr("端口必须为 1–65535 之间的整数");
         return std::nullopt;
       }
     }
@@ -1752,7 +1774,7 @@ void TerminalWindowController::BindWindowCallbacks() {
                          : std::string{};
     if (!h.id.empty() && !h.jump_host_id.empty() &&
         store_.WouldCreateJumpCycle(h.id, h.jump_host_id)) {
-      validation_error = "所选跳板机会形成循环跳转，请重新选择";
+      validation_error = Tr("所选跳板机会形成循环跳转，请重新选择");
       return std::nullopt;
     }
     h.pinned_fingerprint_sha256 = std::string(window_->get_edit_pinned_fp());
@@ -1772,7 +1794,7 @@ void TerminalWindowController::BindWindowCallbacks() {
         *draft, std::string(window_->get_edit_password()), std::string(window_->get_edit_pem()),
         std::string(window_->get_edit_passphrase()), "", 80, 24, default_shell_);
     window_->set_edit_testing(true);
-    window_->set_edit_test_result(S("正在测试 SSH 握手与认证…"));
+    window_->set_edit_test_result(S(Tr("正在测试 SSH 握手与认证…")));
     auto alive = alive_;
     std::thread([this, alive, cfg] {
       const auto res = ssh_term::SshTransport::TestConnection(cfg);
@@ -1785,30 +1807,32 @@ void TerminalWindowController::BindWindowCallbacks() {
           if (!res.fingerprint_sha256.empty()) {
             window_->set_edit_pinned_fp(S(res.fingerprint_sha256));
           }
-          window_->set_edit_test_result(S("✓ 连接与认证成功 · 延迟 " +
-                                          std::to_string(res.latency_ms) + " ms (" + res.algorithm +
-                                          ")"));
+          window_->set_edit_test_result(
+              S(Fmt("✓ 连接与认证成功 · 延迟 {0} ms ({1})",
+                    {std::to_string(res.latency_ms), res.algorithm})));
         } else if (res.host_key_prompt.has_value()) {
           const auto& prompt = *res.host_key_prompt;
           window_->set_edit_test_ok(false);
           if (prompt.jump_hop_index >= 0) {
             // NEVER write a jump hop's fingerprint into the target host's edit_pinned_fp!
-            window_->set_edit_test_result(S(
-                "⚠ 跳板机 #" + std::to_string(prompt.jump_hop_index + 1) + " (" + prompt.host +
-                ":" + std::to_string(prompt.port) + ") " +
-                (prompt.is_changed ? "公钥指纹已变更" : "尚未信任公钥指纹") +
-                "，请先单独测试/连接该跳板机或在保存后通过 TOFU 弹窗核对"));
+            const std::string ep = prompt.host + ":" + std::to_string(prompt.port);
+            window_->set_edit_test_result(S(Fmt(
+                prompt.is_changed
+                    ? "⚠ 跳板机 #{0} ({1}) 公钥指纹已变更，请先单独测试/连接该跳板机或在保存后通过 TOFU 弹窗核对"
+                    : "⚠ 跳板机 #{0} ({1}) 尚未信任公钥指纹，请先单独测试/连接该跳板机或在保存后通过 TOFU 弹窗核对",
+                {std::to_string(prompt.jump_hop_index + 1), ep})));
           } else if (prompt.is_changed) {
-            window_->set_edit_test_result(S("⚠ 主机公钥指纹已变更 (" + prompt.algorithm +
-                                            ")，如需信任请先点击上方「重置」指纹或保存后在 TOFU 弹窗核对"));
+            window_->set_edit_test_result(S(Fmt(
+                "⚠ 主机公钥指纹已变更 ({0})，如需信任请先点击上方「重置」指纹或保存后在 TOFU 弹窗核对",
+                {prompt.algorithm})));
           } else {
-            window_->set_edit_test_result(S("首次发现目标主机指纹 (" + prompt.algorithm + " · " +
-                                            prompt.fingerprint_sha256 +
-                                            ")，请保存后连接并在 TOFU 弹窗核对确认"));
+            window_->set_edit_test_result(S(Fmt(
+                "首次发现目标主机指纹 ({0} · {1})，请保存后连接并在 TOFU 弹窗核对确认",
+                {prompt.algorithm, prompt.fingerprint_sha256})));
           }
         } else {
           window_->set_edit_test_ok(false);
-          window_->set_edit_test_result(S("✕ " + (res.error.empty() ? "连接失败" : res.error)));
+          window_->set_edit_test_result(S("✕ " + (res.error.empty() ? Tr("连接失败") : res.error)));
         }
       });
     }).detach();
@@ -1844,7 +1868,7 @@ void TerminalWindowController::BindWindowCallbacks() {
       if (draft.IsStandalone()) {
         window_->set_active_drawer(S("hosts"));
       }
-      ShowToast("SSH 主机配置已加密保存");
+      ShowToast(Tr("SSH 主机配置已加密保存"));
     }
   });
 
@@ -1933,7 +1957,7 @@ void TerminalWindowController::BindWindowCallbacks() {
   window_->on_sftp_cancel_transfer([this] {
     if (sftp_transfer_cancel_) {
       sftp_transfer_cancel_->store(true);
-      ShowToast("正在取消 SFTP 传输…");
+      ShowToast(Tr("正在取消 SFTP 传输…"));
     }
   });
 
@@ -1941,7 +1965,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ <= 0 || window_->get_sftp_transfer_active()) return;
     const int32_t tab_id = active_tab_id_;
     const std::string dir(window_->get_sftp_path());
-    PickOpenFileAsync("选择要通过 SFTP 上传的文件", [this, tab_id, dir, run_sftp_list](std::string local_path) {
+    PickOpenFileAsync(Tr("选择要通过 SFTP 上传的文件"), [this, tab_id, dir, run_sftp_list](std::string local_path) {
       if (local_path.empty() || tab_id != active_tab_id_ || window_->get_sftp_transfer_active()) return;
       const std::string fname = std::filesystem::path(local_path).filename().string();
       const std::string remote_path = (!dir.empty() && dir.back() == '/') ? (dir + fname) : (dir + "/" + fname);
@@ -1951,7 +1975,7 @@ void TerminalWindowController::BindWindowCallbacks() {
       auto alive = alive_;
       window_->set_sftp_error(S(""));
       window_->set_sftp_transfer_active(true);
-      window_->set_sftp_transfer_label(S("上传 " + fname));
+      window_->set_sftp_transfer_label(S(Fmt("上传 {0}", {fname})));
       window_->set_sftp_transfer_pct(0);
       std::thread([this, alive, cancel, tab_id, local_path, remote_path, fname, dir, run_sftp_list] {
         std::string err;
@@ -1968,7 +1992,7 @@ void TerminalWindowController::BindWindowCallbacks() {
               const int pct = p.total > 0
                                   ? static_cast<int>((p.transferred * 100) / p.total)
                                   : 0;
-              const std::string lbl = "上传 " + fname + " (" + FormatBytes(p.transferred) +
+              const std::string lbl = Fmt("上传 {0}", {fname}) + " (" + FormatBytes(p.transferred) +
                                       "/" + FormatBytes(p.total) + ")";
               PostUiTask([this, alive, pct, lbl] {
                 if (!alive->load()) return;
@@ -1984,10 +2008,10 @@ void TerminalWindowController::BindWindowCallbacks() {
           sftp_transfer_cancel_.reset();
           sftp_transfer_tab_id_ = 0;
           if (ok) {
-            ShowToast("SFTP 上传完成");
+            ShowToast(Tr("SFTP 上传完成"));
             if (tab_id == active_tab_id_) run_sftp_list(dir);
           } else if (tab_id == active_tab_id_) {
-            window_->set_sftp_error(S(err.empty() ? "上传失败" : err));
+            window_->set_sftp_error(S(err.empty() ? Tr("上传失败") : err));
           }
         });
       }).detach();
@@ -1999,7 +2023,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     const int32_t tab_id = active_tab_id_;
     const std::string rpath(remote_path);
     const std::string fname(name);
-    PickSaveFileAsync("保存 SFTP 下载文件", fname, [this, tab_id, rpath, fname](std::string lpath) {
+    PickSaveFileAsync(Tr("保存 SFTP 下载文件"), fname, [this, tab_id, rpath, fname](std::string lpath) {
       if (lpath.empty() || tab_id != active_tab_id_ || window_->get_sftp_transfer_active()) return;
       auto cancel = std::make_shared<std::atomic<bool>>(false);
       sftp_transfer_cancel_ = cancel;
@@ -2007,7 +2031,7 @@ void TerminalWindowController::BindWindowCallbacks() {
       auto alive = alive_;
       window_->set_sftp_error(S(""));
       window_->set_sftp_transfer_active(true);
-      window_->set_sftp_transfer_label(S("下载 " + fname));
+      window_->set_sftp_transfer_label(S(Fmt("下载 {0}", {fname})));
       window_->set_sftp_transfer_pct(0);
       std::thread([this, alive, cancel, tab_id, rpath, lpath, fname] {
         std::string err;
@@ -2024,7 +2048,7 @@ void TerminalWindowController::BindWindowCallbacks() {
               const int pct = p.total > 0
                                   ? static_cast<int>((p.transferred * 100) / p.total)
                                   : 0;
-              const std::string lbl = "下载 " + fname + " (" + FormatBytes(p.transferred) +
+              const std::string lbl = Fmt("下载 {0}", {fname}) + " (" + FormatBytes(p.transferred) +
                                       "/" + FormatBytes(p.total) + ")";
               PostUiTask([this, alive, pct, lbl] {
                 if (!alive->load()) return;
@@ -2039,8 +2063,8 @@ void TerminalWindowController::BindWindowCallbacks() {
           window_->set_sftp_transfer_active(false);
           sftp_transfer_cancel_.reset();
           sftp_transfer_tab_id_ = 0;
-          if (ok) ShowToast("SFTP 下载完成");
-          else if (tab_id == active_tab_id_) window_->set_sftp_error(S(err.empty() ? "下载失败" : err));
+          if (ok) ShowToast(Tr("SFTP 下载完成"));
+          else if (tab_id == active_tab_id_) window_->set_sftp_error(S(err.empty() ? Tr("下载失败") : err));
         });
       }).detach();
     });
@@ -2050,7 +2074,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     if (active_tab_id_ <= 0 || name.empty()) return;
     const std::string leaf = ssh_term::TrimShellSpec(std::string(name));
     if (!IsValidRemoteLeafName(leaf)) {
-      window_->set_sftp_error(S("文件夹名不能包含 /、\\ 或 .."));
+      window_->set_sftp_error(S(Tr("文件夹名不能包含 /、\\ 或 ..")));
       return;
     }
     const std::string dir(window_->get_sftp_path());
@@ -2077,7 +2101,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     const std::string old_path(old_path_s);
     const std::string new_name = ssh_term::TrimShellSpec(std::string(new_name_s));
     if (old_path.empty() || !IsValidRemoteLeafName(new_name)) {
-      window_->set_sftp_error(S("新名称不能包含 /、\\ 或 .."));
+      window_->set_sftp_error(S(Tr("新名称不能包含 /、\\ 或 ..")));
       return;
     }
     const std::string dir = ParentPath(old_path);
@@ -2094,10 +2118,10 @@ void TerminalWindowController::BindWindowCallbacks() {
       PostUiTask([this, alive, tab_id, ok, err, cur_dir, run_sftp_list] {
         if (!alive->load() || tab_id != active_tab_id_) return;
         if (ok) {
-          ShowToast("重命名成功");
+          ShowToast(Tr("重命名成功"));
           run_sftp_list(cur_dir);
         } else {
-          window_->set_sftp_error(S(err.empty() ? "重命名失败" : err));
+          window_->set_sftp_error(S(err.empty() ? Tr("重命名失败") : err));
         }
       });
     }).detach();
@@ -2115,7 +2139,7 @@ void TerminalWindowController::BindWindowCallbacks() {
       PostUiTask([this, alive, tab_id, ok, err, dir, run_sftp_list] {
         if (!alive->load() || tab_id != active_tab_id_) return;
         if (ok) {
-          ShowToast("已删除远端条目");
+          ShowToast(Tr("已删除远端条目"));
           run_sftp_list(dir);
         } else {
           window_->set_sftp_error(S(err));
@@ -2132,7 +2156,7 @@ void TerminalWindowController::BindWindowCallbacks() {
           const int lp = std::stoi(std::string(lp_s));
           const int rp = std::stoi(std::string(rp_s));
           if (lp < 1 || lp > 65535 || rp < 1 || rp > 65535) {
-            window_->set_pf_error(S("请输入有效的端口号 (1–65535)"));
+            window_->set_pf_error(S(Tr("请输入有效的端口号 (1–65535)")));
             return;
           }
           ssh_term::PortForwardRule rule;
@@ -2146,16 +2170,16 @@ void TerminalWindowController::BindWindowCallbacks() {
           rule.auto_start = true;
           std::string err;
           if (!mgr_.AddPortForward(active_tab_id_, rule, err)) {
-            window_->set_pf_error(S(err.empty() ? "启动端口转发失败" : err));
+            window_->set_pf_error(S(err.empty() ? Tr("启动端口转发失败") : err));
           } else {
             window_->set_pf_error(S(""));
             window_->set_pf_local_port(S(""));
             window_->set_pf_remote_port(S(""));
-            ShowToast("已开启本地端口转发 127.0.0.1:" + std::to_string(lp));
+            ShowToast(Fmt("已开启本地端口转发 127.0.0.1:{0}", {std::to_string(lp)}));
           }
           SyncForwardsModel();
         } catch (...) {
-          window_->set_pf_error(S("请输入有效的端口号 (1–65535)"));
+          window_->set_pf_error(S(Tr("请输入有效的端口号 (1–65535)")));
         }
       });
 
@@ -2167,7 +2191,7 @@ void TerminalWindowController::BindWindowCallbacks() {
 
   window_->on_copy_text([this](slint::SharedString txt) {
     SDL_SetClipboardText(std::string(txt).c_str());
-    ShowToast("已复制到剪贴板");
+    ShowToast(Tr("已复制到剪贴板"));
   });
 
   window_->on_open_url([](slint::SharedString url) {
@@ -2177,7 +2201,7 @@ void TerminalWindowController::BindWindowCallbacks() {
   // Snippets callbacks
   window_->on_run_snippet([this](slint::SharedString id) {
     if (active_tab_id_ <= 0) {
-      ShowToast("请先打开或连接一个终端标签页");
+      ShowToast(Tr("请先打开或连接一个终端标签页"));
       return;
     }
     for (const auto& sn : store_.AllSnippets()) {
@@ -2195,15 +2219,15 @@ void TerminalWindowController::BindWindowCallbacks() {
     const std::string title = ssh_term::TrimShellSpec(std::string(title_s));
     const std::string cmd = ssh_term::TrimShellSpec(std::string(cmd_s));
     if (title.empty() || cmd.empty()) {
-      ShowToast("请填写片段标题与命令内容");
+      ShowToast(Tr("请填写片段标题与命令内容"));
       return;
     }
     if (id.empty()) {
       store_.AddCustomSnippet(title, cmd, auto_enter);
-      ShowToast("已保存快捷片段");
+      ShowToast(Tr("已保存快捷片段"));
     } else {
       store_.UpdateCustomSnippet(id, title, cmd, auto_enter);
-      ShowToast("已更新快捷片段");
+      ShowToast(Tr("已更新快捷片段"));
     }
     window_->set_edit_snippet_id(S(""));
     window_->set_new_snippet_title(S(""));
@@ -2220,7 +2244,7 @@ void TerminalWindowController::BindWindowCallbacks() {
     }
     store_.DeleteCustomSnippet(std::string(id));
     SyncSnippetsModel();
-    ShowToast("已删除自定义片段");
+    ShowToast(Tr("已删除自定义片段"));
   });
 }
 
@@ -2259,7 +2283,7 @@ void TerminalWindowController::SyncTabsModel() {
     window_->set_active_state(0);
     window_->set_active_cwd(S(""));
     window_->set_window_title(S("CrossDesk Terminal"));
-    window_->set_active_status_badge(S("就绪 · 输入目标或选择主机"));
+    window_->set_active_status_badge(S(Tr("就绪 · 输入目标或选择主机")));
     window_->set_tofu_visible(false);
     window_->set_auth_challenge_visible(false);
     pending_auth_tab_id_ = 0;
@@ -2274,12 +2298,12 @@ void TerminalWindowController::SyncTabsModel() {
   {
     const std::string proto = active_info->track == ssh_term::TerminalTrackKind::P2p ? "P2P" : "SSH";
     const std::string name = active_info->title.empty() ? active_info->subtitle : active_info->title;
-    std::string st_label = "连接中";
-    if (active_info->state == ssh_term::TerminalTabState::Connected) st_label = "已连接";
-    else if (active_info->state == ssh_term::TerminalTabState::HostKeyVerify) st_label = "核对指纹";
-    else if (active_info->state == ssh_term::TerminalTabState::AuthChallenge) st_label = "等待 2FA 验证";
-    else if (active_info->state == ssh_term::TerminalTabState::Disconnected) st_label = "已断开";
-    else if (active_info->state == ssh_term::TerminalTabState::Exited) st_label = "已退出";
+    std::string st_label = Tr("连接中");
+    if (active_info->state == ssh_term::TerminalTabState::Connected) st_label = Tr("已连接");
+    else if (active_info->state == ssh_term::TerminalTabState::HostKeyVerify) st_label = Tr("核对指纹");
+    else if (active_info->state == ssh_term::TerminalTabState::AuthChallenge) st_label = Tr("等待 2FA 验证");
+    else if (active_info->state == ssh_term::TerminalTabState::Disconnected) st_label = Tr("已断开");
+    else if (active_info->state == ssh_term::TerminalTabState::Exited) st_label = Tr("已退出");
 
     std::string badge = proto + " · " + name + " · " + st_label;
     if (!active_info->dynamic_title.empty() && active_info->dynamic_title != name) {
@@ -2291,18 +2315,18 @@ void TerminalWindowController::SyncTabsModel() {
   }
 
   if (active_info->state == ssh_term::TerminalTabState::Connecting) {
-    window_->set_active_status_title(S("正在建立终端连接…"));
+    window_->set_active_status_title(S(Tr("正在建立终端连接…")));
     window_->set_active_status_detail(S(active_info->subtitle));
   } else if (active_info->state == ssh_term::TerminalTabState::Disconnected) {
     window_->set_active_status_title(
-        S(active_info->last_error.empty() ? "终端已断开" : "终端连接失败"));
+        S(Tr(active_info->last_error.empty() ? "终端已断开" : "终端连接失败")));
     window_->set_active_status_detail(
-        S(active_info->last_error.empty() ? "请检查网络后点击重连" : active_info->last_error));
+        S(active_info->last_error.empty() ? Tr("请检查网络后点击重连") : active_info->last_error));
   } else if (active_info->state == ssh_term::TerminalTabState::Exited) {
     const std::string code_str = active_info->exit_code.has_value()
-        ? ("退出码: " + std::to_string(*active_info->exit_code))
-        : "远端 Shell 进程已结束";
-    window_->set_active_status_title(S("终端会话已退出"));
+        ? Fmt("退出码: {0}", {std::to_string(*active_info->exit_code)})
+        : Tr("远端 Shell 进程已结束");
+    window_->set_active_status_title(S(Tr("终端会话已退出")));
     window_->set_active_status_detail(S(code_str));
   }
 
@@ -2336,25 +2360,25 @@ void TerminalWindowController::SyncTabsModel() {
     pending_auth_prompt_count_ =
         static_cast<int>(std::min<std::size_t>(3, std::max<std::size_t>(1, ch.prompts.size())));
     window_->set_auth_challenge_host(S(ch.host + ":" + std::to_string(ch.port)));
-    window_->set_auth_challenge_title(S(ch.name.empty() ? "交互式身份验证 (2FA)" : ch.name));
+    window_->set_auth_challenge_title(S(ch.name.empty() ? Tr("交互式身份验证 (2FA)") : ch.name));
     window_->set_auth_challenge_instruction(S(ch.instruction));
     window_->set_auth_prompt_count(pending_auth_prompt_count_);
     if (!ch.prompts.empty()) {
-      window_->set_auth_prompt_1_label(S(ch.prompts[0].text.empty() ? "验证码" : ch.prompts[0].text));
+      window_->set_auth_prompt_1_label(S(ch.prompts[0].text.empty() ? Tr("验证码") : ch.prompts[0].text));
       window_->set_auth_prompt_1_echo(ch.prompts[0].echo);
     } else {
-      window_->set_auth_prompt_1_label(S("验证码"));
+      window_->set_auth_prompt_1_label(S(Tr("验证码")));
       window_->set_auth_prompt_1_echo(true);
     }
     if (ch.prompts.size() >= 2) {
-      window_->set_auth_prompt_2_label(S(ch.prompts[1].text.empty() ? "第二因子" : ch.prompts[1].text));
+      window_->set_auth_prompt_2_label(S(ch.prompts[1].text.empty() ? Tr("第二因子") : ch.prompts[1].text));
       window_->set_auth_prompt_2_echo(ch.prompts[1].echo);
     } else {
       window_->set_auth_prompt_2_label(S(""));
       window_->set_auth_prompt_2_echo(false);
     }
     if (ch.prompts.size() >= 3) {
-      window_->set_auth_prompt_3_label(S(ch.prompts[2].text.empty() ? "第三因子" : ch.prompts[2].text));
+      window_->set_auth_prompt_3_label(S(ch.prompts[2].text.empty() ? Tr("第三因子") : ch.prompts[2].text));
       window_->set_auth_prompt_3_echo(ch.prompts[2].echo);
     } else {
       window_->set_auth_prompt_3_label(S(""));
@@ -2386,7 +2410,7 @@ void TerminalWindowController::SyncHostsModel() {
     ui::TermHostItem item{
         S(h.id), S(display), S(ep),
         !h.jump_host_id.empty(), !h.pinned_fingerprint_sha256.empty(),
-        S(AuthKindLabel(h.auth_kind)),
+        S(AuthKindLabel(h.auth_kind, language_->load())),
     };
     all_model->push_back(item);
     if (host_filter_.empty() ||
@@ -2405,7 +2429,7 @@ void TerminalWindowController::SyncSftpModel() {
     if (!sftp_filter_.empty() && !ContainsInsensitive(e.name, sftp_filter_)) {
       continue;
     }
-    std::string detail = e.is_dir ? "目录" : FormatBytes(e.size);
+    std::string detail = e.is_dir ? Tr("目录") : FormatBytes(e.size);
     if (e.is_symlink && !e.link_target.empty()) {
       detail += " → " + e.link_target;
     }
@@ -2419,14 +2443,17 @@ void TerminalWindowController::SyncSftpModel() {
 void TerminalWindowController::SyncSnippetsModel() {
   auto model = std::make_shared<slint::VectorModel<ui::TermSnippetItem>>();
   for (const auto& s : store_.AllSnippets()) {
+    const std::string title = s.builtin ? Tr(s.title.c_str()) : s.title;
+    const std::string cat = Tr(s.category.c_str());
     if (!snippet_filter_.empty() &&
+        !ContainsInsensitive(title, snippet_filter_) &&
         !ContainsInsensitive(s.title, snippet_filter_) &&
         !ContainsInsensitive(s.command, snippet_filter_) &&
-        !ContainsInsensitive(s.category, snippet_filter_)) {
+        !ContainsInsensitive(cat, snippet_filter_)) {
       continue;
     }
     model->push_back(ui::TermSnippetItem{
-        S(s.id), S(s.title), S(s.command), S(s.category), s.auto_enter, s.builtin,
+        S(s.id), S(title), S(s.command), S(cat), s.auto_enter, s.builtin,
     });
   }
   window_->set_snippets(model);
@@ -2439,7 +2466,7 @@ void TerminalWindowController::SyncForwardsModel() {
       const std::string local_ep = pf.local_host + ":" + std::to_string(pf.local_port);
       const std::string summary = local_ep + " → " +
                                   pf.remote_host + ":" + std::to_string(pf.remote_port);
-      const std::string stats = "连接:" + std::to_string(pf.active_connections) + " ↑" +
+      const std::string stats = Fmt("连接:{0}", {std::to_string(pf.active_connections)}) + " ↑" +
                                 FormatBytes(pf.bytes_tx) + " ↓" + FormatBytes(pf.bytes_rx);
       model->push_back(ui::TermForwardItem{S(pf.rule_id), S(summary), S(local_ep), S(stats),
                                            pf.listening});
@@ -2463,7 +2490,7 @@ void TerminalWindowController::SyncP2pSessionsModel() {
     const bool is_attached = attached_nums.find(s.term_num) != attached_nums.end();
     if (!is_attached) ++detached;
     const std::string title = s.title.empty() ? ("Terminal #" + std::to_string(s.term_num)) : s.title;
-    const std::string state_cn = (s.state == "running") ? "运行中" : "已退出";
+    const std::string state_cn = Tr((s.state == "running") ? "运行中" : "已退出");
     const std::string detail = s.shell + " · " + std::to_string(s.cols) + "×" +
                                std::to_string(s.rows) + " · " + state_cn;
     model->push_back(ui::TermP2pItem{S(s.term_id), static_cast<int>(s.term_num), S(title),
@@ -2561,15 +2588,15 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
     }
     if (auto fb = store_.FindFallbackForDevice(pending.device_id); fb && fb->auto_fallback) {
       OpenSshHostRecord(*fb);
-      ShowToast("P2P 不可达（" + reason + "），已自动切换至 SSH 通道");
+      ShowToast(Fmt("P2P 不可达（{0}），已自动切换至 SSH 通道", {reason}));
     } else {
-      ShowToast("免 SSH 终端不可用：" + reason + "，可配置 SSH 通道");
+      ShowToast(Fmt("免 SSH 终端不可用：{0}，可配置 SSH 通道", {reason}));
       EditFallbackForDevice(pending.device_id, pending.device_name);
     }
   };
 
   if (!session) {
-    if (now >= pending.deadline) finish_with_fallback("连接超时");
+    if (now >= pending.deadline) finish_with_fallback(Tr("连接超时"));
     return;
   }
   if (session->connection_auth_.Get().password_required) {
@@ -2580,7 +2607,7 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
   if (session->closing_ || st == MiniRtcConnectionFailed ||
       st == MiniRtcConnectionRemoteUnavailable || st == MiniRtcConnectionNoSuchTransmissionId ||
       st == MiniRtcConnectionIncorrectPassword || st == MiniRtcConnectionProxyRelayUnavailable) {
-    finish_with_fallback("远端离线或鉴权未通过");
+    finish_with_fallback(Tr("远端离线或鉴权未通过"));
     return;
   }
   if (st == MiniRtcConnectionConnected) {
@@ -2602,17 +2629,17 @@ void TerminalWindowController::TickPendingHeadlessP2p() {
       host_info_done = session->remote_host_info_received_;
     }
     if (host_info_done) {
-      finish_with_fallback("宿主机未启用免 SSH 终端");
+      finish_with_fallback(Tr("宿主机未启用免 SSH 终端"));
       return;
     }
     if (pending_headless_->host_info_deadline == std::chrono::steady_clock::time_point{}) {
       pending_headless_->host_info_deadline = now + std::chrono::seconds(3);
     } else if (now >= pending_headless_->host_info_deadline) {
-      finish_with_fallback("宿主机版本暂不支持免 SSH 终端");
+      finish_with_fallback(Tr("宿主机版本暂不支持免 SSH 终端"));
       return;
     }
   } else if (now >= pending.deadline) {
-    finish_with_fallback("P2P 建链超时");
+    finish_with_fallback(Tr("P2P 建链超时"));
   }
 }
 

@@ -154,6 +154,10 @@ char* cd_term_sftp_remove_json(CdTermHandle* h, int32_t tab_id,
 char* cd_term_test_ssh_json(const char* config_json);
 char* cd_term_parse_quick_target_json(const char* raw_input);
 
+// Global UI message translator hook (returns bytes written, excluding NUL; 0 => fallback to key)
+typedef size_t (*CdTermTranslateCb)(void* user, const char* key, char* out_buf, size_t out_cap);
+void cd_term_set_translator(void* user, CdTermTranslateCb cb);
+
 void cd_term_free_string(char* str);
 
 #ifdef __cplusplus

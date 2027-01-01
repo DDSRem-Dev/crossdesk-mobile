@@ -96,9 +96,9 @@ final class SshHostStore {
         }
 
         String authBadge() {
-            if ("private_key".equals(authKind)) return "私钥";
+            if ("private_key".equals(authKind)) return L10n.tr("私钥");
             if ("keyboard_interactive".equals(authKind)) return "2FA";
-            return "密码";
+            return L10n.tr("密码");
         }
 
         JSONObject toJson() {
@@ -443,9 +443,9 @@ final class SshHostStore {
 
     static String shellShortLabel(String spec) {
         int idx = shellPresetIndex(spec);
-        if (idx < SHELL_CUSTOM_INDEX) return SHELL_PRESET_SHORT_LABELS[idx];
+        if (idx < SHELL_CUSTOM_INDEX) return L10n.tr(SHELL_PRESET_SHORT_LABELS[idx]);
         String trimmed = spec == null ? "" : spec.trim();
-        return trimmed.isEmpty() ? SHELL_PRESET_SHORT_LABELS[0] : trimmed;
+        return trimmed.isEmpty() ? L10n.tr(SHELL_PRESET_SHORT_LABELS[0]) : trimmed;
     }
 
     String getDefaultTerminalShell() {

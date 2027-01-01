@@ -216,7 +216,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 } else if !imeComposingHint.isEmpty {
                     Divider().overlay(UuColors.dividerDark)
                     HStack(spacing: 6) {
-                        Text("组词：\(imeComposingHint)")
+                        Text(L10n.format("组词：{0}", imeComposingHint))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(LGColors.inkPrimary)
                             .lineLimit(1)
@@ -248,7 +248,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
     private var threeTabHeaderBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 2) {
-                ForEach(Array(["输入法", "快捷键", "电脑键盘"].enumerated()), id: \.offset) { idx, title in
+                ForEach(Array([L10n.tr("输入法"), L10n.tr("快捷键"), L10n.tr("电脑键盘")].enumerated()), id: \.offset) { idx, title in
                     let sel = (controller.keyboardTabIndex == idx)
                     Button {
                         controller.keyboardTabIndex = idx
@@ -278,20 +278,20 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 if shortcutEditMode {
                     Button {
                         prefs.resetShortcuts(for: session.remotePlatform.rawValue)
-                        controller.showToast("已恢复默认快捷键")
+                        controller.showToast(L10n.tr("已恢复默认快捷键"))
                     } label: {
-                        headerActionPill("恢复默认", primary: false)
+                        headerActionPill(L10n.tr("恢复默认"), primary: false)
                     }
                     Button {
                         shortcutEditMode = false
                     } label: {
-                        headerActionPill("完成", primary: true)
+                        headerActionPill(L10n.tr("完成"), primary: true)
                     }
                 } else {
                     Button {
                         shortcutEditMode = true
                     } label: {
-                        headerActionPill("编辑", primary: false)
+                        headerActionPill(L10n.tr("编辑"), primary: false)
                     }
                 }
             } else if controller.keyboardTabIndex == 2 {
@@ -300,7 +300,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     controller.syncSettingsFromPrefs()
                     publishOcclusion()
                 } label: {
-                    headerActionPill("悬浮键盘", primary: false)
+                    headerActionPill(L10n.tr("悬浮键盘"), primary: false)
                 }
             }
 
@@ -331,10 +331,10 @@ struct UuKeyboardAndShortcutsOverlay: View {
     private var imeTabBarBody: some View {
         HStack(spacing: 10) {
             let msg = !imeComposingHint.isEmpty
-                ? "正在组词：\(imeComposingHint)"
+                ? L10n.format("正在组词：{0}", imeComposingHint)
                 : (!session.keyboardInputStatus.isEmpty
                     ? session.keyboardInputStatus
-                    : "系统输入法已激活，输入文字将直接发送至被控电脑")
+                    : L10n.tr("系统输入法已激活，输入文字将直接发送至被控电脑"))
             Text(msg)
                 .font(.system(size: 12.5))
                 .foregroundStyle(UuColors.textSecondaryDark)
@@ -344,7 +344,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 lastImeSummonTime = ProcessInfo.processInfo.systemUptime
                 imeFocusToken &+= 1
             } label: {
-                headerActionPill("弹出键盘", primary: true)
+                headerActionPill(L10n.tr("弹出键盘"), primary: true)
             }
         }
         .padding(.horizontal, 12)
@@ -512,7 +512,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             draftShortcutKeys.remove(at: existing)
         } else {
             guard draftShortcutKeys.count < 4 else {
-                controller.showToast("组合快捷键最多支持 4 个按键")
+                controller.showToast(L10n.tr("组合快捷键最多支持 4 个按键"))
                 return
             }
             draftShortcutKeys.append(key)
@@ -521,12 +521,12 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
     private func saveDraftShortcut() {
         guard !draftShortcutKeys.isEmpty else {
-            controller.showToast("请至少选择 1 个按键")
+            controller.showToast(L10n.tr("请至少选择 1 个按键"))
             return
         }
         let trimmed = draftShortcutAlias.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            controller.showToast("请输入快捷键别名")
+            controller.showToast(L10n.tr("请输入快捷键别名"))
             return
         }
         let joined = draftShortcutKeys.joined(separator: "+")
@@ -546,7 +546,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
         }
         recomputeLevelsAndSave(list)
         shortcutEditorModalOpen = false
-        controller.showToast("快捷键已保存")
+        controller.showToast(L10n.tr("快捷键已保存"))
     }
 
     private var shortcutEditorFullScreenModal: some View {
@@ -565,11 +565,11 @@ struct UuKeyboardAndShortcutsOverlay: View {
 
         let rawChord = draftShortcutKeys.joined(separator: "+")
         let dispChord = rawChord.isEmpty
-            ? "点击下方键盘选择 1–4 个按键"
+            ? L10n.tr("点击下方键盘选择 1–4 个按键")
             : UuSessionBridge.formatChord(rawChord, forPlatform: session.remotePlatform.rawValue)
 
         let chordField = HStack {
-            Text("快捷键：\(dispChord)")
+            Text(L10n.format("快捷键：{0}", dispChord))
                 .font(.system(size: 13, weight: rawChord.isEmpty ? .regular : .bold))
                 .foregroundStyle(rawChord.isEmpty ? UuColors.textMutedDark : .white)
                 .lineLimit(1)
@@ -606,7 +606,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
         return VStack(spacing: 10) {
             HStack {
                 LGGlassGroup(spacing: 8) {
-                    LGHeaderBackButton(title: "取消", compact: true) {
+                    LGHeaderBackButton(title: L10n.tr("取消"), compact: true) {
                         shortcutEditorModalOpen = false
                     }
                 }
@@ -636,7 +636,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                             Button {
                                 portraitPickerPage = p
                             } label: {
-                                Text(p == 0 ? "主键盘按键 (1/2)" : "功能与符号键 (2/2)")
+                                Text(L10n.tr(p == 0 ? "主键盘按键 (1/2)" : "功能与符号键 (2/2)"))
                                     .font(.system(size: 12, weight: sel ? .bold : .medium))
                                     .foregroundStyle(sel ? LGColors.onPrimaryGlassButton : .white)
                                     .frame(maxWidth: .infinity)
@@ -824,7 +824,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
             Button {
                 controller.setComboMode(!comboOn)
             } label: {
-                Text(comboOn ? "组合键:开" : "组合键")
+                Text(L10n.tr(comboOn ? "组合键:开" : "组合键"))
                     .font(.system(size: 11.5, weight: comboOn ? .bold : .medium))
                     .foregroundStyle(comboOn ? LGColors.onPrimaryGlassButton : .white)
                     .padding(.horizontal, 9)
@@ -880,7 +880,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                 Button {
                     legacyPcPage = 1 - legacyPcPage
                 } label: {
-                    Text(legacyPcPage == 0 ? "F1/符号 ›" : "‹ 主键盘")
+                    Text(L10n.tr(legacyPcPage == 0 ? "F1/符号 ›" : "‹ 主键盘"))
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(UuColors.selectedBorderBlue)
                         .padding(.horizontal, 8)
@@ -898,7 +898,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
         case "Back", "Backspace": return "⌫"
         case "Caps Lock": return "Caps"
         case "Enter": return "↵"
-        case "Space": return "空格"
+        case "Space": return L10n.tr("空格")
         case "Up": return "↑"
         case "Down": return "↓"
         case "Left": return "←"
@@ -959,7 +959,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                     .fixedSize(horizontal: true, vertical: false)
 
                 if isLandscape {
-                    ForEach([("main", "主键"), ("control", "方向/编辑"), ("number", "小键盘")], id: \.0) { key, title in
+                    ForEach([("main", L10n.tr("主键")), ("control", L10n.tr("方向/编辑")), ("number", L10n.tr("小键盘"))], id: \.0) { key, title in
                         let sel = (floatingLandscapePad == key)
                         Button {
                             floatingLandscapePad = key
@@ -975,7 +975,7 @@ struct UuKeyboardAndShortcutsOverlay: View {
                         .buttonStyle(.plain)
                     }
                 } else {
-                    ForEach([("main", "主键"), ("symbol", "符号"), ("fn", "Fn")], id: \.0) { key, title in
+                    ForEach([("main", L10n.tr("主键")), ("symbol", L10n.tr("符号")), ("fn", "Fn")], id: \.0) { key, title in
                         let sel = (floatingLayerKey == key)
                         Button {
                             floatingLayerKey = key
@@ -1103,9 +1103,9 @@ private enum UuFloatingLayoutCache {
         let isMac = (platform == "macos")
 
         func localizeDisplay(_ disp: String, canonical: String, keyCode: Int) -> String {
-            if keyCode == -1 { return "主键" }
-            if keyCode == -2 { return "符号" }
-            if disp == "Space" || canonical == "Space" { return "空格" }
+            if keyCode == -1 { return L10n.tr("主键") }
+            if keyCode == -2 { return L10n.tr("符号") }
+            if disp == "Space" || canonical == "Space" { return L10n.tr("空格") }
             if isMac {
                 if disp == "Win" || canonical == "Win" || canonical == "Right Win" { return "⌘" }
                 if disp == "Alt" || canonical == "Alt" || canonical == "Right Alt" { return "Opt" }
@@ -1223,7 +1223,7 @@ private struct UuFloatingKeyRowsView: View, Equatable {
                             Button {
                                 onSwitchLayer(item.keyCode)
                             } label: {
-                                Text(item.display.isEmpty ? "主键" : item.display)
+                                Text(item.display.isEmpty ? L10n.tr("主键") : item.display)
                                     .font(LGFonts.micro(10.5, bold: true))
                                     .foregroundStyle(UuColors.selectedBorderBlue)
                                     .lineLimit(1)

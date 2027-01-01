@@ -149,11 +149,11 @@ final class RemoteShareSupport {
                 : (p.deviceName.trim() + "（" + p.formattedId() + "）");
         String pwdNote = (p.password != null && !p.password.isEmpty())
                 ? L10n.tr("含访问密码") : L10n.tr("连接时输入密码");
-        return "CrossDesk 远控分享\n"
-                + "设备：" + devLine + "\n"
-                + "节点：" + p.serverDisplayName() + " · " + pwdNote + "\n"
-                + "口令：" + uri + "\n"
-                + "复制整段内容打开 CrossDesk 即可一键连接";
+        return L10n.tr("CrossDesk 远控分享") + "\n"
+                + L10n.tr("设备：") + devLine + "\n"
+                + L10n.tr("节点：") + p.serverDisplayName() + " · " + pwdNote + "\n"
+                + L10n.tr("口令：") + uri + "\n"
+                + L10n.tr("复制整段内容打开 CrossDesk 即可一键连接");
     }
 
     static Payload extractAndParse(String text) {

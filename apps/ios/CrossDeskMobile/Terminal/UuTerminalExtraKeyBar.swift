@@ -47,10 +47,10 @@ struct UuTerminalExtraKeyBar: View {
             if showSymbolRow {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 5) {
-                        actionChip(label: "粘贴", icon: "doc.on.clipboard", tint: LGColors.blue) {
+                        actionChip(label: L10n.tr("粘贴"), icon: "doc.on.clipboard", tint: LGColors.blue) {
                             onPaste()
                         }
-                        actionChip(label: "片段", icon: "text.badge.star", tint: LGColors.emerald) {
+                        actionChip(label: L10n.tr("片段"), icon: "text.badge.star", tint: LGColors.emerald) {
                             onOpenSnippets()
                         }
                         symbolKeyCap("⇧↵", width: 38, tint: LGColors.cyan) {
@@ -106,7 +106,7 @@ struct UuTerminalExtraKeyBar: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(showSymbolRow ? "收起扩展符号栏" : "展开扩展符号栏")
+                .accessibilityLabel(L10n.tr(showSymbolRow ? "收起扩展符号栏" : "展开扩展符号栏"))
 
                 Button {
                     TerminalHaptics.light()
@@ -126,7 +126,7 @@ struct UuTerminalExtraKeyBar: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(keyboardVisible ? "收起键盘" : "唤起键盘")
+                .accessibilityLabel(L10n.tr(keyboardVisible ? "收起键盘" : "唤起键盘"))
             }
             .padding(.leading, max(6, leadingInset))
             .padding(.trailing, max(6, trailingInset))

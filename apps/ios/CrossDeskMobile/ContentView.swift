@@ -285,7 +285,7 @@ private struct ReturnToTerminalFloatingPill: View {
                     HStack(spacing: 6) {
                         Image(systemName: "terminal.fill")
                             .font(.system(size: 12, weight: .bold))
-                        Text("返回终端 (\(terminalController.tabs.count))")
+                        Text(L10n.format("返回终端 ({0})", terminalController.tabs.count))
                             .font(LGFonts.micro(12, bold: true))
                     }
                     .foregroundStyle(isLight ? .white : LGColors.emerald)
@@ -790,7 +790,7 @@ private struct MainHomeShellView: View {
             }
             if let ssh = sshChannel, ssh.autoFallback {
                 UuTerminalController.shared.openSshHost(ssh)
-                UuTerminalController.shared.showToast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道")
+                UuTerminalController.shared.showToast(L10n.tr("该主机未启用免 SSH 终端，已自动切换至 SSH 通道"))
                 return
             }
             fallbackEditorDevice = device
@@ -800,7 +800,7 @@ private struct MainHomeShellView: View {
         if !session.isRecentConnectionOnline(device),
            let ssh = sshChannel, ssh.autoFallback {
             UuTerminalController.shared.openSshHost(ssh)
-            UuTerminalController.shared.showToast("远端设备当前离线，已直连 SSH 备用通道")
+            UuTerminalController.shared.showToast(L10n.tr("远端设备当前离线，已直连 SSH 备用通道"))
             return
         }
         // 3. Default: launch headless (terminal-only) P2P connection without opening desktop video.
@@ -809,7 +809,7 @@ private struct MainHomeShellView: View {
         if !session.canStartConnection {
             if let ssh = sshChannel {
                 UuTerminalController.shared.openSshHost(ssh)
-                UuTerminalController.shared.showToast("当前已有桌面会话，已通过 SSH 通道打开终端")
+                UuTerminalController.shared.showToast(L10n.tr("当前已有桌面会话，已通过 SSH 通道打开终端"))
             } else {
                 fallbackEditorDevice = device
             }
@@ -1509,7 +1509,7 @@ private struct DevicesTabView: View {
             }
         } message: {
             if let h = confirmDeleteSshHost {
-                Text("将同时移除「\(h.displayName)」在 Keychain 中保存的认证凭据。")
+                Text(L10n.format("将同时移除「{0}」在 Keychain 中保存的认证凭据。", h.displayName))
             }
         }
         .alert(
@@ -1865,7 +1865,7 @@ private struct CompactSshHostRow: View {
                     Spacer(minLength: 6)
 
                     LGMicroBadge(
-                        text: host.jumpHostId != nil ? "跳板" : "SSH",
+                        text: host.jumpHostId != nil ? L10n.tr("跳板") : "SSH",
                         active: true,
                         accent: host.jumpHostId != nil ? LGColors.violet : LGColors.cyan
                     )
@@ -1903,7 +1903,7 @@ private struct CompactSshHostRow: View {
     private var menuActions: some View {
         Button(action: edit) { Label("编辑配置", systemImage: "pencil") }
         Button(action: toggleFavorite) {
-            Label(host.favorite ? "取消收藏" : "收藏主机", systemImage: host.favorite ? "star.slash" : "star")
+            Label(L10n.tr(host.favorite ? "取消收藏" : "收藏主机"), systemImage: host.favorite ? "star.slash" : "star")
         }
         Divider()
         Button(role: .destructive, action: delete) { Label("删除 SSH 主机", systemImage: "trash") }
@@ -1938,7 +1938,7 @@ private struct SshHostCard: View {
                 .frame(maxWidth: .infinity)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
-                    LGMicroBadge(text: host.jumpHostId != nil ? "跳板" : "SSH", active: true, accent: LGColors.cyan)
+                    LGMicroBadge(text: host.jumpHostId != nil ? L10n.tr("跳板") : "SSH", active: true, accent: LGColors.cyan)
                         .padding(8)
                 }
 
@@ -1986,7 +1986,7 @@ private struct SshHostCard: View {
 
     @ViewBuilder private var cardActions: some View {
         Button(action: edit) { Label("编辑配置", systemImage: "pencil") }
-        Button(action: toggleFavorite) { Label(host.favorite ? "取消收藏" : "收藏主机", systemImage: host.favorite ? "star.slash" : "star") }
+        Button(action: toggleFavorite) { Label(L10n.tr(host.favorite ? "取消收藏" : "收藏主机"), systemImage: host.favorite ? "star.slash" : "star") }
         Divider()
         Button(role: .destructive, action: delete) { Label("删除 SSH 主机", systemImage: "trash") }
     }
@@ -2506,7 +2506,7 @@ private struct QuickConnectTabView: View {
         guard let data = json.data(using: .utf8),
               let parsed = try? JSONDecoder().decode(ParsedSshTarget.self, from: data),
               parsed.ok, let host = parsed.host, !host.isEmpty else {
-            inlineValidationError = "请输入正确的 SSH 地址，例如 root@10.0.0.5:22 或 ssh -p 2222 user@host"
+            inlineValidationError = L10n.tr("请输入正确的 SSH 地址，例如 root@10.0.0.5:22 或 ssh -p 2222 user@host")
             return
         }
         let user = (parsed.username?.isEmpty == false) ? parsed.username! : "root"
@@ -2927,13 +2927,13 @@ private struct WakeEditor: View {
             }
             guard !Task.isCancelled, session.hasNetworkConsent, session.history == scope else { return }
             guard let result = try? JSONDecoder().decode(Response.self, from: reply), result.token == token else {
-                status = "代理不可用，请检查授权和服务端版本。"
+                status = L10n.tr("代理不可用，请检查授权和服务端版本。")
                 return
             }
             if result.saved, let address = result.mac, let ipv4 = result.ip {
                 let profile = WakeProfile(mac: address, ip: ipv4, proxy: result.proxy)
                 guard session.saveWake(profile, for: device.id, in: scope) else {
-                    status = "保存失败，请重试"
+                    status = L10n.tr("保存失败，请重试")
                     return
                 }
                 if operation == "save" { dismiss(); return }

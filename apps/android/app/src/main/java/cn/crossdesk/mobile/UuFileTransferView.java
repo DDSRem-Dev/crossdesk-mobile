@@ -246,7 +246,7 @@ final class UuFileTransferView extends FrameLayout {
 
     private List<BreadcrumbSegment> buildBreadcrumbs() {
         List<BreadcrumbSegment> out = new ArrayList<>();
-        out.add(new BreadcrumbSegment("电脑磁盘", "@roots"));
+        out.add(new BreadcrumbSegment(L10n.tr("电脑磁盘"), "@roots"));
         if (isAtRoots()) return out;
 
         String p = currentRemotePath;
@@ -348,23 +348,23 @@ final class UuFileTransferView extends FrameLayout {
                 if (currentEntries == null) currentEntries = new JSONArray();
                 listError = "";
             } else {
-                listError = "无法读取该远端目录 (" + event.optString("error", "访问受限") + ")";
+                listError = L10n.format("无法读取该远端目录 ({0})", event.optString("error", L10n.tr("访问受限")));
                 currentEntries = new JSONArray();
             }
             if (isOpen && browsingRemotePc) render();
         } else if ("download_queued".equals(evType)) {
             if (event.optBoolean("ok", false)) {
-                hostActions.onToast("已向被控端发起下载，请在“传输中 / 已接收”查看");
+                hostActions.onToast(L10n.tr("已向被控端发起下载，请在“传输中 / 已接收”查看"));
                 browsingRemotePc = false;
                 dirHistory.clear();
                 activeTab = 0;
                 if (isOpen) render();
             } else {
-                hostActions.onToast("下载请求失败：" + event.optString("error", "远端拒绝"));
+                hostActions.onToast(L10n.format("下载请求失败：{0}", event.optString("error", L10n.tr("远端拒绝"))));
             }
         } else if ("download_notice".equals(evType)) {
             if (!event.optBoolean("ok", true)) {
-                hostActions.onToast("远端文件下载中断：" + event.optString("error", ""));
+                hostActions.onToast(L10n.format("远端文件下载中断：{0}", event.optString("error", "")));
             }
         }
     }
@@ -379,7 +379,7 @@ final class UuFileTransferView extends FrameLayout {
 
     private void requestRemoteDirectory(String path, boolean pushHistory) {
         if (!session.supportsFileBrowser()) {
-            listError = "当前被控端版本暂未开启远端目录浏览功能";
+            listError = L10n.tr("当前被控端版本暂未开启远端目录浏览功能");
             listLoading = false;
             render();
             return;
@@ -400,7 +400,7 @@ final class UuFileTransferView extends FrameLayout {
         session.listRemoteDirectory(path, reqId -> {
             if (reqId <= 0) {
                 listLoading = false;
-                listError = "目录请求发送失败，请重试";
+                listError = L10n.tr("目录请求发送失败，请重试");
             } else {
                 activeListRequestId = reqId;
             }
@@ -450,19 +450,19 @@ final class UuFileTransferView extends FrameLayout {
         crLp.bottomMargin = UuTheme.dp(ctx, 12);
 
         boolean canSend = !session.isViewOnly();
-        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_photo, "发送照片＆视频", "从手机相册选择", canSend, () -> {
+        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_photo, L10n.tr("发送照片＆视频"), L10n.tr("从手机相册选择"), canSend, () -> {
             if (canSend) hostActions.onPickPhotosAndVideos();
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         cardsRow.addView(new View(ctx), new LinearLayout.LayoutParams(UuTheme.dp(ctx, 10), 1));
 
-        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_folder, "发送文件", "浏览本机文档", canSend, () -> {
+        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_folder, L10n.tr("发送文件"), L10n.tr("浏览本机文档"), canSend, () -> {
             if (canSend) hostActions.onPickAnyFile();
         }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         cardsRow.addView(new View(ctx), new LinearLayout.LayoutParams(UuTheme.dp(ctx, 10), 1));
 
-        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_download, "从电脑下载", "浏览远端磁盘目录", canSend, () -> {
+        cardsRow.addView(makeActionCard(ctx, R.drawable.uu_ic_download, L10n.tr("从电脑下载"), L10n.tr("浏览远端磁盘目录"), canSend, () -> {
             if (!canSend) return;
             browsingRemotePc = true;
             dirHistory.clear();
@@ -495,9 +495,9 @@ final class UuFileTransferView extends FrameLayout {
         tabRow.setBackground(UuTheme.roundRect(LiquidGlass.SEGMENT_TRACK, UuTheme.dpF(ctx, LiquidGlass.R_MD),
                 Math.max(1, UuTheme.dp(ctx, 0.5f)), LiquidGlass.CARD_STROKE));
         String[] tabNames = {
-                "传输中 (" + transferring.size() + ")",
-                "已接收 (" + received.size() + ")",
-                "已发送 (" + sent.size() + ")"
+                L10n.format("传输中 ({0})", transferring.size()),
+                L10n.format("已接收 ({0})", received.size()),
+                L10n.format("已发送 ({0})", sent.size())
         };
         for (int i = 0; i < 3; i++) {
             final int idx = i;
@@ -534,7 +534,7 @@ final class UuFileTransferView extends FrameLayout {
             emptyBox.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_file_transfer,
                     LiquidGlass.withAlpha(LiquidGlass.ACCENT_BLUE, 0.55f), 32));
             TextView empty = UuTheme.label(ctx,
-                    activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件"),
+                    L10n.tr(activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件")),
                     13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             empty.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
             emptyBox.addView(empty);
@@ -557,15 +557,15 @@ final class UuFileTransferView extends FrameLayout {
         header.setPadding(pL, pT, pR, UuTheme.dp(ctx, 12));
         header.setBackground(LiquidGlass.floatingHeaderBackdrop());
 
-        TextView back = LiquidGlass.headerBackButton(ctx, "返回", this::closePage);
+        TextView back = LiquidGlass.headerBackButton(ctx, L10n.tr("返回"), this::closePage);
         header.addView(back);
 
         LinearLayout titleCol = new LinearLayout(ctx);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
-        titleCol.addView(UuTheme.label(ctx, "文件传输", 17f, UuTheme.TEXT_PRIMARY_LIGHT, true));
+        titleCol.addView(UuTheme.label(ctx, L10n.tr("文件传输"), 17f, UuTheme.TEXT_PRIMARY_LIGHT, true));
         if (!hostDisplayName.isEmpty()) {
-            TextView sub = UuTheme.label(ctx, "正在与 " + hostDisplayName + " 互传文件", 11.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            TextView sub = UuTheme.label(ctx, L10n.format("正在与 {0} 互传文件", hostDisplayName), 11.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             sub.setSingleLine(true);
             titleCol.addView(sub);
         }
@@ -664,7 +664,7 @@ final class UuFileTransferView extends FrameLayout {
                 holder.progressBar.setProgress(pct);
             }
             if (!rec.isCompleted() && !rec.failed) {
-                holder.statusTv.setText((rec.sending ? "正在发送 · " : "正在接收 · ") + pct + "%");
+                holder.statusTv.setText(L10n.format(rec.sending ? "正在发送 · {0}%" : "正在接收 · {0}%", pct));
             }
         }
         return true;
@@ -704,9 +704,9 @@ final class UuFileTransferView extends FrameLayout {
         infoCol.addView(UuTheme.label(ctx, rec.name, 13.5f, UuTheme.TEXT_PRIMARY_LIGHT, true));
 
         int pct = (int) Math.round(rec.progress * 100.0);
-        String statusText = rec.failed ? "传输失败"
-                : (rec.isCompleted() ? (rec.sending ? "已发送至电脑" : "已接收完成")
-                : ((rec.sending ? "正在发送 · " : "正在接收 · ") + pct + "%"));
+        String statusText = rec.failed ? L10n.tr("传输失败")
+                : (rec.isCompleted() ? L10n.tr(rec.sending ? "已发送至电脑" : "已接收完成")
+                : L10n.format(rec.sending ? "正在发送 · {0}%" : "正在接收 · {0}%", pct));
         TextView st = UuTheme.label(ctx, statusText, 11.5f,
                 rec.failed ? UuTheme.DANGER_RED : UuTheme.TEXT_SECONDARY_LIGHT, false);
         LiquidGlass.setTabular(st);
@@ -738,13 +738,13 @@ final class UuFileTransferView extends FrameLayout {
                 card.addView(retryBtn);
             }
         } else if (!rec.sending && rec.receivedFile != null && rec.receivedFile.exists()) {
-            TextView saveBtn = UuTheme.pillButton(ctx, rec.savedOnce ? "再次保存" : "保存到本机", !rec.savedOnce, () -> {
+            TextView saveBtn = UuTheme.pillButton(ctx, L10n.tr(rec.savedOnce ? "再次保存" : "保存到本机"), !rec.savedOnce, () -> {
                 if (rec.savedOnce) {
                     new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                            .setTitle("重复导出确认")
-                            .setMessage("该文件已导出保存过一次，是否再次保存到本机目录？")
-                            .setNegative("取消", null)
-                            .setPositive("再次保存", () -> hostActions.onSaveReceivedFile(rec.receivedFile))
+                            .setTitle(L10n.tr("重复导出确认"))
+                            .setMessage(L10n.tr("该文件已导出保存过一次，是否再次保存到本机目录？"))
+                            .setNegative(L10n.tr("取消"), null)
+                            .setPositive(L10n.tr("再次保存"), () -> hostActions.onSaveReceivedFile(rec.receivedFile))
                             .show();
                 } else {
                     rec.savedOnce = true;
@@ -771,7 +771,7 @@ final class UuFileTransferView extends FrameLayout {
         TextView[] dlBtnHolder = new TextView[1];
         Runnable updateSelectionFooter = () -> {
             if (selCounterHolder[0] != null) {
-                selCounterHolder[0].setText("已选择 " + selectedRemotePaths.size() + " 项");
+                selCounterHolder[0].setText(L10n.format("已选择 {0} 项", selectedRemotePaths.size()));
             }
             if (dlBtnHolder[0] != null) {
                 boolean canDlNow = !selectedRemotePaths.isEmpty() && !session.isViewOnly();
@@ -790,7 +790,7 @@ final class UuFileTransferView extends FrameLayout {
         listCol.setPadding(pL, pT + UuTheme.dp(ctx, 102), pR, pB + UuTheme.dp(ctx, 74));
 
         if (listLoading) {
-            TextView loading = UuTheme.label(ctx, "正在读取远端电脑目录…", 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            TextView loading = UuTheme.label(ctx, L10n.tr("正在读取远端电脑目录…"), 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             loading.setGravity(Gravity.CENTER);
             loading.setPadding(0, UuTheme.dp(ctx, 44), 0, UuTheme.dp(ctx, 44));
             listCol.addView(loading);
@@ -802,14 +802,14 @@ final class UuFileTransferView extends FrameLayout {
             TextView err = UuTheme.label(ctx, listError, 13.5f, UuTheme.DANGER_RED, false);
             err.setGravity(Gravity.CENTER);
             errBox.addView(err);
-            TextView retryBtn = UuTheme.pillButton(ctx, "重试", false, () ->
+            TextView retryBtn = UuTheme.pillButton(ctx, L10n.tr("重试"), false, () ->
                     requestRemoteDirectory(isAtRoots() ? "@roots" : currentRemotePath, false));
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, -2);
             rLp.topMargin = UuTheme.dp(ctx, 12);
             errBox.addView(retryBtn, rLp);
             listCol.addView(errBox);
         } else if (currentEntries.length() == 0) {
-            TextView empty = UuTheme.label(ctx, "此目录为空", 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
+            TextView empty = UuTheme.label(ctx, L10n.tr("此目录为空"), 13.5f, UuTheme.TEXT_SECONDARY_LIGHT, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, UuTheme.dp(ctx, 44), 0, UuTheme.dp(ctx, 44));
             listCol.addView(empty);
@@ -938,15 +938,15 @@ final class UuFileTransferView extends FrameLayout {
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView backBtn = LiquidGlass.headerBackButton(ctx, isAtRoots() ? "传输页" : "上一级", this::navigateUpOrBack);
+        TextView backBtn = LiquidGlass.headerBackButton(ctx, L10n.tr(isAtRoots() ? "传输页" : "上一级"), this::navigateUpOrBack);
         headerRow.addView(backBtn);
 
-        TextView titleTv = UuTheme.label(ctx, "远程电脑文件", 16f, UuTheme.TEXT_PRIMARY_LIGHT, true);
+        TextView titleTv = UuTheme.label(ctx, L10n.tr("远程电脑文件"), 16f, UuTheme.TEXT_PRIMARY_LIGHT, true);
         titleTv.setSingleLine(true);
         titleTv.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
         headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView refBtn = UuTheme.pillButton(ctx, "刷新", false, () ->
+        TextView refBtn = UuTheme.pillButton(ctx, L10n.tr("刷新"), false, () ->
                 requestRemoteDirectory(isAtRoots() ? "@roots" : currentRemotePath, false));
         headerRow.addView(refBtn);
 
@@ -1006,19 +1006,19 @@ final class UuFileTransferView extends FrameLayout {
         bottomBar.setBackground(LiquidGlass.heroCardGlass(ctx, LiquidGlass.R_XL));
         bottomBar.setClipToOutline(true);
 
-        TextView selTv = UuTheme.label(ctx, "已选择 " + selectedRemotePaths.size() + " 项",
+        TextView selTv = UuTheme.label(ctx, L10n.format("已选择 {0} 项", selectedRemotePaths.size()),
                 13, UuTheme.TEXT_PRIMARY_LIGHT, true);
         LiquidGlass.setTabular(selTv);
         selCounterHolder[0] = selTv;
         bottomBar.addView(selTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean canDl = !selectedRemotePaths.isEmpty() && !session.isViewOnly();
-        TextView dlBtn = UuTheme.pillButton(ctx, "下载选中文件", true, () -> {
+        TextView dlBtn = UuTheme.pillButton(ctx, L10n.tr("下载选中文件"), true, () -> {
             if (selectedRemotePaths.isEmpty() || session.isViewOnly()) return;
             List<String> paths = new ArrayList<>(selectedRemotePaths);
             session.downloadRemoteFiles(paths, reqId -> {
                 if (reqId <= 0) {
-                    hostActions.onToast("发起远端下载失败，请确认连接正常");
+                    hostActions.onToast(L10n.tr("发起远端下载失败，请确认连接正常"));
                 }
             });
         });

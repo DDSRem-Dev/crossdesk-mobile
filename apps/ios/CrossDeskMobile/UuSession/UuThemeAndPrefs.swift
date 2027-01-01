@@ -314,7 +314,7 @@ final class UuPrefsStore: ObservableObject {
                 guard let pid = o["plan_id"] as? String, !pid.isEmpty else { continue }
                 let m = BuiltinPlanMeta(
                     planId: pid,
-                    name: (o["name"] as? String) ?? "未命名方案",
+                    name: (o["name"] as? String) ?? L10n.tr("未命名方案"),
                     category: (o["category"] as? String) ?? "通用",
                     tags: (o["tags"] as? String) ?? "",
                     widgetCount: (o["widget_count"] as? Int) ?? 0,
@@ -422,7 +422,7 @@ final class UuPrefsStore: ObservableObject {
         if let meta = Self.cachedBuiltinById?[id] {
             return meta.name
         }
-        return "默认键鼠方案"
+        return L10n.tr("默认键鼠方案")
     }
 
     func loadUserVkPlans() -> [[String: Any]] {
@@ -484,7 +484,7 @@ final class UuPrefsStore: ObservableObject {
             copy["plan_id"] = id
             let curName = info["name"] as? String ?? ""
             if curName.isEmpty {
-                info["name"] = "我的方案"
+                info["name"] = L10n.tr("我的方案")
             }
         }
         info["source"] = "custom"
@@ -984,9 +984,9 @@ final class UuSessionController: ObservableObject {
                 }
                 UuPointerLockCoordinator.shared.setPrefersLocked(locked)
                 if emitLockToast {
-                    showToast("游戏鼠标已锁定 · 按 Ctrl+Option+Return 解锁")
+                    showToast(L10n.tr("游戏鼠标已锁定 · 按 Ctrl+Option+Return 解锁"))
                 } else if emitUnlockToast && lockState == 3 {
-                    showToast("鼠标已解锁 · 点击画面恢复游戏鼠标")
+                    showToast(L10n.tr("鼠标已解锁 · 点击画面恢复游戏鼠标"))
                 }
             case "host_cursor_capture":
                 let embed = cmd["embedCursor"] as? Bool ?? false
@@ -1039,11 +1039,11 @@ final class UuSessionController: ObservableObject {
         let hadMouse = hardwareMouseConnected
         hardwareMouseConnected = !mice.isEmpty
         for m in mice {
-            names.append((m.vendorName ?? "外接鼠标") + " (鼠标)")
+            names.append(L10n.format("{0} ({1})", m.vendorName ?? L10n.tr("外接鼠标"), L10n.tr("鼠标")))
             bindGCMouse(m)
         }
         if let kb = GCKeyboard.coalesced {
-            names.append((kb.vendorName ?? "外接键盘") + " (键盘)")
+            names.append(L10n.format("{0} ({1})", kb.vendorName ?? L10n.tr("外接键盘"), L10n.tr("键盘")))
         }
         connectedPeripheralNames = names
         dispatchBatch(bridge.setPhysicalMouseConnected(hardwareMouseConnected, nowMs: Self.nowMs()))

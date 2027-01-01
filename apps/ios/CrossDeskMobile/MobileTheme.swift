@@ -1,6 +1,37 @@
 import SwiftUI
 import UIKit
 
+enum L10n {
+    private static let placeholderRegex = try? NSRegularExpression(pattern: "\\{(\\d+)\\}")
+
+    static func tr(_ key: String) -> String {
+        NSLocalizedString(key, comment: "")
+    }
+
+    static func format(_ key: String, _ args: Any...) -> String {
+        let template = NSLocalizedString(key, comment: "")
+        guard let regex = placeholderRegex else { return template }
+        let ns = template as NSString
+        let matches = regex.matches(in: template, range: NSRange(location: 0, length: ns.length))
+        if matches.isEmpty { return template }
+        var out = ""
+        out.reserveCapacity(template.count + 32)
+        var last = 0
+        for match in matches {
+            out += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+            let idxStr = ns.substring(with: match.range(at: 1))
+            if let idx = Int(idxStr), idx < args.count {
+                out += String(describing: args[idx])
+            } else {
+                out += ns.substring(with: match.range)
+            }
+            last = match.range.location + match.range.length
+        }
+        out += ns.substring(from: last)
+        return out
+    }
+}
+
 enum ThemeMode: String, CaseIterable {
     static let preference = "themeMode"
     case system, light, dark

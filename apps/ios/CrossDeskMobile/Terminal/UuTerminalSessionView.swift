@@ -82,7 +82,7 @@ struct UuTerminalSessionView: View {
             titleVisibility: .visible
         ) {
             if let tab = pendingCloseTab {
-                Button(tab.isP2p ? "仅关闭标签（保留远端后台）" : "关闭并断开 SSH", role: .destructive) {
+                Button(L10n.tr(tab.isP2p ? "仅关闭标签（保留远端后台）" : "关闭并断开 SSH"), role: .destructive) {
                     controller.closeTab(tab.tabId, terminateRemote: false)
                     pendingCloseTab = nil
                 }
@@ -97,8 +97,8 @@ struct UuTerminalSessionView: View {
         } message: {
             if let tab = pendingCloseTab {
                 Text(tab.isP2p
-                     ? "你可以仅收起此标签让远端任务继续运行，或彻底终止远端 Shell 进程。"
-                     : "关闭将断开与 \(tab.title) 的 SSH 会话与活动端口转发。")
+                     ? L10n.tr("你可以仅收起此标签让远端任务继续运行，或彻底终止远端 Shell 进程。")
+                     : L10n.format("关闭将断开与 {0} 的 SSH 会话与活动端口转发。", tab.title))
             }
         }
     }
@@ -187,7 +187,7 @@ struct UuTerminalSessionView: View {
                 if tab.isConnecting {
                     statusOverlay(
                         icon: "bolt.horizontal.circle",
-                        title: "正在建立终端会话…",
+                        title: L10n.tr("正在建立终端会话…"),
                         subtitle: tab.subtitle,
                         accent: LGColors.blue,
                         showProgress: true,
@@ -198,8 +198,8 @@ struct UuTerminalSessionView: View {
                 } else if tab.isError && !dismissedOverlayTabIds.contains(tab.tabId) {
                     statusOverlay(
                         icon: "exclamationmark.triangle.fill",
-                        title: "终端连接失败",
-                        subtitle: tab.lastError.isEmpty ? "请检查网络或认证凭据" : tab.lastError,
+                        title: L10n.tr("终端连接失败"),
+                        subtitle: tab.lastError.isEmpty ? L10n.tr("请检查网络或认证凭据") : tab.lastError,
                         accent: LGColors.coral,
                         showProgress: false,
                         showReconnect: true,
@@ -210,10 +210,10 @@ struct UuTerminalSessionView: View {
                     VStack {
                         Spacer()
                         HStack(spacing: 10) {
-                            Text("进程已退出 (code: \(tab.exitCode ?? 0))")
+                            Text(L10n.format("进程已退出 (code: {0})", tab.exitCode ?? 0))
                                 .font(LGFonts.mono(12))
                                 .foregroundStyle(barFgColor)
-                            Button(tab.isP2p ? "新建会话" : "重新连接") {
+                            Button(L10n.tr(tab.isP2p ? "新建会话" : "重新连接")) {
                                 controller.reconnectActiveTab()
                             }
                             .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
@@ -252,7 +252,7 @@ struct UuTerminalSessionView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.down.to.line")
                                 .font(.system(size: 11, weight: .bold))
-                            Text("历史回滚 +\(controller.activeScrollOffset) 行 · 回到底部")
+                            Text(L10n.format("历史回滚 +{0} 行 · 回到底部", controller.activeScrollOffset))
                                 .font(LGFonts.mono(11.5, bold: true))
                         }
                         .foregroundStyle(.white)
@@ -289,7 +289,7 @@ struct UuTerminalSessionView: View {
             )
 
             if let hud = controller.fontSizeHudText {
-                Text("字号 \(hud)")
+                Text(L10n.format("字号 {0}", hud))
                     .font(LGFonts.mono(12, bold: true))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 13)
@@ -422,7 +422,7 @@ struct UuTerminalSessionView: View {
                 },
                 onOpenP2p: {
                     activeSheet = nil
-                    controller.openP2pTerminal(title: remoteDeviceName.isEmpty ? "P2P 终端" : remoteDeviceName)
+                    controller.openP2pTerminal(title: remoteDeviceName.isEmpty ? L10n.tr("P2P 终端") : remoteDeviceName)
                 }
             )
             .presentationDetents([.medium, .large])
@@ -455,7 +455,7 @@ struct UuTerminalSessionView: View {
             HStack(spacing: 10) {
                 if p2pAvailable {
                     Button("新建 P2P 终端") {
-                        controller.openP2pTerminal(title: remoteDeviceName.isEmpty ? "P2P 终端" : remoteDeviceName)
+                        controller.openP2pTerminal(title: remoteDeviceName.isEmpty ? L10n.tr("P2P 终端") : remoteDeviceName)
                     }
                     .buttonStyle(LGPrimaryGlassButtonStyle(compact: true))
                 }
@@ -529,7 +529,7 @@ struct UuTerminalSessionView: View {
                         icon: "arrow.left.arrow.right.circle",
                         tint: !tab.isConnected ? barFgColor.opacity(0.32)
                             : (controller.portForwards.isEmpty ? barFgColor.opacity(0.72) : LGColors.emerald),
-                        label: "端口转发"
+                        label: L10n.tr("端口转发")
                     ) {
                         guard tab.isConnected else {
                             controller.showToast(NSLocalizedString("请先建立 SSH 连接后再管理端口转发", comment: ""))
@@ -539,7 +539,7 @@ struct UuTerminalSessionView: View {
                         activeSheet = .portForwards
                     }
                 } else if tab.isP2p {
-                    topIconBtn(icon: "rectangle.stack", tint: LGColors.emerald, label: "远端会话") {
+                    topIconBtn(icon: "rectangle.stack", tint: LGColors.emerald, label: L10n.tr("远端会话")) {
                         controller.requestP2pSessionList()
                         activeSheet = .p2pSessions
                     }
@@ -709,11 +709,11 @@ struct UuTerminalSessionView: View {
                             .foregroundStyle(prompt.isChanged ? LGColors.coral : LGColors.blue)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(prompt.isChanged ? "警告：主机公钥指纹已变更！" : "首次连接，请核对主机指纹")
+                                Text(L10n.tr(prompt.isChanged ? "警告：主机公钥指纹已变更！" : "首次连接，请核对主机指纹"))
                                     .font(LGFonts.headline(15.5, bold: true))
                                     .foregroundStyle(prompt.isChanged ? LGColors.coral : .white)
                                 if prompt.jumpHopIndex >= 0 {
-                                    LGMicroBadge(text: "跳板 #\(prompt.jumpHopIndex + 1)", active: true, accent: LGColors.amber)
+                                    LGMicroBadge(text: L10n.format("跳板 #{0}", prompt.jumpHopIndex + 1), active: true, accent: LGColors.amber)
                                 }
                             }
                             Text("\(prompt.host):\(prompt.port) · \(prompt.algorithm)")
@@ -825,7 +825,7 @@ struct UuTerminalSessionView: View {
                             .font(.system(size: 24))
                             .foregroundStyle(LGColors.cyan)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(challenge.name.isEmpty ? "交互式身份验证 (2FA)" : challenge.name)
+                            Text(challenge.name.isEmpty ? L10n.tr("交互式身份验证 (2FA)") : challenge.name)
                                 .font(LGFonts.headline(16, bold: true))
                                 .foregroundStyle(.white)
                             Text("\(challenge.host):\(challenge.port)")
@@ -846,7 +846,7 @@ struct UuTerminalSessionView: View {
                     ForEach(0..<promptCount, id: \.self) { idx in
                         let prompt = idx < challenge.prompts.count
                             ? challenge.prompts[idx]
-                            : SshKbdPromptModel(text: "验证码", echo: true)
+                            : SshKbdPromptModel(text: L10n.tr("验证码"), echo: true)
                         let binding = Binding<String>(
                             get: { idx < authAnswers.count ? authAnswers[idx] : "" },
                             set: { val in
@@ -857,7 +857,7 @@ struct UuTerminalSessionView: View {
                             }
                         )
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(prompt.text.isEmpty ? "验证码" : prompt.text)
+                            Text(prompt.text.isEmpty ? L10n.tr("验证码") : prompt.text)
                                 .font(.caption.bold())
                                 .foregroundStyle(Color.white.opacity(0.78))
                             Group {
@@ -1134,7 +1134,7 @@ private struct SftpBrowserSheet: View {
                                                 .foregroundStyle(LGColors.cyan)
                                         }
                                     }
-                                    let sizePart = entry.isDir ? "目录" : ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)
+                                    let sizePart = entry.isDir ? L10n.tr("目录") : ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)
                                     let linkPart = (entry.isSymlink && !entry.linkTarget.isEmpty) ? " → \(entry.linkTarget)" : ""
                                     Text("\(entry.permissionString) · \(sizePart)\(linkPart)")
                                         .font(LGFonts.mono(11))
@@ -1202,7 +1202,7 @@ private struct SftpBrowserSheet: View {
                     Task {
                         let res = await controller.sftpUpload(localURL: url, remoteDir: currentPath)
                         if res.ok {
-                            controller.showToast("已上传 \(url.lastPathComponent)")
+                            controller.showToast(L10n.format("已上传 {0}", url.lastPathComponent))
                             await loadDir(currentPath)
                         } else {
                             errorMessage = res.error
@@ -1258,7 +1258,7 @@ private struct SftpBrowserSheet: View {
                 }
             } message: {
                 if let entry = deleteTarget {
-                    Text("将永久删除 \(entry.name)，此操作不可撤销。")
+                    Text(L10n.format("将永久删除 {0}，此操作不可撤销。", entry.name))
                 }
             }
             .sheet(isPresented: Binding(
@@ -1290,7 +1290,7 @@ private struct SftpBrowserSheet: View {
             currentPath = res.resolvedPath.isEmpty ? path : res.resolvedPath
             entries = res.entries
         } else {
-            errorMessage = res.error.isEmpty ? "读取目录失败" : res.error
+            errorMessage = res.error.isEmpty ? L10n.tr("读取目录失败") : res.error
         }
     }
 
@@ -1339,19 +1339,22 @@ private struct PortForwardsSheet: View {
                                     .fill(pf.listening ? LGColors.emerald : LGColors.coral)
                                     .frame(width: 8, height: 8)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(pf.label.isEmpty ? "本地隧道" : pf.label)
+                                    Text(pf.label.isEmpty ? L10n.tr("本地隧道") : pf.label)
                                         .font(LGFonts.headline(14))
                                     Text("\(localEp) → \(pf.remoteHost):\(pf.remotePort)")
                                         .font(LGFonts.mono(12))
                                         .foregroundStyle(.secondary)
-                                    Text("连接 \(pf.activeConnections) · ↑\(ByteCountFormatter.string(fromByteCount: Int64(pf.bytesTx), countStyle: .file)) ↓\(ByteCountFormatter.string(fromByteCount: Int64(pf.bytesRx), countStyle: .file))")
+                                    Text(L10n.format("连接 {0} · ↑{1} ↓{2}",
+                                                     pf.activeConnections,
+                                                     ByteCountFormatter.string(fromByteCount: Int64(pf.bytesTx), countStyle: .file),
+                                                     ByteCountFormatter.string(fromByteCount: Int64(pf.bytesRx), countStyle: .file)))
                                         .font(LGFonts.mono(10.5))
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button {
                                     UIPasteboard.general.string = localEp
-                                    controller.showToast("已复制 \(localEp)")
+                                    controller.showToast(L10n.format("已复制 {0}", localEp))
                                 } label: {
                                     Image(systemName: "doc.on.doc")
                                         .foregroundStyle(LGColors.blue)
@@ -1418,7 +1421,7 @@ private struct PortForwardsSheet: View {
                         Button("启动转发") { startRule() }
                             .buttonStyle(.borderedProminent)
                         Button("OAuth 1455 模板") {
-                            label = "AI CLI OAuth 回调"
+                            label = L10n.tr("AI CLI OAuth 回调")
                             localPort = "1455"
                             remoteHost = "127.0.0.1"
                             remotePort = "1455"
@@ -1448,7 +1451,7 @@ private struct PortForwardsSheet: View {
     private func startRule() {
         guard let lp = Int(localPort), (1...65535).contains(lp),
               let rp = Int(remotePort), (1...65535).contains(rp) else {
-            errorMsg = "端口必须在 1–65535 之间"
+            errorMsg = L10n.tr("端口必须在 1–65535 之间")
             return
         }
         let rule = SshPortForwardConfig(
@@ -1487,9 +1490,13 @@ private struct SnippetsSheet: View {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return store.allSnippets }
         return store.allSnippets.filter {
-            $0.title.localizedCaseInsensitiveContains(q)
+            let localizedTitle = $0.isBuiltin ? L10n.tr($0.title) : $0.title
+            let localizedCat = L10n.tr($0.category)
+            return $0.title.localizedCaseInsensitiveContains(q)
+                || localizedTitle.localizedCaseInsensitiveContains(q)
                 || $0.command.localizedCaseInsensitiveContains(q)
                 || $0.category.localizedCaseInsensitiveContains(q)
+                || localizedCat.localizedCaseInsensitiveContains(q)
         }
     }
 
@@ -1497,7 +1504,7 @@ private struct SnippetsSheet: View {
         NavigationStack {
             List {
                 if adding {
-                    Section(editingId == nil ? "新建命令片段" : "编辑自定义片段") {
+                    Section(L10n.tr(editingId == nil ? "新建命令片段" : "编辑自定义片段")) {
                         TextField("标题（如 查看日志）", text: $title)
                         TextField("Shell 命令", text: $command)
                             .textInputAutocapitalization(.never)
@@ -1505,7 +1512,7 @@ private struct SnippetsSheet: View {
                             .font(LGFonts.mono(13))
                         Toggle("发送后自动回车执行", isOn: $autoEnter)
                         HStack {
-                            Button(editingId == nil ? "保存" : "更新") {
+                            Button(L10n.tr(editingId == nil ? "保存" : "更新")) {
                                 let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
                                 let c = command.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !t.isEmpty, !c.isEmpty else { return }
@@ -1532,14 +1539,14 @@ private struct SnippetsSheet: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
-                                    Text(snippet.title)
+                                    Text(snippet.isBuiltin ? L10n.tr(snippet.title) : snippet.title)
                                         .font(LGFonts.headline(14))
                                         .foregroundStyle(.primary)
                                     if !snippet.autoEnter {
-                                        LGMicroBadge(text: "仅填入", active: true, accent: LGColors.amber)
+                                        LGMicroBadge(text: L10n.tr("仅填入"), active: true, accent: LGColors.amber)
                                     }
                                     Spacer()
-                                    Text(snippet.category)
+                                    Text(L10n.tr(snippet.category))
                                         .font(LGFonts.micro(10))
                                         .foregroundStyle(LGColors.blue)
                                 }
@@ -1633,7 +1640,7 @@ private struct P2pSessionsSheet: View {
                         Button(role: .destructive) {
                             confirmCleanDetached = true
                         } label: {
-                            Label("清理未打开的后台会话 (\(detachedCount))", systemImage: "trash")
+                            Label(L10n.format("清理未打开的后台会话 ({0})", detachedCount), systemImage: "trash")
                         }
                     }
                     .listRowBackground(MobileTheme.opaqueSurface)
@@ -1694,12 +1701,12 @@ private struct P2pSessionsSheet: View {
                 }
             } message: {
                 if let target = confirmTerminate {
-                    Text("将终止远端会话 \(target.title.isEmpty ? "#\(target.termNum)" : target.title)，其内部运行的进程会被立即结束。")
+                    Text(L10n.format("将终止远端会话 {0}，其内部运行的进程会被立即结束。", target.title.isEmpty ? "#\(target.termNum)" : target.title))
                 }
             }
             .alert("清理所有未打开的后台会话？", isPresented: $confirmCleanDetached) {
                 Button("取消", role: .cancel) {}
-                Button("全部终止 (\(detachedCount))", role: .destructive) {
+                Button(L10n.format("全部终止 ({0})", detachedCount), role: .destructive) {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                         controller.terminateDetachedBackgroundP2pSessions()
                     }
@@ -1722,11 +1729,11 @@ private struct P2pSessionsSheet: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if isAttached {
-                        LGMicroBadge(text: "已打开", active: true, accent: LGColors.blue)
+                        LGMicroBadge(text: L10n.tr("已打开"), active: true, accent: LGColors.blue)
                     }
                     Spacer()
                     LGMicroBadge(
-                        text: item.state == "running" ? "运行中" : "已退出",
+                        text: L10n.tr(item.state == "running" ? "运行中" : "已退出"),
                         active: item.state == "running",
                         accent: item.state == "running" ? LGColors.emerald : LGColors.amber
                     )
@@ -1870,7 +1877,7 @@ private struct NewTerminalHostPickerSheet: View {
                     Section("当前远控主机") {
                         if p2pAvailable {
                             Button(action: onOpenP2p) {
-                                Label("新建 P2P 持久化终端 (\(remoteDeviceName.isEmpty ? "当前主机" : remoteDeviceName))", systemImage: "bolt.shield.fill")
+                                Label(L10n.format("新建 P2P 持久化终端 ({0})", remoteDeviceName.isEmpty ? L10n.tr("当前主机") : remoteDeviceName), systemImage: "bolt.shield.fill")
                                     .foregroundStyle(LGColors.emerald)
                             }
                         }
@@ -1878,7 +1885,7 @@ private struct NewTerminalHostPickerSheet: View {
                             Button {
                                 onPickSsh(ssh)
                             } label: {
-                                Label("用关联 SSH 通道打开 (\(ssh.endpointSummary))", systemImage: "key.horizontal")
+                                Label(L10n.format("用关联 SSH 通道打开 ({0})", ssh.endpointSummary), systemImage: "key.horizontal")
                                     .foregroundStyle(LGColors.cyan)
                             }
                         }
@@ -1904,7 +1911,7 @@ private struct NewTerminalHostPickerSheet: View {
                                 }
                                 Spacer()
                                 if host.jumpHostId != nil {
-                                    LGMicroBadge(text: "跳板", active: true, accent: LGColors.cyan)
+                                    LGMicroBadge(text: L10n.tr("跳板"), active: true, accent: LGColors.cyan)
                                 }
                             }
                         }

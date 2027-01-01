@@ -1,3 +1,4 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk utilise le réseau local pour détecter les ordinateurs et s’y connecter.";
 "NSMicrophoneUsageDescription" = "Lorsque vous activez le partage, CrossDesk transmet le son de ce micro à l’ordinateur connecté.";
 "NSMotionUsageDescription" = "Lorsque la rotation automatique est activée, CrossDesk utilise l’accéléromètre du téléphone pour faire pivoter l’écran distant selon l’orientation du téléphone.";
+"NSCameraUsageDescription" = "CrossDesk a besoin d’accéder à l’appareil photo pour scanner les codes QR partagés et démarrer rapidement une session à distance.";

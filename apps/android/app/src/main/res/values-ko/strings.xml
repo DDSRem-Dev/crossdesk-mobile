@@ -561,7 +561,7 @@
     <string name="text_c25686ae83767293" formatted="false">"업데이트 패키지를 검증하지 못했습니다. 공식 웹사이트에서 다운로드해 설치하세요."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk에서 출처를 알 수 없는 앱을 설치하도록 허용한 뒤 돌아와 다시 시도하세요."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"업데이트가 완료되지 않았습니다. 다시 시도하거나 수동으로 설치하세요."</string>
-<string name="text_5e57c58892b37c70" formatted="false">"원격 부팅"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"원격 부팅"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"중계 ID (비우면 로컬 전송)"</string>
     <string name="text_17838e237721df39" formatted="false">"깨우기 요청 전송 중…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"패킷 전송 완료. 장치 대기 중…"</string>
@@ -569,7 +569,7 @@
     <string name="text_be900ccc5305eefc" formatted="false">"중계 불가. 권한과 서버 버전을 확인하세요."</string>
     <string name="text_3b998d095d2dcfc7" formatted="false">"시간 초과. 전원과 WoL 설정을 확인하세요."</string>
     <string name="text_583d7fd572a7b5b3" formatted="false">"MAC, IPv4 및 기기 ID를 확인하세요."</string>
-<string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH 호스트"</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH 호스트"</string>
     <string name="text_c098fa71c67bd3d4" formatted="false">"CrossDesk 호스트"</string>
     <string name="text_b6d4c490a35deb95" formatted="false">"CrossDesk 터미널 유지"</string>
     <string name="text_e85de87722768aa6" formatted="false">"직접 SSH"</string>
@@ -619,7 +619,7 @@
     <string name="text_60bdaf0d8da347f4" formatted="false">"로컬 페어링 지문"</string>
     <string name="text_c423c36984d86b32" formatted="false">"이 기기는 제어 전용으로 사용되며 액세스 비밀번호가 없습니다."</string>
     <string name="text_10b8094406eae11d" formatted="false">"아래 공개 키 지문을 확인한 뒤 비밀번호를 다시 입력하세요."</string>
-    <string name="text_f48d334495f6e4f4" formatted="false">"데스크톱"</string>
+    <string name="text_f48d334495f6e4f4" formatted="false">"데스크탑"</string>
     <string name="text_8d12eb181c10aeb9" formatted="false">"입력 중: "</string>
     <string name="text_04485798ff3ae770" formatted="false">"일치하는 기기 또는 SSH 호스트가 없습니다"</string>
     <string name="text_6e704afcd7adfd23" formatted="false">"부드러움"</string>
@@ -630,7 +630,7 @@
     <string name="text_daee2e7e974cc834" formatted="false">"개인정보 동의 후 기기 ID 받기"</string>
     <string name="text_2d326d295655f18b" formatted="false">"비워 두면 저장된 비밀번호를 사용하거나 연결 시 입력합니다"</string>
     <string name="text_34f23819e75f7da6" formatted="false">"터치"</string>
-    <string name="text_b06325c5660f0c29" formatted="false">"직접"</string>
+    <string name="text_b06325c5660f0c29" formatted="false">"다이렉트"</string>
     <string name="text_05ac66be7337fd35" formatted="false">"개인 키 파일이 너무 큽니다 (64 KB 초과)"</string>
     <string name="text_378b1baef87dbddf" formatted="false">"지금 연결"</string>
     <string name="text_c472138863ae6fe5" formatted="false">"연결 →"</string>
@@ -643,7 +643,7 @@
     <string name="text_7eb336e42cb5076b" formatted="false">"자동"</string>
     <string name="text_857be64561580c76" formatted="false">"원격 호스트가 이 문자의 직접 입력을 지원하지 않습니다"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"트랙패드"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"기기"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"장치"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"호스트 ID가 변경되었습니다"</string>
     <string name="text_61862c4c901b9003" formatted="false">"액세스 비밀번호 (선택)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"개인 키 읽기 실패: "</string>
@@ -684,7 +684,7 @@
     <string name="text_8413957fccdea20e" formatted="false">"터미널 옵션"</string>
     <string name="text_12ca3951134162da" formatted="false">"A- 작게"</string>
     <string name="text_d8d8328a05cb1708" formatted="false">"A+ 크게"</string>
-    <string name="text_866c47563b5ae1eb" formatted="false">"화면 지우기"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"터미널 지우기"</string>
     <string name="text_9f3310be7f89bf81" formatted="false">"화면 켜짐 유지: 켜짐"</string>
     <string name="text_4a33eca8a5740ec8" formatted="false">"화면 켜짐 유지: 꺼짐"</string>
     <string name="text_6d42f96d610df233" formatted="false">"화면 켜짐 유지가 켜졌습니다"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"호스트는 저장되었으나 KeyStore 자격 증명 암호화에 실패했습니다"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"초기화"</string>
     <string name="text_c771248e511fbf93" formatted="false">"열기"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [입력만]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [열림]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ 새 P2P 터미널 ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ 자체 서버 추가"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  화면 터치 및 두 손가락 줌"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  탐색 바, 제어 센터 및 플로팅 볼"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"2FA / 대화형 인증 실패"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  키보드, 게임 가상 키 및 파일 전송"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"3D 시점"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"CrossDesk 원격 공유"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"Docker 컨테이너"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/기호 ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"GPU 상태"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"Git 상태"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"JSON 구문 분석 실패"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA/전략"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"P2P 연결 불가, SSH 채널로 자동 전환됨"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"P2P 연결이 끊어졌습니다"</string>
+    <string name="text_3746d59f09037809" formatted="false">"SFTP는 활성 SSH 세션에서만 사용할 수 있습니다"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"SFTP 쓰기 실패"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"SFTP 읽기 실패"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"SRTP 암호화"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"SSH 에이전트에 로드된 키가 없습니다"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"SSH 에이전트의 모든 키가 서버에서 거부되었습니다"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"SSH 에이전트 인증 실패 ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"SSH 세션이 연결되지 않았습니다"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"SSH 쓰기 실패, 연결이 끊어졌습니다"</string>
+    <string name="text_750756b25558dc72" formatted="false">"SSH 하트비트 실패, 연결 끊김"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"SSH 핸드셰이크 실패"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"SSH 로그인 비밀번호"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"SSH 대상 주소 (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"SSH 대상 주소 파싱 실패"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"SSH 터미널"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"SSH 연결이 중단되었습니다"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"SSH 연결 끊김"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[점프 #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[점프 호스트 #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"libssh2 세션 초기화 실패"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (현재)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0}개 기기"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"{0} 사본"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0}개 옵션"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0}개 키"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (키 교환 알고리즘 호환 불가)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (핸드셰이크 시간 초과)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0}: 작업 실패 (디렉터리가 비어 있는지 확인하세요)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0}: 파일 또는 디렉터리를 찾을 수 없음"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0}: 권한 없음"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0}: 읽기 전용 또는 쓰기 보호됨"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0}: 이미 존재함"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0}: 원격 디스크 공간 부족"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• 한 손가락 탭은 좌클릭, 300ms 길게 누르면 드래그(고급 옵션에서 우클릭으로 변경 가능).\n• 두 손가락 탭은 우클릭, 핀치로 1.0x–6.0x 확대/축소, 두 손가락 스와이프로 스크롤 및 이동."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• 가로 왼쪽/세로 하단에 5가지 핵심 버튼과 가로 오른쪽 스크롤 보조 바를 제공합니다.\n• \'조작\'에서 터치/포인터/게임 키맵을 전환하고, 접으면 가장자리 플로팅 볼로 전환됩니다."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• 키보드 패널에 입력기, 사용자 지정 1–4키 단축키, 플로팅 PC 전체 키보드가 포함되어 있습니다.\n• 8방향 휠, 매크로, 폴더 등 게임 가상 키맵과 양방향 파일 전송 및 원격 폴더 탐색을 지원합니다."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ 기본"</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ 연결 및 인증 성공 · 지연 {0} ms ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ 플로팅 키보드"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"\'{0}\' 탭만 닫아 원격 백그라운드 실행을 유지하거나 원격 셸을 완전히 종료할 수 있습니다."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"\'P2P 우선\'은 P2P 연결 불가 시 이 SSH 채널로 자동 전환하며, \'SSH 우선\'은 SSH로 바로 연결합니다(SFTP/포트 포워딩 지원)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"이전"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"상위 폴더"</string>
+    <string name="text_e224df004234456a" formatted="false">"{0} 업로드 중…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"업로드 실패: {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"다음"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"다음: 슬롯 배치"</string>
+    <string name="text_add677b477e0af32" formatted="false">"{0} 다운로드 중…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"다운로드 실패: {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"다운로드 요청 실패: {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"선택한 파일 다운로드"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"다시 표시 안 함"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"숨기지 않음"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"현재 서버와 다름:"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"가운데"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"임시 빠른 연결(자격 증명 미저장). 개인 키, 2FA, 점프 호스트는 위의 전체 설정을 사용하세요."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"로컬"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"호스트 공개 키 지문이 변경됨"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"기본"</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"기본 키 (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"상호작용 향상"</string>
+    <string name="text_515283eabadec460" formatted="false">"떼기만"</string>
+    <string name="text_7cf79038488b6264" formatted="false">"누르기만"</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"연결만 해제"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"이번 세션만 임시 연결"</string>
+    <string name="text_03d6075c82276445" formatted="false">"이번 세션에만 유효합니다. 원격 기기와 텍스트를 자동으로 복사/붙여넣기합니다."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"휠만"</string>
+    <string name="text_8988298623fcc612" formatted="false">"보기 전용 모드에서는 가상 마우스를 켤 수 없습니다"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"사진 앨범에서 선택"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"PC에서 다운로드"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"앨범에서 QR 이미지 선택"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"프록시 설정이 저장되었습니다"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"세션이 닫혔습니다"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"전송 중 ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"전송 중 {0}% ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"전송 실패"</string>
+    <string name="text_081015e3418faea3" formatted="false">"전송 목록"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"사용 중"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"다운로드 파일 저장 실패: {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"프록시 저장"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"기기에 저장"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"매크로 저장"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"저장 및 전환"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"폴더 저장"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"조합 키 저장"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"원격 업로드 파일 저장 실패"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"보조 키 두 번 탭 또는 위로 스와이프하여 고정"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"보조 키 매핑"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"중지"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"도킹"</string>
+    <string name="text_ecc15babed489537" formatted="false">"전체 키 불투명도: {0}%"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"전체 키 크기 배율: {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"전체 키 표시 전환"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"전역 설정"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"항상 숨김"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"8방향 WASD 휠"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"8방향 방향키 휠"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"총 {0}개 컨트롤(화면 {1}개, 폴더 내 {2}개)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"닫으면 \'{0}\'의 SSH 세션과 활성 포트 포워딩이 종료됩니다."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"끄면 길게 누르기는 좌클릭 드래그, 두 손가락 탭은 우클릭으로 유지됩니다"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"기타 설정"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"기본 프리셋"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"기본 프리셋 ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"다시 저장"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"로컬 디스크 쓰기 실패(디스크 공간 또는 권한 확인)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"원격 연결 공유"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"연결 정보 공유"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"조작 프리셋 전환"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"목록"</string>
+    <string name="text_12c445c783821e48" formatted="false">"목록 폴더"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"로컬 점프 터널 생성 실패"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"원격 디렉터리 생성 실패"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"삭제"</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"호스트 삭제"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"삭제 실패: {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"저장된 서버를 삭제할까요?"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"슬롯 삭제"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"원격 파일 삭제 실패"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"원격 디렉터리 삭제 실패"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"클립보드 동기화"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"클립보드 동기화 켜짐"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"업무 효율"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"기능 및 기호 (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"기능 및 휠"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"암호화 채널"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"액션/소울라이크"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"저장된 액세스 비밀번호 포함"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"위로 연속 스크롤"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"아래로 연속 스크롤"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"한 손가락 길게 누르기(300ms)로 우클릭"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"스크롤백 +{0}줄 · 맨 아래로"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"네이티브 멀티터치 패스스루"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"원본"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"양방향 송수신 · 다운로드"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"양방향 스크롤 휠"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"양방향 클립보드 자동 동기화"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"두 손가락 줌"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"두 손가락, 가상 마우스, 물리 마우스의 세로 스크롤 방향 반전"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"원격 다운로드 시작 실패. 연결 상태를 확인하세요."</string>
+    <string name="text_a179538643a33f92" formatted="false">"사진/동영상 전송"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"즐겨찾기 해제"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"링크:"</string>
+    <string name="text_357748a536c45b67" formatted="false">"오른쪽 Alt를 Esc로 매핑"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"오른쪽 Ctrl을 Win / Cmd로 매핑"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"우클릭"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"우클릭 시점 드래그 토글"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"비밀번호 포함"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"액세스 비밀번호 포함"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"시작 실패: {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"플로팅 크기 조절 PC 키보드 사용"</string>
+    <string name="text_798615860b696389" formatted="false">"소프트 키보드 열기/닫기"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"명령 프롬프트 (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"상단 빠른 바에 마이크 고정"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"이미지에서 QR 코드를 찾지 못했습니다"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"Windows / Linux에서 시스템에 가로채이는 Alt+Tab 대체"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"\'PC 키보드\' 탭에서 자유롭게 이동하고 75%–100% 조절 가능한 키보드 사용"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"제어 센터 상단 빠른 바에 항상 표시"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"화면 왼쪽 상단에 실시간 지연 및 FPS 표시"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"도메인 이름 확인 실패 ({0}): {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"기본 설정"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"이름(선택, 예: 홈 서버)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"공유 링크 복사"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"이 전체 내용을 복사해 CrossDesk를 열면 원탭으로 연결됩니다"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"외장 마우스 모드"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"주변기기"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"보조 바"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"예: 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"예: pwsh -NoProfile 또는 /opt/homebrew/bin/fish -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"예: tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"항상 로컬 커서를 그려 데스크톱 작업 지연 최소화"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"항상 상대 마우스로 잠그고 원격 화면 내 커서 렌더링"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"글꼴 {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"보안"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"매크로"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"매크로 이름"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"매크로 콤보"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"공식 서버"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"공식 서버(기본값)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"물리 키보드"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"물리 키보드 키 매핑"</string>
+    <string name="text_49387a11407838e7" formatted="false">"프레임 속도"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"비밀번호 인증 실패. 사용자 이름과 비밀번호를 확인하세요."</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"PC CrossDesk의 공유 QR 코드에 맞춰주세요"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"가져오기"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"JSON 가져오기"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"가져오기"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"가상 키맵 가져오기"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"원격 공유 가져오기"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"내보내기"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"FPS/슈팅"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"KeyStore에 암호화 저장된 \'{0}\'의 자격 증명도 함께 삭제됩니다."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"최대 10손가락 터치를 원격 OS에 직접 전달"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"원격 파일 {0}을(를) 영구 삭제합니다. 되돌릴 수 없습니다."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"원격 디렉터리 {0}을(를) 영구 삭제합니다. 되돌릴 수 없습니다."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"열려 있지 않은 원격 백그라운드 셸 {0}개를 종료합니다."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"원격 세션 \'{0}\'과(와) 실행 중인 프로세스가 즉시 종료됩니다."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"PiP"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"숫자패드"</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"크기 +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"크기 -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"화면 터치"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"오른쪽 보조 바 펼치기"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"왼쪽 Alt + Caps를 Tab으로 매핑"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"좌하단 다이내믹 스틱 (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"좌클릭"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"{0} 업로드됨"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"{0} 다운로드됨"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"서버 전환됨: "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"전송됨 ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"PC로 전송됨"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"2FA / 대화형 인증 취소됨"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"업로드 취소됨"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"다운로드 취소됨"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"2단계 인증 취소됨"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"대화형 인증 취소됨"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"연결 취소됨"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"다운로드를 요청했습니다. \'전송 중 / 수신됨\' 탭에서 확인하세요"</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"비밀번호 포함됨"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"비밀번호 포함"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"고정된 지문: {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"{0} 복사됨"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"복사됨"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"\'내 프리셋\'에 복사됨"</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"프리셋 적용됨: {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"로컬 포트 포워딩 127.0.0.1:{0} 시작됨"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"수신됨 ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"수신 완료"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"백그라운드 영구 세션 {0}개 정리됨"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"원격 세션 {0} 종료 및 삭제됨"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"원래 서버로 자동 복귀됨"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"PC 클립보드가 기기에 동기화되었습니다"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"사용자 지정"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"잠금 해제됨"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"이 폴더의 최대 키 개수에 도달했습니다"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"연결된 물리 키보드/마우스"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"선택됨: {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"{0}개 선택됨"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"잠금됨"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"음소거됨"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"자주 쓰는 시그널링 서버 (탭하여 전환)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"네트워크 상태 항상 표시"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"적용"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"개발"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"원격 개인정보 보호 화면 켜기"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"원격 제어 시작"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"오픈월드/서브컬처"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"앱 강제 종료"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"선택: {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"오른쪽 가장자리 핸들로 접혀 있음. 탭하거나 왼쪽으로 밀어 펼치세요"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"데스크톱 세션이 활성 상태여서 SSH 채널로 터미널을 열었습니다"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"연결된 USB / 블루투스 키보드 또는 마우스가 없습니다"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"현재 단계 트리거 동작:"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"전송 중인 파일이 없습니다"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"원격 호스트가 상대 마우스 잠금을 지원하지 않습니다"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"원격 호스트에서 선택 가능한 해상도를 보고하지 않았습니다"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"이 원격 버전에서는 원격 폴더 탐색 기능이 활성화되지 않았습니다"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"사용 가능한 카메라가 없습니다. 앨범에서 QR 코드를 선택하세요"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"키 선택"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"Ctrl+Alt+Enter 또는 플로팅 볼 탭으로 마우스 잠금 해제"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"단축키 저장됨"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"단축키: {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"원격 Esc 키 빠르게 입력"</string>
+    <string name="text_39f35699e347e443" formatted="false">"총 수신 / 송신"</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"tmux 연결 / 생성"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"좌/중/우 버튼과 스크롤 바가 있는 플로팅 터치패드"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"내 프리셋"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"내 프리셋 ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"클립보드 텍스트 수동 편집/전송"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"제스처 · 플로팅 키보드"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"전체 화면 세션 중 시스템 방향 잠금과 무관하게 화면을 회전합니다"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"터미널 열기"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"스캔"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"QR로 연결"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"떼기"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"잘못된 경로에 쓰기 거부됨"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"시점 드래그 감도: {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"드래그"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"포인터를 화면 중앙에 고정하고 가상 마우스로 화면 이동"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"중앙 고정 이동"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"누르기"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"키 크기"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"키맵 프리셋이 저장 및 활성화됨"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"키맵 모드에서 두 손가락 줌 허용"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"키맵 전역 설정"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"키맵 활성화 시 두 손가락 줌 허용"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"키 매핑 설정"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"키 표시 이름(선택)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"단축키 편집"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"게임, 앱 또는 약어 검색(예: WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"카메라 사용 불가. 앨범에서 QR 코드를 선택하세요"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"제어"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"피드백"</string>
+    <string name="text_95d528f963a05494" formatted="false">"조작 가이드"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"조작 방식"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"제어 레이아웃"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"폴더에는 최소 1개의 유효한 키가 남아 있어야 합니다"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"호스트 즐겨찾기"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"기기 즐겨찾기"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"오른쪽 보조 바 접기"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"오른쪽 스크롤 바 접기"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"접기"</string>
+    <string name="text_3441804940632876" formatted="false">"수정"</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"이름 변경"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"확대"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"파일 · 네트워크 · 고급"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"새 키 폴더"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"Win 키가 없는 휴대용 외장 키보드에 유용"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"이동/편집"</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"프리셋 JSON이 클립보드에 복사됨"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"프리셋 이름"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"프리셋을 가져왔습니다"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"프리셋이 삭제되었습니다"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"회전"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"외장 장치 없음"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"잘못된 프리셋 JSON: virtual_keys 누락"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"잘못된 원격 파일 이름"</string>
+    <string name="text_811635f099db7735" formatted="false">"로컬 파일에 쓸 수 없음: {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"원격 PTY 할당 또는 Shell 시작 실패"</string>
+    <string name="text_fc687799c4746166" formatted="false">"SSH 에이전트를 초기화할 수 없음"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"점프 호스트 SSH 세션을 초기화할 수 없음"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"원격 호스트에서 SFTP 하위 시스템을 초기화할 수 없음"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"원격 임시 파일 {0} 생성 실패"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"대상 파일을 열 수 없음"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"원격 파일 {0}을(를) 열 수 없음"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"원격 디렉터리 {0}을(를) 열 수 없음"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"링크를 열 수 없음: {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"로컬 포트 {0} 수신 대기 실패(이미 사용 중이거나 잘못된 주소)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"SSH 에이전트 키 목록을 읽을 수 없음"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"로컬 파일을 읽을 수 없음: {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"원격 디렉터리를 읽을 수 없음 ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"{0}에 연결할 수 없음"</string>
+    <string name="text_028021cab630ba16" formatted="false">"매핑 시 숨기기"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"디스플레이 {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"표시/숨김"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"스마트 마우스"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"보낸 파일이 없습니다"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"받은 파일이 없습니다"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"사용자 지정 프리셋이 없습니다. \'새로 만들기\' 또는 내장 프리셋 \'복사\'를 누르세요"</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"더보기"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"키 교체"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"서버 주소(예: server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"제목 없는 프리셋"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"일치하는 내장 프리셋이 없습니다. 영문 약칭(예: wow / lol / cs2 / cad)을 시도해 보세요"</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"일치하는 프리셋을 찾을 수 없음"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"일치하는 사용자 지정 프리셋 없음"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"카메라 권한이 없습니다. 아래를 눌러 앨범에서 QR 코드를 선택하세요"</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"실행 중인 SSH 에이전트가 감지되지 않음"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"알 수 없는 오류"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"유효한 CrossDesk 공유 QR 코드를 인식하지 못했습니다"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"유효한 CrossDesk 공유 토큰을 인식하지 못했습니다"</string>
+    <string name="text_79f884126ba34792" formatted="false">"선택된 키 없음"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"잠금 해제"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"로컬 예: 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"로컬 포트"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"로컬 포트 {0}에 대한 규칙이 이미 존재합니다"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"로컬 디코더"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"세부 정보 보기"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"출력 보기"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"슬롯 #{0} 작업:"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"슬롯이 추가됨"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"슬롯이 제거됨"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"잘못된 형식. user@host:port 또는 ssh -p 22 user@host를 사용하세요"</string>
+    <string name="text_239e6134f737962d" formatted="false">"데스크톱은 저지연 로컬 커서, 게임 진입 시 원격 커서 자동 고정"</string>
+    <string name="text_96c9802873b51927" formatted="false">"원격 공유 감지됨 · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"모드: 길게 누르기"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"모드: 시점 드래그"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"모드: 탭하여 고정"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"가로 모드 오른쪽 보조 바"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"가로 화면 오른쪽에 스크롤 휠과 빠른 마우스 도구를 표시합니다. 오른쪽으로 밀거나 눌러 접을 수 있습니다."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"{0}와(과) 파일 전송 중"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"전환 중: "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"개인정보 보호 화면 전환 중…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"전송 중 · {0}%"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"수신 중 · {0}%"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"원격 PC 디렉터리 읽는 중…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"실시간 링크 데이터 수집 중…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"이 디렉터리가 비어 있습니다"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"이 기기에 사용 가능한 이미지 선택기가 없습니다"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"웹 페이지를 열 수 있는 브라우저가 없습니다"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"테스트 실패: {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"로컬 문서 찾아보기"</string>
+    <string name="text_28044e12672be418" formatted="false">"원격 디스크 탐색"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"추가"</string>
+    <string name="text_5658f16219c55193" formatted="false">"자체 시그널링 서버 추가"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"열리지 않은 백그라운드 세션 정리 ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"지우기"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"모든 매크로 단계를 지우시겠습니까?"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"캔버스를 비우시겠습니까?"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"게임 키보드/마우스"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"게임 마우스 고정됨 · Ctrl+Alt+Enter로 해제"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"게임 마우스 속도"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"스크롤"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"스크롤↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"스크롤↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"스크롤↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"클릭"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"탭(눌렀다 떼기)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"아래 키보드에서 1~4개의 키를 선택하세요"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"키 누를 때 진동"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"가상 키 탭 시 햅틱 진동 피드백"</string>
+    <string name="text_97506579dcf02340" formatted="false">"원격 화면의 입력란을 탭하면 자동으로 키보드 표시"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"생존/샌드박스"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"원격 음성 입력 또는 통화에 사용"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"연결된 SSH 채널로 열기 ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"PC 디스크"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"화질 조정 실패, 탭하여 재시도"</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"화면 빠른 2배 확대"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"수신 포트"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"디렉터리"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"디렉터리 요청 전송 실패, 다시 시도하세요"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"대상 노드:"</string>
+    <string name="text_987973e73433fca0" formatted="false">"카메라를 사용할 수 없습니다. 아래에서 앨범의 QR 코드를 선택하세요"</string>
+    <string name="text_1242d358801312a5" formatted="false">"카메라 미리보기 초기화 실패, 앨범에서 QR 코드를 선택할 수 있습니다"</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"모든 매크로 단계를 지우시겠습니까?"</string>
+    <string name="text_4358315f576c280b" formatted="false">"캔버스의 모든 키를 삭제하시겠습니까?"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"\'{0}\'을(를) 삭제하시겠습니까?"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"디스크 사용량"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"개인 키"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"개인 키 PEM이 비어 있습니다. 키를 붙여넣거나 파일을 선택하세요"</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"개인 키가 암호로 보호되어 있거나 암호가 잘못되었습니다"</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"유효하지 않거나 지원되지 않는 개인 키 형식(OpenSSH Ed25519 / RSA PEM 권장)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"개인 키 인증 실패"</string>
+    <string name="text_0525225d758ea521" formatted="false">"키 제거"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"빈 슬롯 #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"창"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"레이싱/시뮬"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"종단 간 프레임 지연"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"포트 포워딩은 활성 SSH 세션에서만 사용할 수 있습니다"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"포트 포워딩 규칙 매개변수가 잘못되었습니다"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"기호"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"SSH 채널 관리"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"crossdesk:// 링크 또는 공유 텍스트 붙여넣기…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"가상 키 프리셋 JSON 붙여넣기…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"시스템 동작"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"시스템 모니터 (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"시스템 기본값"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"단축키 조합은 최대 4개 키까지 지원합니다"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"조합 키"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"조합: 켜짐"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"조합 키는 최대 4개 키까지 지원합니다"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"조합 키 모드에서 두 번 탭하거나 위로 48dp 밀어 Ctrl/Shift/Alt/Win 고정"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"조합 키 편집 (2~4개 키 선택)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"조합 키는 최소 2개 이상의 키를 선택해야 합니다"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"연결된 호스트"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"계속 편집"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"내용 편집"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"현재 프리셋 편집"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"설정 편집"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"네트워크"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"네트워크 연결 불가({0}): 현재 네트워크 또는 라우팅을 확인하세요"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"네트워크가 끊어졌습니다(SSH 하트비트 응답 시간 초과)"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"네트워크가 끊어져 SSH 연결이 시간 초과되었습니다"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"지연 시간: {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"협동/캐주얼"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"자동 선택"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"자동 선택 (Win은 pwsh 우선)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"현재 기기의 화면 해상도와 비율에 자동 맞춤"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"도구 모음 자동 숨김"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"사용자 지정 명령…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"사용자 지정 명령(예: pwsh -NoProfile 또는 /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"사용자 지정 프리셋"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"자유 커서"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"원격 커서를 자유롭게 이동하고 가장자리 도달 시 화면이 부드럽게 따라갑니다"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"키보드 가림 방지"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"노드:"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"가상 마우스 상호작용 모드"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"그리드 폴더"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"그리드 폴더 (2열 2~10개 슬롯)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"원격 호스트에서 연결 해제 시 자동 잠금이 기본 활성화됨"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"원격 호스트가 이 여러 줄 텍스트의 직접 입력을 아직 지원하지 않습니다"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"원격 개인정보 보호 화면 활성"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"원격 개인정보 보호 화면이 켜졌습니다"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"시점"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"비디오 패킷 손실률"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"비디오 수신 비트레이트"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"햅틱 진동 피드백 활성화"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"터치 및 제스처 가이드"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"기기 전용 설정"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"기기:"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"접근 제한됨"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"분석"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"호스트에서 무SSH 터미널이 비활성화되어 SSH 채널로 자동 전환됨"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"이 파일은 이미 저장된 적이 있습니다. 다시 로컬에 저장하시겠습니까?"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"SFTP 파일 관리자를 사용하려면 먼저 SSH 연결을 설정하세요"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"먼저 현재 원격 세션을 종료하세요"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"서버를 전환하기 전에 먼저 현재 원격 세션을 종료하세요"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"먼저 현재 키를 편집하세요"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"먼저 키 {0}개를 선택하세요"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"최소 1개 이상의 키를 선택하세요"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"SSH 주소를 입력하세요"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"단축키 이름을 입력하세요"</string>
+    <string name="text_9765f655240de661" formatted="false">"QR 코드 이미지 읽기 실패"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"읽기 실패: {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"로컬 파일 읽기 실패: {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"원격 디렉터리 읽기 실패"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"전역 설정 따르기 ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"서버 / 시스템 기본값 따르기"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"경로 유효성 검사 실패"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"점프"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"점프 호스트 ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"점프 호스트({0})가 {1}(으)로 포워딩을 거부했습니다(AllowTcpForwarding 확인)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"점프 호스트 SSH 핸드셰이크 실패 ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"점프 호스트 공개 키 지문이 변경되었습니다"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"가이드 건너뛰기"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"로컬 마이크를 원격 PC로 전달"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"휠"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"원형 폴더"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"원형 폴더 (2~6개 섹터)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"SSH 로그인 비밀번호 입력"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"별칭 입력(필수, 최대 12자)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"입력기"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"운영"</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"캔버스로 돌아가기"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"프로세스 종료됨 (code: {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"제어 센터"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"원격 호스트 {0}({1})의 공개 키 지문이 변경되었습니다! 재설치 또는 중간자 공격 위험이 있을 수 있습니다.\n\n이전 지문:\n{2}\n\n새 지문:\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"원격 PC 파일"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"원격 종료 후 원격 화면 잠금"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"원격 Shell 프로세스가 종료되었습니다"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"원격 호스트"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"원격 호스트가 무SSH 터미널을 꺼서 SSH 채널로 자동 전환됨"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"원격 호스트에 무SSH 터미널이 켜져 있지 않아 SSH 채널로 전환됨"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"원격 예: 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"원격 거부됨"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"원격 파일 다운로드 중단됨: {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"원격 디스플레이"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"원격 대상이 포워딩 연결을 거부했습니다"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"원격 포트"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"원격 인코더"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"원격 배율"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"원격 기기가 오프라인이어서 예비 SSH 채널로 직접 연결됨"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"SSH 터미널 연결 →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"연결:{0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"무SSH 원격 터미널 연결"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"연결 방식: {0}{1}\n네트워크 왕복 지연(RTT): {2}\n실시간 렌더링 FPS: {3} FPS ({4})\n종단 간 화면 지연: {5}\n비디오 수신 비트레이트: {6}\n총 수신 / 송신 비트레이트: {7} / {8}\n비디오 패킷 손실률: {9}\n원격 인코더 / 로컬 디코더: {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"연결 시 비밀번호 입력"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"연결이 거부됨({0}): 대상 호스트의 SSH 서비스 실행 여부와 포트를 확인하세요"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"연결 시간 초과({0}): 네트워크 연결 불가 또는 방화벽 차단"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"연결 시간 초과({0}): 호스트 IP, 포트 및 방화벽 설정을 확인하세요"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"로그 추적"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"종료"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"종료하면 저장되지 않은 키 프리셋 변경 사항이 사라집니다."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"편집을 종료할까요?"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"연결 해제"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"원격 제어 종료 시 원격 PC 화면을 잠급니다"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"개인정보 보호 화면 종료"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"폴더 키 선택 ({0}개 선택됨, {1}개 필요)"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"이 슬롯에 넣을 키 선택"</string>
+    <string name="text_6a396f493c965427" formatted="false">"가상 컨트롤 유형 선택"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"투명도 {0}%"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"일반"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"캡처 FPS"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"이름 변경 실패: {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"프리셋 이름 변경"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"원격 경로 이름 변경 실패"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"중복 내보내기 확인"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"화면 배율을 100%로 초기화"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"화면 잠금"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"키 투명도"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"키보드가 열릴 때 커서 위치에 따라 화면을 자동으로 위로 이동"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"키보드 키"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"키보드/마우스 통합"</string>
+    <string name="text_882ed236329c637d" formatted="false">"카메라 감도"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"호스트 공개 키 지문 확인이 필요합니다"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"점프 호스트 공개 키 지문 확인이 필요합니다"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"개인 키 / 2FA / 점프 호스트 또는 저장이 필요하신가요? 전체 설정 →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"잘못된 파일 이름"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"{0}({1})에 처음 연결합니다. 다음 SHA-256 공개 키 지문을 확인하세요:\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"고급"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"마이크"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"원격 화면을 검게 가리고 호스트의 키보드·마우스 입력 차단"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"기본 프리셋"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"기본 키보드/마우스 프리셋"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"마우스"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"마우스 / 트랙패드"</string>
+    <string name="text_a2b509448991924d" formatted="false">"마우스 및 스크롤"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"마우스 가운데 클릭"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"마우스 오른쪽 버튼"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"마우스 왼쪽 버튼"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"마우스 잠금 해제됨 · 화면을 클릭해 다시 잠금"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"마우스 커서"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"＋ 다음"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"＋ 새로 만들기"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"＋단일 키"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"＋매크로 키"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"＋빠른 키 추가"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"＋폴더"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"＋이 빈 슬롯에 키 추가"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"＋슬롯 추가"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"＋조합 키"</string>
 </resources>

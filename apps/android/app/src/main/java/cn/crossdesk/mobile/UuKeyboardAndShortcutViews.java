@@ -458,7 +458,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         int padH = UuTheme.dp(ctx, 10);
         bar.setPadding(padH, UuTheme.dp(ctx, 6), padH, UuTheme.dp(ctx, 6));
 
-        String[] titles = {"输入法", "快捷键", "电脑键盘"};
+        String[] titles = {L10n.tr("输入法"), L10n.tr("快捷键"), L10n.tr("电脑键盘")};
         LinearLayout tabsWrap = new LinearLayout(ctx);
         tabsWrap.setOrientation(LinearLayout.HORIZONTAL);
         int p = UuTheme.dp(ctx, 2);
@@ -615,7 +615,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             addCap.setBackground(UuTheme.dashedRoundRect(ctx, 0x1A5C94FA, 8, UuTheme.SELECTED_BORDER_BLUE));
             TextView plusTv = UuTheme.label(ctx, "＋", 15f, UuTheme.SELECTED_BORDER_BLUE, true);
             plusTv.setGravity(Gravity.CENTER);
-            TextView addTv = UuTheme.label(ctx, "添加", 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+            TextView addTv = UuTheme.label(ctx, L10n.tr("添加"), 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
             addTv.setGravity(Gravity.CENTER);
             addCap.addView(plusTv);
             addCap.addView(addTv);
@@ -628,7 +628,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             editCap.setBackground(UuTheme.rippleRoundRect(ctx, 0x1A5C94FA, 8,
                     Math.max(1, UuTheme.dp(ctx, 0.8f)), 0x335C94FA));
             editCap.addView(UuTheme.iconView(ctx, R.drawable.uu_ic_edit, UuTheme.SELECTED_BORDER_BLUE, 15));
-            TextView editTv = UuTheme.label(ctx, "编辑", 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
+            TextView editTv = UuTheme.label(ctx, L10n.tr("编辑"), 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
             editTv.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -789,7 +789,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             draftShortcutKeys.remove(canonicalKey);
         } else {
             if (draftShortcutKeys.size() >= 4) {
-                callbacks.onToast("组合快捷键最多支持 4 个按键");
+                callbacks.onToast(L10n.tr("组合快捷键最多支持 4 个按键"));
                 return;
             }
             draftShortcutKeys.add(canonicalKey);
@@ -799,12 +799,12 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     private void saveDraftShortcut() {
         if (draftShortcutKeys.isEmpty()) {
-            callbacks.onToast("请至少选择 1 个按键");
+            callbacks.onToast(L10n.tr("请至少选择 1 个按键"));
             return;
         }
         String trimmedAlias = draftShortcutAlias == null ? "" : draftShortcutAlias.trim();
         if (trimmedAlias.isEmpty()) {
-            callbacks.onToast("请输入快捷键别名");
+            callbacks.onToast(L10n.tr("请输入快捷键别名"));
             return;
         }
         String joined = String.join("+", draftShortcutKeys);
@@ -835,7 +835,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             recomputeLevelsAndSave(out);
             closeShortcutEditorModal();
             renderActivePanel();
-            callbacks.onToast("快捷键已保存");
+            callbacks.onToast(L10n.tr("快捷键已保存"));
         } catch (Exception ignored) {
         }
     }
@@ -856,9 +856,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(LiquidGlass.headerBackButton(ctx, "取消", this::closeShortcutEditorModal));
+        topBar.addView(LiquidGlass.headerBackButton(ctx, L10n.tr("取消"), this::closeShortcutEditorModal));
 
-        TextView title = UuTheme.label(ctx, "按键编辑", 16, Color.WHITE, true);
+        TextView title = UuTheme.label(ctx, L10n.tr("按键编辑"), 16, Color.WHITE, true);
         title.setGravity(Gravity.CENTER);
         topBar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -883,14 +883,14 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         String rawChord = draftShortcutKeys.isEmpty() ? "" : String.join("+", draftShortcutKeys);
         String dispChord = rawChord.isEmpty()
-                ? "点击下方键盘选择 1–4 个按键"
+                ? L10n.tr("点击下方键盘选择 1–4 个按键")
                 : UuNativeEngine.formatChord(rawChord, hostPlatform);
-        TextView chordTv = UuTheme.label(ctx, "快捷键：" + dispChord, 13,
+        TextView chordTv = UuTheme.label(ctx, L10n.format("快捷键：{0}", dispChord), 13,
                 rawChord.isEmpty() ? UuTheme.TEXT_MUTED_DARK : Color.WHITE, !rawChord.isEmpty());
         chordBox.addView(chordTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (!draftShortcutKeys.isEmpty()) {
-            TextView clearBtn = UuTheme.label(ctx, "清空", 12, UuTheme.SELECTED_BORDER_BLUE, true);
+            TextView clearBtn = UuTheme.label(ctx, L10n.tr("清空"), 12, UuTheme.SELECTED_BORDER_BLUE, true);
             clearBtn.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2));
             clearBtn.setOnClickListener(v -> {
                 draftShortcutKeys.clear();
@@ -901,7 +901,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
         // Field 2: Alias EditText
         EditText aliasEdit = new EditText(ctx);
-        aliasEdit.setHint("输入别名（必填，最多12字）");
+        aliasEdit.setHint(L10n.tr("输入别名（必填，最多12字）"));
         aliasEdit.setHintTextColor(UuTheme.TEXT_MUTED_DARK);
         aliasEdit.setTextColor(Color.WHITE);
         aliasEdit.setTextSize(13.5f);
@@ -940,7 +940,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             psLp.topMargin = UuTheme.dp(ctx, 8);
-            String[] pNames = {"主键盘按键 (1/2)", "功能与符号键 (2/2)"};
+            String[] pNames = {L10n.tr("主键盘按键 (1/2)"), L10n.tr("功能与符号键 (2/2)")};
             for (int p = 0; p < 2; p++) {
                 final int pageIdx = p;
                 boolean sel = (portraitPickerPage == p);
@@ -1128,7 +1128,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         bar.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 5));
 
         // Combo Mode switch pill
-        TextView comboBtn = UuTheme.label(ctx, comboOn ? "组合键:开" : "组合键", 11.5f, Color.WHITE, comboOn);
+        TextView comboBtn = UuTheme.label(ctx, L10n.tr(comboOn ? "组合键:开" : "组合键"), 11.5f, Color.WHITE, comboOn);
         comboBtn.setGravity(Gravity.CENTER);
         comboBtn.setPadding(UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 6));
         comboBtn.setBackground(UuTheme.roundRect(
@@ -1196,7 +1196,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         }
 
         if (includePageButton) {
-            TextView flipBtn = UuTheme.label(ctx, legacyPcPage == 0 ? "F1/符号 ›" : "‹ 主键盘",
+            TextView flipBtn = UuTheme.label(ctx, L10n.tr(legacyPcPage == 0 ? "F1/符号 ›" : "‹ 主键盘"),
                     11.5f, UuTheme.SELECTED_BORDER_BLUE, true);
             flipBtn.setGravity(Gravity.CENTER);
             flipBtn.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 6));
@@ -1297,7 +1297,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             case "Back", "Backspace" -> "⌫";
             case "Caps Lock" -> "Caps";
             case "Enter" -> "↵";
-            case "Space" -> "空格";
+            case "Space" -> L10n.tr("空格");
             case "Up" -> "↑";
             case "Down" -> "↓";
             case "Left" -> "←";
@@ -1386,11 +1386,11 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         topHandle.setGravity(Gravity.CENTER_VERTICAL);
         topHandle.setPadding(0, 0, 0, UuTheme.dp(ctx, 4));
 
-        TextView dragTitle = UuTheme.label(ctx, "⠿ 悬浮键盘", 11.5f, UuTheme.TEXT_SECONDARY_DARK, true);
+        TextView dragTitle = UuTheme.label(ctx, L10n.tr("⠿ 悬浮键盘"), 11.5f, UuTheme.TEXT_SECONDARY_DARK, true);
         topHandle.addView(dragTitle);
 
         if (isLandscape) {
-            String[][] pads = {{"main", "主键"}, {"control", "方向/编辑"}, {"number", "小键盘"}};
+            String[][] pads = {{"main", L10n.tr("主键")}, {"control", L10n.tr("方向/编辑")}, {"number", L10n.tr("小键盘")}};
             for (String[] pd : pads) {
                 boolean sel = pd[0].equals(floatingLandscapePad);
                 TextView pill = UuTheme.label(ctx, pd[1], 11, Color.WHITE, sel);
@@ -1407,7 +1407,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                 topHandle.addView(pill, lp);
             }
         } else {
-            String[][] layers = {{"main", "主键"}, {"symbol", "符号"}, {"fn", "Fn"}};
+            String[][] layers = {{"main", L10n.tr("主键")}, {"symbol", L10n.tr("符号")}, {"fn", "Fn"}};
             for (String[] ly : layers) {
                 boolean sel = ly[0].equals(floatingLayerKey);
                 TextView pill = UuTheme.label(ctx, ly[1], 11, Color.WHITE, sel);
@@ -1440,7 +1440,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         });
         topHandle.addView(scaleBtn);
 
-        TextView dockBtn = UuTheme.label(ctx, "停靠", 11, Color.WHITE, false);
+        TextView dockBtn = UuTheme.label(ctx, L10n.tr("停靠"), 11, Color.WHITE, false);
         dockBtn.setPadding(UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 3), UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 3));
         dockBtn.setBackground(UuTheme.roundRect(UuTheme.CARD_DARK_ELEVATED, UuTheme.dpF(ctx, 5), 0, 0));
         dockBtn.setOnClickListener(v -> {
@@ -1604,7 +1604,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                             View disabledSpacer = new View(ctx);
                             rowView.addView(disabledSpacer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, wUnits));
                         } else if (keyCode < 0) {
-                            String layerLabel = keyCode == -2 ? "符号" : (keyCode == -1 ? "主键" : (disp.isEmpty() ? "主键" : disp));
+                            String layerLabel = keyCode == -2 ? L10n.tr("符号") : (keyCode == -1 ? L10n.tr("主键") : (disp.isEmpty() ? L10n.tr("主键") : disp));
                             TextView layerBtn = UuTheme.label(ctx, layerLabel, 10.5f, UuTheme.SELECTED_BORDER_BLUE, true);
                             layerBtn.setGravity(Gravity.CENTER);
                             layerBtn.setBackground(UuTheme.roundRect(UuTheme.KEYCAP_SPECIAL_BG, UuTheme.dpF(ctx, 5), 0, 0));
@@ -1623,7 +1623,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                             String uiKey = engine.androidKeyCodeToUiName(keyCode);
                             if (uiKey == null || uiKey.isEmpty()) uiKey = disp;
                             String shown = disp.isEmpty() ? uiKey : disp;
-                            if ("Space".equals(shown) || "Space".equals(uiKey)) shown = "空格";
+                            if ("Space".equals(shown) || "Space".equals(uiKey)) shown = L10n.tr("空格");
                             else if (isMac && ("Win".equals(shown) || "Win".equals(uiKey) || "Right Win".equals(uiKey))) shown = "⌘";
                             else if (isMac && ("Alt".equals(shown) || "Alt".equals(uiKey) || "Right Alt".equals(uiKey))) shown = "Opt";
                             View keyBtn = makeFloatingProportionalKey(ctx, uiKey, shown,

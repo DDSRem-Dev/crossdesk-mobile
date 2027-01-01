@@ -32,9 +32,12 @@ struct RemoteSharePayload {
   int EffectiveServerPort() const {
     return (server_port >= 1 && server_port <= 65535) ? server_port : kDefaultSignalPort;
   }
-  std::string ServerDisplay(bool zh) const {
-    if (!IsSelfHosted()) return zh ? "官方服务器" : "Official Server";
+  std::string ServerDisplay(const std::string& official_label) const {
+    if (!IsSelfHosted()) return official_label;
     return server_host + ":" + std::to_string(EffectiveServerPort());
+  }
+  std::string ServerDisplay(bool zh) const {
+    return ServerDisplay(zh ? std::string("官方服务器") : std::string("Official Server"));
   }
 };
 
@@ -149,28 +152,44 @@ inline std::string EncodeShareUri(const RemoteSharePayload& payload) {
   return "crossdesk://connect?v=1&p=" + detail::Base64UrlEncode(j.dump());
 }
 
-inline std::string FormatShareCard(const RemoteSharePayload& payload, bool zh) {
+struct ShareCardStrings {
+  std::string header;
+  std::string device_label;
+  std::string server_label;
+  std::string link_label;
+  std::string official_server;
+  std::string pwd_included;
+  std::string pwd_required;
+  std::string footer;
+};
+
+inline std::string FormatShareCard(const RemoteSharePayload& payload,
+                                   const ShareCardStrings& s) {
   const std::string uri = EncodeShareUri(payload);
   const std::string id_fmt = FormatSpacedId(payload.remote_id);
-  const std::string dev_line = payload.device_name.empty()
-      ? id_fmt
-      : (payload.device_name + (zh ? "（" : " (") + id_fmt + (zh ? "）" : ")"));
-  const std::string server = payload.ServerDisplay(zh);
-  const std::string pwd_note = !payload.password.empty()
-      ? (zh ? "含访问密码" : "includes password")
-      : (zh ? "连接时输入密码" : "password required on connect");
+  const std::string dev_line =
+      payload.device_name.empty() ? id_fmt : (payload.device_name + " (" + id_fmt + ")");
+  const std::string server = payload.ServerDisplay(s.official_server);
+  const std::string pwd_note = !payload.password.empty() ? s.pwd_included : s.pwd_required;
+  return s.header + "\n" +
+         s.device_label + dev_line + "\n" +
+         s.server_label + server + " · " + pwd_note + "\n" +
+         s.link_label + uri + "\n" +
+         s.footer;
+}
+
+inline std::string FormatShareCard(const RemoteSharePayload& payload, bool zh) {
   if (zh) {
-    return "CrossDesk 远控分享\n"
-           "设备：" + dev_line + "\n"
-           "节点：" + server + " · " + pwd_note + "\n"
-           "口令：" + uri + "\n"
-           "复制整段内容打开 CrossDesk 即可一键连接";
+    return FormatShareCard(
+        payload,
+        {"CrossDesk 远控分享", "设备：", "节点：", "口令：", "官方服务器", "含访问密码",
+         "连接时输入密码", "复制整段内容打开 CrossDesk 即可一键连接"});
   }
-  return "CrossDesk Remote Share\n"
-         "Device: " + dev_line + "\n"
-         "Server: " + server + " · " + pwd_note + "\n"
-         "Link: " + uri + "\n"
-         "Copy this message and open CrossDesk to connect in one click";
+  return FormatShareCard(
+      payload,
+      {"CrossDesk Remote Share", "Device: ", "Server: ", "Link: ", "Official Server",
+       "includes password", "password required on connect",
+       "Copy this message and open CrossDesk to connect in one click"});
 }
 
 inline std::optional<RemoteSharePayload> ExtractAndParseShareLink(std::string_view text) {

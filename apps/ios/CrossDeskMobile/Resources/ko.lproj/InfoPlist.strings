@@ -1,3 +1,4 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk는 로컬 네트워크를 사용하여 컴퓨터를 찾고 연결합니다.";
 "NSMicrophoneUsageDescription" = "공유를 켜면 CrossDesk가 이 기기의 마이크 소리를 연결된 컴퓨터로 전송합니다.";
 "NSMotionUsageDescription" = "자동 회전을 켜면 CrossDesk가 휴대전화의 가속도계로 방향을 감지해 원격 화면을 회전합니다.";
+"NSCameraUsageDescription" = "CrossDesk는 공유 QR 코드를 스캔하여 원격 연결을 빠르게 시작하기 위해 카메라 접근 권한이 필요합니다.";

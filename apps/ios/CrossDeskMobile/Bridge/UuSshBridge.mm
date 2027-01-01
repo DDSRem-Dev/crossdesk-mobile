@@ -13,6 +13,22 @@ struct BridgeCallbackState {
   __weak UuSshBridge *owner = nil;
 };
 
+size_t TranslateSshKeyIos(void * /*user*/, const char *key, char *out_buf, size_t out_cap) {
+  if (!key || !out_buf || out_cap == 0) return 0;
+  @autoreleasepool {
+    NSString *nsKey = [NSString stringWithUTF8String:key];
+    if (!nsKey) return 0;
+    NSString *localized = NSLocalizedString(nsKey, @"");
+    const char *utf8 = [localized UTF8String];
+    if (!utf8) return 0;
+    const size_t len = std::strlen(utf8);
+    const size_t n = std::min(len, out_cap - 1);
+    std::memcpy(out_buf, utf8, n);
+    out_buf[n] = '\0';
+    return n;
+  }
+}
+
 NSString *DecodeLossyUTF8(const char *raw, size_t len) {
   if (!raw || len == 0) return @"";
   NSString *str = [[NSString alloc] initWithBytes:raw length:len encoding:NSUTF8StringEncoding];
@@ -177,6 +193,7 @@ static void OnP2pListUpdated(void *user, const char *deviceId) {
     auto state = std::make_shared<BridgeCallbackState>();
     state->owner = self;
     _cbCtx = new std::shared_ptr<BridgeCallbackState>(std::move(state));
+    cd_term_set_translator(NULL, TranslateSshKeyIos);
     _handle = cd_term_create();
     cd_term_set_callbacks(_handle, _cbCtx,
                           OnGridDirty, OnTabUpdated, OnClipboard, OnBell,

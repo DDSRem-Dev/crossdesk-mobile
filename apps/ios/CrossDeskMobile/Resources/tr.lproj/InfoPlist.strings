@@ -1,3 +1,4 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk, bilgisayarları bulmak ve onlara bağlanmak için yerel ağı kullanır.";
 "NSMicrophoneUsageDescription" = "Paylaşımı açtığınızda CrossDesk bu mikrofonun sesini bağlı bilgisayara iletir.";
 "NSMotionUsageDescription" = "Otomatik döndürme açıkken CrossDesk, telefonun ivmeölçeriyle yönünü algılar ve uzak ekranı buna göre döndürür.";
+"NSCameraUsageDescription" = "CrossDesk, paylaşılan QR kodlarını taramak ve hızlıca uzak bağlantı kurmak için kamera erişimine ihtiyaç duyar.";

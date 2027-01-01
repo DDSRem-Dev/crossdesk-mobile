@@ -499,14 +499,14 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         session.onTerminalOnlyReady = { [weak self] deviceID, displayName in
             guard let self else { return }
             self.linkedP2pDeviceID = deviceID
-            let title = displayName.isEmpty ? "远程终端" : displayName
+            let title = displayName.isEmpty ? L10n.tr("远程终端") : displayName
             self.openP2pTerminal(title: title)
         }
         session.onTerminalOnlyFailed = { [weak self] deviceID, reason in
             guard let self else { return false }
             if let ssh = SshHostStore.shared.fallbackConfig(forDeviceID: deviceID), ssh.autoFallback {
                 self.openSshHost(ssh)
-                self.showToast("P2P 不可达（\(reason)），已自动切换至 SSH 通道")
+                self.showToast(L10n.format("P2P 不可达（{0}），已自动切换至 SSH 通道", reason))
                 return true
             }
             return false
@@ -607,7 +607,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     @discardableResult
-    func openP2pTerminal(title: String = "远程终端", shell: String = "", cwd: String = "", persistent: Bool = true) -> Int32 {
+    func openP2pTerminal(title: String = L10n.tr("远程终端"), shell: String = "", cwd: String = "", persistent: Bool = true) -> Int32 {
         cancelPendingHeadlessDisconnect()
         let devId = activeP2pDeviceId
         if !devId.isEmpty {
@@ -666,7 +666,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
             reloadTabs()
         }
         let label = info.title.isEmpty ? "Terminal #\(info.termNum)" : info.title
-        showToast("已终止并删除远端会话 \(label)")
+        showToast(L10n.format("已终止并删除远端会话 {0}", label))
     }
 
     func terminateDetachedBackgroundP2pSessions() {
@@ -681,7 +681,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         }
         p2pSessions.removeAll { removedNums.contains($0.termNum) }
         reloadTabs()
-        showToast("已清理 \(targets.count) 个后台持久化会话")
+        showToast(L10n.format("已清理 {0} 个后台持久化会话", targets.count))
     }
 
     func refreshP2pSessions(fromHostListResp: Bool = false) {
@@ -792,7 +792,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                     reloadTabs()
                 } else {
                     let oldId = tab.tabId
-                    _ = openP2pTerminal(title: tab.title.isEmpty ? "P2P 终端" : tab.title)
+                    _ = openP2pTerminal(title: tab.title.isEmpty ? L10n.tr("P2P 终端") : tab.title)
                     closeTab(oldId, terminateRemote: false)
                 }
             } else if let session = remoteSession, !devId.isEmpty,
@@ -801,9 +801,9 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                       session.canStartConnection {
                 session.remoteID = recent.remoteID
                 session.connect(password: savedPassword, rememberPassword: true, viewOnly: false, terminalOnly: true, saved: true)
-                showToast("正在重新建立 P2P 终端通道…")
+                showToast(L10n.tr("正在重新建立 P2P 终端通道…"))
             } else {
-                showToast("远端 P2P 会话未连接，请先在首页重新连接该主机")
+                showToast(L10n.tr("远端 P2P 会话未连接，请先在首页重新连接该主机"))
             }
         }
     }
@@ -933,7 +933,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     func pasteFromClipboard() {
         guard let tabId = activeTabId,
               let text = UIPasteboard.general.string, !text.isEmpty else {
-            showToast("剪贴板为空")
+            showToast(L10n.tr("剪贴板为空"))
             return
         }
         resetScrollIfNeeded(for: tabId)
@@ -1008,7 +1008,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         )
     }
 
-    func copyText(_ text: String, toast: String = "已复制选中文本") {
+    func copyText(_ text: String, toast: String = L10n.tr("已复制选中文本")) {
         let trimmed = text.trimmingCharacters(in: .newlines)
         guard !trimmed.isEmpty else { return }
         UIPasteboard.general.string = trimmed
@@ -1029,7 +1029,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         if !text.isEmpty {
             UIPasteboard.general.string = text
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            showToast("已复制当前屏幕内容")
+            showToast(L10n.tr("已复制当前屏幕内容"))
         }
     }
 
@@ -1052,7 +1052,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     func addLivePortForward(_ rule: SshPortForwardConfig) -> String? {
-        guard let tabId = activeTabId else { return "无活跃会话" }
+        guard let tabId = activeTabId else { return L10n.tr("无活跃会话") }
         let obj: [String: Any] = [
             "id": rule.id,
             "label": rule.label,
@@ -1064,13 +1064,13 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: obj),
               let jsonStr = String(data: data, encoding: .utf8) else {
-            return "参数编码失败"
+            return L10n.tr("参数编码失败")
         }
         let respJSON = bridge.addPortForwardJSON(jsonStr, forTab: tabId)
         refreshPortForwards()
         if let rData = respJSON.data(using: .utf8),
            let resp = try? JSONDecoder().decode(SftpSimpleResponse.self, from: rData), !resp.ok {
-            return resp.error.isEmpty ? "启动端口转发失败" : resp.error
+            return resp.error.isEmpty ? L10n.tr("启动端口转发失败") : resp.error
         }
         return nil
     }
@@ -1086,7 +1086,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     func cancelActiveSftpTransfer() {
         guard let tid = sftpTransfer.activeTransferId else { return }
         _ = bridge.sftpCancelTransfer(tid)
-        showToast("正在取消 SFTP 传输…")
+        showToast(L10n.tr("正在取消 SFTP 传输…"))
     }
 
     private func pollSftpProgress(transferId: Int32) -> Task<Void, Never> {
@@ -1112,7 +1112,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     func sftpList(path: String) async -> SftpListResponse {
         guard let tabId = activeTabId else {
-            return SftpListResponse(ok: false, error: "无活跃 SSH 会话", resolvedPath: "", entries: [])
+            return SftpListResponse(ok: false, error: L10n.tr("无活跃 SSH 会话"), resolvedPath: "", entries: [])
         }
         let bridgeRef = bridge
         return await Task.detached(priority: .userInitiated) {
@@ -1121,29 +1121,29 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                let decoded = try? JSONDecoder().decode(SftpListResponse.self, from: data) {
                 return decoded
             }
-            return SftpListResponse(ok: false, error: "解析目录失败", resolvedPath: "", entries: [])
+            return SftpListResponse(ok: false, error: L10n.tr("解析目录失败"), resolvedPath: "", entries: [])
         }.value
     }
 
     func sftpDownload(remotePath: String, fileName: String) async -> (URL?, String?) {
-        guard let tabId = activeTabId else { return (nil, "无活跃 SSH 会话") }
-        guard sftpTransfer.activeTransferId == nil else { return (nil, "当前已有 SFTP 传输正在进行") }
+        guard let tabId = activeTabId else { return (nil, L10n.tr("无活跃 SSH 会话")) }
+        guard sftpTransfer.activeTransferId == nil else { return (nil, L10n.tr("当前已有 SFTP 传输正在进行")) }
         let safeLeaf = (fileName as NSString).lastPathComponent
         guard !safeLeaf.isEmpty, safeLeaf != ".", safeLeaf != ".." else {
-            return (nil, "无效的文件名")
+            return (nil, L10n.tr("无效的文件名"))
         }
         let bridgeRef = bridge
         let destDir = FileManager.default.temporaryDirectory.appendingPathComponent("CrossDeskSFTP", isDirectory: true)
         try? FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
         let destURL = destDir.appendingPathComponent(safeLeaf).standardizedFileURL
         guard destURL.path.hasPrefix(destDir.standardizedFileURL.path + "/") else {
-            return (nil, "非法目标路径")
+            return (nil, L10n.tr("非法目标路径"))
         }
         try? FileManager.default.removeItem(at: destURL)
 
         let tid = bridgeRef.sftpBeginTransfer()
         sftpTransfer.activeTransferId = tid
-        sftpTransfer.label = "下载 \(safeLeaf)"
+        sftpTransfer.label = L10n.format("下载 {0}", safeLeaf)
         sftpTransfer.fraction = 0
         sftpTransfer.bytesText = ""
         let pollTask = pollSftpProgress(transferId: tid)
@@ -1154,7 +1154,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
             }
-            return SftpSimpleResponse(ok: false, error: "下载失败")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("下载失败"))
         }.value
 
         pollTask.cancel()
@@ -1164,10 +1164,10 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
 
     func sftpUpload(localURL: URL, remoteDir: String) async -> SftpSimpleResponse {
         guard let tabId = activeTabId else {
-            return SftpSimpleResponse(ok: false, error: "无活跃 SSH 会话")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("无活跃 SSH 会话"))
         }
         guard sftpTransfer.activeTransferId == nil else {
-            return SftpSimpleResponse(ok: false, error: "当前已有 SFTP 传输正在进行")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("当前已有 SFTP 传输正在进行"))
         }
         let bridgeRef = bridge
         let fileName = localURL.lastPathComponent
@@ -1179,7 +1179,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
         let scoped = localURL.startAccessingSecurityScopedResource()
         let tid = bridgeRef.sftpBeginTransfer()
         sftpTransfer.activeTransferId = tid
-        sftpTransfer.label = "上传 \(fileName)"
+        sftpTransfer.label = L10n.format("上传 {0}", fileName)
         sftpTransfer.fraction = 0
         sftpTransfer.bytesText = ""
         let pollTask = pollSftpProgress(transferId: tid)
@@ -1204,14 +1204,14 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                 if let tempCopy { try? FileManager.default.removeItem(at: tempCopy) }
             }
             if let coordError, tempCopy == nil {
-                return SftpSimpleResponse(ok: false, error: "读取云端/本地文件失败：\(coordError.localizedDescription)")
+                return SftpSimpleResponse(ok: false, error: L10n.format("读取云端/本地文件失败：{0}", coordError.localizedDescription))
             }
             let json = bridgeRef.sftpUploadTracked(tid, local: uploadPath, toRemote: remotePath, forTab: tabId)
             if let data = json.data(using: .utf8),
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
             }
-            return SftpSimpleResponse(ok: false, error: "上传失败")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("上传失败"))
         }.value
 
         pollTask.cancel()
@@ -1220,7 +1220,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     }
 
     func sftpMkdir(remotePath: String) async -> SftpSimpleResponse {
-        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: "无活跃会话") }
+        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: L10n.tr("无活跃会话")) }
         let bridgeRef = bridge
         return await Task.detached(priority: .userInitiated) {
             let json = bridgeRef.sftpMkdir(remotePath, forTab: tabId)
@@ -1228,12 +1228,12 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
             }
-            return SftpSimpleResponse(ok: false, error: "创建目录失败")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("创建目录失败"))
         }.value
     }
 
     func sftpRename(oldPath: String, newPath: String) async -> SftpSimpleResponse {
-        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: "无活跃会话") }
+        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: L10n.tr("无活跃会话")) }
         let bridgeRef = bridge
         return await Task.detached(priority: .userInitiated) {
             let json = bridgeRef.sftpRename(oldPath, to: newPath, forTab: tabId)
@@ -1241,12 +1241,12 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
             }
-            return SftpSimpleResponse(ok: false, error: "重命名失败")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("重命名失败"))
         }.value
     }
 
     func sftpRemove(remotePath: String, isDir: Bool) async -> SftpSimpleResponse {
-        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: "无活跃会话") }
+        guard let tabId = activeTabId else { return SftpSimpleResponse(ok: false, error: L10n.tr("无活跃会话")) }
         let bridgeRef = bridge
         return await Task.detached(priority: .userInitiated) {
             let json = bridgeRef.sftpRemove(remotePath, isDir: isDir, forTab: tabId)
@@ -1254,7 +1254,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
                let decoded = try? JSONDecoder().decode(SftpSimpleResponse.self, from: data) {
                 return decoded
             }
-            return SftpSimpleResponse(ok: false, error: "删除失败")
+            return SftpSimpleResponse(ok: false, error: L10n.tr("删除失败"))
         }.value
     }
 
@@ -1279,7 +1279,7 @@ final class UuTerminalController: NSObject, ObservableObject, UuSshBridgeDelegat
     nonisolated func sshBridge(_ bridge: Any, didReceiveClipboardText text: String, forTab tabId: Int32) {
         Task { @MainActor in
             UIPasteboard.general.string = text
-            self.showToast("已通过 OSC 52 同步远端剪贴板")
+            self.showToast(L10n.tr("已通过 OSC 52 同步远端剪贴板"))
         }
     }
 

@@ -223,10 +223,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         String desc = w.optString("description", "").trim();
 
         if ("collection_round".equals(type)) {
-            return new BadgeInfo(desc.isEmpty() ? "轮盘" : desc, "", GlyphKind.FOLDER_ROUND);
+            return new BadgeInfo(desc.isEmpty() ? L10n.tr("轮盘") : L10n.tr(desc), "", GlyphKind.FOLDER_ROUND);
         }
         if ("collection_table".equals(type)) {
-            return new BadgeInfo(desc.isEmpty() ? "列表" : desc, "", GlyphKind.FOLDER_TABLE);
+            return new BadgeInfo(desc.isEmpty() ? L10n.tr("列表") : L10n.tr(desc), "", GlyphKind.FOLDER_TABLE);
         }
         if ("directional_mouse_scroll".equals(type)) {
             return new BadgeInfo(desc, "", GlyphKind.SCROLL_ALL);
@@ -255,7 +255,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 break;
         }
         if ("macro_key".equals(type)) {
-            return new BadgeInfo(desc.isEmpty() ? (disp.isEmpty() ? "宏" : disp) : desc, "", GlyphKind.NONE);
+            return new BadgeInfo(desc.isEmpty() ? (disp.isEmpty() ? L10n.tr("宏") : L10n.tr(disp)) : L10n.tr(desc), "", GlyphKind.NONE);
         }
         if ("combination_key".equals(type)) {
             if (!desc.isEmpty() && !disp.isEmpty() && !desc.equalsIgnoreCase(disp)) {
@@ -274,18 +274,18 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         BadgeInfo info = badgeInfoForWidget(w);
         if (!info.primary().isEmpty()) return info.primary();
         return switch (info.glyph()) {
-            case MOUSE_LEFT -> "左键";
-            case MOUSE_RIGHT -> "右键";
-            case MOUSE_MIDDLE -> "中键";
-            case SCROLL_ALL -> "滚轮↕";
-            case SCROLL_UP -> "滚轮↑";
-            case SCROLL_DOWN -> "滚轮↓";
-            case FOLDER_ROUND -> "轮盘夹";
-            case FOLDER_TABLE -> "列表夹";
-            case EYE -> "显隐";
-            case ZOOM -> "放大";
-            case CAMERA -> "视角";
-            case KEYBOARD -> "键盘";
+            case MOUSE_LEFT -> L10n.tr("左键");
+            case MOUSE_RIGHT -> L10n.tr("右键");
+            case MOUSE_MIDDLE -> L10n.tr("中键");
+            case SCROLL_ALL -> L10n.tr("滚轮↕");
+            case SCROLL_UP -> L10n.tr("滚轮↑");
+            case SCROLL_DOWN -> L10n.tr("滚轮↓");
+            case FOLDER_ROUND -> L10n.tr("轮盘夹");
+            case FOLDER_TABLE -> L10n.tr("列表夹");
+            case EYE -> L10n.tr("显隐");
+            case ZOOM -> L10n.tr("放大");
+            case CAMERA -> L10n.tr("视角");
+            case KEYBOARD -> L10n.tr("键盘");
             case NONE -> w.optString("label", "");
         };
     }
@@ -403,7 +403,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 }
             }
             case FOLDER_TABLE -> {
-                String txt = "⊞ " + (badge.primary().isEmpty() ? "列表" : badge.primary());
+                String txt = "⊞ " + (badge.primary().isEmpty() ? L10n.tr("列表") : badge.primary());
                 drawFittedText(canvas, textP, txt, cx, cy, r * 2.3f,
                         Math.max(9.5f * density, Math.min(13f * density, r * 0.48f)), 7f * density);
             }
@@ -1247,20 +1247,20 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         int numColumns = availW >= UuTheme.dp(ctx, 760) ? 3 : (availW >= UuTheme.dp(ctx, 520) ? 2 : 1);
 
         // Top Header Bar
-        TextView backBtn = LiquidGlass.headerBackButton(ctx, "返回", this::closeModal);
+        TextView backBtn = LiquidGlass.headerBackButton(ctx, L10n.tr("返回"), this::closeModal);
 
-        TextView title = UuTheme.label(ctx, "操控方案", 16.5f, LiquidGlass.INK_PRIMARY, true);
+        TextView title = UuTheme.label(ctx, L10n.tr("操控方案"), 16.5f, LiquidGlass.INK_PRIMARY, true);
         title.setSingleLine(true);
         title.setPadding(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 8), 0);
 
-        TextView settingsBtn = UuTheme.pillButton(ctx, "全局设置", false, this::showGlobalVkSettingsDialog);
-        TextView importBtn = UuTheme.pillButton(ctx, "导入JSON", false, this::showImportPlanDialog);
-        TextView newBtn = UuTheme.pillButton(ctx, "＋ 新建", true, () -> {
+        TextView settingsBtn = UuTheme.pillButton(ctx, L10n.tr("全局设置"), false, this::showGlobalVkSettingsDialog);
+        TextView importBtn = UuTheme.pillButton(ctx, L10n.tr("导入JSON"), false, this::showImportPlanDialog);
+        TextView newBtn = UuTheme.pillButton(ctx, L10n.tr("＋ 新建"), true, () -> {
             try {
                 JSONObject blank = new JSONObject();
                 blank.put("plan_id", "");
                 JSONObject info = new JSONObject();
-                info.put("name", "自定义方案");
+                info.put("name", L10n.tr("自定义方案"));
                 info.put("source", "custom");
                 info.put("category", "自定义");
                 blank.put("config_info", info);
@@ -1327,8 +1327,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         tabsGroup.setOrientation(LinearLayout.HORIZONTAL);
         tabsGroup.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView tabBuiltin = UuTheme.label(ctx, "内置方案 (" + allBuiltins.size() + ")", 12.5f, Color.WHITE, true);
-        TextView tabCustom = UuTheme.label(ctx, "我的方案 (" + allUsers.size() + ")", 12.5f, Color.WHITE, true);
+        TextView tabBuiltin = UuTheme.label(ctx, L10n.format("内置方案 ({0})", allBuiltins.size()), 12.5f, Color.WHITE, true);
+        TextView tabCustom = UuTheme.label(ctx, L10n.format("我的方案 ({0})", allUsers.size()), 12.5f, Color.WHITE, true);
         int tpH = UuTheme.dp(ctx, 12), tpV = UuTheme.dp(ctx, 6);
         tabBuiltin.setPadding(tpH, tpV, tpH, tpV);
         tabCustom.setPadding(tpH, tpV, tpH, tpV);
@@ -1338,7 +1338,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         tcLp.leftMargin = UuTheme.dp(ctx, 6);
         tabsGroup.addView(tabCustom, tcLp);
 
-        EditText searchInput = LiquidGlass.styledInput(ctx, "搜索游戏、办公或简称 (如 魔兽/LOL/CAD)…",
+        EditText searchInput = LiquidGlass.styledInput(ctx, L10n.tr("搜索游戏、办公或简称 (如 魔兽/LOL/CAD)…"),
                 InputType.TYPE_CLASS_TEXT);
         searchInput.setSingleLine(true);
         searchInput.setTextSize(12.5f);
@@ -1382,7 +1382,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         gridView.setClipToPadding(false);
         gridView.setSelector(android.R.color.transparent);
 
-        TextView emptyLabel = UuTheme.label(ctx, "未找到匹配的方案", 13f, LiquidGlass.INK_SECONDARY, false);
+        TextView emptyLabel = UuTheme.label(ctx, L10n.tr("未找到匹配的方案"), 13f, LiquidGlass.INK_SECONDARY, false);
         emptyLabel.setGravity(Gravity.CENTER);
         emptyLabel.setPadding(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36), UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 36));
         emptyLabel.setVisibility(GONE);
@@ -1404,19 +1404,19 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 boolean builtin;
                 if (obj instanceof UuPrefs.BuiltinPlanMeta m) {
                     pid = m.planId();
-                    name = m.name();
-                    category = m.category();
-                    subMeta = m.widgetCount() + " 键";
+                    name = L10n.tr(m.name());
+                    category = L10n.tr(m.category());
+                    subMeta = L10n.format("{0} 键", m.widgetCount());
                     has3d = m.has3dView();
                     builtin = true;
                 } else {
                     JSONObject p = (JSONObject) obj;
                     pid = p.optString("plan_id");
                     JSONObject info = p.optJSONObject("config_info");
-                    name = info != null ? info.optString("name", "未命名方案") : "未命名方案";
-                    category = "自定义";
+                    name = info != null ? L10n.tr(info.optString("name", L10n.tr("未命名方案"))) : L10n.tr("未命名方案");
+                    category = L10n.tr("自定义");
                     JSONArray arr = p.optJSONArray("virtual_keys");
-                    subMeta = (arr != null ? arr.length() : 0) + " 键";
+                    subMeta = L10n.format("{0} 键", arr != null ? arr.length() : 0);
                     builtin = false;
                 }
                 boolean isCur = pid.equals(activeId);
@@ -1441,7 +1441,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 nameTv.setEllipsize(TextUtils.TruncateAt.END);
                 titleRow.addView(nameTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 if (isCur) {
-                    TextView badge = LiquidGlass.microBadge(ctx, "使用中",
+                    TextView badge = LiquidGlass.microBadge(ctx, L10n.tr("使用中"),
                             LiquidGlass.ACCENT_EMERALD_GLASS,
                             LiquidGlass.withAlpha(LiquidGlass.ACCENT_EMERALD, 0.55f),
                             LiquidGlass.INK_PRIMARY);
@@ -1460,7 +1460,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 catTv.setBackground(UuTheme.roundRect(LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 4), 0, 0));
                 subRow.addView(catTv);
                 if (has3d) {
-                    TextView v3d = UuTheme.label(ctx, "3D视角", 9.5f, LiquidGlass.ACCENT_BLUE, true);
+                    TextView v3d = UuTheme.label(ctx, L10n.tr("3D视角"), 9.5f, LiquidGlass.ACCENT_BLUE, true);
                     v3d.setPadding(UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 1));
                     v3d.setBackground(UuTheme.roundRect(0x2A3A7BFC, UuTheme.dpF(ctx, 4), 0, 0));
                     LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(-2, -2);
@@ -1475,12 +1475,12 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
                 card.addView(metaCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-                TextView applyBtn = UuTheme.pillButton(ctx, isCur ? "使用中" : "应用", !isCur, () -> {
+                TextView applyBtn = UuTheme.pillButton(ctx, L10n.tr(isCur ? "使用中" : "应用"), !isCur, () -> {
                     prefs.setActiveVkPlanId(pid);
                     prefs.setKeymappingEnabled(true);
                     reloadActivePlanIntoEngine();
                     callbacks.onActivePlanApplied();
-                    callbacks.onToast("已应用方案：" + name);
+                    callbacks.onToast(L10n.format("已应用方案：{0}", name));
                     if (refreshRef[0] != null) refreshRef[0].run();
                 });
                 LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(-2, -2);
@@ -1510,14 +1510,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             tabCustom.setTextColor(libActiveTab == 1 ? Color.WHITE : LiquidGlass.INK_SECONDARY);
 
             List<JSONObject> latestUsers = prefs.loadUserVkPlans();
-            tabCustom.setText("我的方案 (" + latestUsers.size() + ")");
+            tabCustom.setText(L10n.format("我的方案 ({0})", latestUsers.size()));
             catScroll.setVisibility(libActiveTab == 0 ? VISIBLE : GONE);
 
             catStrip.removeAllViews();
             if (libActiveTab == 0) {
                 for (String cat : PLAN_CATEGORIES) {
                     boolean sel = cat.equals(libSelectedCategory);
-                    TextView chip = UuTheme.label(ctx, cat, 11.5f, sel ? Color.WHITE : LiquidGlass.INK_SECONDARY, sel);
+                    TextView chip = UuTheme.label(ctx, L10n.tr(cat), 11.5f, sel ? Color.WHITE : LiquidGlass.INK_SECONDARY, sel);
                     chip.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 5));
                     chip.setBackground(UuTheme.roundRect(sel ? LiquidGlass.ACCENT_BLUE : LiquidGlass.CHIP_SURFACE, UuTheme.dpF(ctx, 14), 0, 0));
                     chip.setOnClickListener(v -> {
@@ -1539,7 +1539,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     }
                     if (!q.isEmpty()) {
                         boolean match = m.name().toLowerCase(Locale.ROOT).contains(q)
+                                || L10n.tr(m.name()).toLowerCase(Locale.ROOT).contains(q)
                                 || m.category().toLowerCase(Locale.ROOT).contains(q)
+                                || L10n.tr(m.category()).toLowerCase(Locale.ROOT).contains(q)
                                 || m.tags().toLowerCase(Locale.ROOT).contains(q);
                         if (!match) continue;
                     }
@@ -1559,8 +1561,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             gridView.setVisibility(isEmpty ? GONE : VISIBLE);
             if (isEmpty) {
                 emptyLabel.setText(libActiveTab == 0
-                        ? "未找到匹配的内置方案，可尝试英文简称（如 wow / lol / cs2 / cad）"
-                        : (latestUsers.isEmpty() ? "暂无自定义方案，可点击「新建」或从内置方案中「复制」" : "未找到匹配的自定义方案"));
+                        ? L10n.tr("未找到匹配的内置方案，可尝试英文简称（如 wow / lol / cs2 / cad）")
+                        : L10n.tr(latestUsers.isEmpty() ? "暂无自定义方案，可点击「新建」或从内置方案中「复制」" : "未找到匹配的自定义方案"));
             }
         };
         refreshRef[0] = rebuildCategoriesAndList;
@@ -1594,8 +1596,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         Context ctx = getContext();
         String pid = plan.optString("plan_id", "default_pc");
         JSONObject info = plan.optJSONObject("config_info");
-        String name = info != null ? info.optString("name", "未命名方案") : "未命名方案";
-        String category = info != null ? info.optString("category", builtin ? "内置方案" : "自定义") : "内置方案";
+        String name = info != null ? L10n.tr(info.optString("name", L10n.tr("未命名方案"))) : L10n.tr("未命名方案");
+        String category = L10n.tr(info != null ? info.optString("category", builtin ? "内置方案" : "自定义") : "内置方案");
         JSONObject gvc = plan.optJSONObject("game_view_control");
         boolean has3d = gvc != null && gvc.optBoolean("is_open", false);
         JSONArray allKeys = plan.optJSONArray("virtual_keys");
@@ -1645,7 +1647,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         cbLp.leftMargin = UuTheme.dp(ctx, 6);
         titleRow.addView(catBadge, cbLp);
         if (has3d) {
-            TextView b3d = UuTheme.label(ctx, "3D视角", 10f, LiquidGlass.ACCENT_BLUE, true);
+            TextView b3d = UuTheme.label(ctx, L10n.tr("3D视角"), 10f, LiquidGlass.ACCENT_BLUE, true);
             b3d.setPadding(UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 2));
             b3d.setBackground(UuTheme.roundRect(0x2E3A7BFC, UuTheme.dpF(ctx, 8), 0, 0));
             LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(-2, -2);
@@ -1654,7 +1656,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
         hdrMeta.addView(titleRow);
         hdrMeta.addView(UuTheme.label(ctx,
-                "共 " + totalCount + " 个控件（桌面 " + topKeys.size() + " 个，收纳夹内 " + Math.max(0, totalCount - topKeys.size()) + " 个）",
+                L10n.format("共 {0} 个控件（桌面 {1} 个，收纳夹内 {2} 个）", totalCount, topKeys.size(), Math.max(0, totalCount - topKeys.size())),
                 11f, LiquidGlass.INK_SECONDARY, false));
         hdr.addView(hdrMeta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1680,14 +1682,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         actionsRow.setPadding(UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 14), UuTheme.dp(ctx, 10));
 
         if (!builtin) {
-            TextView delBtn = UuTheme.label(ctx, "删除", 12f, LiquidGlass.ACCENT_CORAL, true);
+            TextView delBtn = UuTheme.label(ctx, L10n.tr("删除"), 12f, LiquidGlass.ACCENT_CORAL, true);
             delBtn.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 6));
             delBtn.setBackground(UuTheme.roundRect(0x28FF5A5F, UuTheme.dpF(ctx, 8), 0, 0));
             delBtn.setOnClickListener(v -> {
                 prefs.deleteUserVkPlan(pid);
                 reloadActivePlanIntoEngine();
                 callbacks.onActivePlanApplied();
-                callbacks.onToast("方案已删除");
+                callbacks.onToast(L10n.tr("方案已删除"));
                 dismiss.run();
                 if (onRefresh != null) onRefresh.run();
             });
@@ -1695,25 +1697,25 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
         actionsRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView exportBtn = UuTheme.pillButton(ctx, "导出", false, () -> {
+        TextView exportBtn = UuTheme.pillButton(ctx, L10n.tr("导出"), false, () -> {
             ClipboardManager cm = ctx.getSystemService(ClipboardManager.class);
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("CrossDesk_VK_Plan", plan.toString()));
-                callbacks.onToast("方案 JSON 已复制到剪贴板");
+                callbacks.onToast(L10n.tr("方案 JSON 已复制到剪贴板"));
             }
         });
         actionsRow.addView(exportBtn);
 
-        TextView copyBtn = UuTheme.pillButton(ctx, "复制", false, () -> {
+        TextView copyBtn = UuTheme.pillButton(ctx, L10n.tr("复制"), false, () -> {
             try {
                 JSONObject dup = new JSONObject(plan.toString());
                 dup.put("plan_id", "");
                 JSONObject ci = dup.optJSONObject("config_info");
                 if (ci == null) { ci = new JSONObject(); dup.put("config_info", ci); }
-                ci.put("name", name + " 副本");
+                ci.put("name", L10n.format("{0} 副本", name));
                 ci.put("source", "custom");
                 prefs.upsertUserVkPlan(dup);
-                callbacks.onToast("已复制到「我的方案」");
+                callbacks.onToast(L10n.tr("已复制到「我的方案」"));
                 if (onRefresh != null) onRefresh.run();
             } catch (Exception ignored) {
             }
@@ -1722,7 +1724,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         cpLp.leftMargin = UuTheme.dp(ctx, 6);
         actionsRow.addView(copyBtn, cpLp);
 
-        TextView editBtn = UuTheme.pillButton(ctx, "编辑", false, () -> {
+        TextView editBtn = UuTheme.pillButton(ctx, L10n.tr("编辑"), false, () -> {
             dismiss.run();
             openCanvasEditorForPlan(plan);
         });
@@ -1730,12 +1732,12 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         edLp.leftMargin = UuTheme.dp(ctx, 6);
         actionsRow.addView(editBtn, edLp);
 
-        TextView applyBtn = UuTheme.pillButton(ctx, isCur ? "使用中" : "应用", true, () -> {
+        TextView applyBtn = UuTheme.pillButton(ctx, L10n.tr(isCur ? "使用中" : "应用"), true, () -> {
             prefs.setActiveVkPlanId(pid);
             prefs.setKeymappingEnabled(true);
             reloadActivePlanIntoEngine();
             callbacks.onActivePlanApplied();
-            callbacks.onToast("已应用方案：" + name);
+            callbacks.onToast(L10n.format("已应用方案：{0}", name));
             dismiss.run();
             if (onRefresh != null) onRefresh.run();
         });
@@ -1839,20 +1841,20 @@ final class UuVkOverlayAndEditors extends FrameLayout {
 
     private void showImportPlanDialog() {
         Context ctx = getContext();
-        EditText input = LiquidGlass.styledInput(ctx, "粘贴虚拟按键方案 JSON…",
+        EditText input = LiquidGlass.styledInput(ctx, L10n.tr("粘贴虚拟按键方案 JSON…"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setMinLines(4);
         input.setMaxLines(8);
         new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle("导入虚拟按键方案")
+                .setTitle(L10n.tr("导入虚拟按键方案"))
                 .setView(input)
-                .setNegative("取消", null)
-                .setPositive("导入", () -> {
+                .setNegative(L10n.tr("取消"), null)
+                .setPositive(L10n.tr("导入"), () -> {
                     String raw = input.getText().toString().trim().replace("\uFEFF", "");
                     try {
                         JSONObject parsed = new JSONObject(raw);
                         if (!parsed.has("virtual_keys")) {
-                            callbacks.onToast("无效的方案 JSON：缺少 virtual_keys");
+                            callbacks.onToast(L10n.tr("无效的方案 JSON：缺少 virtual_keys"));
                             return;
                         }
                         parsed.put("plan_id", "");
@@ -1863,11 +1865,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                             reloadActivePlanIntoEngine();
                             callbacks.onActivePlanApplied();
                             libActiveTab = 1;
-                            callbacks.onToast("方案导入成功");
+                            callbacks.onToast(L10n.tr("方案导入成功"));
                             openPlanLibraryModal();
                         }
                     } catch (Exception e) {
-                        callbacks.onToast("JSON 格式解析失败");
+                        callbacks.onToast(L10n.tr("JSON 格式解析失败"));
                     }
                 })
                 .show();
@@ -1879,7 +1881,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         col.setOrientation(LinearLayout.VERTICAL);
 
         // Opacity Slider (10..100%)
-        TextView opLabel = UuTheme.label(ctx, "全局按键不透明度：" + prefs.vkOpacityPct() + "%", 13.5f, LiquidGlass.INK_PRIMARY, true);
+        TextView opLabel = UuTheme.label(ctx, L10n.format("全局按键不透明度：{0}%", prefs.vkOpacityPct()), 13.5f, LiquidGlass.INK_PRIMARY, true);
         LiquidGlass.setTabular(opLabel);
         col.addView(opLabel);
         SeekBar opBar = new SeekBar(ctx);
@@ -1887,14 +1889,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         opBar.setProgress(prefs.vkOpacityPct() - 10);
         opBar.setOnSeekBarChangeListener(new SimpleSeekListener(val -> {
             int pct = val + 10;
-            opLabel.setText("全局按键不透明度：" + pct + "%");
+            opLabel.setText(L10n.format("全局按键不透明度：{0}%", pct));
             prefs.setVkOpacityPct(pct);
             syncGlobalVkSettingsToEngine();
         }));
         col.addView(opBar);
 
         // Scale Slider (0.5x..2.5x)
-        TextView scLabel = UuTheme.label(ctx, String.format(java.util.Locale.ROOT, "全局按键尺寸缩放：%.2fx", prefs.vkDisplayScale()),
+        TextView scLabel = UuTheme.label(ctx, L10n.format("全局按键尺寸缩放：{0}x", String.format(java.util.Locale.ROOT, "%.2f", prefs.vkDisplayScale())),
                 13.5f, LiquidGlass.INK_PRIMARY, true);
         LiquidGlass.setTabular(scLabel);
         scLabel.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
@@ -1904,14 +1906,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         scBar.setProgress(Math.round((prefs.vkDisplayScale() - 0.5f) * 100f));
         scBar.setOnSeekBarChangeListener(new SimpleSeekListener(val -> {
             float sc = 0.5f + val / 100f;
-            scLabel.setText(String.format(java.util.Locale.ROOT, "全局按键尺寸缩放：%.2fx", sc));
+            scLabel.setText(L10n.format("全局按键尺寸缩放：{0}x", String.format(java.util.Locale.ROOT, "%.2f", sc)));
             prefs.setVkDisplayScale(sc);
             syncGlobalVkSettingsToEngine();
         }));
         col.addView(scBar);
 
         // Camera Sensitivity (0..100)
-        TextView camLabel = UuTheme.label(ctx, "拖动视角灵敏度：" + prefs.vkCameraSensitivity(), 13.5f, LiquidGlass.INK_PRIMARY, true);
+        TextView camLabel = UuTheme.label(ctx, L10n.format("拖动视角灵敏度：{0}", prefs.vkCameraSensitivity()), 13.5f, LiquidGlass.INK_PRIMARY, true);
         LiquidGlass.setTabular(camLabel);
         camLabel.setPadding(0, UuTheme.dp(ctx, 8), 0, 0);
         col.addView(camLabel);
@@ -1919,7 +1921,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         camBar.setMax(100);
         camBar.setProgress(prefs.vkCameraSensitivity());
         camBar.setOnSeekBarChangeListener(new SimpleSeekListener(val -> {
-            camLabel.setText("拖动视角灵敏度：" + val);
+            camLabel.setText(L10n.format("拖动视角灵敏度：{0}", val));
             prefs.setVkCameraSensitivity(val);
             syncGlobalVkSettingsToEngine();
         }));
@@ -1935,7 +1937,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout pinchRow = new LinearLayout(ctx);
         pinchRow.setGravity(Gravity.CENTER_VERTICAL);
         pinchRow.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
-        pinchRow.addView(UuTheme.label(ctx, "按键映射下允许双指缩放画面", 13f, LiquidGlass.INK_PRIMARY, false),
+        pinchRow.addView(UuTheme.label(ctx, L10n.tr("按键映射下允许双指缩放画面"), 13f, LiquidGlass.INK_PRIMARY, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         LiquidGlass.GlassSwitch pinchSw = new LiquidGlass.GlassSwitch(ctx);
         pinchSw.setChecked(prefs.vkPinchZoomEnabled(), false, false);
@@ -1947,7 +1949,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout vibRow = new LinearLayout(ctx);
         vibRow.setGravity(Gravity.CENTER_VERTICAL);
         vibRow.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
-        vibRow.addView(UuTheme.label(ctx, "点击虚拟按键触觉震动反馈", 13f, LiquidGlass.INK_PRIMARY, false),
+        vibRow.addView(UuTheme.label(ctx, L10n.tr("点击虚拟按键触觉震动反馈"), 13f, LiquidGlass.INK_PRIMARY, false),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         LiquidGlass.GlassSwitch vibSw = new LiquidGlass.GlassSwitch(ctx);
         vibSw.setChecked(prefs.vkClickVibrate(), false, false);
@@ -1957,9 +1959,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         col.addView(swCard, swCardLp);
 
         new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle("按键映射全局设置")
+                .setTitle(L10n.tr("按键映射全局设置"))
                 .setView(col)
-                .setPositive("完成", null)
+                .setPositive(L10n.tr("完成"), null)
                 .show();
     }
 
@@ -2029,10 +2031,10 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             return;
         }
         new LiquidGlass.GlassDialog(getContext(), LiquidGlass.AuroraPreset.WARNING_AMBER)
-                .setTitle("退出编辑？")
-                .setMessage("退出将不会保留按键方案的未保存改动。")
-                .setNegative("继续编辑", null)
-                .setDestructive("退出", this::closeModal)
+                .setTitle(L10n.tr("退出编辑？"))
+                .setMessage(L10n.tr("退出将不会保留按键方案的未保存改动。"))
+                .setNegative(L10n.tr("继续编辑"), null)
+                .setDestructive(L10n.tr("退出"), this::closeModal)
                 .show();
     }
 
@@ -2063,15 +2065,15 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         topBar.setBackground(LiquidGlass.dockGlass(ctx, LiquidGlass.R_XL));
 
         JSONObject info = editorDraftPlan.optJSONObject("config_info");
-        String curName = info != null ? info.optString("name", "自定义方案") : "自定义方案";
+        String curName = info != null ? L10n.tr(info.optString("name", L10n.tr("自定义方案"))) : L10n.tr("自定义方案");
         TextView renameBtn = UuTheme.darkPillButton(ctx, "✎ " + curName, false, () -> {
-            EditText et = LiquidGlass.styledInput(ctx, "方案名称", InputType.TYPE_CLASS_TEXT);
+            EditText et = LiquidGlass.styledInput(ctx, L10n.tr("方案名称"), InputType.TYPE_CLASS_TEXT);
             et.setText(curName);
             new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                    .setTitle("重命名按键方案")
+                    .setTitle(L10n.tr("重命名按键方案"))
                     .setView(et)
-                    .setNegative("取消", null)
-                    .setPositive("确定", () -> {
+                    .setNegative(L10n.tr("取消"), null)
+                    .setPositive(L10n.tr("确定"), () -> {
                         String nn = et.getText().toString().trim();
                         if (!nn.isEmpty()) {
                             try {
@@ -2091,15 +2093,15 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         });
         topBar.addView(renameBtn);
 
-        addToolbarGapButton(ctx, topBar, "＋单个按键", false, () -> openSingleKeyPickerModal(null));
-        addToolbarGapButton(ctx, topBar, "＋组合键", false, () -> openComboKeyEditorModal(null));
-        addToolbarGapButton(ctx, topBar, "＋宏按键", false, () -> openMacroTimelineEditorModal(null));
-        addToolbarGapButton(ctx, topBar, "＋收纳夹", false, this::promptCreateFolderKind);
-        addToolbarGapButton(ctx, topBar, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
-                .setTitle("清空画布？")
-                .setMessage("确定清空画布上的全部按键吗？")
-                .setNegative("取消", null)
-                .setDestructive("清空", () -> {
+        addToolbarGapButton(ctx, topBar, L10n.tr("＋单个按键"), false, () -> openSingleKeyPickerModal(null));
+        addToolbarGapButton(ctx, topBar, L10n.tr("＋组合键"), false, () -> openComboKeyEditorModal(null));
+        addToolbarGapButton(ctx, topBar, L10n.tr("＋宏按键"), false, () -> openMacroTimelineEditorModal(null));
+        addToolbarGapButton(ctx, topBar, L10n.tr("＋收纳夹"), false, this::promptCreateFolderKind);
+        addToolbarGapButton(ctx, topBar, L10n.tr("清空"), false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                .setTitle(L10n.tr("清空画布？"))
+                .setMessage(L10n.tr("确定清空画布上的全部按键吗？"))
+                .setNegative(L10n.tr("取消"), null)
+                .setDestructive(L10n.tr("清空"), () -> {
                     try {
                         editorDraftPlan.put("virtual_keys", new JSONArray());
                         editorSelectedWidgetId = -1;
@@ -2108,15 +2110,15 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     } catch (Exception ignored) {
                     }
                 }).show());
-        addToolbarGapButton(ctx, topBar, "取消", false, this::confirmExitCanvasEditor);
-        addToolbarGapButton(ctx, topBar, "保存", true, () -> {
+        addToolbarGapButton(ctx, topBar, L10n.tr("取消"), false, this::confirmExitCanvasEditor);
+        addToolbarGapButton(ctx, topBar, L10n.tr("保存"), true, () -> {
             JSONObject saved = prefs.upsertUserVkPlan(editorDraftPlan);
             if (saved != null) {
                 prefs.setActiveVkPlanId(saved.optString("plan_id"));
                 prefs.setKeymappingEnabled(true);
                 reloadActivePlanIntoEngine();
                 callbacks.onActivePlanApplied();
-                callbacks.onToast("按键方案已保存并启用");
+                callbacks.onToast(L10n.tr("按键方案已保存并启用"));
             }
             closeModal();
         });
@@ -2306,22 +2308,22 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         int rate = icon != null ? icon.optInt("rate", 5) : 5;
         int alpha = icon != null ? icon.optInt("alpha", 100) : 100;
 
-        bar.addView(UuTheme.label(ctx, "当前: " + shortDisplayForWidget(w) + "  ", 12.5f, UuTheme.SELECTED_BORDER_BLUE, true));
+        bar.addView(UuTheme.label(ctx, L10n.format("当前: {0}", shortDisplayForWidget(w)) + "  ", 12.5f, UuTheme.SELECTED_BORDER_BLUE, true));
 
         // Size Rate 1..20 Stepper
-        addToolbarGapButton(ctx, bar, "尺寸 -", false, () -> {
+        addToolbarGapButton(ctx, bar, L10n.tr("尺寸 -"), false, () -> {
             setWidgetIconInt(w, "rate", Math.max(1, rate - 1));
             renderCanvasEditor();
         });
         TextView rateTv = UuTheme.label(ctx, " " + rate + " ", 12.5f, Color.WHITE, true);
         bar.addView(rateTv);
-        addToolbarGapButton(ctx, bar, "尺寸 +", false, () -> {
+        addToolbarGapButton(ctx, bar, L10n.tr("尺寸 +"), false, () -> {
             setWidgetIconInt(w, "rate", Math.min(20, rate + 1));
             renderCanvasEditor();
         });
 
         // Opacity 20..100 Stepper
-        addToolbarGapButton(ctx, bar, "透明度 " + alpha + "%", false, () -> {
+        addToolbarGapButton(ctx, bar, L10n.format("透明度 {0}%", alpha), false, () -> {
             int next = alpha <= 30 ? 100 : (alpha - 20);
             setWidgetIconInt(w, "alpha", next);
             renderCanvasEditor();
@@ -2335,7 +2337,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             JSONObject ex = w.optJSONObject("extra");
             boolean movable = ex != null && ex.optBoolean("press_can_be_dragged", false);
             boolean tapLock = ex != null && ex.optBoolean("press_and_lock", false);
-            String modeName = movable ? "模式:拖动视角" : (tapLock ? "模式:点击锁定" : "模式:常规长按");
+            String modeName = L10n.tr(movable ? "模式:拖动视角" : (tapLock ? "模式:点击锁定" : "模式:常规长按"));
             addToolbarGapButton(ctx, bar, modeName, false, () -> {
                 try {
                     JSONObject extra = w.optJSONObject("extra");
@@ -2361,7 +2363,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
 
         // Edit Content Button
-        addToolbarGapButton(ctx, bar, "编辑内容", true, () -> {
+        addToolbarGapButton(ctx, bar, L10n.tr("编辑内容"), true, () -> {
             switch (type) {
                 case "combination_key" -> openComboKeyEditorModal(w);
                 case "macro_key" -> openMacroTimelineEditorModal(w);
@@ -2372,7 +2374,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         });
 
         // Delete Button
-        TextView delBtn = UuTheme.label(ctx, "删除", 12.5f, Color.WHITE, true);
+        TextView delBtn = UuTheme.label(ctx, L10n.tr("删除"), 12.5f, Color.WHITE, true);
         delBtn.setPadding(UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 7), UuTheme.dp(ctx, 12), UuTheme.dp(ctx, 7));
         delBtn.setBackground(UuTheme.rippleRoundRect(ctx, UuTheme.DANGER_RED, 8, 0, 0));
         delBtn.setOnClickListener(v -> deleteDraftWidget(w.optInt("id")));
@@ -2503,13 +2505,13 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.darkPillButton(ctx, "返回画布", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, L10n.tr("返回画布"), false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
-                TextView title = UuTheme.label(ctx, "选择虚拟控件类型", 16, Color.WHITE, true);
+                TextView title = UuTheme.label(ctx, L10n.tr("选择虚拟控件类型"), 16, Color.WHITE, true);
                 title.setGravity(Gravity.CENTER);
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-                String[] cats = {"键盘按键", "鼠标与滚轮", "功能与轮盘"};
+                String[] cats = {L10n.tr("键盘按键"), L10n.tr("鼠标与滚轮"), L10n.tr("功能与轮盘")};
                 for (int c = 0; c < 3; c++) {
                     final int ci = c;
                     TextView tab = UuTheme.darkPillButton(ctx, cats[c], catIdx[0] == c, () -> {
@@ -2543,20 +2545,20 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     for (String k : keys) specs.add(new Spec("single_key", k, k, null, null));
                 } else if (catIdx[0] == 1) {
                     // Strictly compatible with unmodified official CrossDesk host (no mouse side buttons)
-                    specs.add(new Spec("single_key", "MOUSE_PRIMARY", "鼠标左键", null, null));
-                    specs.add(new Spec("single_key", "MOUSE_SECONDARY", "鼠标右键", null, null));
-                    specs.add(new Spec("single_key", "MOUSE_TERTIARY", "鼠标中键", null, null));
-                    specs.add(new Spec("directional_mouse_scroll", "SCROLL_2WAY", "双向滑动滚轮", null, null));
-                    specs.add(new Spec("oneway_mouse_scroll", "SCROLL_UP", "单向连续上滚", "direction", "up"));
-                    specs.add(new Spec("oneway_mouse_scroll", "SCROLL_DOWN", "单向连续下滚", "direction", "down"));
+                    specs.add(new Spec("single_key", "MOUSE_PRIMARY", L10n.tr("鼠标左键"), null, null));
+                    specs.add(new Spec("single_key", "MOUSE_SECONDARY", L10n.tr("鼠标右键"), null, null));
+                    specs.add(new Spec("single_key", "MOUSE_TERTIARY", L10n.tr("鼠标中键"), null, null));
+                    specs.add(new Spec("directional_mouse_scroll", "SCROLL_2WAY", L10n.tr("双向滑动滚轮"), null, null));
+                    specs.add(new Spec("oneway_mouse_scroll", "SCROLL_UP", L10n.tr("单向连续上滚"), "direction", "up"));
+                    specs.add(new Spec("oneway_mouse_scroll", "SCROLL_DOWN", L10n.tr("单向连续下滚"), "direction", "down"));
                 } else {
-                    specs.add(new Spec("letter_wheel", "W+A+S+D", "八向 WASD 移动轮盘", null, null));
-                    specs.add(new Spec("direction_swipehold", "Up+Left+Down+Right", "八向方向键轮盘", null, null));
-                    specs.add(new Spec("letter_wheel", "W+A+S+D", "左下角动态摇杆 (WASD)", "bind_quadrant", 3));
-                    specs.add(new Spec("single_key", "visibility_switch", "全局按键显隐开关", null, null));
-                    specs.add(new Spec("single_key", "keyboard_switch", "呼出/收起软键盘", null, null));
-                    specs.add(new Spec("single_key", "right_mouse_mode", "右键视角拖拽开关", null, null));
-                    specs.add(new Spec("single_key", "quick_zoom", "画面快捷 2x 放大", null, null));
+                    specs.add(new Spec("letter_wheel", "W+A+S+D", L10n.tr("八向 WASD 移动轮盘"), null, null));
+                    specs.add(new Spec("direction_swipehold", "Up+Left+Down+Right", L10n.tr("八向方向键轮盘"), null, null));
+                    specs.add(new Spec("letter_wheel", "W+A+S+D", L10n.tr("左下角动态摇杆 (WASD)"), "bind_quadrant", 3));
+                    specs.add(new Spec("single_key", "visibility_switch", L10n.tr("全局按键显隐开关"), null, null));
+                    specs.add(new Spec("single_key", "keyboard_switch", L10n.tr("呼出/收起软键盘"), null, null));
+                    specs.add(new Spec("single_key", "right_mouse_mode", L10n.tr("右键视角拖拽开关"), null, null));
+                    specs.add(new Spec("single_key", "quick_zoom", L10n.tr("画面快捷 2x 放大"), null, null));
                 }
 
                 for (Spec sp : specs) {
@@ -2629,15 +2631,15 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.darkPillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, L10n.tr("取消"), false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
-                TextView title = UuTheme.label(ctx, "组合键编辑 (选择 2–4 个按键)", 15, Color.WHITE, true);
+                TextView title = UuTheme.label(ctx, L10n.tr("组合键编辑 (选择 2–4 个按键)"), 15, Color.WHITE, true);
                 title.setGravity(Gravity.CENTER);
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-                top.addView(UuTheme.darkPillButton(ctx, "保存组合键", true, () -> {
+                top.addView(UuTheme.darkPillButton(ctx, L10n.tr("保存组合键"), true, () -> {
                     if (chosen.size() < 2) {
-                        callbacks.onToast("组合键至少需要选择 2 个按键");
+                        callbacks.onToast(L10n.tr("组合键至少需要选择 2 个按键"));
                         return;
                     }
                     String joined = String.join("+", chosen);
@@ -2663,14 +2665,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 row.setPadding(0, UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8));
 
                 TextView preview = UuTheme.label(ctx,
-                        chosen.isEmpty() ? "未选择按键" : ("已选: " + String.join(" + ", chosen)),
+                        chosen.isEmpty() ? L10n.tr("未选择按键") : L10n.format("已选: {0}", String.join(" + ", chosen)),
                         13, Color.WHITE, true);
                 preview.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 8));
                 preview.setBackground(UuTheme.roundRect(UuTheme.CARD_DARK_BG, UuTheme.dpF(ctx, 8), 0, 0));
                 row.addView(preview, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 EditText nameEt = new EditText(ctx);
-                nameEt.setHint("按键显示名（选填）");
+                nameEt.setHint(L10n.tr("按键显示名（选填）"));
                 nameEt.setHintTextColor(UuTheme.TEXT_MUTED_DARK);
                 nameEt.setTextColor(Color.WHITE);
                 nameEt.setTextSize(13f);
@@ -2703,9 +2705,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 for (String key : candidates) {
                     boolean sel = chosen.contains(key);
                     String disp = switch (key) {
-                        case "MOUSE_PRIMARY" -> "鼠标左键";
-                        case "MOUSE_SECONDARY" -> "鼠标右键";
-                        case "MOUSE_TERTIARY" -> "鼠标中键";
+                        case "MOUSE_PRIMARY" -> L10n.tr("鼠标左键");
+                        case "MOUSE_SECONDARY" -> L10n.tr("鼠标右键");
+                        case "MOUSE_TERTIARY" -> L10n.tr("鼠标中键");
                         default -> key;
                     };
                     TextView cap = UuTheme.label(ctx, disp, 11.5f, Color.WHITE, sel);
@@ -2713,7 +2715,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     cap.setBackground(UuTheme.roundRect(sel ? UuTheme.BRAND_BLUE : UuTheme.KEYCAP_BG, UuTheme.dpF(ctx, 6), 0, 0));
                     cap.setOnClickListener(v -> {
                         if (sel) chosen.remove(key);
-                        else if (chosen.size() >= 4) callbacks.onToast("组合键最多支持 4 个按键");
+                        else if (chosen.size() >= 4) callbacks.onToast(L10n.tr("组合键最多支持 4 个按键"));
                         else chosen.add(key);
                         run();
                     });
@@ -2738,7 +2740,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     // Layer 7E: Macro Timeline Editor (#FF28282F, C++ MacroEditorDraft Backed)
     // =========================================================================
     private void openMacroTimelineEditorModal(JSONObject editingWidget) {
-        final String[] macroTitle = {editingWidget != null ? editingWidget.optString("description", "宏连招") : "宏连招"};
+        final String[] macroTitle = {editingWidget != null ? L10n.tr(editingWidget.optString("description", L10n.tr("宏连招"))) : L10n.tr("宏连招")};
         try {
             JSONObject loadCmd = new JSONObject().put("op", "load");
             if (editingWidget != null && editingWidget.has("macro_sequence")) {
@@ -2764,7 +2766,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
         final JSONObject curState = state;
         String toast = curState.optString("toast", "");
-        if (!toast.isEmpty()) callbacks.onToast(toast);
+        if (!toast.isEmpty()) callbacks.onToast(L10n.tr(toast));
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -2775,11 +2777,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(UuTheme.darkPillButton(ctx, "取消", false, this::renderCanvasEditor));
+        top.addView(UuTheme.darkPillButton(ctx, L10n.tr("取消"), false, this::renderCanvasEditor));
 
         EditText titleEt = new EditText(ctx);
         titleEt.setText(macroTitle[0]);
-        titleEt.setHint("宏名称");
+        titleEt.setHint(L10n.tr("宏名称"));
         titleEt.setTextColor(Color.WHITE);
         titleEt.setHintTextColor(UuTheme.TEXT_MUTED_DARK);
         titleEt.setTextSize(14f);
@@ -2795,11 +2797,11 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         tLp.setMargins(UuTheme.dp(ctx, 10), 0, UuTheme.dp(ctx, 10), 0);
         top.addView(titleEt, tLp);
 
-        top.addView(UuTheme.darkPillButton(ctx, "清空", false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
-                .setTitle("清空宏步骤？")
-                .setMessage("确定清空全部宏步骤吗？")
-                .setNegative("取消", null)
-                .setDestructive("清空", () -> {
+        top.addView(UuTheme.darkPillButton(ctx, L10n.tr("清空"), false, () -> new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.WARNING_AMBER)
+                .setTitle(L10n.tr("清空宏步骤？"))
+                .setMessage(L10n.tr("确定清空全部宏步骤吗？"))
+                .setNegative(L10n.tr("取消"), null)
+                .setDestructive(L10n.tr("清空"), () -> {
                     try {
                         JSONObject next = engine.macroDraftCommand(new JSONObject().put("op", "clear"));
                         renderMacroEditorState(editingWidget, macroTitle, next);
@@ -2808,13 +2810,13 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 }).show()));
 
         boolean canSave = curState.optBoolean("canSave", false);
-        TextView saveBtn = UuTheme.darkPillButton(ctx, "保存宏", canSave, () -> {
+        TextView saveBtn = UuTheme.darkPillButton(ctx, L10n.tr("保存宏"), canSave, () -> {
             if (!canSave) {
-                callbacks.onToast("请先编辑当前按键");
+                callbacks.onToast(L10n.tr("请先编辑当前按键"));
                 return;
             }
             try {
-                String nm = macroTitle[0].trim().isEmpty() ? "宏" : macroTitle[0].trim();
+                String nm = macroTitle[0].trim().isEmpty() ? L10n.tr("宏") : macroTitle[0].trim();
                 JSONObject target = editingWidget != null
                         ? editingWidget
                         : createDefaultWidgetObject("macro_key", "MACRO", nm, nm);
@@ -2917,8 +2919,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     boolean isSel = (stepIndex == selIdx);
                     if (isSel) selectedAction = act;
                     boolean placeholder = st.optBoolean("placeholder", false);
-                    String disp = placeholder ? "待选按键" : st.optString("displayName", st.optString("key"));
-                    String actTag = "press".equals(act) ? "按下" : ("release".equals(act) ? "抬起" : "点击");
+                    String disp = placeholder ? L10n.tr("待选按键") : L10n.tr(st.optString("displayName", st.optString("key")));
+                    String actTag = L10n.tr("press".equals(act) ? "按下" : ("release".equals(act) ? "抬起" : "点击"));
 
                     FrameLayout cardWrap = new FrameLayout(ctx);
                     LinearLayout stepCard = new LinearLayout(ctx);
@@ -2961,7 +2963,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         }
 
         // Trailing "+ 添加下一步"
-        TextView addNext = UuTheme.darkPillButton(ctx, "＋ 下一步", false, () -> {
+        TextView addNext = UuTheme.darkPillButton(ctx, L10n.tr("＋ 下一步"), false, () -> {
             try {
                 JSONObject next = engine.macroDraftCommand(new JSONObject().put("op", "add_next"));
                 renderMacroEditorState(editingWidget, macroTitle, next);
@@ -2981,8 +2983,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         actBar.setOrientation(LinearLayout.HORIZONTAL);
         actBar.setGravity(Gravity.CENTER_VERTICAL);
         actBar.setPadding(0, 0, 0, UuTheme.dp(ctx, 6));
-        actBar.addView(UuTheme.label(ctx, "当前步骤触发动作：", 12, UuTheme.TEXT_SECONDARY_DARK, false));
-        String[][] actModes = {{"click", "点击(按下并抬起)"}, {"press", "仅按下"}, {"release", "仅抬起"}};
+        actBar.addView(UuTheme.label(ctx, L10n.tr("当前步骤触发动作："), 12, UuTheme.TEXT_SECONDARY_DARK, false));
+        String[][] actModes = {{"click", L10n.tr("点击(按下并抬起)")}, {"press", L10n.tr("仅按下")}, {"release", L10n.tr("仅抬起")}};
         for (String[] am : actModes) {
             boolean sel = am[0].equals(selectedAction);
             TextView pill = UuTheme.darkPillButton(ctx, am[1], sel, () -> {
@@ -3013,9 +3015,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         };
         for (String mk : macroKeys) {
             String disp = switch (mk) {
-                case "MOUSE_PRIMARY" -> "左键";
-                case "MOUSE_SECONDARY" -> "右键";
-                case "MOUSE_TERTIARY" -> "中键";
+                case "MOUSE_PRIMARY" -> L10n.tr("左键");
+                case "MOUSE_SECONDARY" -> L10n.tr("右键");
+                case "MOUSE_TERTIARY" -> L10n.tr("中键");
                 default -> mk;
             };
             TextView cap = UuTheme.label(ctx, disp, 11.5f, Color.WHITE, true);
@@ -3051,12 +3053,12 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     // =========================================================================
     private void promptCreateFolderKind() {
         new LiquidGlass.GlassDialog(getContext(), LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle("新建按键收纳夹")
-                .setItems(new String[]{"轮盘收纳夹 (2–6 个扇区栏位)", "表格收纳夹 (2–10 个双列栏位)"}, (d, which) -> {
+                .setTitle(L10n.tr("新建按键收纳夹"))
+                .setItems(new String[]{L10n.tr("轮盘收纳夹 (2–6 个扇区栏位)"), L10n.tr("表格收纳夹 (2–10 个双列栏位)")}, (d, which) -> {
                     d.dismiss();
                     openFolderEditorModal(which == 0, null);
                 })
-                .setNegative("取消", null)
+                .setNegative(L10n.tr("取消"), null)
                 .show();
     }
 
@@ -3085,8 +3087,8 @@ final class UuVkOverlayAndEditors extends FrameLayout {
     private void openFolderEditorModal(boolean isWheel, JSONObject editingFolder) {
         String kind = isWheel ? "wheel" : "table";
         final String[] folderTitle = {editingFolder != null
-                ? editingFolder.optString("description", isWheel ? "轮盘夹" : "表格夹")
-                : (isWheel ? "轮盘夹" : "表格夹")};
+                ? L10n.tr(editingFolder.optString("description", L10n.tr(isWheel ? "轮盘夹" : "表格夹")))
+                : L10n.tr(isWheel ? "轮盘夹" : "表格夹")};
         int folderId = editingFolder != null ? editingFolder.optInt("id", -1) : -1;
 
         try {
@@ -3152,17 +3154,17 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 LinearLayout top = new LinearLayout(ctx);
                 top.setOrientation(LinearLayout.HORIZONTAL);
                 top.setGravity(Gravity.CENTER_VERTICAL);
-                top.addView(UuTheme.darkPillButton(ctx, "取消", false, UuVkOverlayAndEditors.this::renderCanvasEditor));
+                top.addView(UuTheme.darkPillButton(ctx, L10n.tr("取消"), false, UuVkOverlayAndEditors.this::renderCanvasEditor));
 
                 String rangeHint = isWheel ? "2–6" : "2–10";
                 TextView title = UuTheme.label(ctx,
-                        "选择收纳按键 (已选 " + selectedIds.size() + " 个，需选 " + rangeHint + " 个)",
+                        L10n.format("选择收纳按键 (已选 {0} 个，需选 {1} 个)", selectedIds.size(), rangeHint),
                         14.5f, Color.WHITE, true);
                 title.setGravity(Gravity.CENTER);
                 top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 // Quick add new single key candidate directly into draft so user never gets stuck with <2 keys
-                TextView quickKey = UuTheme.darkPillButton(ctx, "＋快速补键", false, () -> {
+                TextView quickKey = UuTheme.darkPillButton(ctx, L10n.tr("＋快速补键"), false, () -> {
                     String[] defaults = {"1", "2", "3", "4", "5", "6", "F1", "F2", "Q", "E", "R", "F"};
                     String pick = defaults[selectedIds.size() % defaults.length];
                     JSONObject created = createDefaultWidgetObject("single_key", pick, pick, "");
@@ -3171,9 +3173,9 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 });
                 top.addView(quickKey);
 
-                TextView nextBtn = UuTheme.darkPillButton(ctx, "下一步：排布栏位", canNext, () -> {
+                TextView nextBtn = UuTheme.darkPillButton(ctx, L10n.tr("下一步：排布栏位"), canNext, () -> {
                     if (!canNext) {
-                        callbacks.onToast("请先选择 " + rangeHint + " 个按键");
+                        callbacks.onToast(L10n.format("请先选择 {0} 个按键", rangeHint));
                         return;
                     }
                     try {
@@ -3221,7 +3223,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                                 if (sel) selectedIds.remove(wid);
                                 else selectedIds.add(wid);
                             } else {
-                                callbacks.onToast("已达到该收纳夹最大按键数上限");
+                                callbacks.onToast(L10n.tr("已达到该收纳夹最大按键数上限"));
                             }
                             run();
                         } catch (Exception ignored) {
@@ -3252,7 +3254,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         float density = getResources().getDisplayMetrics().density;
 
         String toast = state.optString("toast", "");
-        if (!toast.isEmpty()) callbacks.onToast(toast);
+        if (!toast.isEmpty()) callbacks.onToast(L10n.tr(toast));
 
         int selectedSlot = state.optInt("selectedSlot", -1);
         boolean canAddSlot = state.optBoolean("canAddSlot", false);
@@ -3276,7 +3278,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.addView(UuTheme.darkPillButton(ctx, "取消", false, this::renderCanvasEditor));
+        topBar.addView(UuTheme.darkPillButton(ctx, L10n.tr("取消"), false, this::renderCanvasEditor));
 
         EditText nameEt = new EditText(ctx);
         nameEt.setText(folderTitle[0]);
@@ -3294,7 +3296,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         nmLp.setMargins(UuTheme.dp(ctx, 8), 0, UuTheme.dp(ctx, 8), 0);
         topBar.addView(nameEt, nmLp);
 
-        addToolbarGapButton(ctx, topBar, "＋添加栏位", canAddSlot, () -> {
+        addToolbarGapButton(ctx, topBar, L10n.tr("＋添加栏位"), canAddSlot, () -> {
             try {
                 JSONObject next = engine.folderDraftCommand(new JSONObject()
                         .put("kind", kind).put("op", "add_slot").put("density", density));
@@ -3303,7 +3305,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             }
         });
 
-        addToolbarGapButton(ctx, topBar, "删除栏位", canDeleteSlot, () -> {
+        addToolbarGapButton(ctx, topBar, L10n.tr("删除栏位"), canDeleteSlot, () -> {
             try {
                 JSONObject next = engine.folderDraftCommand(new JSONObject()
                         .put("kind", kind).put("op", "delete_slot").put("density", density));
@@ -3312,7 +3314,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             }
         });
 
-        addToolbarGapButton(ctx, topBar, "保存收纳夹", true, () ->
+        addToolbarGapButton(ctx, topBar, L10n.tr("保存收纳夹"), true, () ->
                 commitFolderArrangementToDraft(isWheel, editingFolder, folderTitle[0], slotCountN, slots));
 
         page.addView(topBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UuTheme.dp(ctx, 42)));
@@ -3323,14 +3325,14 @@ final class UuVkOverlayAndEditors extends FrameLayout {
             secBar.setOrientation(LinearLayout.HORIZONTAL);
             secBar.setGravity(Gravity.CENTER_VERTICAL);
             secBar.setAlpha(0f);
-            secBar.addView(UuTheme.label(ctx, "栏位 #" + (selectedSlot + 1) + " 操作：", 12.5f, UuTheme.SELECTED_BORDER_BLUE, true));
+            secBar.addView(UuTheme.label(ctx, L10n.format("栏位 #{0} 操作：", selectedSlot + 1), 12.5f, UuTheme.SELECTED_BORDER_BLUE, true));
 
             if (!selectedSlotEmpty) {
-                addToolbarGapButton(ctx, secBar, "替换按键", false, () ->
+                addToolbarGapButton(ctx, secBar, L10n.tr("替换按键"), false, () ->
                         promptAssignKeyToFolderSlot(isWheel, editingFolder, folderTitle));
-                addToolbarGapButton(ctx, secBar, "移除按键", canRemoveKey, () -> {
+                addToolbarGapButton(ctx, secBar, L10n.tr("移除按键"), canRemoveKey, () -> {
                     if (!canRemoveKey) {
-                        callbacks.onToast("收纳夹至少需要保留 1 个有效按键");
+                        callbacks.onToast(L10n.tr("收纳夹至少需要保留 1 个有效按键"));
                         return;
                     }
                     try {
@@ -3341,7 +3343,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     }
                 });
             } else {
-                addToolbarGapButton(ctx, secBar, "＋添加按键到此空栏位", true, () ->
+                addToolbarGapButton(ctx, secBar, L10n.tr("＋添加按键到此空栏位"), true, () ->
                         promptAssignKeyToFolderSlot(isWheel, editingFolder, folderTitle));
             }
             LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
@@ -3363,7 +3365,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                 final int slotIdx = i;
                 JSONObject sObj = slots.optJSONObject(i);
                 boolean empty = sObj == null || sObj.optBoolean("empty", true);
-                String text = empty ? ("空栏位 #" + (i + 1)) : ("#" + (i + 1) + "  " + sObj.optString("displayName"));
+                String text = empty ? L10n.format("空栏位 #{0}", i + 1) : ("#" + (i + 1) + "  " + sObj.optString("displayName"));
                 boolean isSel = (i == selectedSlot);
 
                 TextView cell = UuTheme.label(ctx, text, 13, empty ? UuTheme.TEXT_MUTED_DARK : Color.WHITE, !empty || isSel);
@@ -3400,7 +3402,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
         String kind = isWheel ? "wheel" : "table";
         String[] quickKeys = {"1", "2", "3", "4", "5", "6", "Q", "E", "R", "F", "G", "Z", "X", "C", "V", "Tab", "Space", "F1", "F2", "F3"};
         new LiquidGlass.GlassDialog(ctx, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
-                .setTitle("选择放入此栏位的按键")
+                .setTitle(L10n.tr("选择放入此栏位的按键"))
                 .setItems(quickKeys, (d, which) -> {
                     d.dismiss();
                     String k = quickKeys[which];
@@ -3418,7 +3420,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                     } catch (Exception ignored) {
                     }
                 })
-                .setNegative("取消", null)
+                .setNegative(L10n.tr("取消"), null)
                 .show();
     }
 
@@ -3426,7 +3428,7 @@ final class UuVkOverlayAndEditors extends FrameLayout {
                                                 String rawName, int slotCountN, JSONArray slots) {
         try {
             String type = isWheel ? "collection_round" : "collection_table";
-            String title = rawName == null || rawName.trim().isEmpty() ? (isWheel ? "轮盘夹" : "表格夹") : rawName.trim();
+            String title = rawName == null || rawName.trim().isEmpty() ? L10n.tr(isWheel ? "轮盘夹" : "表格夹") : rawName.trim();
             JSONObject folder = editingFolder != null
                     ? editingFolder
                     : createDefaultWidgetObject(type, type, title, title);

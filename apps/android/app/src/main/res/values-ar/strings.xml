@@ -576,7 +576,7 @@
     <string name="text_2839f689060c223b" formatted="false">"طرفية SSH / إعادة توجيه المنافذ تعمل في الخلفية"</string>
     <string name="text_b3017343a8009898" formatted="false">"يفضّل الوضع التلقائي PowerShell 7 (pwsh) على Windows (مع الرجوع إلى Windows PowerShell) ويُبقي الصدفة الافتراضية على Linux/macOS. يمكنك تخصيص ذلك لكل مضيف SSH."</string>
     <string name="text_69167075edb5650d" formatted="false">"فشل الرفع: "</string>
-    <string name="text_715ce81251a45319" formatted="false">"تتابع"</string>
+    <string name="text_715ce81251a45319" formatted="false">"مُرحِّل"</string>
     <string name="text_c79fd3b833044d91" formatted="false">"اتصال سريع لمرة واحدة (لا تُحفظ بيانات الاعتماد). استخدم الإعداد الكامل أدناه للمفاتيح أو 2FA أو مضيفي القفز أو الحفظ."</string>
     <string name="text_5e84ea61e8386af7" formatted="false">"وكيل"</string>
     <string name="text_84dada05d8d5231d" formatted="false">"طريقة النقل"</string>
@@ -643,7 +643,7 @@
     <string name="text_7eb336e42cb5076b" formatted="false">"تلقائي"</string>
     <string name="text_857be64561580c76" formatted="false">"المضيف البعيد لا يدعم الإدخال المباشر لهذا الحرف"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"لوحة اللمس"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"الأجهزة"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"جهاز"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"تغيّرت هوية المضيف"</string>
     <string name="text_61862c4c901b9003" formatted="false">"كلمة مرور الوصول (اختيارية)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"فشلت قراءة المفتاح الخاص: "</string>
@@ -684,7 +684,7 @@
     <string name="text_8413957fccdea20e" formatted="false">"خيارات الطرفية"</string>
     <string name="text_12ca3951134162da" formatted="false">"A- أصغر"</string>
     <string name="text_d8d8328a05cb1708" formatted="false">"A+ أكبر"</string>
-    <string name="text_866c47563b5ae1eb" formatted="false">"مسح الشاشة"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"مسح الطرفية"</string>
     <string name="text_9f3310be7f89bf81" formatted="false">"إبقاء الشاشة مضاءة: مفعّل"</string>
     <string name="text_4a33eca8a5740ec8" formatted="false">"إبقاء الشاشة مضاءة: معطّل"</string>
     <string name="text_6d42f96d610df233" formatted="false">"تم تفعيل إبقاء الشاشة مضاءة"</string>
@@ -763,7 +763,7 @@
     <string name="text_93ac45692091f920" formatted="false">"تعذّر التحليل. استخدم user@host:port أو ssh -p 22 user@host."</string>
     <string name="text_82479cb6ca73042d" formatted="false">"الاتصال"</string>
     <string name="text_1968cbaf31a13f0e" formatted="false">"الاسم المستعار (مثل Prod Bastion)"</string>
-    <string name="text_e87d9f23a3f5a830" formatted="false">"المضيف"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"المضيفون"</string>
     <string name="text_c51f9a9997825661" formatted="false">"اسم المضيف أو IP"</string>
     <string name="text_e71ac32b544b0ebf" formatted="false">"المنفذ"</string>
     <string name="text_1a3f0617d6de8e52" formatted="false">"اسم المستخدم"</string>
@@ -791,7 +791,7 @@
     <string name="text_d998de760376b77a" formatted="false">"تفضيل SSH"</string>
     <string name="text_0d6f286a3dea71a4" formatted="false">"P2P فقط"</string>
     <string name="text_fcee5133cfbbe276" formatted="false">"بصمة TOFU واختبار الاتصال"</string>
-    <string name="text_0a98a48eaaac4175" formatted="false">"اختبار الاتصال"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"اختبار"</string>
     <string name="text_a1e1dc1bc4e12ce7" formatted="false">"جارٍ اختبار مصافحة SSH والمصادقة…"</string>
     <string name="text_b8e59846d4a574c0" formatted="false">"تم مسح البصمة المثبّتة"</string>
     <string name="text_a0c24b72b322a35c" formatted="false">"تغيّرت بصمة مفتاح المضيف!"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"تم حفظ المضيف، لكن فشل تشفير بيانات الاعتماد في KeyStore"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"إعادة تعيين"</string>
     <string name="text_c771248e511fbf93" formatted="false">"فتح"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [إدراج فقط]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [مفتوح]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ طرفية P2P جديدة ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ إضافة خادم خاص"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  التحكم باللمس والتكبير السلس"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  شريط التنقل ومركز التحكم والكرة العائمة"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"فشل المصادقة الثنائية / التفاعلية"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  لوحة المفاتيح وأزرار الألعاب ونقل الملفات"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"منظور 3D"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"مشاركة التحكم عن بُعد CrossDesk"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"حاويات Docker"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/رموز ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"حالة GPU"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"حالة Git"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"فشل تحليل تنسيق JSON"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA واستراتيجية"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"تعذر الوصول عبر P2P، تم التبديل تلقائياً إلى SSH"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"انقطع اتصال P2P"</string>
+    <string name="text_3746d59f09037809" formatted="false">"يتوفر SFTP فقط لجلسات SSH النشطة"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"فشلت كتابة SFTP"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"فشلت قراءة SFTP"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"مشفر بـ SRTP"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"لا توجد مفاتيح محمّلة في SSH Agent"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"رفض الخادم جميع مفاتيح SSH Agent"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"فشلت مصادقة SSH Agent ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"جلسة SSH غير متصلة"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"فشلت كتابة SSH وانقطع الاتصال"</string>
+    <string name="text_750756b25558dc72" formatted="false">"فشل نبض SSH وانقطع الاتصال"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"فشلت مصافحة SSH"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"كلمة مرور دخول SSH"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"هدف SSH‏ (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"فشل تحليل هدف SSH"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"طرفية SSH"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"انقطع اتصال SSH"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"تم قطع اتصال SSH"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[وسيط #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[مضيف وسيط #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"فشل تهيئة جلسة libssh2"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (الحالي)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0} أجهزة"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"نسخة {0}"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0} خيارات"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0} مفاتيح"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (خوارزمية تبادل المفاتيح غير متوافقة)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (انتهت مهلة المصافحة)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0}: فشلت العملية (تأكد من أن المجلد فارغ)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0}: الملف أو المجلد غير موجود"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0}: الإذن مرفوض"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0}: الهدف للقراءة فقط أو محمي ضد الكتابة"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0}: موجود بالفعل"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0}: مساحة القرص البعيد غير كافية"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• انقر بإصبع واحد للنقر الأيسر، واضغط مطولاً 300ms للسحب (أو غيّره للنقر الأيمن في المتقدمة).\n• انقر بإصبعين للنقر الأيمن؛ قرّب للتكبير 1.0x–6.0x؛ اسحب بإصبعين للتمرير أو التحريك."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• شريط سريع من 5 عناصر (التحكم، الفأرة، لوحة المفاتيح، سطح المكتب، النوافذ) وشريط تمرير جانبي بالوضع الأفقي.\n• انقر على التحكم لتبديل الوضع أو الطي إلى كرة عائمة شبه شفافة على الحافة."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• تتضمن لوحة المفاتيح إدخال النظام واختصارات 1–4 مفاتيح ولوحة مفاتيح PC كاملة عائمة.\n• تدعم أزرار الألعاب الافتراضية (عجلة 8 اتجاهات، ماكرو، مجلدات) ونقل الملفات وتصفح مجلدات الكمبيوتر."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ الرئيسية"</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ تم الاتصال والمصادقة · التأخير {0} ms ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ لوحة عائمة"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"يمكنك إغلاق اللسان \"{0}\" لإبقائه يعمل بالخلفية، أو إنهاء جلسة Shell البعيدة بالكامل."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"\"تفضيل P2P\" ينتقل تلقائياً إلى SSH عند تعذر P2P؛ \"تفضيل SSH\" يتصل مباشرة عبر SSH (مع SFTP وتوجيه المنافذ)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"السابق"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"لأعلى"</string>
+    <string name="text_e224df004234456a" formatted="false">"جارٍ رفع {0}…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"فشل الرفع: {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"التالي"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"التالي: ترتيب الخانات"</string>
+    <string name="text_add677b477e0af32" formatted="false">"جارٍ تنزيل {0}…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"فشل التنزيل: {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"فشل طلب التنزيل: {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"تنزيل المحدد"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"عدم الإظهار مجدداً"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"عدم الإخفاء"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"يختلف عن الخادم الحالي:"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"أوسط"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"اتصال سريع مؤقت (لا تُحفظ البيانات). استخدم الإعداد الكامل أعلاه للمفاتيح الخاصة أو 2FA أو المضيف الوسيط."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"محلي"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"تغيّرت بصمة مفتاح المضيف"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"رئيسي"</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"المفاتيح الرئيسية (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"تحسينات التفاعل"</string>
+    <string name="text_515283eabadec460" formatted="false">"تحرير فقط"</string>
+    <string name="text_7cf79038488b6264" formatted="false">"ضغط فقط"</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"قطع الاتصال فقط"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"مؤقت لهذه الجلسة فقط"</string>
+    <string name="text_03d6075c82276445" formatted="false">"صالح لهذه الجلسة فقط. يزامن نسخ النصوص ولصقها تلقائياً مع الجهاز البعيد."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"التمرير فقط"</string>
+    <string name="text_8988298623fcc612" formatted="false">"لا يمكن تشغيل الفأرة الافتراضية في وضع المشاهدة فقط"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"اختر من ألبوم الصور"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"تنزيل من الكمبيوتر"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"اختر صورة QR من الألبوم"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"تم حفظ إعدادات الوكيل"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"تم إغلاق الجلسة"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"قيد النقل ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"جارٍ النقل {0}% ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"فشل النقل"</string>
+    <string name="text_081015e3418faea3" formatted="false">"النقل"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"قيد الاستخدام"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"فشل حفظ الملف المُنزّل: {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"حفظ الوكيل"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"حفظ على الجهاز"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"حفظ الماكرو"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"حفظ وتبديل"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"حفظ المجلد"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"حفظ الاختصار"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"فشل حفظ الملف المرفوع على الخادم"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"النقر المزدوج أو السحب لأعلى لقفل مفاتيح التعديل"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"تعيين مفاتيح التعديل"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"إيقاف"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"إرساء"</string>
+    <string name="text_ecc15babed489537" formatted="false">"شفافية الأزرار العامة: {0}%"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"مقياس حجم الأزرار العام: {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"إظهار/إخفاء جميع الأزرار"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"عام"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"دائماً"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"عجلة حركة WASD بـ 8 اتجاهات"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"عجلة الأسهم بـ 8 اتجاهات"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"إجمالي {0} عنصر ({1} على الشاشة، {2} داخل مجلدات)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"سيؤدي الإغلاق إلى قطع جلسة SSH وتوجيهات المنافذ النشطة مع \"{0}\"."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"عند الإيقاف: الضغط المطول للسحب بالزر الأيسر، والنقر بإصبعين للنقر الأيمن"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"إعدادات أخرى"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"مُدمجة"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"مُدمجة ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"حفظ مجدداً"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"فشلت الكتابة على القرص المحلي (تحقق من المساحة أو الأذونات)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"مشاركة الاتصال عن بُعد"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"مشاركة الاتصال"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"تبديل مخطط التحكم"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"قائمة"</string>
+    <string name="text_12c445c783821e48" formatted="false">"مجلد قائمة"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"فشل إنشاء نفق الوسيط المحلي"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"فشل إنشاء المجلد البعيد"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"حذف"</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"حذف المضيف"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"فشل الحذف: {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"حذف الخادم المحفوظ؟"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"حذف الخانة"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"فشل حذف الملف البعيد"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"فشل حذف المجلد البعيد"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"مزامنة الحافظة"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"مزامنة الحافظة مفعّلة"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"الإنتاجية"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"الوظائف والرموز (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"الأدوات والعجلات"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"قناة مشفرة"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"أكشن وسولز"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"تضمين كلمة مرور الوصول المحفوظة"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"تمرير مستمر لأعلى"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"تمرير مستمر لأسفل"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"الضغط المطول (300ms) للنقر الأيمن"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"التمرير +{0} سطراً · العودة للأسفل"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"تمرير اللمس المتعدد الأصلي"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"أصلي"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"إرسال واستقبال · تنزيل"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"عجلة تمرير ثنائية الاتجاه"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"مزامنة الحافظة تلقائياً بالاتجاهين"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"التكبير بإصبعين"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"عكس اتجاه التمرير العمودي للإيماءات والفأرة الافتراضية والفعلية"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"فشل بدء التنزيل البعيد، يرجى التحقق من الاتصال"</string>
+    <string name="text_a179538643a33f92" formatted="false">"إرسال صور وفيديو"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"إزالة من المفضلة"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"الرابط:"</string>
+    <string name="text_357748a536c45b67" formatted="false">"تعيين Alt الأيمن كـ Esc"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"تعيين Ctrl الأيمن كـ Win / Cmd"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"أيمن"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"تبديل سحب الكاميرا بالزر الأيمن"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"مع كلمة مرور"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"يتضمن كلمة مرور الوصول"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"فشل البدء: {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"تفعيل لوحة مفاتيح PC العائمة القابلة للتحجيم"</string>
+    <string name="text_798615860b696389" formatted="false">"إظهار/إخفاء لوحة المفاتيح"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"موجه الأوامر (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"تثبيت الميكروفون في الشريط العلوي"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"لم يتم العثور على رمز QR في الصورة"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"بديل لاختصار Alt+Tab المحجوز بالنظام على Windows / Linux"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"استخدم لوحة مفاتيح عائمة قابلة للسحب والتحجيم 75%–100% في تبويب لوحة مفاتيح الكمبيوتر"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"إظهار دائم في الشريط السريع أعلى مركز التحكم"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"إظهار نافذة التأخير ومعدل الإطارات في الزاوية العلوية"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"فشل تحليل النطاق ({0}): {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"الإعدادات الأساسية"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"الاسم المستعار (اختياري، مثل: عقدة المنزل)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"نسخ رابط المشاركة"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"انسخ هذه الرسالة بالكامل وافتح CrossDesk للاتصال بنقرة واحدة"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"وضع الفأرة الخارجية"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"الملحقات"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"شريط كامل"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"مثل 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"مثل pwsh -NoProfile أو /usr/bin/fish -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"مثل tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"رسم المؤشر محلياً دائماً لتقليل التأخير أثناء العمل المكتبي"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"قفل الفأرة النسبية دائماً مع عرض المؤشر من الجهاز البعيد"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"الخط {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"الأمان"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"ماكرو"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"اسم الماكرو"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"ماكرو متسلسل"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"الخادم الرسمي"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"الخادم الرسمي (افتراضي)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"لوحة مفاتيح"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"تعيين أزرار لوحة المفاتيح الفعلية"</string>
+    <string name="text_49387a11407838e7" formatted="false">"معدل الإطارات"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"فشلت مصادقة كلمة المرور، يرجى التحقق من اسم المستخدم وكلمة المرور"</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"وجّه الكاميرا نحو رمز QR لمشاركة CrossDesk"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"استيراد"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"استيراد JSON"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"استيراد"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"استيراد مخطط الأزرار الافتراضية"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"استيراد المشاركة"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"تصدير"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"تصويب وتكتيك"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"سيتم أيضاً مسح بيانات الاعتماد المشفرة لـ \"{0}\" من KeyStore."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"تمرير ما يصل إلى 10 نقاط لمس مباشرة إلى النظام البعيد"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"سيتم حذف الملف البعيد {0} نهائياً ولا يمكن التراجع عنه."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"سيتم حذف المجلد البعيد {0} نهائياً ولا يمكن التراجع عنه."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"سيؤدي هذا إلى إنهاء {0} جلسات Shell خلفية غير مفتوحة."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"سيتم إنهاء الجلسة البعيدة \"{0}\" والعمليات الجارية بداخلها فوراً."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"صورة داخل صورة"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"أرقام"</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"الحجم +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"الحجم -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"اللمس"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"توسيع الشريط الجانبي الأيمن"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"تعيين Alt الأيسر + Caps كـ Tab"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"عصا تحكم ديناميكية أسفل اليسار (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"أيسر"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"تم رفع {0}"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"تم تنزيل {0}"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"تم تبديل الخادم: "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"المُرسلة ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"تم الإرسال للكمبيوتر"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"تم إلغاء المصادقة الثنائية / التفاعلية"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"تم إلغاء الرفع"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"تم إلغاء التنزيل"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"تم إلغاء التحقق الثنائي"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"تم إلغاء التحقق التفاعلي"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"تم إلغاء الاتصال"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"تم طلب التنزيل — راجع تبويب \"قيد النقل / المُستلمة\""</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"تتضمن كلمة مرور"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"مع كلمة مرور"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"البصمة المثبّتة: {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"تم نسخ {0}"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"تم النسخ"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"تم النسخ إلى \"مخططاتي\""</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"تم تطبيق المخطط: {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"تم تشغيل توجيه المنفذ المحلي 127.0.0.1:{0}"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"المُستلمة ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"تم الاستلام"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"تم تنظيف {0} جلسات خلفية دائمة"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"تم إنهاء وحذف الجلسة البعيدة {0}"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"تم الرجوع تلقائياً إلى الخادم الأصلي"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"تمت مزامنة حافظة الكمبيوتر مع هذا الجهاز"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"مخصص"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"غير مقفل"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"تم الوصول إلى الحد الأقصى لمفاتيح هذا المجلد"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"الأجهزة الطرفية المتصلة"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"المحدد: {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"تم تحديد {0} عناصر"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"مقفل"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"مكتوم"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"خوادم الإشارة المحفوظة (انقر للتبديل)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"إظهار حالة الشبكة دائماً"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"تطبيق"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"تطوير"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"تفعيل شاشة الخصوصية للجهاز البعيد"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"ابدأ التحكم"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"عالم مفتوح وأنمي"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"إنهاء التطبيقات قسراً"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"المحدد: {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"مطوي كشريط جانبي أيمن؛ انقر أو اسحب لليسار للتوسيع"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"توجد جلسة سطح مكتب نشطة — تم فتح الطرفية عبر SSH"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"لم يتم اكتشاف لوحة مفاتيح أو فأرة USB / Bluetooth خارجية"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"إجراء تشغيل الخطوة:"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"لا توجد ملفات قيد النقل حالياً"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"لا يدعم الجهاز البعيد قفل الفأرة النسبية"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"لم يبلغ الجهاز البعيد عن دقات شاشة متاحة"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"ميزة تصفح المجلدات البعيدة غير مفعّلة في هذا الإصدار"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"لا توجد كاميرا متاحة؛ يمكنك اختيار رمز QR من الألبوم"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"اختر مفتاحاً"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"اضغط Ctrl+Alt+Enter أو انقر الكرة العائمة لإلغاء قفل الفأرة"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"تم حفظ الاختصار"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"الاختصار: {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"تشغيل مفتاح Esc البعيد بسرعة"</string>
+    <string name="text_39f35699e347e443" formatted="false">"إجمالي التنزيل / الرفع"</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"إرفاق / إنشاء tmux"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"لوحة لمس عائمة مع أزرار يسار/وسط/يمين وشريط تمرير"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"مخططاتي"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"مخططاتي ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"تحرير / إرسال نص الحافظة يدوياً"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"إيماءات · لوحة عائمة"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"تدوير جلسة ملء الشاشة مع الهاتف دون التأثر بقفل الاتجاه"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"فتح الطرفية"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"مسح"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"امسح للاتصال"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"تحرير"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"تم رفض الكتابة في مسار غير صالح"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"حساسية سحب الكاميرا: {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"سحب"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"تثبيت المؤشر بالوسط وتحريك الشاشة مباشرة عبر الفأرة الافتراضية"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"توسيط المؤشر"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"ضغط"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"تكبير الأزرار"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"تم حفظ وتفعيل مخطط الأزرار"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"السماح بالتكبير بإصبعين أثناء وضع أزرار الألعاب"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"الإعدادات العامة لمخطط الأزرار"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"السماح بالتكبير بإصبعين أثناء تفعيل أزرار الألعاب"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"إعدادات تعيين المفاتيح"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"اسم العرض (اختياري)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"تعديل الاختصار"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"ابحث عن ألعاب أو تطبيقات (مثل WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"الكاميرا غير متاحة، يمكنك اختيار رمز QR من الألبوم"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"التحكم"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"التجاوب"</string>
+    <string name="text_95d528f963a05494" formatted="false">"دليل التحكم"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"وضع التحكم"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"مخططات التحكم"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"يجب أن يحتفظ المجلد بمفتاح واحد على الأقل"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"تفضيل المضيف"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"تفضيل الجهاز"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"طي الشريط الجانبي الأيمن"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"طي شريط التمرير الأيمن"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"إخفاء الشريط"</string>
+    <string name="text_3441804940632876" formatted="false">"تعديل"</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"إعادة تسمية"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"تكبير"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"الملفات · الشبكة · متقدم"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"مجلد مفاتيح جديد"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"مفيد للوحات المفاتيح المحمولة التي تفتقر لمفتاح Win"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"التنقل / التحرير"</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"تم نسخ JSON الإعداد إلى الحافظة"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"اسم الإعداد"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"تم استيراد الإعداد بنجاح"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"تم حذف الإعداد"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"تدوير الشاشة"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"لا يوجد جهاز خارجي"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"تنسيق JSON غير صالح: حقل virtual_keys مفقود"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"اسم ملف بعيد غير صالح"</string>
+    <string name="text_811635f099db7735" formatted="false">"تعذرت كتابة الملف المحلي: {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"تعذر تخصيص PTY بعيد أو تشغيل الـ Shell"</string>
+    <string name="text_fc687799c4746166" formatted="false">"تعذرت تهيئة SSH Agent"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"تعذرت تهيئة جلسة SSH لمضيف العبور"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"تعذرت تهيئة نظام SFTP الفرعي على المضيف البعيد"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"تعذر إنشاء الملف المؤقت البعيد {0}"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"تعذر فتح الملف الهدف"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"تعذر فتح الملف البعيد {0}"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"تعذر فتح المجلد البعيد {0}"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"تعذر فتح الرابط: {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"تعذر الاستماع على المنفذ المحلي {0} (قد يكون قيد الاستخدام أو العنوان غير صالح)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"تعذرت قراءة قائمة مفاتيح SSH Agent"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"تعذرت قراءة الملف المحلي: {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"تعذرت قراءة المجلد البعيد ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"تعذر الاتصال بـ {0}"</string>
+    <string name="text_028021cab630ba16" formatted="false">"إخفاء عند التعيين"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"الشاشة {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"إظهار/إخفاء"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"ماوس ذكي"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"لا توجد ملفات مُرسلة بعد"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"لا توجد ملفات مُستلمة بعد"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"لا توجد إعدادات مخصصة؛ اضغط «جديد» أو «نسخ» من الإعدادات المدمجة."</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"المزيد"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"استبدال المفتاح"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"عنوان الخادم (مثل server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"إعداد بدون اسم"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"لم يتم العثور على إعدادات مدمجة مطابقة؛ جرّب الاختصارات (مثل wow / lol / cs2 / cad)."</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"لم يتم العثور على إعدادات مطابقة"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"لم يتم العثور على إعدادات مخصصة مطابقة"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"لم يتم منح إذن الكاميرا؛ اضغط أدناه لاختيار رمز QR من المعرض."</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"لم يتم اكتشاف SSH Agent قيد التشغيل"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"خطأ غير معروف"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"لم يتم التعرف على رمز QR صالح لمشاركة CrossDesk"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"لم يتم التعرف على رمز مشاركة CrossDesk صالح"</string>
+    <string name="text_79f884126ba34792" formatted="false">"لم يتم اختيار مفتاح"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"مفتوح"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"محلي مثل 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"المنفذ المحلي"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"توجد قاعدة بالفعل للمنفذ المحلي {0}"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"فك الترميز المحلي"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"عرض التفاصيل"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"عرض المخرجات"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"إجراءات الخانة #{0}:"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"تمت إضافة الخانة"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"تمت إزالة الخانة"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"تنسيق غير صالح؛ استخدم user@host:port أو ssh -p 22 user@host"</string>
+    <string name="text_239e6134f737962d" formatted="false">"زمن استجابة منخفض على سطح المكتب وقفل تلقائي داخل الألعاب"</string>
+    <string name="text_96c9802873b51927" formatted="false">"تم اكتشاف مشاركة عن بُعد · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"الوضع: الضغط المطوّل"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"الوضع: سحب المنظور"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"الوضع: قفل بالنقر"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"الشريط الجانبي الأيمن بالوضع الأفقي"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"يعرض عجلة التمرير واختصارات الفأرة على اليمين في الوضع الأفقي؛ اسحب لليمين أو انقر للطي."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"جارٍ نقل الملفات مع {0}"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"جارٍ التبديل إلى "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"جارٍ تبديل حالة شاشة الخصوصية…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"جارٍ الإرسال · {0}%"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"جارٍ الاستلام · {0}%"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"جارٍ قراءة مجلد الحاسوب البعيد…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"جارٍ جمع بيانات الاتصال المباشر…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"هذا المجلد فارغ"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"لا يتوفر منتقي صور على هذا الجهاز"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"لا يوجد متصفح متاح لفتح صفحات الويب"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"فشل الاختبار: {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"تصفّح المستندات المحلية"</string>
+    <string name="text_28044e12672be418" formatted="false">"تصفّح القرص البعيد"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"إضافة"</string>
+    <string name="text_5658f16219c55193" formatted="false">"إضافة خادم إشارات خاص"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"تنظيف جلسات الخلفية غير المفتوحة ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"مسح"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"مسح جميع خطوات الماكرو؟"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"مسح اللوحة؟"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"تحكم الألعاب"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"فأرة الألعاب مقفلة · اضغط Ctrl+Alt+Enter لإلغاء القفل"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"سرعة ماوس الألعاب"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"التمرير"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"تمرير ↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"تمرير ↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"تمرير ↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"نقر"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"نقرة (ضغط وإفلات)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"انقر على لوحة المفاتيح أدناه لاختيار 1–4 مفاتيح"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"اهتزاز عند الضغط على المفاتيح"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"اهتزاز لمسي عند الضغط على المفاتيح الافتراضية"</string>
+    <string name="text_97506579dcf02340" formatted="false">"فتح لوحة المفاتيح تلقائياً عند النقر على حقل نصي بعيد"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"البقاء والعالم المفتוח"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"للإدخال الصوتي أو المكالمات عن بُعد"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"فتح عبر قناة SSH المرتبطة ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"قرص الحاسوب"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"فشل تعديل الجودة، انقر لإعادة المحاولة."</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"تكبير سريع 2x"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"منفذ الاستماع"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"المجلد"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"فشل إرسال طلب المجلد، يرجى المحاولة مرة أخرى"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"العقدة الهدف:"</string>
+    <string name="text_987973e73433fca0" formatted="false">"الكاميرا غير متاحة؛ انقر أدناه لاختيار رمز QR من المعرض."</string>
+    <string name="text_1242d358801312a5" formatted="false">"فشلت معاينة الكاميرا؛ يمكنك اختيار رمز QR من المعرض."</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"هل أنت متأكد من مسح جميع خطوات الماكرو؟"</string>
+    <string name="text_4358315f576c280b" formatted="false">"هل أنت متأكد من مسح جميع المفاتيح من اللوحة؟"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"هل تريد حذف «{0}»؟"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"استخدام القرص"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"مفتاح خاص"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"المفتاح الخاص PEM فارغ؛ الصق المفتاح أو اختر ملف المفتاح."</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"المفتاح الخاص محمي بعبارة مرور أو أنها غير صحيحة."</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"تنسيق المفتاح الخاص غير صالح أو غير مدعوم (يُوصى بـ OpenSSH Ed25519 / RSA PEM)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"فشلت المصادقة بالمفتاح الخاص"</string>
+    <string name="text_0525225d758ea521" formatted="false">"إزالة المفتاح"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"خانة فارغة #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"النوافذ"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"سباق ومحاكاة"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"تأخير الإطار الشامل"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"تتوفر إعادة توجيه المنافذ فقط لجلسات SSH النشطة"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"معلمات قاعدة إعادة توجيه المنفذ غير صالحة"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"رموز"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"إدارة قناة SSH"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"الصق رابط crossdesk://…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"الصق JSON لتخطيط المفاتيح الافتراضية…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"إجراءات النظام السريعة"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"مراقب النظام (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"افتراضي النظام"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"تدعم اختصارات المفاتيح 4 مفاتيح كحد أقصى"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"مفاتيح مركّبة"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"مركّب: مفعّل"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"تدعم التركيبات 4 مفاتيح كحد أقصى"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"في وضع التركيب، انقر مرتين أو اسحب للأعلى 48dp لقفل Ctrl/Shift/Alt/Win"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"تعديل تركيب المفاتيح (اختر 2–4 مفاتيح)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"يجب اختيار مفتاحين على الأقل للتركيب"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"المضيف المرتبط"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"متابعة التعديل"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"تعديل المحتوى"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"تعديل الإعداد الحالي"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"تعديل الإعدادات"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"الشبكة"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"الشبكة غير قابلة للوصول ({0}): تحقق من الشبكة أو التوجيه"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"انقطعت الشبكة: انتهت مهلة نبضة SSH دون استجابة"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"انقطعت الشبكة وانتهت مهلة اتصال SSH"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"زمن الاستجابة: {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"تعاوني وخفيف"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"اختيار تلقائي"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"تلقائي (تفضيل pwsh على Windows)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"مطابقة تلقائية لدقة ونسبة أبعاد الشاشة المحلية"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"إخفاء شريط الأدوات تلقائياً"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"أمر مخصّص…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"أمر مخصص (مثل pwsh -NoProfile أو /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"إعدادات مخصصة"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"مؤشر حر"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"حرّك المؤشر البعيد بحرية وتتحرك الشاشة بسلاسة عند الحواف"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"إزاحة ذكية لتفادي الحجب"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"العقدة:"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"وضع تفاعل الفأرة الافتراضية"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"مجلد شبكي"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"مجلد شبكي (2–10 خانات في عمودين)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"القفل التلقائي عند قطع الاتصال مفعّل افتراضياً على الجهاز البعيد"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"المضيف البعيد لا يدعم بعد الإدخال المباشر لهذا النص متعدد الأسطر"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"شاشة الخصوصية البعيدة نشطة"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"تم تفعيل شاشة الخصوصية البعيدة"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"المنظور"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"نسبة فقدان حزم الفيديو"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"معدل بت استقبال الفيديو"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"تفعيل الاهتزاز اللمسي"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"دليل اللمس والإيماءات"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"إعدادات خاصة بالجهاز"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"الجهاز:"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"الوصول مقيد"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"تحليل"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"المضيف لا يفعّل الطرفية بدون SSH؛ تم التبديل تلقائياً إلى قناة SSH"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"تم حفظ هذا الملف محلياً من قبل، هل تريد حفظ نسخة أخرى؟"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"يرجى إنشاء اتصال SSH أولاً قبل استخدام مدير ملفات SFTP"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"يرجى قطع جلسة التحكم عن بُعد الحالية أولاً"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"يرجى قطع جلسة التحكم الحالية قبل تبديل الخادم"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"يرجى تعديل المفتاح الحالي أولاً"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"يرجى اختيار {0} مفتاح أولاً"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"يرجى اختيار مفتاح واحد على الأقل"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"يرجى إدخال عنوان SSH"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"يرجى إدخال اسم الاختصار"</string>
+    <string name="text_9765f655240de661" formatted="false">"فشلت قراءة صورة رمز QR"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"فشلت القراءة: {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"فشلت قراءة الملف المحلي: {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"فشلت قراءة المجلد البعيد"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"اتباع الإعداد العام ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"اتباع افتراضي الخادم / النظام"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"فشل التحقق من المسار"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"عبور"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"مضيف العبور ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"رفض مضيف العبور ({0}) التوجيه إلى {1} (تحقق من AllowTcpForwarding)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"فشلت مصافحة SSH مع مضيف العبور ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"تغيّرت بصمة المفتاح العام لمضيف العبور"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"تخطي الدليل"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"توجيه الميكروفون المحلي إلى الحاسوب البعيد"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"عجلة"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"مجلد دائري"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"مجلد دائري (2–6 قطاعات)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"أدخل كلمة مرور تسجيل دخول SSH"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"أدخل اسماً (مطلوب، 12 حرفاً كحد أقصى)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"الإدخال"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"التشغيل"</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"العودة إلى اللوحة"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"خرجت العملية (الرمز: {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"مركز التحكم عن بُعد"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"تغيّرت بصمة المفتاح العام للمضيف البعيد {0} ({1})! قد يشير ذلك إلى إعادة التثبيت أو هجوم وسيط.\n\nالبصمة القديمة:\n{2}\n\nالبصمة الجديدة:\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"ملفات الحاسوب البعيد"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"قفل شاشة الجهاز البعيد بعد الانتهاء"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"انتهت عملية الـ Shell البعيدة"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"المضيف البعيد"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"أوقف المضيف الطرفية بدون SSH؛ تم التبديل تلقائياً إلى قناة SSH"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"لم يفعّل المضيف الطرفية بدون SSH؛ تم التبديل تلقائياً إلى قناة SSH"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"بعيد مثل 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"مرفوض من البعيد"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"انقطع تنزيل الملف البعيد: {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"الشاشة البعيدة"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"رفض الهدف البعيد الاتصال المُعاد توجيهه"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"المنفذ البعيد"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"الترميز البعيد"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"مقياس العرض البعيد"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"الجهاز البعيد غير متصل؛ تم الاتصال مباشرة عبر قناة SSH الاحتياطية"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"الاتصال بطرفية SSH →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"اتصال: {0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"الاتصال بالطرفية البعيدة بدون SSH"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"نوع الاتصال: {0}{1}\nزمن الاستجابة (RTT): {2}\nمعدل الإطارات: {3} FPS ({4})\nتأخير الفيديو الشامل: {5}\nمعدل بت الفيديو: {6}\nإجمالي التنزيل / الرفع: {7} / {8}\nفقدان حزم الفيديو: {9}\nالترميز البعيد / فك الترميز المحلي: {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"كلمة مرور عند الاتصال"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"تم رفض الاتصال ({0}): تأكد من تشغيل خدمة SSH وصحة المنفذ"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"انتهت مهلة الاتصال ({0}): الشبكة غير متاحة أو محجوبة بجدار الحماية"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"انتهت مهلة الاتصال ({0}): تحقق من IP المضيف والمنفذ وجدار الحماية"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"تتبّع السجلات"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"خروج"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"لن يتم الاحتفاظ بالتغييرات غير المحفوظة لتخطيط المفاتيح عند الخروج."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"الخروج من التعديل؟"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"قطع الاتصال"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"قفل شاشة الحاسوب البعيد عند إنهاء التحكم عن بُعد"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"إنهاء شاشة الخصوصية"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"اختر مفاتيح المجلد (المحدد {0} من {1})"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"اختر مفتاحاً لهذه الخانة"</string>
+    <string name="text_6a396f493c965427" formatted="false">"اختر نوع عنصر التحكم الافتراضي"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"الشفافية {0}%"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"عام"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"معدل الالتقاط"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"فشلت إعادة التسمية: {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"إعادة تسمية تخطيط المفاتيح"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"فشلت إعادة تسمية المسار البعيد"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"تأكيد التصدير المكرر"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"إعادة التكبير إلى 100%"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"قفل الشاشة"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"شفافية المفاتيح"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"تحريك الشاشة لأعلى بذكاء حسب موضع المؤشر عند فتح لوحة المفاتيح"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"مفتاح لوحة المفاتيح"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"لوحة المفاتيح والفأرة"</string>
+    <string name="text_882ed236329c637d" formatted="false">"حساسية الكاميرا"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"يلزم التحقق من بصمة المفتاح العام للمضيف"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"يلزم التحقق من بصمة المفتاح العام لمضيف العبور"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"هل تحتاج لمفتاح خاص / 2FA / مضيف عبور أو حفظ؟ الإعداد الكامل →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"اسم ملف غير صالح"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"اتصال أول بـ {0} ({1})؛ يرجى التحقق من بصمة SHA-256 التالية:\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"خيارات متقدمة"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"الميكروفون"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"تعتيم الشاشة البعيدة ومنع لوحة المفاتيح والفأرة المحليتين"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"الإعداد الافتراضي"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"إعداد لوحة المفاتيح والفأرة الافتراضي"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"الفأرة"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"الفأرة / لوحة اللمس"</string>
+    <string name="text_a2b509448991924d" formatted="false">"الفأرة والتمرير"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"زر الفأرة الأوسط"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"زر الفأرة الأيمن"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"زر الفأرة الأيسر"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"تم فتح الماوس · انقر على الشاشة للاستئناف"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"مؤشر الفأرة"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"+ التالي"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"+ جديد"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"+ مفتاح مفرد"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"+ مفتاح ماكرو"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"+ مفاتيح سريعة"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"+ مجلد"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"+ إضافة مفتاح لهذه الخانة الفارغة"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"+ إضافة خانة"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"+ مفاتيح مركّبة"</string>
 </resources>

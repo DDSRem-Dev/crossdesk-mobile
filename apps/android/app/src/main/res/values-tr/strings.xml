@@ -561,7 +561,7 @@
     <string name="text_c25686ae83767293" formatted="false">"Güncelleme paketi doğrulanamadı. Elle yüklemek için resmî siteden indirin."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"CrossDesk’in bilinmeyen uygulamaları yüklemesine izin verin, ardından dönüp tekrar deneyin."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"Güncelleme tamamlanmadı. Tekrar deneyebilir veya elle kurabilirsiniz."</string>
-<string name="text_5e57c58892b37c70" formatted="false">"Uzaktan aç"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"Uzaktan aç"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"Aracı kimliği (yerel için boş bırakın)"</string>
     <string name="text_17838e237721df39" formatted="false">"İstek gönderiliyor…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"Paket gönderildi. Cihaz bekleniyor…"</string>
@@ -569,14 +569,14 @@
     <string name="text_be900ccc5305eefc" formatted="false">"Aracı kullanılamıyor. Yetkileri ve sunucu sürümünü kontrol edin."</string>
     <string name="text_3b998d095d2dcfc7" formatted="false">"Zaman aşımı. Gücü ve WoL ayarlarını kontrol edin."</string>
     <string name="text_583d7fd572a7b5b3" formatted="false">"MAC, IPv4 ve cihaz kimliklerini kontrol edin."</string>
-<string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH Sunucusu"</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ SSH Sunucusu"</string>
     <string name="text_c098fa71c67bd3d4" formatted="false">"CrossDesk Sunucusu"</string>
     <string name="text_b6d4c490a35deb95" formatted="false">"CrossDesk Terminal Canlı Tutma"</string>
     <string name="text_e85de87722768aa6" formatted="false">"Doğrudan SSH"</string>
     <string name="text_2839f689060c223b" formatted="false">"SSH terminali / port yönlendirme arka planda çalışıyor"</string>
     <string name="text_b3017343a8009898" formatted="false">"Otomatik, Windows\'ta PowerShell 7 (pwsh) tercih eder (yoksa Windows PowerShell) ve Linux/macOS\'ta varsayılan kabuğu korur. Sunucu başına değiştirilebilir."</string>
     <string name="text_69167075edb5650d" formatted="false">"Yükleme başarısız: "</string>
-    <string name="text_715ce81251a45319" formatted="false">"Aktarma"</string>
+    <string name="text_715ce81251a45319" formatted="false">"Aktarıcı"</string>
     <string name="text_c79fd3b833044d91" formatted="false">"Tek seferlik hızlı bağlantı (kimlik bilgileri kaydedilmez). Anahtar, 2FA, atlama sunucusu veya kaydetme için aşağıdaki tam yapılandırmayı kullanın."</string>
     <string name="text_5e84ea61e8386af7" formatted="false">"Proxy"</string>
     <string name="text_84dada05d8d5231d" formatted="false">"Aktarım"</string>
@@ -604,7 +604,7 @@
     <string name="text_927ad5917e85b553" formatted="false">"Klavyeyi Göster"</string>
     <string name="text_c7ba09921f6174c3" formatted="false">"Yüzer"</string>
     <string name="text_b062aa0acc2b911b" formatted="false">"Seçilen dosya geçerli bir PEM özel anahtarı değil"</string>
-    <string name="text_7a599821e6a1d8cf" formatted="false">"Sunucu Terminalini Aç"</string>
+    <string name="text_7a599821e6a1d8cf" formatted="false">"Ana bilgisayar terminalini aç"</string>
     <string name="text_b1839c8ffe654efc" formatted="false">"SSH\'siz Terminali Aç →"</string>
     <string name="text_9994c53c3134d806" formatted="false">"Cihaz, SSH sunucusu veya IP ara"</string>
     <string name="text_5359a05eb2d6108c" formatted="false">"Kontroller ve Ekran"</string>
@@ -632,7 +632,7 @@
     <string name="text_34f23819e75f7da6" formatted="false">"Dokunmatik"</string>
     <string name="text_b06325c5660f0c29" formatted="false">"Doğrudan"</string>
     <string name="text_05ac66be7337fd35" formatted="false">"Özel anahtar dosyası çok büyük (&gt; 64 KB)"</string>
-    <string name="text_378b1baef87dbddf" formatted="false">"Şimdi Bağlan"</string>
+    <string name="text_378b1baef87dbddf" formatted="false">"Şimdi bağlan"</string>
     <string name="text_c472138863ae6fe5" formatted="false">"Bağlan →"</string>
     <string name="text_c9ece0215b4cde8c" formatted="false">"Sistem klavyesi hazır. Yazılan metin doğrudan uzak bilgisayara gönderilir."</string>
     <string name="text_711316b8f4e2140e" formatted="false">"Terminal"</string>
@@ -643,7 +643,7 @@
     <string name="text_7eb336e42cb5076b" formatted="false">"Otomatik"</string>
     <string name="text_857be64561580c76" formatted="false">"Uzak bilgisayar bu karakterin doğrudan girişini desteklemiyor"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"İzleme Dörtgeni"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"Cihazlar"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"Cihaz"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"Sunucu Kimliği Değişti"</string>
     <string name="text_61862c4c901b9003" formatted="false">"Erişim Parolası (isteğe bağlı)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"Özel anahtar okunamadı: "</string>
@@ -677,14 +677,14 @@
     <string name="text_5e399b923861f649" formatted="false">"Terminale bağlanılıyor…"</string>
     <string name="text_3ed3cf9b588af9f7" formatted="false">"Terminal bağlantısı başarısız / kesildi"</string>
     <string name="text_3c735fef996c7d0a" formatted="false">"Lütfen ağı veya kimlik bilgilerini kontrol edin"</string>
-    <string name="text_68891ab35cab9663" formatted="false">"Yeniden Bağlan"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"Yeniden bağlan"</string>
     <string name="text_c35d0d95039aa679" formatted="false">"SSH\'yi Yeniden Bağla"</string>
     <string name="text_6d49093e966b33a6" formatted="false">"Yeniden Bağlan / Yeni P2P Oturumu"</string>
     <string name="text_89bbf862f01ed4ce" formatted="false">"Uzak Masaüstüne Geç"</string>
     <string name="text_8413957fccdea20e" formatted="false">"Terminal Seçenekleri"</string>
     <string name="text_12ca3951134162da" formatted="false">"A- Küçült"</string>
     <string name="text_d8d8328a05cb1708" formatted="false">"A+ Büyüt"</string>
-    <string name="text_866c47563b5ae1eb" formatted="false">"Ekranı Temizle"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"Terminali temizle"</string>
     <string name="text_9f3310be7f89bf81" formatted="false">"Ekranı Açık Tut: Açık"</string>
     <string name="text_4a33eca8a5740ec8" formatted="false">"Ekranı Açık Tut: Kapalı"</string>
     <string name="text_6d42f96d610df233" formatted="false">"Ekranı açık tutma etkinleştirildi"</string>
@@ -720,13 +720,13 @@
     <string name="text_1c36bc58950ff244" formatted="false">"Kapat ve Bağlantıyı Kes"</string>
     <string name="text_4cd1648b5821c57f" formatted="false">"Yerel Port Yönlendirme (-L)"</string>
     <string name="text_64e6164731cc00e4" formatted="false">"Etkin yerel tünel yok"</string>
-    <string name="text_0f2798b5310d895f" formatted="false">"Yönlendirmeyi Başlat"</string>
+    <string name="text_0f2798b5310d895f" formatted="false">"Başlat"</string>
     <string name="text_a9445b63136edc53" formatted="false">"Yönlendirme etiketi (isteğe bağlı)"</string>
     <string name="text_6bdadcc3504b1ab9" formatted="false">"Etiket (isteğe bağlı, örn. AI CLI OAuth)"</string>
     <string name="text_a4c961e03ef43789" formatted="false">"Port 1 ile 65535 arasında olmalıdır"</string>
     <string name="text_889c2534bb408b37" formatted="false">"Geçersiz parametreler"</string>
     <string name="text_e1a79e4be4d24ed3" formatted="false">"SFTP Dosya Yöneticisi"</string>
-    <string name="text_70dee9730f36e8e4" formatted="false">"Geçerli klasördeki dosyaları filtrele…"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"Bu klasördeki dosyaları filtrele…"</string>
     <string name="text_9e07e3c0532d4976" formatted="false">"Yükle"</string>
     <string name="text_047c45a54bd1f83d" formatted="false">"+ Klasör"</string>
     <string name="text_2d5a8e9c45578560" formatted="false">"Yeni Uzak Klasör"</string>
@@ -744,7 +744,7 @@
     <string name="text_627075e138c25b6b" formatted="false">"SSH Sunucu Parmak İzini Doğrula"</string>
     <string name="text_b184b0e9dd4c30ea" formatted="false">"Bağlantıyı Kes (Önerilen)"</string>
     <string name="text_1cb9a9155f07569d" formatted="false">"Riski Kabul Et ve Güncelle"</string>
-    <string name="text_60d8fbd14c9ce47d" formatted="false">"Güven ve Bağlan"</string>
+    <string name="text_60d8fbd14c9ce47d" formatted="false">"Güven ve bağlan"</string>
     <string name="text_d38ebd0933cae70d" formatted="false">"Etkileşimli Kimlik Doğrulama (2FA)"</string>
     <string name="text_97aea23c5d4893b2" formatted="false">"Tek kullanımlık kod veya yanıt girin"</string>
     <string name="text_bb015c60bafc8a96" formatted="false">"Doğrulama Kodu"</string>
@@ -763,9 +763,9 @@
     <string name="text_93ac45692091f920" formatted="false">"Ayrıştırılamadı. user@host:port veya ssh -p 22 user@host biçimini kullanın."</string>
     <string name="text_82479cb6ca73042d" formatted="false">"Bağlantı"</string>
     <string name="text_1968cbaf31a13f0e" formatted="false">"Takma Ad (örn. Üretim Geçidi)"</string>
-    <string name="text_e87d9f23a3f5a830" formatted="false">"Sunucu"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"Sunucular"</string>
     <string name="text_c51f9a9997825661" formatted="false">"Sunucu adı veya IP"</string>
-    <string name="text_e71ac32b544b0ebf" formatted="false">"Port"</string>
+    <string name="text_e71ac32b544b0ebf" formatted="false">"Bağlantı noktası"</string>
     <string name="text_1a3f0617d6de8e52" formatted="false">"Kullanıcı Adı"</string>
     <string name="text_a621ab606db2a11f" formatted="false">"Parola"</string>
     <string name="text_5130b6b984ae135f" formatted="false">"Özel Anahtar"</string>
@@ -791,7 +791,7 @@
     <string name="text_d998de760376b77a" formatted="false">"SSH Öncelikli"</string>
     <string name="text_0d6f286a3dea71a4" formatted="false">"Yalnızca P2P"</string>
     <string name="text_fcee5133cfbbe276" formatted="false">"TOFU Parmak İzi ve Bağlantı Testi"</string>
-    <string name="text_0a98a48eaaac4175" formatted="false">"Bağlantıyı Test Et"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"Test et"</string>
     <string name="text_a1e1dc1bc4e12ce7" formatted="false">"SSH el sıkışması ve kimlik doğrulama test ediliyor…"</string>
     <string name="text_b8e59846d4a574c0" formatted="false">"Sabitlenen parmak izi temizlendi"</string>
     <string name="text_a0c24b72b322a35c" formatted="false">"Sunucu anahtar parmak izi değişti!"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"Sunucu kaydedildi ancak KeyStore şifrelemesi başarısız oldu"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"Sıfırla"</string>
     <string name="text_c771248e511fbf93" formatted="false">"Aç"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [Yalnızca ekle]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [Açık]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ Yeni P2P terminali ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ Özel sunucu ekle"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  Dokunmatik Kontrol ve Yakınlaştırma"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  Gezinme Çubuğu, Kontrol Merkezi ve Küre"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"2FA / etkileşimli kimlik doğrulama başarısız"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  Klavye, Oyun Tuşları ve Dosya Aktarımı"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"3B Görünüm"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"CrossDesk Uzak Bağlantı Paylaşımı"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"Docker konteynerleri"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/Sem ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"GPU durumu"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"Git durumu"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"JSON ayrıştırılamadı"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA ve Strateji"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"P2P erişilemiyor, SSH kanalına geçildi"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"P2P bağlantısı kesildi"</string>
+    <string name="text_3746d59f09037809" formatted="false">"SFTP yalnızca aktif SSH oturumlarında kullanılabilir"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"SFTP yazma başarısız"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"SFTP okuma başarısız"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"SRTP Şifreli"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"SSH Agent içinde yüklü anahtar yok"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"SSH Agent anahtarlarının tümü sunucu tarafından reddedildi"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"SSH Agent kimlik doğrulaması başarısız ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"SSH oturumu bağlı değil"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"SSH yazma başarısız, bağlantı kesildi"</string>
+    <string name="text_750756b25558dc72" formatted="false">"SSH canlı tutma başarısız, bağlantı kesildi"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"SSH el sıkışması başarısız"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"SSH giriş parolası"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"SSH hedefi (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"SSH hedefi ayrıştırılamadı"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"SSH Terminali"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"SSH bağlantısı kesildi"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"SSH bağlantısı kesildi"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[Atlama #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[Atlama Sunucusu #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"libssh2 oturumu başlatılamadı"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (Mevcut)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0} cihaz"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"{0} Kopyası"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0} seçenek"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0} tuş"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (uyumsuz anahtar değişim algoritması)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (el sıkışma zaman aşımı)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0}: işlem başarısız (klasörün boş olduğundan emin olun)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0}: dosya veya dizin bulunamadı"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0}: izin reddedildi"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0}: hedef salt okunur veya yazmaya karşı korumalı"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0}: zaten mevcut"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0}: uzak disk alanı yetersiz"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• Sol tık için dokunun, sürüklemek için 300 ms basılı tutun (Gelişmiş\'te sağ tık yapılabilir).\n• Sağ tık için iki parmakla dokunun; 1.0x–6.0x yakınlaştırın; kaydırmak için iki parmakla sürükleyin."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• 5 öğeli hızlı çubuk (İşlemler, Fare, Klavye, Masaüstü, Pencereler) ve yatayda sağ kaydırma çubuğu.\n• Mod değiştirmek veya yarı saydam yüzen küreye katlamak için İşlemler\'e dokunun."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• Klavye paneli IME, 1–4 tuşlu kısayollar ve yüzen tam PC klavyesi içerir.\n• 8 yönlü tekerlek, makro, klasörlü oyun tuş düzenlerini ve çift yönlü dosya aktarımını destekler."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ Ana"</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ Bağlandı ve doğrulandı · {0} ms ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ Yüzen Klavye"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"“{0}” sekmesini kapatıp arka planda çalışmaya devam ettirebilir veya uzak kabuğu sonlandırabilirsiniz."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"“P2P Öncelikli” P2P erişilemezse bu SSH kanalına geçer; “SSH Öncelikli” doğrudan SSH ile bağlanır (SFTP ve port yönlendirme)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"Önceki"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"Üst klasör"</string>
+    <string name="text_e224df004234456a" formatted="false">"{0} yükleniyor…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"Yükleme başarısız: {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"İleri"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"İleri: Yuvaları Düzenle"</string>
+    <string name="text_add677b477e0af32" formatted="false">"{0} indiriliyor…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"İndirme başarısız: {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"İndirme isteği başarısız: {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"Seçilenleri indir"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"Bir daha gösterme"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"Gizleme"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"Mevcut sunucudan farklı:"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"Orta"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"Geçici hızlı bağlantı (bilgiler kaydedilmez). Özel anahtar, 2FA veya atlama sunucusu için yukarıdaki tam ayarları kullanın."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"Yerel"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"Sunucu anahtar parmak izi değişti"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"Ana"</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"Ana Tuşlar (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"Etkileşim Geliştirmeleri"</string>
+    <string name="text_515283eabadec460" formatted="false">"Yalnızca bırak"</string>
+    <string name="text_7cf79038488b6264" formatted="false">"Yalnızca bas"</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"Yalnızca bağlantıyı kes"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"Yalnızca bu oturum için"</string>
+    <string name="text_03d6075c82276445" formatted="false">"Yalnızca bu oturum için geçerlidir. Uzak cihazla metni otomatik senkronize eder."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"Yalnızca tekerlek"</string>
+    <string name="text_8988298623fcc612" formatted="false">"Yalnızca görüntüleme modunda sanal fare açılamaz"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"Fotoğraflardan seç"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"PC\'den indir"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"Galeriden QR görseli seç"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"Proxy ayarları kaydedildi"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"Oturum kapatıldı"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"Aktarılıyor ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"Aktarılıyor %{0} ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"Aktarım başarısız"</string>
+    <string name="text_081015e3418faea3" formatted="false">"Aktarımlar"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"Kullanımda"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"İndirilen dosya kaydedilemedi: {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"Proxy\'yi kaydet"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"Cihaza kaydet"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"Makroyu kaydet"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"Kaydet ve geç"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"Klasörü kaydet"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"Kombinasyonu kaydet"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"Yüklenen dosya uzak sunucuda kaydedilemedi"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"Çift dokunma veya yukarı kaydırma ile niteleyicileri kilitle"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"Niteleyici Tuş Eşleme"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"Dur"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"Sabitle"</string>
+    <string name="text_ecc15babed489537" formatted="false">"Genel tuş opaklığı: %{0}"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"Genel tuş ölçeği: {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"Tüm Tuşları Göster/Gizle"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"Genel"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"Her zaman"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"8 Yönlü WASD Tekerleği"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"8 Yönlü Ok Tekerleği"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"{0} kontrol ({1} ekranda, {2} klasörde)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"Kapatmak, “{0}” için SSH oturumunu ve etkin port yönlendirmelerini keser."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"Kapalıyken uzun basma sol tuşla sürükler, iki parmak sağ tıklar"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"Diğer Ayarlar"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"Yerleşik"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"Yerleşik ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"Tekrar kaydet"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"Yerel diske yazılamadı (disk alanını veya izinleri kontrol edin)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"Uzak Bağlantıyı Paylaş"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"Bağlantıyı paylaş"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"Kontrol Düzenini Değiştir"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"Liste"</string>
+    <string name="text_12c445c783821e48" formatted="false">"Liste Klasörü"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"Yerel atlama tüneli oluşturulamadı"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"Uzak dizin oluşturulamadı"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"Sil"</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"Ana Bilgisayarı Sil"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"Silme başarısız: {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"Kayıtlı sunucu silinsin mi?"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"Yuvayı Sil"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"Uzak dosya silinemedi"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"Uzak dizin silinemedi"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"Pano eşitleme"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"Pano eşitleme açık"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"Üretkenlik"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"Fn ve Semboller (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"Araçlar ve Tekerlekler"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"Şifreli Kanal"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"Aksiyon ve Souls"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"Kayıtlı erişim parolasını dahil et"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"Yukarı Sürekli Kaydır"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"Aşağı Sürekli Kaydır"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"Uzun basma (300 ms) ile sağ tık"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"+{0} satır yukarıda · En alta dön"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"Yerel Çoklu Dokunma Geçişi"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"Orijinal"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"Gönder · Al · İndir"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"Çift Yönlü Kaydırma"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"Panoyu çift yönlü otomatik eşitle"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"İki Parmakla Yakınlaştırma"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"İki parmak, sanal fare ve fiziksel fare dikey kaydırma yönünü ters çevir"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"Uzak indirme başlatılamadı. Bağlantıyı kontrol edin."</string>
+    <string name="text_a179538643a33f92" formatted="false">"Fotoğraf ve Video Gönder"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"Favorilerden çıkar"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"Bağlantı:"</string>
+    <string name="text_357748a536c45b67" formatted="false">"Sağ Alt tuşunu Esc yap"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"Sağ Ctrl tuşunu Win / Cmd yap"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"Sağ"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"Sağ Tık Kamera Sürükleme"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"Parolalı"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"Erişim parolası içerir"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"Başlatma başarısız: {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"Yüzen ölçeklenebilir PC klavyesini aç"</string>
+    <string name="text_798615860b696389" formatted="false">"Ekran Klavyesini Aç/Kapat"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"Komut İstemi (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"Mikrofonu üst çubuğa sabitle"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"Görselde QR kodu algılanamadı"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"Windows / Linux\'ta sistemin yakaladığı Alt+Tab yerine geçer"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"PC Klavyesi sekmesinde taşınabilir ve %75–%100 ölçeklenebilir klavye kullan"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"Kontrol Merkezi üst hızlı çubuğunda sürekli göster"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"Sol üstte canlı gecikme ve FPS penceresi göster"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"Alan adı çözümlenemedi ({0}): {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"Temel Ayarlar"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"Ad (isteğe bağlı, örn. Ev Düğümü)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"Bağlantıyı kopyala"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"Bu mesajı kopyalayıp CrossDesk\'i açarak tek dokunuşla bağlanın"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"Harici Fare Modu"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"Çevre Birimleri"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"Tam Çubuk"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"örn. 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"örn. pwsh -NoProfile veya /usr/bin/fish -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"örn. tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"Sıfır gecikmeli masaüstü için imleci hep yerel çiz"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"Her zaman göreli fareyi kilitle; imleci uzak bilgisayar çizer"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"Yazı {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"Güvenlik"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"Makro"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"Makro adı"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"Makro Kombo"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"Resmi Sunucu"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"Resmi Sunucu (Varsayılan)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"Klavye"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"Fiziksel Klavye Tuş Eşleme"</string>
+    <string name="text_49387a11407838e7" formatted="false">"Kare Hızı"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"Parola doğrulaması başarısız. Kullanıcı adı ve parolayı kontrol edin."</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"Kamerayı CrossDesk paylaşım QR koduna tutun"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"İçe aktar"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"JSON İçe Aktar"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"İçe aktar"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"Sanal Tuş Düzeni İçe Aktar"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"Paylaşımı içe aktar"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"Dışa aktar"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"Nişancı ve Taktik"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"KeyStore içindeki “{0}” şifreli kimlik bilgileri de silinecektir."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"En fazla 10 parmak dokunuşunu doğrudan uzak sisteme aktar"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"Uzak dosya {0} kalıcı olarak silinecek. Bu işlem geri alınamaz."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"Uzak dizin {0} kalıcı olarak silinecek. Bu işlem geri alınamaz."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"Açık olmayan {0} arka plan uzak kabuğu sonlandırılacak."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"“{0}” uzak oturumu ve içindeki işlemler hemen sonlandırılacak."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"PiP"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"Sayısal"</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"Boyut +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"Boyut -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"Dokunmatik"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"Sağ yardımcı çubuğu aç"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"Sol Alt + Caps tuşunu Tab yap"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"Sol Alt Dinamik Çubuk (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"Sol"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"{0} yüklendi"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"{0} indirildi"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"Sunucu değiştirildi: "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"Gönderilen ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"PC\'ye gönderildi"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"2FA / etkileşimli doğrulama iptal edildi"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"Yükleme iptal edildi"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"İndirme iptal edildi"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"2FA doğrulaması iptal edildi"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"Etkileşimli doğrulama iptal edildi"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"Bağlantı iptal edildi"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"İndirme istendi — “Aktarılıyor / Alınan” sekmesinden izleyin"</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"Parola dahil"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"Parola dahil"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"Sabitlenmiş parmak izi: {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"{0} kopyalandı"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"Kopyalandı"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"“Planlarım” bölümüne kopyalandı"</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"Düzen uygulandı: {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"127.0.0.1:{0} yerel port yönlendirme başlatıldı"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"Alınan ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"Alındı"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"{0} arka plan kalıcı oturumu temizlendi"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"Uzak oturum {0} sonlandırıldı ve silindi"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"Orijinal sunucuya otomatik dönüldü"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"PC panosu cihaza eşitlendi"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"Özel"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"Kilidi açık"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"Klasör maksimum tuş sınırına ulaşıldı"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"Bağlı Fiziksel Çevre Birimleri"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"Seçilen: {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"{0} öğe seçildi"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"Kilitli"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"Sessiz"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"Kayıtlı Sinyal Sunucuları (değiştirmek için dokunun)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"Ağ durumunu sürekli göster"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"Uygula"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"Geliştirme"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"Uzak gizlilik ekranını aç"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"Kontrole Başla"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"Açık Dünya ve Anime"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"Uygulamaları Zorla Kapat"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"Seçili: {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"Sağ kenar tutamacına daraltıldı; açmak için dokunun veya sola kaydırın"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"Masaüstü oturumu açık — terminal SSH üzerinden açıldı"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"Harici USB / Bluetooth klavye veya fare algılanmadı"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"Adım tetikleme eylemi:"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"Aktif dosya aktarımı yok"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"Uzak bilgisayar göreli fare kilidini desteklemiyor"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"Uzak bilgisayar seçilebilir çözünürlük bildirmedi"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"Bu uzak sürümde dizin tarama özelliği etkin değil"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"Kullanılabilir kamera yok; galeriden QR seçin"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"Tuş seç"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"Fare kilidini açmak için Ctrl+Alt+Enter\'a basın veya küreye dokunun"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"Kısayol kaydedildi"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"Kısayol: {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"Uzak Esc tuşunu hızlıca tetikle"</string>
+    <string name="text_39f35699e347e443" formatted="false">"Toplam İnd. / Yük."</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"tmux bağlan / oluştur"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"Sol/Orta/Sağ tuşlu ve kaydırma çubuklu yüzen dokunmatik alan"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"Planlarım"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"Planlarım ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"Pano metnini düzenle / gönder"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"Hareketler · Yüzen Klavye"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"Tam ekran oturumda sistem yön kilidine bakmadan ekranı telefonla döndür"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"Terminali Aç"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"Tara"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"QR ile Bağlan"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"Bırak"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"Geçersiz yola yazma reddedildi"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"Kamera hassasiyeti: {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"Sürükle"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"İmleç merkezde sabit; sanal fareyi kaydırarak ekranı hareket ettirin"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"Ortalı Kaydır"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"Bas"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"Tuş Ölçeği"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"Tuş düzeni kaydedildi ve etkinleştirildi"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"Tuş eşleme modunda iki parmakla yakınlaştırmaya izin ver"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"Genel Tuş Eşleme Ayarları"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"Tuş eşleme etkinken iki parmakla yakınlaştırmaya izin ver"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"Tuş Eşleme"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"Görünen ad (isteğe bağlı)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"Kısayol Düzenle"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"Oyun, uygulama veya kısaltma ara (örn. WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"Kamera kullanılamıyor; galeriden QR seçin"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"Kontroller"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"Geri Bildirim"</string>
+    <string name="text_95d528f963a05494" formatted="false">"Kontrol Rehberi"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"Kontrol Modu"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"Kontrol Düzenleri"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"Bir klasörde en az 1 atanmış tuş kalmalıdır"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"Favorilere ekle"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"Favorilere ekle"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"Sağ yardımcı çubuğu daralt"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"Sağ kaydırma çubuğunu daralt"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"Daralt"</string>
+    <string name="text_3441804940632876" formatted="false">"Düz."</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"Ad değiş"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"Yakınlaştır"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"Dosya · Ağ · Gelişmiş"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"Yeni Tuş Klasörü"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"Win tuşu olmayan taşınabilir klavyeler için kullanışlı"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"Yön / Düzen"</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"Düzen JSON\'u panoya kopyalandı"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"Düzen adı"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"Düzen içe aktarıldı"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"Düzen silindi"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"Döndür"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"Harici cihaz yok"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"Geçersiz düzen JSON\'u: virtual_keys eksik"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"Geçersiz uzak dosya adı"</string>
+    <string name="text_811635f099db7735" formatted="false">"Yerel dosyaya yazılamadı: {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"Uzak PTY ayrılamadı veya kabuk başlatılamadı"</string>
+    <string name="text_fc687799c4746166" formatted="false">"SSH Agent başlatılamadı"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"Atlama sunucusu SSH oturumu başlatılamadı"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"Uzak ana bilgisayarda SFTP alt sistemi başlatılamadı"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"Uzak geçici dosya {0} oluşturulamadı"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"Hedef dosya açılamadı"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"Uzak dosya {0} açılamadı"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"Uzak dizin {0} açılamadı"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"Bağlantı açılamadı: {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"Yerel {0} bağlantı noktası dinlenemedi (kullanımda veya geçersiz adres)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"SSH Agent anahtar listesi okunamadı"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"Yerel dosya okunamadı: {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"Bu uzak dizin okunamadı ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"{0} adresine bağlanılamadı"</string>
+    <string name="text_028021cab630ba16" formatted="false">"Tuş haritasında gizle"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"Ekran {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"Göster/Gizle"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"Akıllı fare"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"Henüz gönderilen dosya yok"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"Henüz alınan dosya yok"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"Özel düzen yok. \'Yeni\'ye dokunun veya dahili bir düzeni kopyalayın."</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"Diğer"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"Tuşu Değiştir"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"Sunucu adresi (örn. server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"Adsız Düzen"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"Eşleşen dahili düzen bulunamadı. Kısaltmaları deneyin (örn. wow / lol / cs2 / cad)."</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"Eşleşen düzen bulunamadı"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"Eşleşen özel düzen bulunamadı"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"Kamera izni yok. Galeriden QR kod seçmek için aşağıya dokunun."</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"Çalışan SSH Agent algılanmadı"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"Bilinmeyen hata"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"Geçerli CrossDesk paylaşım QR kodu algılanmadı"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"Geçerli CrossDesk paylaşım kodu tanınmadı"</string>
+    <string name="text_79f884126ba34792" formatted="false">"Tuş seçilmedi"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"Serbest"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"Yerel örn. 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"Yerel Port"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"Yerel {0} portu için zaten bir kural var"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"Yerel Kod Çözücü"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"Detayları Gör"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"Çıktıyı gör"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"Yuva #{0} işlemleri:"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"Yuva eklendi"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"Yuva kaldırıldı"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"Geçersiz biçim. user@host:port veya ssh -p 22 user@host kullanın"</string>
+    <string name="text_239e6134f737962d" formatted="false">"Masaüstünde düşük gecikme, oyunlarda otomatik kilitleme"</string>
+    <string name="text_96c9802873b51927" formatted="false">"Uzak paylaşım algılandı · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"Mod: Basılı Tut"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"Mod: Kamera Sürükle"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"Mod: Dokun-Kilitle"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"Yatay Mod Sağ Çubuğu"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"Yatay modda sağda kaydırma tekerleği ve fare kısayolları gösterir; daraltmak için sağa kaydırın veya dokunun."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"{0} ile dosya aktarılıyor"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"Şuna geçiliyor: "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"Gizlilik ekranı değiştiriliyor…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"Gönderiliyor · %{0}"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"Alınıyor · %{0}"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"Uzak bilgisayar dizini okunuyor…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"Gerçek zamanlı bağlantı verileri toplanıyor…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"Bu dizin boş"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"Bu cihazda kullanılabilir fotoğraf seçici yok"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"Web sayfalarını açabilecek tarayıcı yok"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"Test başarısız: {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"Yerel Belgelere Göz At"</string>
+    <string name="text_28044e12672be418" formatted="false">"Uzak Diske Göz At"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"Ekle"</string>
+    <string name="text_5658f16219c55193" formatted="false">"Özel Sinyal Sunucusu Ekle"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"Açık olmayan arka plan oturumlarını temizle ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"Temizle"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"Tüm makro adımları temizlensin mi?"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"Tuval temizlensin mi?"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"Oyun Kontrolleri"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"Oyun faresi kilitli · Kilidi açmak için Ctrl+Alt+Enter\'a basın"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"Oyun faresi hızı"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"Tekerlek"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"Yukarı ↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"Aşağı ↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"Kaydır ↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"Tıkla"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"Dokun (bas ve bırak)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"1–4 tuş seçmek için aşağıdaki klavyeye dokunun"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"Tuşa basıldığında titret"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"Sanal tuşlara dokunurken dokunsal geri bildirim"</string>
+    <string name="text_97506579dcf02340" formatted="false">"Uzak metin alanına dokunulduğunda klavyeyi otomatik aç"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"Hayatta Kalma ve Sandbox"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"Uzak ses girişi veya aramalar için"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"Bağlı SSH kanalıyla aç ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"PC Diski"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"Görüntü kalitesi değiştirilemedi. Tekrar denemek için dokunun."</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"Hızlı 2x Yakınlaştırma"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"Dinleme Portu"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"Dizin"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"Dizin isteği gönderilemedi, lütfen tekrar deneyin"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"Hedef Düğüm:"</string>
+    <string name="text_987973e73433fca0" formatted="false">"Kamera kullanılamıyor. Galeriden QR kod seçmek için aşağıya dokunun."</string>
+    <string name="text_1242d358801312a5" formatted="false">"Kamera önizlemesi başlatılamadı. Galeriden QR kod seçebilirsiniz."</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"Tüm makro adımlarını temizlemek istediğinizden emin misiniz?"</string>
+    <string name="text_4358315f576c280b" formatted="false">"Tuvaldeki tüm tuşları temizlemek istediğinizden emin misiniz?"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"\'{0}\' silinsin mi?"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"Disk Kullanımı"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"Özel Anahtar"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"Özel anahtar PEM boş. Anahtar yapıştırın veya dosya seçin."</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"Özel anahtar parola korumalı veya parola hatalı."</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"Geçersiz veya desteklenmeyen özel anahtar biçimi (OpenSSH Ed25519 / RSA PEM önerilir)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"Özel anahtar kimlik doğrulaması başarısız"</string>
+    <string name="text_0525225d758ea521" formatted="false">"Tuşu Kaldır"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"Boş yuva #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"Pencereler"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"Yarış ve Simülasyon"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"Uçtan Uca Kare Gecikmesi"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"Port yönlendirme yalnızca aktif SSH oturumlarında kullanılabilir"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"Port yönlendirme kuralı parametreleri geçersiz"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"Semboller"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"SSH kanalını yönet"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"crossdesk:// bağlantısını yapıştırın…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"Sanal tuş düzeni JSON\'unu yapıştırın…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"Sistem İşlemleri"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"Sistem izleyicisi (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"Sistem Varsayılanı"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"Kısayol kombinasyonları en fazla 4 tuş destekler"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"Tuş Kombosu"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"Kombo: AÇIK"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"Tuş kombinasyonları en fazla 4 tuş destekler"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"Kombo modunda Ctrl/Shift/Alt/Win kilitlemek için çift dokunun veya 48dp yukarı kaydırın"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"Tuş Kombosu Düzenle (2–4 tuş seçin)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"Kombinasyon için en az 2 tuş seçin"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"Bağlı Ana Bilgisayar"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Düzenlemeye Devam Et"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"İçeriği Düzenle"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"Mevcut Düzeni Düzenle"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"Yapılandırmayı Düzenle"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"Ağ"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"Ağ erişilemiyor ({0}): mevcut ağı veya yönlendirmeyi kontrol edin"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"Ağ kesildi, SSH canlı tutma sinyali zaman aşımına uğradı"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"Ağ kesildi, SSH bağlantısı zaman aşımı nedeniyle koptu"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"Gecikme: {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"Ortak ve Günlük"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"Otomatik Seçim"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"Otomatik (Windows\'ta pwsh öncelikli)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"Yerel ekran çözünürlüğü ve en-boy oranıyla otomatik eşleştir"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"Araç çubuğunu otomatik gizle"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"Özel komut…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"Özel komut (örn. pwsh -NoProfile veya /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"Özel Düzenler"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"Serbest İmleç"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"Uzak imleci serbestçe hareket ettirin; kenara gelince görüntü yumuşakça kayar"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"Klavye Engelleme Önleyici"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"Düğüm:"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"Sanal Fare Etkileşim Modu"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"Izgara Klasörü"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"Izgara Klasörü (2 sütunda 2–10 yuva)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"Bağlantı kesildiğinde otomatik kilitleme uzak cihazda varsayılan olarak açık"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"Uzak cihaz bu çok satırlı metnin doğrudan girişini henüz desteklemiyor"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"Uzak gizlilik ekranı aktif"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"Uzak gizlilik ekranı açıldı"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"Kamera"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"Video Paket Kaybı"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"Video Alım Bit Hızı"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"Dokunsal titreşim geri bildirimini etkinleştir"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"Dokunma ve Hareket Rehberi"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"Cihaza Özel Ayarlar"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"Cihaz:"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"Erişim Kısıtlı"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"Çözümle"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"Ana bilgisayarda SSH\'siz terminal kapalı, otomatik SSH kanalına geçildi"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"Bu dosya daha önce kaydedildi. Yerel dizine tekrar kaydedilsin mi?"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"SFTP dosya yöneticisini kullanmadan önce SSH bağlantısı kurun"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"Önce mevcut uzak oturumun bağlantısını kesin"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"Sunucu değiştirmeden önce mevcut uzak oturumu kapatın"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"Önce mevcut tuşu düzenleyin"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"Lütfen önce {0} tuş seçin"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"En az 1 tuş seçin"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"SSH adresini girin"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"Kısayol adını girin"</string>
+    <string name="text_9765f655240de661" formatted="false">"QR kod görseli okunamadı"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"Okuma başarısız: {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"Yerel dosya okunamadı: {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"Uzak dizin okunamadı"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"Genel ayarı izle ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"Sunucu / Sistem Varsayılanını İzle"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"Yol doğrulaması başarısız"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"Atlama"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"Atlama sunucusu ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"Atlama sunucusu ({0}), {1} yönlendirmesini reddetti (AllowTcpForwarding kontrol edin)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"Atlama sunucusu SSH el sıkışması başarısız ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"Atlama sunucusunun ortak anahtar parmak izi değişti"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"Rehberi Atla"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"Yerel mikrofonu uzak bilgisayara aktar"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"Çark"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"Radyal Klasör"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"Radyal Klasör (2–6 dilim)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"SSH giriş parolasını girin"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"Ad girin (zorunlu, en fazla 12 karakter)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"Klavye"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"Operasyon"</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"Tuvale Dön"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"İşlem sonlandı (kod: {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"Kontrol Merkezi"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"Uzak ana bilgisayar {0} ({1}) parmak izi değişti! Yeniden kurulum veya MITM saldırısı olabilir.\n\nEski parmak izi:\n{2}\n\nYeni parmak izi:\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"Uzak Bilgisayar Dosyaları"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"Bağlantı bitince uzak ekranı kilitle"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"Uzak kabuk işlemi sonlandı"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"Uzak Ana Bilgisayar"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"Uzak cihaz SSH\'siz terminali kapattı, otomatik SSH kanalına geçildi"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"Uzak cihazda SSH\'siz terminal etkin değil, otomatik SSH kanalına geçildi"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"Uzak örn. 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"Uzak Cihaz Reddetti"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"Uzak dosya indirmesi kesildi: {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"Uzak Ekran"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"Uzak hedef yönlendirilen bağlantıyı reddetti"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"Uzak Port"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"Uzak Kodlayıcı"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"Uzak Ölçek"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"Uzak cihaz çevrimdışı, yedek SSH kanalıyla doğrudan bağlanıldı"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"SSH Terminaline Bağlan →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"Bağl.: {0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"SSH\'siz Uzak Terminale Bağlan"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"Bağlantı türü: {0}{1}\nAğ gidiş-dönüş gecikmesi (RTT): {2}\nAnlık kare hızı: {3} FPS ({4})\nUçtan uca görüntü gecikmesi: {5}\nVideo alım bit hızı: {6}\nToplam indirme / yükleme: {7} / {8}\nVideo paket kaybı: {9}\nUzak kodlayıcı / Yerel çözücü: {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"Bağlanırken parola"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"Bağlantı reddedildi ({0}): hedef SSH servisinin çalıştığını ve portun doğru olduğunu doğrulayın"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"Bağlantı zaman aşımı ({0}): ağ erişilemiyor veya güvenlik duvarı engelliyor"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"Bağlantı zaman aşımı ({0}): ana bilgisayar IP, port ve güvenlik duvarını kontrol edin"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"Günlükleri İzle"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"Çık"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"Çıkarsanız kaydedilmemiş düzen değişiklikleri kaybolacaktır."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"Düzenlemeden çıkılsın mı?"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"Bağlantıyı Kes"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"Uzak kontrolden çıkarken uzak bilgisayar ekranını kilitle"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"Gizlilik Ekranından Çık"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"Klasör tuşlarını seçin ({0} / {1})"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"Bu yuva için bir tuş seçin"</string>
+    <string name="text_6a396f493c965427" formatted="false">"Sanal Kontrol Türünü Seçin"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"Opaklık %{0}"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"Genel"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"Yakalama FPS"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"Yeniden adlandırma başarısız: {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"Tuş Düzenini Yeniden Adlandır"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"Uzak yol yeniden adlandırılamadı"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"Tekrar Dışa Aktarmayı Onayla"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"Yakınlaştırmayı %100\'e sıfırla"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"Ekranı Kilitle"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"Tuş Opaklığı"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"Klavye açıldığında imleç konumuna göre ekranı akıllıca yukarı kaydır"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"Klavye Tuşu"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"Klavye ve Fare"</string>
+    <string name="text_882ed236329c637d" formatted="false">"Kamera Hassasiyeti"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"Ana bilgisayar parmak izi doğrulaması gerekiyor"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"Atlama sunucusu parmak izi doğrulaması gerekiyor"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"Özel anahtar / 2FA / atlama sunucusu veya kaydetme mi lazım? Tam Yapılandırma →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"Geçersiz dosya adı"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"{0} ({1}) ile ilk bağlantı. Lütfen şu SHA-256 parmak izini doğrulayın:\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"Gelişmiş"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"Mikrofon"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"Uzak ekranı karart ve uzak klavye/fareyi engelle"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"Varsayılan Düzen"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"Varsayılan Kontrol Düzeni"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"Fare"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"Fare / İzleme Dörtgeni"</string>
+    <string name="text_a2b509448991924d" formatted="false">"Fare ve Tekerlek"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"Orta Tık"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"Sağ fare düğmesi"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"Sol fare düğmesi"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"Fare serbest · Devam etmek için ekrana tıklayın"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"Fare İmleci"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"+ Sonraki"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"+ Yeni"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"+ Tek Tuş"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"+ Makro Tuşu"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"+ Hızlı Tuşlar"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"+ Klasör"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"+ Bu boş yuvaya tuş ekle"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"+ Yuva Ekle"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"+ Tuş Kombosu"</string>
 </resources>

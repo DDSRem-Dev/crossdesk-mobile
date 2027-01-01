@@ -18,8 +18,8 @@ enum SshAuthKind: String, Codable, CaseIterable, Identifiable {
 
     var shortBadge: String {
         switch self {
-        case .password: return "密码"
-        case .privateKey: return "私钥"
+        case .password: return L10n.tr("密码")
+        case .privateKey: return L10n.tr("私钥")
         case .keyboardInteractive: return "2FA"
         }
     }

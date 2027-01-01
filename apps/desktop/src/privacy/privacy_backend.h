@@ -21,6 +21,7 @@ struct PrivacyScreenText {
   int unlock_shortcut = shortcuts::kDefaultPrivacyUnlock;  // Zero disables local unlock.
   bool black_screen = false;
   bool display_off = false;  // Selected when starting privacy; held until recovery.
+  std::string brand_text = "CrossDesk 远程控制中";
 };
 
 struct PrivacyCapabilities {

@@ -426,7 +426,7 @@ struct UuRemoteSessionView: View {
                 term.activeTabId = existingP2p.tabId
                 term.isPresented = true
             } else {
-                let title = session.currentHostDisplayName.isEmpty ? "远程终端" : session.currentHostDisplayName
+                let title = session.currentHostDisplayName.isEmpty ? L10n.tr("远程终端") : session.currentHostDisplayName
                 term.openP2pTerminal(title: title, persistent: true)
             }
             return
@@ -437,7 +437,7 @@ struct UuRemoteSessionView: View {
             term.isPresented = true
         } else {
             if session.viewOnly {
-                controller.showToast("仅观看模式暂不支持免 SSH 终端，请配置 SSH 通道或关闭仅观看")
+                controller.showToast(L10n.tr("仅观看模式暂不支持免 SSH 终端，请配置 SSH 通道或关闭仅观看"))
             }
             sshFallbackEditorOpen = true
         }
@@ -465,7 +465,7 @@ struct UuRemoteSessionView: View {
             if session.privacyScreen.active || session.privacyScreen.pending {
                 HStack(spacing: 8) {
                     UuIconView(name: "uu_ic_safety", size: 15, tint: LGColors.amber)
-                    Text(session.privacyScreen.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中")
+                    Text(L10n.tr(session.privacyScreen.pending ? "正在切换隐私屏状态…" : "被控端隐私屏保护中"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(LGColors.inkPrimary)
                         .lgGlassTextShadow()
@@ -647,14 +647,14 @@ struct UuRemoteSessionView: View {
         let cutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 16)
         let usableW = max(280, containerSize.width - cutout.leading - cutout.trailing)
         let titles = [
-            "1 / 3  屏幕触控与双指无极缩放",
-            "2 / 3  五项导航栏、控制中心与悬浮球",
-            "3 / 3  三栏键盘、游戏虚拟按键与文件互传"
+            L10n.tr("1 / 3  屏幕触控与双指无极缩放"),
+            L10n.tr("2 / 3  五项导航栏、控制中心与悬浮球"),
+            L10n.tr("3 / 3  三栏键盘、游戏虚拟按键与文件互传")
         ]
         let descriptions = [
-            "• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。",
-            "• 横屏左侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，横屏右侧提供滚轮与鼠标快捷外设条。\n• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。",
-            "• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。"
+            L10n.tr("• 单指轻点即左键点击，单指长按 300ms 拖动窗口（可在高级选项切换为长按右键）。\n• 双指轻点触发右键；双指捏合支持 1.0x–6.0x 画面缩放（不放大本机操控按钮）；双指同步滑动执行滚轮或平移画面。"),
+            L10n.tr("• 横屏左侧 / 竖屏底部提供「操作、鼠标、键盘、桌面、窗口」五项精简高频入口，横屏右侧提供滚轮与鼠标快捷外设条。\n• 点击「操作」可切换屏幕触控、鼠标指针或游戏按键映射；点击收起即化为边缘自动半隐悬浮球。"),
+            L10n.tr("• 键盘面板内置「输入法、可自定义 1-4 键组合快捷键、双页/悬浮电脑全键盘」。\n• 支持完整游戏虚拟按键方案（8向轮盘、连招宏与轮盘/列表收纳夹）及双向文件传输与远程电脑目录浏览下载。")
         ]
         let icons = [
             "uu_ic_touch_mode",
@@ -719,7 +719,7 @@ struct UuRemoteSessionView: View {
                             }
 
                             let isLast = (onboardingStep == 2)
-                            Button(isLast ? "开始远控" : "下一步") {
+                            Button(L10n.tr(isLast ? "开始远控" : "下一步")) {
                                 if isLast {
                                     closeOnboardingGuide()
                                 } else {
@@ -802,17 +802,17 @@ struct UuRemoteSessionView: View {
     }
 
     private var disconnectSubtitle: String {
-        if session.disconnectLockRequest != 0 { return "正在请求锁屏…" }
-        if session.disconnectLockFailed { return "锁屏未成功，请手动锁屏后再断开连接。" }
-        if session.lockOnDisconnect == true { return "所有控制端断开后自动锁屏" }
+        if session.disconnectLockRequest != 0 { return L10n.tr("正在请求锁屏…") }
+        if session.disconnectLockFailed { return L10n.tr("锁屏未成功，请手动锁屏后再断开连接。") }
+        if session.lockOnDisconnect == true { return L10n.tr("所有控制端断开后自动锁屏") }
         let canLock = !session.viewOnly && (session.lockOnDisconnect == false || (prefs.lockOnDisconnect && session.lockOnDisconnect == nil))
         if canLock && session.otherControllersConnected {
-            return "其他控制端正在使用此设备"
+            return L10n.tr("其他控制端正在使用此设备")
         }
         if prefs.lockOnDisconnect && canLock {
-            return "已开启“远程结束后锁屏”，断开前将锁定被控端"
+            return L10n.tr("已开启“远程结束后锁屏”，断开前将锁定被控端")
         }
-        return "断开后将返回首页"
+        return L10n.tr("断开后将返回首页")
     }
 
     private func triggerPreferredDisconnectLock() {

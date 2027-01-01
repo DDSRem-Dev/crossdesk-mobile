@@ -3225,21 +3225,13 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   {
     ui_->host_shells = host_pty::HostPtyManager::DetectAvailableHostShells();
     const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
-    const bool is_zh = (lang == 0 || lang == 3);
-    const bool is_ja = (lang == 4);
     std::vector<slint::SharedString> shell_labels;
     shell_labels.reserve(ui_->host_shells.size() + 2);
-    shell_labels.emplace_back(
-        is_zh ? "自动优选（系统默认）"
-              : is_ja ? "自動選択（システム既定）"
-                      : "Auto (System Default)");
+    shell_labels.emplace_back(UiText(localization::LiteralOrKey("自动优选（系统默认）", lang)));
     for (const auto& item : ui_->host_shells) {
       shell_labels.emplace_back(UiText(item.label));
     }
-    shell_labels.emplace_back(
-        is_zh ? "自定义命令…"
-              : is_ja ? "カスタムコマンド…"
-                      : "Custom command…");
+    shell_labels.emplace_back(UiText(localization::LiteralOrKey("自定义命令…", lang)));
     const int custom_idx = static_cast<int>(ui_->host_shells.size()) + 1;
     main->set_terminal_shell_options(
         std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(shell_labels)));
@@ -3518,8 +3510,18 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (!ui_) return false;
     auto payload = ui_->share_state.draft;
     if (!main->get_share_include_password()) payload.password.clear();
-    const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
-    const std::string card = share::FormatShareCard(payload, zh);
+    const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
+    const share::ShareCardStrings labels{
+        localization::LiteralOrKey("CrossDesk 远控分享", lang),
+        localization::LiteralOrKey("设备：", lang),
+        localization::LiteralOrKey("节点：", lang),
+        localization::LiteralOrKey("口令：", lang),
+        localization::LiteralOrKey("官方服务器", lang),
+        localization::LiteralOrKey("含访问密码", lang),
+        localization::LiteralOrKey("连接时输入密码", lang),
+        localization::LiteralOrKey("复制整段内容打开 CrossDesk 即可一键连接", lang),
+    };
+    const std::string card = share::FormatShareCard(payload, labels);
     if (const auto parsed = share::ExtractAndParseShareLink(card)) {
       ui_->share_state.last_self_copied_token = parsed->raw_token;
     }
@@ -6233,23 +6235,15 @@ void GuiApplication::UpdateLocalization() {
     if (ui_->host_shells.empty()) {
       ui_->host_shells = host_pty::HostPtyManager::DetectAvailableHostShells();
     }
-    const bool is_zh = (language == 0 || language == 3);
-    const bool is_ja = (language == 4);
     const int custom_idx = static_cast<int>(ui_->host_shells.size()) + 1;
     for (const auto& win : {ui_->main, ui_->wall}) {
       std::vector<slint::SharedString> shell_labels;
       shell_labels.reserve(ui_->host_shells.size() + 2);
-      shell_labels.emplace_back(
-          is_zh ? "自动优选（系统默认）"
-                : is_ja ? "自動選択（システム既定）"
-                        : "Auto (System Default)");
+      shell_labels.emplace_back(UiText(localization::LiteralOrKey("自动优选（系统默认）", language)));
       for (const auto& item : ui_->host_shells) {
         shell_labels.emplace_back(UiText(item.label));
       }
-      shell_labels.emplace_back(
-          is_zh ? "自定义命令…"
-                : is_ja ? "カスタムコマンド…"
-                        : "Custom command…");
+      shell_labels.emplace_back(UiText(localization::LiteralOrKey("自定义命令…", language)));
       win->set_terminal_shell_options(
           std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(shell_labels)));
       win->set_terminal_shell_custom_index(custom_idx);
@@ -11531,8 +11525,8 @@ slint::Image RenderShareQrSlintImage(const std::string& uri) {
   return slint::Image(pixels);
 }
 
-std::string ServerDisplayLabel(const SignalServer& server, bool zh) {
-  if (server.Public()) return zh ? "官方服务器" : "Official Server";
+std::string ServerDisplayLabel(const SignalServer& server, int language) {
+  if (server.Public()) return localization::LiteralOrKey("官方服务器", language);
   return server.host + ":" + std::to_string(server.port > 0 ? server.port : share::kDefaultSignalPort);
 }
 }  // namespace
@@ -11629,19 +11623,19 @@ void GuiApplication::RefreshSharePreview(bool include_password) {
   if (!ui_) return;
   auto& main = ui_->main;
   auto& st = ui_->share_state;
-  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
   share::RemoteSharePayload effective = st.draft;
   effective.password = include_password ? st.draft_password : "";
   const std::string uri = share::EncodeShareUri(effective);
   main->set_share_device_name(UiText(effective.device_name));
   main->set_share_device_id(UiText(share::FormatSpacedId(effective.remote_id)));
-  main->set_share_server_label(UiText(effective.ServerDisplay(zh)));
+  main->set_share_server_label(
+      UiText(effective.ServerDisplay(localization::LiteralOrKey("官方服务器", lang))));
   if (include_password && !st.draft_password.empty()) {
-    main->set_share_password_summary(UiText(
-        st.draft_using_temp ? (zh ? "含一次性临时密码" : "One-time temp password")
-                            : (zh ? "含访问密码" : "Password included")));
+    main->set_share_password_summary(UiText(localization::LiteralOrKey(
+        st.draft_using_temp ? "含一次性临时密码" : "含访问密码", lang)));
   } else {
-    main->set_share_password_summary(UiText(zh ? "不含密码" : "No password"));
+    main->set_share_password_summary(UiText(localization::LiteralOrKey("不含密码", lang)));
   }
   main->set_share_qr_image(RenderShareQrSlintImage(uri));
 }
@@ -11671,12 +11665,12 @@ void GuiApplication::OpenImportShareDialog(std::optional<std::string> initial_te
 bool GuiApplication::ParseImportShareText(const std::string& text, bool open_dialog_if_valid) {
   if (!ui_) return false;
   auto& main = ui_->main;
-  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
   const auto parsed = share::ExtractAndParseShareLink(text);
   if (!parsed) {
     if (!open_dialog_if_valid) {
-      main->set_import_error(UiText(zh ? "未识别到有效的 CrossDesk 分享口令（crossdesk://connect?...）"
-                                       : "No valid CrossDesk share link found (crossdesk://connect?...)"));
+      main->set_import_error(UiText(
+          localization::LiteralOrKey("未识别到有效的 CrossDesk 分享口令（crossdesk://connect?...）", lang)));
     }
     return false;
   }
@@ -11685,7 +11679,8 @@ bool GuiApplication::ParseImportShareText(const std::string& text, bool open_dia
   main->set_import_parsed(true);
   main->set_import_device_name(UiText(parsed->device_name));
   main->set_import_device_id(UiText(share::FormatSpacedId(parsed->remote_id)));
-  main->set_import_server_label(UiText(parsed->ServerDisplay(zh)));
+  main->set_import_server_label(
+      UiText(parsed->ServerDisplay(localization::LiteralOrKey("官方服务器", lang))));
   main->set_import_has_password(!parsed->password.empty());
   main->set_import_view_only(parsed->view_only);
 
@@ -11696,7 +11691,7 @@ bool GuiApplication::ParseImportShareText(const std::string& text, bool open_dia
       : SignalServer{};
   const bool differs = !is_lan && (target_srv.Key() != current_srv.Key());
   main->set_import_server_differs(differs);
-  main->set_import_current_server_label(UiText(ServerDisplayLabel(current_srv, zh)));
+  main->set_import_current_server_label(UiText(ServerDisplayLabel(current_srv, lang)));
   if (open_dialog_if_valid) {
     main->set_share_banner_visible(false);
     main->set_import_dialog_open(true);
@@ -11707,7 +11702,7 @@ bool GuiApplication::ParseImportShareText(const std::string& text, bool open_dia
 void GuiApplication::ConfirmImportShareConnect(bool temp_switch) {
   if (!ui_ || !ui_->share_state.import_draft) return;
   auto& main = ui_->main;
-  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
   const auto payload = *ui_->share_state.import_draft;
 
   // LAN endpoint direct connect
@@ -11732,8 +11727,8 @@ void GuiApplication::ConfirmImportShareConnect(bool temp_switch) {
   }
 
   if (server_switching_ || ServerBusy()) {
-    main->set_import_error(UiText(zh ? "当前有活跃远控会话或正在切换节点，请先断开后再试。"
-                                     : "Cannot switch servers while a session is active or switching."));
+    main->set_import_error(UiText(
+        localization::LiteralOrKey("当前有活跃远控会话或正在切换节点，请先断开后再试。", lang)));
     return;
   }
 
@@ -11777,14 +11772,17 @@ void GuiApplication::CheckClipboardForShareLink() {
   if (st.banner_payload && st.banner_payload->raw_token == parsed->raw_token &&
       ui_->main->get_share_banner_visible()) return;
 
-  const bool zh = (localization_language_index_ == 0 || localization_language_index_ == 3);
+  const int lang = localization::detail::ClampLanguageIndex(localization_language_index_);
   st.banner_payload = *parsed;
-  const std::string title = (zh ? "检测到远控分享 · " : "Remote share · ") +
-      (parsed->device_name.empty() ? share::FormatSpacedId(parsed->remote_id)
-                                   : (parsed->device_name + " (" + share::FormatSpacedId(parsed->remote_id) + ")"));
-  const std::string sub = parsed->ServerDisplay(zh) + " · " +
-      (!parsed->password.empty() ? (zh ? "已含密码" : "Password included")
-                                 : (zh ? "连接时输入密码" : "Password on connect"));
+  const std::string dev_label =
+      parsed->device_name.empty()
+          ? share::FormatSpacedId(parsed->remote_id)
+          : (parsed->device_name + " (" + share::FormatSpacedId(parsed->remote_id) + ")");
+  const std::string title =
+      localization::Format("检测到远控分享 · {0}", lang, {dev_label});
+  const std::string sub =
+      parsed->ServerDisplay(localization::LiteralOrKey("官方服务器", lang)) + " · " +
+      localization::LiteralOrKey(!parsed->password.empty() ? "已含密码" : "连接时输入密码", lang);
   ui_->main->set_share_banner_title(UiText(title));
   ui_->main->set_share_banner_subtitle(UiText(sub));
   ui_->main->set_share_banner_visible(true);

@@ -678,11 +678,11 @@ final class UuTerminalUIView: UIView, UITextViewDelegate {
             let linkTint: UIColor = isLightTheme
                 ? UIColor(red: 0.02, green: 0.55, blue: 0.37, alpha: 1)
                 : UIColor(red: 0.16, green: 0.78, blue: 0.56, alpha: 1)
-            stack.addArrangedSubview(makeBtn("打开链接", tint: linkTint, action: #selector(actionOpenDetectedURL)))
+            stack.addArrangedSubview(makeBtn(L10n.tr("打开链接"), tint: linkTint, action: #selector(actionOpenDetectedURL)))
         }
-        stack.addArrangedSubview(makeBtn("复制", tint: primaryTint, action: #selector(actionCopySelection)))
-        stack.addArrangedSubview(makeBtn("整屏", tint: normalTint, action: #selector(actionCopyViewport)))
-        stack.addArrangedSubview(makeBtn("粘贴", tint: normalTint, action: #selector(actionPaste)))
+        stack.addArrangedSubview(makeBtn(L10n.tr("复制"), tint: primaryTint, action: #selector(actionCopySelection)))
+        stack.addArrangedSubview(makeBtn(L10n.tr("整屏"), tint: normalTint, action: #selector(actionCopyViewport)))
+        stack.addArrangedSubview(makeBtn(L10n.tr("粘贴"), tint: normalTint, action: #selector(actionPaste)))
         stack.addArrangedSubview(makeBtn("✕", tint: normalTint.withAlphaComponent(0.65), action: #selector(actionDismissSelection)))
 
         addSubview(blur)
@@ -712,7 +712,7 @@ final class UuTerminalUIView: UIView, UITextViewDelegate {
                 startRow: Int32(s.row), startCol: Int32(s.col),
                 endRow: Int32(e.row), endCol: Int32(e.col)
             )
-            controller.copyText(text, toast: "已复制选中文本")
+            controller.copyText(text, toast: L10n.tr("已复制选中文本"))
             self?.clearSelection()
         }
     }

@@ -398,9 +398,9 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private static String formatDisplaySummary(RemoteVideoSettings vs) {
         String qualityName = switch (vs.selection.quality) {
-            case 0 -> "流畅";
-            case 2 -> "原画";
-            default -> "高清";
+            case 0 -> L10n.tr("流畅");
+            case 2 -> L10n.tr("原画");
+            default -> L10n.tr("高清");
         };
         return qualityName + " · " + vs.selection.frameRate + "FPS";
     }
@@ -417,7 +417,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         if (!drawerOpen) return;
         if (currentPage == SubPage.MAIN) {
             if (liveSecuritySummaryText != null) {
-                liveSecuritySummaryText.setText(active ? "隐私屏已开启" : "剪贴板同步");
+                liveSecuritySummaryText.setText(L10n.tr(active ? "隐私屏已开启" : "剪贴板同步"));
             }
         } else if (currentPage == SubPage.SECURITY) {
             renderDrawerContent();
@@ -573,26 +573,26 @@ final class UuNavAndControlCenter extends FrameLayout {
         boolean kbOpen = actions.isKeyboardPanelVisible();
         boolean vmShowing = prefs.virtualMouseVisible() && !actions.isViewOnly() && !kbOpen;
 
-        NavSpec opItem = new NavSpec("操作", R.drawable.uu_ic_nav_operate, drawerOpen, this::toggleControlCenter);
-        NavSpec mouseItem = new NavSpec("鼠标", R.drawable.uu_ic_virtual_mouse, vmShowing, () -> {
+        NavSpec opItem = new NavSpec(L10n.tr("操作"), R.drawable.uu_ic_nav_operate, drawerOpen, this::toggleControlCenter);
+        NavSpec mouseItem = new NavSpec(L10n.tr("鼠标"), R.drawable.uu_ic_virtual_mouse, vmShowing, () -> {
             closeControlCenter();
             if (actions.isViewOnly()) {
-                actions.onToast("仅观看模式下无法开启虚拟鼠标");
+                actions.onToast(L10n.tr("仅观看模式下无法开启虚拟鼠标"));
                 return;
             }
             boolean next = !vmShowing;
             prefs.setVirtualMouseVisible(next);
             actions.onVirtualMouseToggled(next);
         });
-        NavSpec kbItem = new NavSpec("键盘", R.drawable.uu_ic_nav_keyboard, kbOpen, () -> {
+        NavSpec kbItem = new NavSpec(L10n.tr("键盘"), R.drawable.uu_ic_nav_keyboard, kbOpen, () -> {
             closeControlCenter();
             actions.onToggleKeyboardPanel();
         });
-        NavSpec deskItem = new NavSpec("桌面", R.drawable.uu_ic_nav_desktop, false, () -> {
+        NavSpec deskItem = new NavSpec(L10n.tr("桌面"), R.drawable.uu_ic_nav_desktop, false, () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_DESKTOP);
         });
-        NavSpec winItem = new NavSpec("窗口", R.drawable.uu_ic_nav_windows, false, () -> {
+        NavSpec winItem = new NavSpec(L10n.tr("窗口"), R.drawable.uu_ic_nav_windows, false, () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_SHOW_ALL_WINDOWS);
         });
@@ -680,16 +680,16 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
 
         String headerTitle = switch (currentPage) {
-            case MAIN -> hostName.isEmpty() ? "远控操作中心" : hostName;
-            case DISPLAY -> "显示";
-            case RESOLUTIONS -> "分辨率";
-            case SECURITY -> "安全";
-            case PERIPHERALS -> "外设";
-            case MORE -> "更多";
-            case NETWORK_STATS -> "网络状态";
-            case ADVANCED -> "高级选项";
-            case SYSTEM_OPS -> "系统快捷操作";
-            case VK_SETTINGS -> "按键映射设置";
+            case MAIN -> hostName.isEmpty() ? L10n.tr("远控操作中心") : hostName;
+            case DISPLAY -> L10n.tr("显示");
+            case RESOLUTIONS -> L10n.tr("分辨率");
+            case SECURITY -> L10n.tr("安全");
+            case PERIPHERALS -> L10n.tr("外设");
+            case MORE -> L10n.tr("更多");
+            case NETWORK_STATS -> L10n.tr("网络状态");
+            case ADVANCED -> L10n.tr("高级选项");
+            case SYSTEM_OPS -> L10n.tr("系统快捷操作");
+            case VK_SETTINGS -> L10n.tr("按键映射设置");
         };
         TextView titleTv = UuTheme.label(ctx, headerTitle, 15, Color.WHITE, true);
         titleTv.setMaxLines(1);
@@ -698,7 +698,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         header.addView(titleTv, hLp);
 
         if (currentPage == SubPage.MAIN) {
-            TextView foldPill = UuTheme.label(ctx, "收起工具栏", 11, UuTheme.TEXT_SECONDARY_DARK, false);
+            TextView foldPill = UuTheme.label(ctx, L10n.tr("收起工具栏"), 11, UuTheme.TEXT_SECONDARY_DARK, false);
             foldPill.setPadding(UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 5), UuTheme.dp(ctx, 9), UuTheme.dp(ctx, 5));
             foldPill.setBackground(UuTheme.rippleRoundRect(ctx, UuTheme.CARD_DARK_ELEVATED, 8, 0, 0));
             foldPill.setOnClickListener(v -> collapseToFloatingBall());
@@ -788,40 +788,40 @@ final class UuNavAndControlCenter extends FrameLayout {
         LinearLayout strip = new LinearLayout(ctx);
         strip.setOrientation(LinearLayout.HORIZONTAL);
 
-        strip.addView(makeQuickTile(ctx, "退出远控", R.drawable.uu_ic_exit, UuTheme.DANGER_RED, false, () -> {
+        strip.addView(makeQuickTile(ctx, L10n.tr("退出远控"), R.drawable.uu_ic_exit, UuTheme.DANGER_RED, false, () -> {
             closeControlCenter();
             actions.onRequestDisconnect();
         }));
-        strip.addView(makeQuickTile(ctx, "旋转屏幕", R.drawable.uu_ic_rotate, Color.WHITE, false,
+        strip.addView(makeQuickTile(ctx, L10n.tr("旋转屏幕"), R.drawable.uu_ic_rotate, Color.WHITE, false,
                 actions::onToggleRotateScreen));
         boolean muted = actions.isAudioMuted();
-        strip.addView(makeQuickTile(ctx, muted ? "已静音" : "声音",
+        strip.addView(makeQuickTile(ctx, L10n.tr(muted ? "已静音" : "声音"),
                 muted ? R.drawable.uu_ic_audio_off : R.drawable.uu_ic_audio_on,
                 Color.WHITE, !muted, () -> {
                     actions.onToggleAudioMute();
                     renderDrawerContent();
                 }));
         boolean vo = actions.isViewOnly();
-        strip.addView(makeQuickTile(ctx, "仅观看", R.drawable.uu_ic_view_only,
+        strip.addView(makeQuickTile(ctx, L10n.tr("仅观看"), R.drawable.uu_ic_view_only,
                 Color.WHITE, vo, () -> {
                     actions.onToggleViewOnly();
                     renderDrawerContent();
                 }));
         strip.addView(makeQuickTile(ctx,
-                session.supportsRemoteTerminal() ? "远程终端" : "SSH 终端",
+                L10n.tr(session.supportsRemoteTerminal() ? "远程终端" : "SSH 终端"),
                 R.drawable.uu_ic_system_ops,
                 session.supportsRemoteTerminal() ? LiquidGlass.ACCENT_EMERALD : LiquidGlass.ACCENT_CYAN,
                 false, () -> {
                     closeControlCenter();
                     actions.onOpenRemoteTerminal();
                 }));
-        strip.addView(makeQuickTile(ctx, "小窗模式", R.drawable.uu_ic_pip, Color.WHITE, false, () -> {
+        strip.addView(makeQuickTile(ctx, L10n.tr("小窗模式"), R.drawable.uu_ic_pip, Color.WHITE, false, () -> {
             closeControlCenter();
             actions.onEnterPictureInPicture();
         }));
         if (session.supportsMicrophoneSharing() && prefs.pinMicrophoneToTopBar()) {
             boolean micOn = session.isMicrophoneSharing() || session.microphonePending();
-            strip.addView(makeQuickTile(ctx, "麦克风",
+            strip.addView(makeQuickTile(ctx, L10n.tr("麦克风"),
                     micOn ? R.drawable.uu_ic_mic_on : R.drawable.uu_ic_mic_off,
                     Color.WHITE, micOn, () -> {
                         actions.onToggleMicrophone();
@@ -845,9 +845,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         int activeControlSeg = kmEnabled ? 2
                 : (baseMode == UuNativeEngine.MODE_NORMAL_POINTER ? 1 : 0);
 
-        inputCard.addView(sectionTitle(ctx, "操控方式"));
+        inputCard.addView(sectionTitle(ctx, L10n.tr("操控方式")));
         inputCard.addView(makeSegmentedRow(ctx,
-                new String[]{"屏幕触控", "鼠标指针", "游戏键鼠"},
+                new String[]{L10n.tr("屏幕触控"), L10n.tr("鼠标指针"), L10n.tr("游戏键鼠")},
                 activeControlSeg, !voDisabled, idx -> {
                     if (idx == 2) {
                         prefs.setKeymappingEnabled(true);
@@ -862,23 +862,23 @@ final class UuNavAndControlCenter extends FrameLayout {
                 }));
 
         if (kmEnabled && !voDisabled) {
-            String planName = prefs.activeVkPlanName();
+            String planName = L10n.tr(prefs.activeVkPlanName());
             inputCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, inputCard, R.drawable.uu_ic_keymapping, "切换操控方案", planName, () -> {
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_keymapping, L10n.tr("切换操控方案"), planName, () -> {
                 closeControlCenter();
                 actions.onOpenVkPlanLibrary();
             });
             inputCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, inputCard, R.drawable.uu_ic_edit, "编辑当前方案", "", () -> {
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_edit, L10n.tr("编辑当前方案"), "", () -> {
                 closeControlCenter();
                 actions.onOpenVkCanvasEditor();
             });
             inputCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, inputCard, R.drawable.uu_ic_settings, "其他设置", "", () -> navigateTo(SubPage.VK_SETTINGS));
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_settings, L10n.tr("其他设置"), "", () -> navigateTo(SubPage.VK_SETTINGS));
         } else if (!kmEnabled && activeControlSeg == 0 && session.supportsNativeTouch()) {
             boolean rawTouch = baseMode == UuNativeEngine.MODE_RAW_MULTI_TOUCH;
             inputCard.addView(UuTheme.divider(ctx, true));
-            addSwitchRow(ctx, inputCard, "原生多点触控直通", "将最多 10 指触控直接注入被控系统",
+            addSwitchRow(ctx, inputCard, L10n.tr("原生多点触控直通"), L10n.tr("将最多 10 指触控直接注入被控系统"),
                     rawTouch, !voDisabled, checked -> {
                         prefs.setBaseControlMode(checked ? UuNativeEngine.MODE_RAW_MULTI_TOUCH
                                 : UuNativeEngine.MODE_NORMAL_TOUCH);
@@ -889,7 +889,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         if (!actions.isPhysicalMouseConnected()) {
             inputCard.addView(UuTheme.divider(ctx, true));
-            addSwitchRow(ctx, inputCard, "虚拟鼠标", "悬浮触控板与独立左/中/右键及滚轮条",
+            addSwitchRow(ctx, inputCard, L10n.tr("虚拟鼠标"), L10n.tr("悬浮触控板与独立左/中/右键及滚轮条"),
                     prefs.virtualMouseVisible(), !voDisabled, checked -> {
                         prefs.setVirtualMouseVisible(checked);
                         actions.onVirtualMouseToggled(checked);
@@ -900,27 +900,27 @@ final class UuNavAndControlCenter extends FrameLayout {
         // 4. Sub-Drawer Entry Card
         LinearLayout navCard = makeCard(ctx);
         String dispSummary = formatDisplaySummary(videoSettings);
-        liveDisplaySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_display, "显示", dispSummary, () -> navigateTo(SubPage.DISPLAY));
+        liveDisplaySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_display, L10n.tr("显示"), dispSummary, () -> navigateTo(SubPage.DISPLAY));
         navCard.addView(UuTheme.divider(ctx, true));
 
         String secSummary = session.privacyScreenState().active()
-                ? "隐私屏已开启"
-                : (actions.isClipboardSyncEnabled() ? "剪贴板同步已开启" : "隐私与安全");
-        liveSecuritySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_security, "安全", secSummary, () -> navigateTo(SubPage.SECURITY));
+                ? L10n.tr("隐私屏已开启")
+                : L10n.tr(actions.isClipboardSyncEnabled() ? "剪贴板同步已开启" : "隐私与安全");
+        liveSecuritySummaryText = addNavRow(ctx, navCard, R.drawable.uu_ic_security, L10n.tr("安全"), secSummary, () -> navigateTo(SubPage.SECURITY));
         navCard.addView(UuTheme.divider(ctx, true));
 
         int hidCount = listConnectedPeripherals().size();
-        addNavRow(ctx, navCard, R.drawable.uu_ic_peripheral, "外设",
-                hidCount > 0 ? (hidCount + " 个设备") : "无外接设备",
+        addNavRow(ctx, navCard, R.drawable.uu_ic_peripheral, L10n.tr("外设"),
+                hidCount > 0 ? L10n.format("{0} 个设备", hidCount) : L10n.tr("无外接设备"),
                 () -> navigateTo(SubPage.PERIPHERALS));
         navCard.addView(UuTheme.divider(ctx, true));
 
-        addNavRow(ctx, navCard, R.drawable.uu_ic_more, "更多", "文件 · 网络 · 高级", () -> navigateTo(SubPage.MORE));
+        addNavRow(ctx, navCard, R.drawable.uu_ic_more, L10n.tr("更多"), L10n.tr("文件 · 网络 · 高级"), () -> navigateTo(SubPage.MORE));
         body.addView(navCard);
 
         // 5. Dedicated System Quick Actions Entry (matching UU Control Center Main bottom card)
         LinearLayout sysEntryCard = makeCard(ctx);
-        addNavRow(ctx, sysEntryCard, R.drawable.uu_ic_system_ops, "系统快捷操作", "", () -> navigateTo(SubPage.SYSTEM_OPS));
+        addNavRow(ctx, sysEntryCard, R.drawable.uu_ic_system_ops, L10n.tr("系统快捷操作"), "", () -> navigateTo(SubPage.SYSTEM_OPS));
         body.addView(sysEntryCard);
     }
 
@@ -928,12 +928,13 @@ final class UuNavAndControlCenter extends FrameLayout {
         // Monitor Switcher (if multiple displays and host did not fix a single display)
         if (displays.length() > 1) {
             LinearLayout dispCard = makeCard(ctx);
-            dispCard.addView(sectionTitle(ctx, "远端显示器"));
+            dispCard.addView(sectionTitle(ctx, L10n.tr("远端显示器")));
             int count = Math.min(8, displays.length());
             String[] names = new String[count];
             for (int i = 0; i < count; i++) {
                 JSONObject d = displays.optJSONObject(i);
-                String n = d != null ? d.optString("name", "显示器 " + (i + 1)) : ("显示器 " + (i + 1));
+                String fallback = L10n.format("显示器 {0}", i + 1);
+                String n = d != null ? d.optString("name", fallback) : fallback;
                 names[i] = (i + 1) + ": " + n;
             }
             dispCard.addView(makeSegmentedRow(ctx, names, Math.min(selectedDisplay, count - 1), !session.displayFixed, idx -> {
@@ -948,12 +949,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         // Video Quality / FPS / Preference
         LinearLayout videoCard = makeCard(ctx);
         boolean canEditVideo = session.supportsVideoSettings();
-        videoCard.addView(sectionTitle(ctx, "画面质量"));
-        videoCard.addView(makeSegmentedRow(ctx, new String[]{"流畅", "高清", "原画"},
+        videoCard.addView(sectionTitle(ctx, L10n.tr("画面质量")));
+        videoCard.addView(makeSegmentedRow(ctx, new String[]{L10n.tr("流畅"), L10n.tr("高清"), L10n.tr("原画")},
                 Math.max(0, Math.min(2, videoSettings.selection.quality)), canEditVideo,
                 idx -> actions.onChangeVideoSetting(0, idx)));
 
-        videoCard.addView(sectionTitle(ctx, "采集帧率"));
+        videoCard.addView(sectionTitle(ctx, L10n.tr("采集帧率")));
         boolean highFps = videoSettings.highFrameRate || session.supportsHighFrameRate();
         int[] fpsValues = highFps ? new int[]{30, 60, 120, 144} : new int[]{30, 60};
         String[] fpsLabels = highFps ? new String[]{"30", "60", "120", "144"} : new String[]{"30 FPS", "60 FPS"};
@@ -964,13 +965,13 @@ final class UuNavAndControlCenter extends FrameLayout {
         videoCard.addView(makeSegmentedRow(ctx, fpsLabels, curFpsIdx, canEditVideo,
                 idx -> actions.onChangeVideoSetting(1, fpsValues[idx])));
 
-        videoCard.addView(sectionTitle(ctx, "画面偏好"));
+        videoCard.addView(sectionTitle(ctx, L10n.tr("画面偏好")));
         videoCard.addView(makeSegmentedRow(ctx, RemoteVideoSettings.preferences(),
                 Math.max(0, Math.min(2, videoSettings.selection.preference)), canEditVideo,
                 idx -> actions.onChangeVideoSetting(2, idx)));
 
         if (videoSettings.failed) {
-            TextView retryBtn = UuTheme.pillButton(ctx, "画质调整失败，点击重试", false, actions::onRetryVideoSettings);
+            TextView retryBtn = UuTheme.pillButton(ctx, L10n.tr("画质调整失败，点击重试"), false, actions::onRetryVideoSettings);
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rLp.topMargin = UuTheme.dp(ctx, 8);
@@ -994,7 +995,7 @@ final class UuNavAndControlCenter extends FrameLayout {
                 resCard.addView(UuTheme.divider(ctx, true));
                 String curResText = curDisp.current != null
                         ? (curDisp.current.width + " × " + curDisp.current.height)
-                        : (curDisp.modes.size() + " 档可选");
+                        : L10n.format("{0} 档可选", curDisp.modes.size());
                 addNavRow(ctx, resCard, R.drawable.uu_ic_display, L10n.tr("分辨率"), curResText,
                         () -> navigateTo(SubPage.RESOLUTIONS));
             }
@@ -1043,9 +1044,9 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Landscape Right-Edge Peripheral Rail mode selector
         LinearLayout railCard = makeCard(ctx);
-        railCard.addView(sectionTitle(ctx, "横屏右侧外设"));
+        railCard.addView(sectionTitle(ctx, L10n.tr("横屏右侧外设")));
         int railMode = prefs.landscapeRightRailMode();
-        railCard.addView(makeSegmentedRow(ctx, new String[]{"关闭", "仅滚轮", "外设条"}, railMode, true, idx -> {
+        railCard.addView(makeSegmentedRow(ctx, new String[]{L10n.tr("关闭"), L10n.tr("仅滚轮"), L10n.tr("外设条")}, railMode, true, idx -> {
             prefs.setLandscapeRightRailMode(idx);
             if (idx != UuPrefs.RIGHT_RAIL_OFF) {
                 prefs.setLandscapeRightRailCollapsed(false);
@@ -1054,8 +1055,8 @@ final class UuNavAndControlCenter extends FrameLayout {
             renderDrawerContent();
         }));
         String railHint = (railMode != UuPrefs.RIGHT_RAIL_OFF && prefs.landscapeRightRailCollapsed())
-                ? "当前已收起为右侧边缘微把手，轻触或左滑右侧把手即可展开"
-                : "横屏时在右侧显示滚轮与鼠标快捷外设，支持右滑或点击收起为微把手";
+                ? L10n.tr("当前已收起为右侧边缘微把手，轻触或左滑右侧把手即可展开")
+                : L10n.tr("横屏时在右侧显示滚轮与鼠标快捷外设，支持右滑或点击收起为微把手");
         TextView railHintTv = UuTheme.label(ctx, railHint, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
         railHintTv.setPadding(0, UuTheme.dp(ctx, 6), 0, 0);
         railCard.addView(railHintTv);
@@ -1063,7 +1064,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Viewport helpers
         LinearLayout vpCard = makeCard(ctx);
-        addSwitchRow(ctx, vpCard, "自动旋转屏幕", "手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响",
+        addSwitchRow(ctx, vpCard, L10n.tr("自动旋转屏幕"), L10n.tr("手机全屏会话中，开启后画面随手机旋转，不受系统方向锁定影响"),
                 actions.isAutoRotateEnabled(), true, checked -> {
                     actions.setAutoRotateEnabled(checked);
                     renderDrawerContent();
@@ -1076,12 +1077,12 @@ final class UuNavAndControlCenter extends FrameLayout {
                     renderDrawerContent();
                 });
         vpCard.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, vpCard, "自适应防遮挡", "键盘弹出时根据光标位置智能上移画面",
+        addSwitchRow(ctx, vpCard, L10n.tr("自适应防遮挡"), L10n.tr("键盘弹出时根据光标位置智能上移画面"),
                 prefs.adaptiveAntiOcclusion(), true, checked -> {
                     prefs.setAdaptiveAntiOcclusion(checked);
                     actions.onEnhancementsUpdated();
                 });
-        TextView resetZoom = UuTheme.pillButton(ctx, "重置画面缩放至 100%", false, engine::resetViewportZoom);
+        TextView resetZoom = UuTheme.pillButton(ctx, L10n.tr("重置画面缩放至 100%"), false, engine::resetViewportZoom);
         LinearLayout.LayoutParams rzLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rzLp.topMargin = UuTheme.dp(ctx, 6);
@@ -1093,7 +1094,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         RemoteDisplayResolutions.Display curDisp = displayResolutions.display(selectedDisplay);
         if (curDisp == null || curDisp.modes.isEmpty()) {
             LinearLayout emptyCard = makeCard(ctx);
-            emptyCard.addView(UuTheme.label(ctx, "当前被控端未上报可选分辨率", 13, UuTheme.TEXT_SECONDARY_DARK, false));
+            emptyCard.addView(UuTheme.label(ctx, L10n.tr("当前被控端未上报可选分辨率"), 13, UuTheme.TEXT_SECONDARY_DARK, false));
             body.addView(emptyCard);
             return;
         }
@@ -1102,7 +1103,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             RemoteDisplayResolutions.Mode m = curDisp.modes.get(i);
             boolean isCurrent = curDisp.current != null && curDisp.current.same(m);
             TextView row = UuTheme.label(ctx,
-                    m.width + " × " + m.height + (isCurrent ? "  (当前)" : ""),
+                    isCurrent ? L10n.format("{0} × {1}  (当前)", m.width, m.height) : (m.width + " × " + m.height),
                     13, isCurrent ? UuTheme.SELECTED_BORDER_BLUE : Color.WHITE, isCurrent);
             row.setFontFeatureSettings("tnum");
             row.setPadding(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10));
@@ -1125,7 +1126,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         RemotePrivacyScreen ps = session.privacyScreenState();
 
         if (session.supportsPrivacyScreen() || ps.active()) {
-            addSwitchRow(ctx, secCard, "开启被控端隐私屏", "黑屏隐藏远端显示器画面并阻止被控端键鼠操作",
+            addSwitchRow(ctx, secCard, L10n.tr("开启被控端隐私屏"), L10n.tr("黑屏隐藏远端显示器画面并阻止被控端键鼠操作"),
                     ps.active(), !actions.isViewOnly() && ps.desktopAvailable(), checked -> {
                         actions.onTogglePrivacyScreen();
                         renderDrawerContent();
@@ -1143,18 +1144,18 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         Boolean lockPol = session.lockOnDisconnectPolicy();
         boolean hostLocks = Boolean.TRUE.equals(lockPol);
-        addSwitchRow(ctx, secCard, "远程结束后，被控端锁屏",
-                hostLocks ? "被控端已默认开启断开自动锁屏" : "退出远控时优先锁定远程电脑屏幕",
+        addSwitchRow(ctx, secCard, L10n.tr("远程结束后，被控端锁屏"),
+                L10n.tr(hostLocks ? "被控端已默认开启断开自动锁屏" : "退出远控时优先锁定远程电脑屏幕"),
                 hostLocks || prefs.lockOnDisconnect(), !hostLocks, prefs::setLockOnDisconnect);
         body.addView(secCard);
 
         LinearLayout clipCard = makeCard(ctx);
-        addSwitchRow(ctx, clipCard, "双向自动同步剪贴板", "仅本次会话有效。开启后可与被控端自动互相复制粘贴文本",
+        addSwitchRow(ctx, clipCard, L10n.tr("双向自动同步剪贴板"), L10n.tr("仅本次会话有效。开启后可与被控端自动互相复制粘贴文本"),
                 actions.isClipboardSyncEnabled(), !actions.isViewOnly(), checked -> {
                     actions.setClipboardSyncEnabled(checked);
                     renderDrawerContent();
                 });
-        TextView manualClip = UuTheme.pillButton(ctx, "手动编辑 / 发送剪贴板文本", false, () -> {
+        TextView manualClip = UuTheme.pillButton(ctx, L10n.tr("手动编辑 / 发送剪贴板文本"), false, () -> {
             closeControlCenter();
             actions.onOpenManualClipboard();
         });
@@ -1167,10 +1168,10 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildPeripheralsPage(Context ctx, LinearLayout body) {
         LinearLayout devCard = makeCard(ctx);
-        devCard.addView(sectionTitle(ctx, "已连接的实体键鼠外设"));
+        devCard.addView(sectionTitle(ctx, L10n.tr("已连接的实体键鼠外设")));
         List<String> devices = listConnectedPeripherals();
         if (devices.isEmpty()) {
-            TextView empty = UuTheme.label(ctx, "当前未检测到外接 USB / 蓝牙键盘或鼠标", 12, UuTheme.TEXT_MUTED_DARK, false);
+            TextView empty = UuTheme.label(ctx, L10n.tr("当前未检测到外接 USB / 蓝牙键盘或鼠标"), 12, UuTheme.TEXT_MUTED_DARK, false);
             empty.setPadding(0, UuTheme.dp(ctx, 4), 0, UuTheme.dp(ctx, 6));
             devCard.addView(empty);
         } else {
@@ -1187,27 +1188,27 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
 
         LinearLayout remapCard = makeCard(ctx);
-        remapCard.addView(sectionTitle(ctx, "实体键盘按键映射"));
+        remapCard.addView(sectionTitle(ctx, L10n.tr("实体键盘按键映射")));
         boolean knownHost = hostPlatform != null && !hostPlatform.isEmpty() && !"unknown".equals(hostPlatform);
         if (knownHost && !prefs.keymappingEnabled() && !actions.isViewOnly()) {
-            addNavRow(ctx, remapCard, R.drawable.uu_ic_keyboard, "修饰键映射方案",
-                    actions.isKeyboardMappingCustom() ? "已自定义" : "默认", () -> {
+            addNavRow(ctx, remapCard, R.drawable.uu_ic_keyboard, L10n.tr("修饰键映射方案"),
+                    L10n.tr(actions.isKeyboardMappingCustom() ? "已自定义" : "默认"), () -> {
                         closeControlCenter();
                         actions.onOpenKeyboardMapping();
                     });
             remapCard.addView(UuTheme.divider(ctx, true));
         }
-        addSwitchRow(ctx, remapCard, "右 Ctrl 映射为 Win / Cmd", "方便无 Win 键的外接便携键盘",
+        addSwitchRow(ctx, remapCard, L10n.tr("右 Ctrl 映射为 Win / Cmd"), L10n.tr("方便无 Win 键的外接便携键盘"),
                 prefs.rightCtrlToWin(), true, checked -> {
                     prefs.setRightCtrlToWin(checked);
                     actions.onPhysicalKeySettingsUpdated();
                 });
-        addSwitchRow(ctx, remapCard, "右 Alt 映射为 Esc", "快速触发远端 Esc 键",
+        addSwitchRow(ctx, remapCard, L10n.tr("右 Alt 映射为 Esc"), L10n.tr("快速触发远端 Esc 键"),
                 prefs.rightAltToEsc(), true, checked -> {
                     prefs.setRightAltToEsc(checked);
                     actions.onPhysicalKeySettingsUpdated();
                 });
-        addSwitchRow(ctx, remapCard, "左 Alt + Caps 映射为 Tab", "在 Windows / Linux 被控端替代系统拦截的 Alt+Tab",
+        addSwitchRow(ctx, remapCard, L10n.tr("左 Alt + Caps 映射为 Tab"), L10n.tr("在 Windows / Linux 被控端替代系统拦截的 Alt+Tab"),
                 prefs.leftAltCapsToTab(), true, checked -> {
                     prefs.setLeftAltCapsToTab(checked);
                     actions.onPhysicalKeySettingsUpdated();
@@ -1217,12 +1218,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         if (session.supportsMicrophoneSharing()) {
             LinearLayout micCard = makeCard(ctx);
             boolean micOn = session.isMicrophoneSharing() || session.microphonePending();
-            addSwitchRow(ctx, micCard, "转发本机麦克风到电脑", "用于远端语音输入或通话",
+            addSwitchRow(ctx, micCard, L10n.tr("转发本机麦克风到电脑"), L10n.tr("用于远端语音输入或通话"),
                     micOn, !actions.isViewOnly(), checked -> {
                         actions.onToggleMicrophone();
                         renderDrawerContent();
                     });
-            addSwitchRow(ctx, micCard, "固定麦克风到顶部快捷栏", "在控制中心顶部快捷栏常驻显示",
+            addSwitchRow(ctx, micCard, L10n.tr("固定麦克风到顶部快捷栏"), L10n.tr("在控制中心顶部快捷栏常驻显示"),
                     prefs.pinMicrophoneToTopBar(), true, prefs::setPinMicrophoneToTopBar);
             body.addView(micCard);
         }
@@ -1230,19 +1231,19 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildMorePage(Context ctx, LinearLayout body) {
         LinearLayout mainList = makeCard(ctx);
-        addNavRow(ctx, mainList, R.drawable.uu_ic_file_transfer, "文件传输", "双向收发 · 下载", () -> {
+        addNavRow(ctx, mainList, R.drawable.uu_ic_file_transfer, L10n.tr("文件传输"), L10n.tr("双向收发 · 下载"), () -> {
             closeControlCenter();
             actions.onOpenFileTransferPage();
         });
         mainList.addView(UuTheme.divider(ctx, true));
-        String rttDetail = latestStats != null ? RemoteNetworkStatistics.latency(latestStats.rtt) : "查看详情";
-        liveMoreRttText = addNavRow(ctx, mainList, R.drawable.uu_ic_network, "网络状态", rttDetail,
+        String rttDetail = latestStats != null ? RemoteNetworkStatistics.latency(latestStats.rtt) : L10n.tr("查看详情");
+        liveMoreRttText = addNavRow(ctx, mainList, R.drawable.uu_ic_network, L10n.tr("网络状态"), rttDetail,
                 () -> navigateTo(SubPage.NETWORK_STATS));
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_settings, "高级选项", "手势 · 悬浮键盘",
+        addNavRow(ctx, mainList, R.drawable.uu_ic_settings, L10n.tr("高级选项"), L10n.tr("手势 · 悬浮键盘"),
                 () -> navigateTo(SubPage.ADVANCED));
         mainList.addView(UuTheme.divider(ctx, true));
-        addNavRow(ctx, mainList, R.drawable.uu_ic_guide, "操控指南", "触控与手势图解", () -> {
+        addNavRow(ctx, mainList, R.drawable.uu_ic_guide, L10n.tr("操控指南"), L10n.tr("触控与手势图解"), () -> {
             closeControlCenter();
             actions.onOpenOnboardingGuide();
         });
@@ -1250,9 +1251,9 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         // Toolbar Auto-Hide Policy
         LinearLayout hideCard = makeCard(ctx);
-        hideCard.addView(sectionTitle(ctx, "自动隐藏工具栏"));
+        hideCard.addView(sectionTitle(ctx, L10n.tr("自动隐藏工具栏")));
         hideCard.addView(makeSegmentedRow(ctx,
-                new String[]{"映射时隐藏", "全局隐藏", "不隐藏"},
+                new String[]{L10n.tr("映射时隐藏"), L10n.tr("全局隐藏"), L10n.tr("不隐藏")},
                 prefs.toolbarAutoHidePolicy(), true, idx -> {
                     prefs.setToolbarAutoHidePolicy(idx);
                     applyAutoHideRuleOnModeChange();
@@ -1262,7 +1263,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildSystemOpsPage(Context ctx, LinearLayout body) {
         LinearLayout sysCard = makeCard(ctx);
-        addNavRow(ctx, sysCard, R.drawable.uu_ic_lock, "锁定桌面", "", () -> {
+        addNavRow(ctx, sysCard, R.drawable.uu_ic_lock, L10n.tr("锁定桌面"), "", () -> {
             closeControlCenter();
             engine.triggerSystemAction(UuNativeEngine.SYS_LOCK_WORKSTATION);
         });
@@ -1270,7 +1271,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         boolean isMac = "macos".equalsIgnoreCase(hostPlatform);
         addNavRow(ctx, sysCard, R.drawable.uu_ic_system_ops,
-                isMac ? "强制退出应用" : "任务管理器",
+                L10n.tr(isMac ? "强制退出应用" : "任务管理器"),
                 isMac ? "⌘⌥Esc" : "Ctrl+Shift+Esc", () -> {
                     closeControlCenter();
                     engine.triggerSystemAction(UuNativeEngine.SYS_TASK_MANAGER);
@@ -1278,7 +1279,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         if ("windows".equalsIgnoreCase(hostPlatform)) {
             sysCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, sysCard, R.drawable.uu_ic_security, "安全选项", "Ctrl+Alt+Del", () -> {
+            addNavRow(ctx, sysCard, R.drawable.uu_ic_security, L10n.tr("安全选项"), "Ctrl+Alt+Del", () -> {
                 closeControlCenter();
                 engine.triggerSystemAction(UuNativeEngine.SYS_CTRL_ALT_DEL);
             });
@@ -1288,29 +1289,29 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildVkSettingsPage(Context ctx, LinearLayout body) {
         LinearLayout card = makeCard(ctx);
-        card.addView(sectionTitle(ctx, "基础设置"));
+        card.addView(sectionTitle(ctx, L10n.tr("基础设置")));
 
-        card.addView(makeSliderRow(ctx, "键位透明度", prefs.vkOpacityPct() + "%", 10, 100, prefs.vkOpacityPct(), v -> {
+        card.addView(makeSliderRow(ctx, L10n.tr("键位透明度"), prefs.vkOpacityPct() + "%", 10, 100, prefs.vkOpacityPct(), v -> {
             prefs.setVkOpacityPct(v);
             actions.onVkSettingsUpdated();
         }));
         card.addView(UuTheme.divider(ctx, true));
 
         int scaleProgress = Math.round(prefs.vkDisplayScale() * 10f);
-        card.addView(makeSliderRow(ctx, "按键放大", String.format(java.util.Locale.ROOT, "%.1fx", prefs.vkDisplayScale()),
+        card.addView(makeSliderRow(ctx, L10n.tr("按键放大"), String.format(java.util.Locale.ROOT, "%.1fx", prefs.vkDisplayScale()),
                 5, 30, scaleProgress, v -> {
                     prefs.setVkDisplayScale(v / 10f);
                     actions.onVkSettingsUpdated();
                 }));
         card.addView(UuTheme.divider(ctx, true));
 
-        card.addView(makeSliderRow(ctx, "镜头灵敏度", prefs.vkCameraSensitivity() + "%", 0, 100, prefs.vkCameraSensitivity(), v -> {
+        card.addView(makeSliderRow(ctx, L10n.tr("镜头灵敏度"), prefs.vkCameraSensitivity() + "%", 0, 100, prefs.vkCameraSensitivity(), v -> {
             prefs.setVkCameraSensitivity(v);
             actions.onVkSettingsUpdated();
         }));
         card.addView(UuTheme.divider(ctx, true));
 
-        addSwitchRow(ctx, card, "双指缩放", "按键映射启用时允许双指捏合缩放画面",
+        addSwitchRow(ctx, card, L10n.tr("双指缩放"), L10n.tr("按键映射启用时允许双指捏合缩放画面"),
                 prefs.vkPinchZoomEnabled(), true, checked -> {
                     prefs.setVkPinchZoomEnabled(checked);
                     actions.onVkSettingsUpdated();
@@ -1318,8 +1319,8 @@ final class UuNavAndControlCenter extends FrameLayout {
         body.addView(card);
 
         LinearLayout feedbackCard = makeCard(ctx);
-        feedbackCard.addView(sectionTitle(ctx, "操作反馈"));
-        addSwitchRow(ctx, feedbackCard, "点击按键时震动", "触发触觉震动反馈",
+        feedbackCard.addView(sectionTitle(ctx, L10n.tr("操作反馈")));
+        addSwitchRow(ctx, feedbackCard, L10n.tr("点击按键时震动"), L10n.tr("触发触觉震动反馈"),
                 prefs.vkClickVibrate(), true, checked -> {
                     prefs.setVkClickVibrate(checked);
                     actions.onVkSettingsUpdated();
@@ -1338,10 +1339,10 @@ final class UuNavAndControlCenter extends FrameLayout {
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         hdr.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
-        hdr.addView(UuTheme.label(ctx, "外接鼠标模式", 13.5f, UuTheme.TEXT_PRIMARY_DARK, true),
+        hdr.addView(UuTheme.label(ctx, L10n.tr("外接鼠标模式"), 13.5f, UuTheme.TEXT_PRIMARY_DARK, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        String badgeText = locked ? "已锁定" : (lockState == 3 ? "已解锁" : "未锁定");
+        String badgeText = L10n.tr(locked ? "已锁定" : (lockState == 3 ? "已解锁" : "未锁定"));
         int badgeBg = locked ? 0x3334D399 : (lockState == 3 ? 0x33F59E0B : 0x22FFFFFF);
         int badgeInk = locked ? 0xFF34D399 : (lockState == 3 ? 0xFFF59E0B : UuTheme.TEXT_SECONDARY_DARK);
         TextView badge = UuTheme.label(ctx, badgeText, 10.5f, badgeInk, true);
@@ -1351,7 +1352,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         card.addView(hdr);
 
         card.addView(makeSegmentedRow(ctx,
-                new String[]{"智能鼠标", "主控端", "被控端"},
+                new String[]{L10n.tr("智能鼠标"), L10n.tr("主控端"), L10n.tr("被控端")},
                 mouseMode, !voDisabled, idx -> {
                     if (idx == 2 && !session.supportsRelativeMouse()) {
                         actions.onToast(L10n.tr("当前被控端不支持相对鼠标锁定"));
@@ -1362,9 +1363,9 @@ final class UuNavAndControlCenter extends FrameLayout {
                 }));
 
         String desc = switch (mouseMode) {
-            case 1 -> "始终本地绘制光标，桌面办公零延迟";
-            case 2 -> "始终锁定为相对鼠标，由被控端渲染画面内光标";
-            default -> "桌面用主控端低延迟，进游戏自动锁定被控端";
+            case 1 -> L10n.tr("始终本地绘制光标，桌面办公零延迟");
+            case 2 -> L10n.tr("始终锁定为相对鼠标，由被控端渲染画面内光标");
+            default -> L10n.tr("桌面用主控端低延迟，进游戏自动锁定被控端");
         };
         TextView descTv = UuTheme.label(ctx, desc, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
         descTv.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 6));
@@ -1372,12 +1373,12 @@ final class UuNavAndControlCenter extends FrameLayout {
 
         card.addView(UuTheme.divider(ctx, true));
         int curSpeed = prefs.gameMouseSpeedPercent();
-        card.addView(makeSteppedPercentSliderRow(ctx, "游戏鼠标速度", 20, 300, 10, curSpeed, pct -> {
+        card.addView(makeSteppedPercentSliderRow(ctx, L10n.tr("游戏鼠标速度"), 20, 300, 10, curSpeed, pct -> {
             prefs.setGameMouseSpeedPercent(pct);
             actions.onGameMouseSpeedChanged(pct);
         }));
 
-        TextView hintTv = UuTheme.label(ctx, "快捷键 Ctrl+Alt+Enter 或轻点悬浮球可解锁鼠标",
+        TextView hintTv = UuTheme.label(ctx, L10n.tr("快捷键 Ctrl+Alt+Enter 或轻点悬浮球可解锁鼠标"),
                 10.5f, UuTheme.TEXT_MUTED_DARK, false);
         hintTv.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 2));
         card.addView(hintTv);
@@ -1459,7 +1460,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         body.addView(card);
 
         LinearLayout hudCard = makeCard(ctx);
-        addSwitchRow(ctx, hudCard, "常驻显示网络状态", "在画面左上角显示实时延迟与帧率浮窗",
+        addSwitchRow(ctx, hudCard, L10n.tr("常驻显示网络状态"), L10n.tr("在画面左上角显示实时延迟与帧率浮窗"),
                 prefs.showNetworkHud(), true, checked -> {
                     prefs.setShowNetworkHud(checked);
                     actions.onEnhancementsUpdated();
@@ -1472,24 +1473,24 @@ final class UuNavAndControlCenter extends FrameLayout {
             card.removeAllViews();
             liveNetworkRttHeaderText = null;
             liveNetworkValueViews = null;
-            card.addView(UuTheme.label(ctx, "正在采集实时链路数据…", 13, UuTheme.TEXT_SECONDARY_DARK, false));
+            card.addView(UuTheme.label(ctx, L10n.tr("正在采集实时链路数据…"), 13, UuTheme.TEXT_SECONDARY_DARK, false));
             return;
         }
         RemoteNetworkStatistics.Report rep = s.report;
         RemoteNetworkStatistics.Traffic videoTraffic = (rep != null && rep.traffic.length > 0) ? rep.traffic[0] : null;
         RemoteNetworkStatistics.Traffic totalTraffic = (rep != null && rep.traffic.length > 3) ? rep.traffic[3] : null;
 
-        String rttHeader = "  网络延时：" + RemoteNetworkStatistics.latency(s.rtt);
+        String rttHeader = "  " + L10n.format("网络延时：{0}", RemoteNetworkStatistics.latency(s.rtt));
         String[][] rows = {
-                {"端到端帧延时", RemoteNetworkStatistics.latency(s.latency)},
-                {"实时帧率", s.fps + " FPS (" + s.resolution() + ")"},
-                {"视频接收码率", videoTraffic != null ? RemoteNetworkStatistics.bitrate(videoTraffic.inbound) : "—"},
-                {"总下行 / 上行", (totalTraffic != null ? RemoteNetworkStatistics.bitrate(totalTraffic.inbound) : "—")
+                {L10n.tr("端到端帧延时"), RemoteNetworkStatistics.latency(s.latency)},
+                {L10n.tr("实时帧率"), s.fps + " FPS (" + s.resolution() + ")"},
+                {L10n.tr("视频接收码率"), videoTraffic != null ? RemoteNetworkStatistics.bitrate(videoTraffic.inbound) : "—"},
+                {L10n.tr("总下行 / 上行"), (totalTraffic != null ? RemoteNetworkStatistics.bitrate(totalTraffic.inbound) : "—")
                         + " / " + (totalTraffic != null ? RemoteNetworkStatistics.bitrate(totalTraffic.outbound) : "—")},
-                {"视频丢包率", videoTraffic != null ? RemoteNetworkStatistics.loss(videoTraffic.loss) : "—"},
-                {"加密通道", s.mode() + ((rep != null && rep.srtp) ? " · SRTP" : "")},
-                {"远端编码", s.remoteEncoder.isEmpty() ? "—" : s.remoteEncoder},
-                {"本地解码", s.localDecoder.isEmpty() ? "—" : s.localDecoder},
+                {L10n.tr("视频丢包率"), videoTraffic != null ? RemoteNetworkStatistics.loss(videoTraffic.loss) : "—"},
+                {L10n.tr("加密通道"), s.mode() + ((rep != null && rep.srtp) ? " · SRTP" : "")},
+                {L10n.tr("远端编码"), s.remoteEncoder.isEmpty() ? "—" : s.remoteEncoder},
+                {L10n.tr("本地解码"), s.localDecoder.isEmpty() ? "—" : s.localDecoder},
         };
 
         // Update existing views in-place to keep scroll position and layout rock-steady on 1Hz ticks
@@ -1535,46 +1536,46 @@ final class UuNavAndControlCenter extends FrameLayout {
 
     private void buildAdvancedPage(Context ctx, LinearLayout body) {
         LinearLayout card = makeCard(ctx);
-        card.addView(sectionTitle(ctx, "交互增强开关"));
-        addSwitchRow(ctx, card, "单指长按 (300ms) 触发右键",
-                "关闭时保持默认单指长按左键拖拽，双指短按触发右键",
+        card.addView(sectionTitle(ctx, L10n.tr("交互增强开关")));
+        addSwitchRow(ctx, card, L10n.tr("单指长按 (300ms) 触发右键"),
+                L10n.tr("关闭时保持默认单指长按左键拖拽，双指短按触发右键"),
                 prefs.longPressRightClick(), true, checked -> {
                     prefs.setLongPressRightClick(checked);
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "启用悬浮可缩放电脑键盘",
-                "在“电脑键盘”页使用可自由拖动与 75%–100% 缩放的悬浮比例键盘",
+        addSwitchRow(ctx, card, L10n.tr("启用悬浮可缩放电脑键盘"),
+                L10n.tr("在“电脑键盘”页使用可自由拖动与 75%–100% 缩放的悬浮比例键盘"),
                 prefs.floatingPcKeyboard(), true, checked -> {
                     prefs.setFloatingPcKeyboard(checked);
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "修饰键双击或上滑持久锁定",
-                "组合键模式下支持双击或上滑 48dp 持久锁定 Ctrl/Shift/Alt/Win",
+        addSwitchRow(ctx, card, L10n.tr("修饰键双击或上滑持久锁定"),
+                L10n.tr("组合键模式下支持双击或上滑 48dp 持久锁定 Ctrl/Shift/Alt/Win"),
                 prefs.persistentModifierLock(), true, checked -> {
                     prefs.setPersistentModifierLock(checked);
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "翻转滚轮方向",
-                "反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向",
+        addSwitchRow(ctx, card, L10n.tr("翻转滚轮方向"),
+                L10n.tr("反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向"),
                 prefs.invertWheel(), true, checked -> {
                     prefs.setInvertWheel(checked);
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
-        card.addView(sectionTitle(ctx, "虚拟鼠标交互模式"));
+        card.addView(sectionTitle(ctx, L10n.tr("虚拟鼠标交互模式")));
         int vmStyle = prefs.virtualMouseStyle();
         card.addView(makeSegmentedRow(ctx,
-                new String[]{"自由光标", "指针居中拖画面"},
+                new String[]{L10n.tr("自由光标"), L10n.tr("指针居中拖画面")},
                 vmStyle, true, idx -> {
                     prefs.setVirtualMouseStyle(idx);
                     actions.onEnhancementsUpdated();
                 }));
         String vmStyleDesc = vmStyle == 1
-                ? "指针固定在视野中心，滑动虚拟鼠标直接平移画面"
-                : "自由移动远程光标，光标到达边缘时平滑跟进画面";
+                ? L10n.tr("指针固定在视野中心，滑动虚拟鼠标直接平移画面")
+                : L10n.tr("自由移动远程光标，光标到达边缘时平滑跟进画面");
         TextView vmDescTv = UuTheme.label(ctx, vmStyleDesc, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
         vmDescTv.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 2));
         card.addView(vmDescTv);
@@ -1582,14 +1583,14 @@ final class UuNavAndControlCenter extends FrameLayout {
     }
 
     private String formatDetailedNetworkStats(RemoteNetworkStatistics.Snapshot s) {
-        if (s == null) return "正在采集实时链路数据…";
+        if (s == null) return L10n.tr("正在采集实时链路数据…");
         RemoteNetworkStatistics.Report rep = s.report;
         RemoteNetworkStatistics.Traffic videoTraffic = (rep != null && rep.traffic.length > 0) ? rep.traffic[0] : null;
         RemoteNetworkStatistics.Traffic totalTraffic = (rep != null && rep.traffic.length > 3) ? rep.traffic[3] : null;
-        return String.format(java.util.Locale.ROOT,
-                "连接方式：%s%s\n网络往返延迟 (RTT)：%s\n实时渲染帧率：%d FPS (%s)\n端到端画面延迟：%s\n视频接收码率：%s\n总下行 / 上行码率：%s / %s\n视频丢包率：%s\n远端编码 / 本地解码：%s / %s",
+        return L10n.format(
+                "连接方式：{0}{1}\n网络往返延迟 (RTT)：{2}\n实时渲染帧率：{3} FPS ({4})\n端到端画面延迟：{5}\n视频接收码率：{6}\n总下行 / 上行码率：{7} / {8}\n视频丢包率：{9}\n远端编码 / 本地解码：{10} / {11}",
                 s.mode(),
-                (rep != null && rep.srtp) ? " · SRTP 加密" : "",
+                (rep != null && rep.srtp) ? (" · " + L10n.tr("SRTP 加密")) : "",
                 RemoteNetworkStatistics.latency(s.rtt),
                 s.fps,
                 s.resolution(),
@@ -1615,7 +1616,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             boolean isKb = (src & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
                     && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
             if (isMouse || isKb) {
-                String tag = (isMouse && isKb) ? "键鼠一体" : (isMouse ? "鼠标/触控板" : "实体键盘");
+                String tag = L10n.tr((isMouse && isKb) ? "键鼠一体" : (isMouse ? "鼠标/触控板" : "实体键盘"));
                 list.add(dev.getName() + " (" + tag + ")");
             }
         }
@@ -2099,7 +2100,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             rightBtnCell.setGravity(Gravity.CENTER);
             rightBtnIcon = new RightClickMouseIconView(ctx);
             rightBtnCell.addView(rightBtnIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 16)));
-            rightBtnLabel = UuTheme.label(ctx, "右键", 9.5f, Color.WHITE, false);
+            rightBtnLabel = UuTheme.label(ctx, L10n.tr("右键"), 9.5f, Color.WHITE, false);
             rightBtnLabel.setGravity(Gravity.CENTER);
             rightBtnLabel.setMaxLines(1);
             LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
@@ -2149,7 +2150,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             dragBtnCell.setGravity(Gravity.CENTER);
             dragBtnIcon = new DragLockIconView(ctx);
             dragBtnCell.addView(dragBtnIcon, new LinearLayout.LayoutParams(UuTheme.dp(ctx, 16), UuTheme.dp(ctx, 16)));
-            dragBtnLabel = UuTheme.label(ctx, "拖拽", 9.5f, Color.WHITE, false);
+            dragBtnLabel = UuTheme.label(ctx, L10n.tr("拖拽"), 9.5f, Color.WHITE, false);
             dragBtnLabel.setGravity(Gravity.CENTER);
             dragBtnLabel.setMaxLines(1);
             LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
@@ -2170,7 +2171,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
             // 4. Compact Collapse Chevron
             FrameLayout collapseBtn = new FrameLayout(ctx);
-            collapseBtn.setContentDescription("收起右侧外设条");
+            collapseBtn.setContentDescription(L10n.tr("收起右侧外设条"));
             ChevronIconView chev = new ChevronIconView(ctx, ChevronIconView.DIR_RIGHT, 0xB0FFFFFF);
             collapseBtn.addView(chev, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
             collapseBtn.setOnClickListener(v -> collapseRail());
@@ -2204,7 +2205,7 @@ final class UuNavAndControlCenter extends FrameLayout {
 
             int btnSize = UuTheme.dp(ctx, 30);
             FrameLayout collapseCircle = new FrameLayout(ctx);
-            collapseCircle.setContentDescription("收起右侧滚轮条");
+            collapseCircle.setContentDescription(L10n.tr("收起右侧滚轮条"));
             collapseCircle.setBackground(LiquidGlass.dockGlass(ctx, 15));
             collapseCircle.setClipToOutline(true);
             collapseCircle.setElevation(UuTheme.dpF(ctx, 6));
@@ -2227,7 +2228,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             int pillH = UuTheme.dp(ctx, 54);
 
             FrameLayout hitBox = new FrameLayout(ctx);
-            hitBox.setContentDescription("展开右侧外设条");
+            hitBox.setContentDescription(L10n.tr("展开右侧外设条"));
             hitBox.setClickable(true);
 
             LinearLayout pill = new LinearLayout(ctx);
@@ -2305,7 +2306,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             sec.setOrientation(LinearLayout.VERTICAL);
             sec.setGravity(Gravity.CENTER_HORIZONTAL);
 
-            TextView caption = UuTheme.label(ctx, "滚轮", 8.5f, 0xB8FFFFFF, false);
+            TextView caption = UuTheme.label(ctx, L10n.tr("滚轮"), 8.5f, 0xB8FFFFFF, false);
             caption.setGravity(Gravity.CENTER);
             caption.setMaxLines(1);
 

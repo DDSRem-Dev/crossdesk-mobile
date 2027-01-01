@@ -116,7 +116,8 @@ void GuiRuntime::SyncPrivacyScreenSettings() {
                     config_center_->IsPrivacyLocalUnlockAllowed()
                         ? config_center_->LocalShortcuts()[shortcuts::PrivacyUnlock] : 0,
                     mode == PrivacyScreenMode::black,
-                    mode == PrivacyScreenMode::display_off});
+                    mode == PrivacyScreenMode::display_off,
+                    localization::LiteralOrKey("CrossDesk 远程控制中", language)});
 }
 
 void GuiRuntime::HandlePrivacy() {

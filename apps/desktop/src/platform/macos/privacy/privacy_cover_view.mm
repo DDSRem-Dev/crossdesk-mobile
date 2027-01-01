@@ -109,6 +109,7 @@ void DrawUnlockInstructions(NSString* value, NSString* shortcut, NSSize size,
 
 @interface CrossDeskPrivacyCoverView : NSView
 @property(nonatomic, strong) NSImage* logo;
+@property(nonatomic, copy) NSString* brandText;
 @property(nonatomic, copy) NSString* unlockHint;
 @property(nonatomic, copy) NSString* unlockShortcut;
 @property(nonatomic) BOOL blackScreen;
@@ -127,7 +128,10 @@ void DrawUnlockInstructions(NSString* value, NSString* shortcut, NSSize size,
   // AppKit coordinates are points; Retina backing scale is applied by AppKit.
   const CGFloat scale = std::min({CGFloat(1), width / 960, height / 280});
   const CGFloat margin = 32 * scale, brand_gap = 8 * scale;
-  NSAttributedString* brand = Text(@" CrossDesk 远程控制中", 29 * scale,
+  NSString* brandLabel = self.brandText.length
+      ? [@" " stringByAppendingString:self.brandText]
+      : @" CrossDesk Remote Control";
+  NSAttributedString* brand = Text(brandLabel, 29 * scale,
                                    NSFontWeightSemibold, NSColor.whiteColor);
   const CGFloat logo_size = 60 * scale;
   const CGFloat brand_text_width = std::ceil(brand.size.width);
@@ -155,6 +159,7 @@ bool UpdateMacPrivacyCoverView(NSView* view, const PrivacyScreenText& text) {
     cover.logo = LoadPrivacyLogo();
     if (!cover.logo) return false;
   }
+  cover.brandText = [NSString stringWithUTF8String:text.brand_text.c_str()];
   cover.unlockHint = [NSString stringWithUTF8String:text.unlock_hint.c_str()];
   cover.unlockShortcut = [NSString stringWithUTF8String:shortcuts::Label(text.unlock_shortcut).c_str()];
   cover.blackScreen = text.black_screen;

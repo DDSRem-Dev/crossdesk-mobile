@@ -39,6 +39,11 @@ jobs:
           python3 .github/scripts/generate_version_manifest.py --self-test
           python3 .github/scripts/dev_release_manager.py --self-test
 
+      - name: Verify i18n catalogs, generated resources & coverage
+        run: |
+          python3 localization/generate.py --check
+          python3 localization/audit_i18n.py
+
       - name: Validate Markdown links
         shell: python
         run: |

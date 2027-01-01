@@ -191,13 +191,13 @@ struct UuNavAndControlCenterOverlay: View {
 
         let isVmShowing = prefs.virtualMouseVisible && !session.viewOnly && !controller.keyboardPanelVisible
 
-        let opItem = NavItem(id: "op", title: "操作", icon: "uu_ic_nav_operate", active: controller.controlCenterVisible) {
+        let opItem = NavItem(id: "op", title: L10n.tr("操作"), icon: "uu_ic_nav_operate", active: controller.controlCenterVisible) {
             if controller.controlCenterVisible { closeControlCenter() } else { openControlCenter() }
         }
-        let mouseItem = NavItem(id: "mouse", title: "鼠标", icon: "uu_ic_virtual_mouse", active: isVmShowing) {
+        let mouseItem = NavItem(id: "mouse", title: L10n.tr("鼠标"), icon: "uu_ic_virtual_mouse", active: isVmShowing) {
             closeControlCenter()
             if session.viewOnly {
-                controller.showToast("仅观看模式下无法开启虚拟鼠标")
+                controller.showToast(L10n.tr("仅观看模式下无法开启虚拟鼠标"))
                 return
             }
             if isVmShowing {
@@ -210,15 +210,15 @@ struct UuNavAndControlCenterOverlay: View {
                 prefs.virtualMouseVisible = true
             }
         }
-        let kbItem = NavItem(id: "kb", title: "键盘", icon: "uu_ic_nav_keyboard", active: controller.keyboardPanelVisible) {
+        let kbItem = NavItem(id: "kb", title: L10n.tr("键盘"), icon: "uu_ic_nav_keyboard", active: controller.keyboardPanelVisible) {
             closeControlCenter()
             controller.keyboardPanelVisible.toggle()
         }
-        let deskItem = NavItem(id: "desk", title: "桌面", icon: "uu_ic_nav_desktop", active: false) {
+        let deskItem = NavItem(id: "desk", title: L10n.tr("桌面"), icon: "uu_ic_nav_desktop", active: false) {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowDesktop)
         }
-        let winItem = NavItem(id: "win", title: "窗口", icon: "uu_ic_nav_windows", active: false) {
+        let winItem = NavItem(id: "win", title: L10n.tr("窗口"), icon: "uu_ic_nav_windows", active: false) {
             closeControlCenter()
             controller.triggerSystemAction(UuSessionController.sysShowAllWindows)
         }
@@ -392,16 +392,16 @@ struct UuNavAndControlCenterOverlay: View {
         switch currentPage {
         case .main:
             let name = session.currentHostDisplayName
-            return name.isEmpty ? "远控操作中心" : name
-        case .display: return "显示"
-        case .resolutions: return "分辨率"
-        case .security: return "安全"
-        case .peripherals: return "外设"
-        case .more: return "更多"
-        case .networkStats: return "网络状态"
-        case .advanced: return "高级选项"
-        case .systemOps: return "系统快捷操作"
-        case .vkSettings: return "按键映射设置"
+            return name.isEmpty ? L10n.tr("远控操作中心") : name
+        case .display: return L10n.tr("显示")
+        case .resolutions: return L10n.tr("分辨率")
+        case .security: return L10n.tr("安全")
+        case .peripherals: return L10n.tr("外设")
+        case .more: return L10n.tr("更多")
+        case .networkStats: return L10n.tr("网络状态")
+        case .advanced: return L10n.tr("高级选项")
+        case .systemOps: return L10n.tr("系统快捷操作")
+        case .vkSettings: return L10n.tr("按键映射设置")
         }
     }
 
@@ -410,31 +410,31 @@ struct UuNavAndControlCenterOverlay: View {
             // 1. Horizontal Quick Action Strip
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    quickTile(title: "退出远控", icon: "uu_ic_exit", tint: UuColors.dangerRed, active: false) {
+                    quickTile(title: L10n.tr("退出远控"), icon: "uu_ic_exit", tint: UuColors.dangerRed, active: false) {
                         closeControlCenter()
                         onRequestDisconnect()
                     }
                     if UIDevice.current.userInterfaceIdiom == .phone {
-                        quickTile(title: "旋转屏幕", icon: "uu_ic_rotate", tint: .white, active: false) {
+                        quickTile(title: L10n.tr("旋转屏幕"), icon: "uu_ic_rotate", tint: .white, active: false) {
                             let next: SessionOrientation = isLandscape ? .portrait : .landscapeRight
                             session.editSessionPreferences { $0.orientation = next }
                             AppOrientation.setSessionOrientation(next)
                         }
                     }
                     quickTile(
-                        title: session.preferences.audioEnabled ? "声音" : "已静音",
+                        title: L10n.tr(session.preferences.audioEnabled ? "声音" : "已静音"),
                         icon: session.preferences.audioEnabled ? "uu_ic_audio_on" : "uu_ic_audio_off",
                         tint: .white,
                         active: session.preferences.audioEnabled
                     ) {
                         session.toggleAudio()
                     }
-                    quickTile(title: "仅观看", icon: "uu_ic_view_only", tint: .white, active: session.viewOnly) {
+                    quickTile(title: L10n.tr("仅观看"), icon: "uu_ic_view_only", tint: .white, active: session.viewOnly) {
                         session.viewOnly.toggle()
                         controller.syncSettingsFromPrefs()
                     }
                     quickTile(
-                        title: session.supportsRemoteTerminal ? "远程终端" : "SSH 终端",
+                        title: L10n.tr(session.supportsRemoteTerminal ? "远程终端" : "SSH 终端"),
                         icon: "sf:terminal",
                         tint: session.supportsRemoteTerminal ? LGColors.emerald : LGColors.cyan,
                         active: !UuTerminalController.shared.tabs.isEmpty
@@ -443,19 +443,19 @@ struct UuNavAndControlCenterOverlay: View {
                         onOpenRemoteTerminal()
                     }
                     quickTile(
-                        title: "小窗模式",
+                        title: L10n.tr("小窗模式"),
                         icon: "uu_ic_pip",
                         tint: .white,
                         active: session.pictureInPicture.automaticStartEnabled
                     ) {
                         session.pictureInPicture.automaticStartEnabled.toggle()
-                        controller.showToast(session.pictureInPicture.automaticStartEnabled
-                            ? "已开启切后台自动小窗画中画" : "已关闭自动小窗画中画")
+                        controller.showToast(L10n.tr(session.pictureInPicture.automaticStartEnabled
+                            ? "已开启切后台自动小窗画中画" : "已关闭自动小窗画中画"))
                     }
                     if session.supportsMicrophone && prefs.pinMicrophoneToTopBar {
                         let micOn = session.microphoneSharing || session.microphoneRequest != 0
                         quickTile(
-                            title: "麦克风",
+                            title: L10n.tr("麦克风"),
                             icon: micOn ? "uu_ic_mic_on" : "uu_ic_mic_off",
                             tint: .white,
                             active: micOn
@@ -481,7 +481,7 @@ struct UuNavAndControlCenterOverlay: View {
                     ? 2
                     : (prefs.baseControlMode == UuSessionController.modeNormalPointer ? 1 : 0)
                 segmentedRow(
-                    options: ["屏幕触控", "鼠标指针", "游戏键鼠"],
+                    options: [L10n.tr("屏幕触控"), L10n.tr("鼠标指针"), L10n.tr("游戏键鼠")],
                     selectedIndex: controlIndex,
                     disabled: session.viewOnly
                 ) { idx in
@@ -500,26 +500,26 @@ struct UuNavAndControlCenterOverlay: View {
                 }
 
                 if prefs.keymappingEnabled && !session.viewOnly {
-                    let planName = prefs.activeVkPlanName()
+                    let planName = L10n.tr(prefs.activeVkPlanName())
                     Divider().overlay(UuColors.dividerDark)
-                    navRow(icon: "uu_ic_keymapping", title: "切换操控方案", detail: planName) {
+                    navRow(icon: "uu_ic_keymapping", title: L10n.tr("切换操控方案"), detail: planName) {
                         closeControlCenter()
                         onOpenVkPlanLibrary()
                     }
                     Divider().overlay(UuColors.dividerDark)
-                    navRow(icon: "uu_ic_edit", title: "编辑当前方案", detail: "") {
+                    navRow(icon: "uu_ic_edit", title: L10n.tr("编辑当前方案"), detail: "") {
                         closeControlCenter()
                         onOpenVkCanvasEditor()
                     }
                     Divider().overlay(UuColors.dividerDark)
-                    navRow(icon: "uu_ic_settings", title: "按键映射设置", detail: "") {
+                    navRow(icon: "uu_ic_settings", title: L10n.tr("按键映射设置"), detail: "") {
                         pushPage(.vkSettings)
                     }
                 } else {
                     if session.supportsNativeTouch && prefs.baseControlMode != UuSessionController.modeNormalPointer {
                         toggleRow(
-                            title: "多点触控直通",
-                            subtitle: "将最多 10 指触控直接注入被控系统",
+                            title: L10n.tr("多点触控直通"),
+                            subtitle: L10n.tr("将最多 10 指触控直接注入被控系统"),
                             isOn: Binding(
                                 get: { prefs.baseControlMode == UuSessionController.modeRawMultiTouch },
                                 set: { val in
@@ -535,8 +535,8 @@ struct UuNavAndControlCenterOverlay: View {
 
                     if !controller.hardwareMouseConnected {
                         toggleRow(
-                            title: "虚拟鼠标",
-                            subtitle: "悬浮触控板与独立左/中/右键及滚轮条",
+                            title: L10n.tr("虚拟鼠标"),
+                            subtitle: L10n.tr("悬浮触控板与独立左/中/右键及滚轮条"),
                             isOn: Binding(
                                 get: { prefs.virtualMouseVisible },
                                 set: { val in
@@ -556,28 +556,28 @@ struct UuNavAndControlCenterOverlay: View {
             VStack(spacing: 0) {
                 let qLabel: String = {
                     switch session.videoSettings.selection.quality {
-                    case 0: return "流畅"
-                    case 2: return "原画"
-                    default: return "高清"
+                    case 0: return L10n.tr("流畅")
+                    case 2: return L10n.tr("原画")
+                    default: return L10n.tr("高清")
                     }
                 }()
-                navRow(icon: "uu_ic_display", title: "显示", detail: "\(qLabel) · \(session.videoSettings.selection.frameRate)FPS") {
+                navRow(icon: "uu_ic_display", title: L10n.tr("显示"), detail: "\(qLabel) · \(session.videoSettings.selection.frameRate)FPS") {
                     pushPage(.display)
                 }
                 Divider().overlay(UuColors.dividerDark)
                 let secDetail = session.privacyScreen.active
-                    ? "隐私屏已开启"
-                    : (session.clipboardSyncEnabled ? "剪贴板同步已开启" : "隐私与安全")
-                navRow(icon: "uu_ic_security", title: "安全", detail: secDetail) {
+                    ? L10n.tr("隐私屏已开启")
+                    : L10n.tr(session.clipboardSyncEnabled ? "剪贴板同步已开启" : "隐私与安全")
+                navRow(icon: "uu_ic_security", title: L10n.tr("安全"), detail: secDetail) {
                     pushPage(.security)
                 }
                 Divider().overlay(UuColors.dividerDark)
                 let pCount = controller.connectedPeripheralNames.count
-                navRow(icon: "uu_ic_peripheral", title: "外设", detail: pCount > 0 ? "\(pCount) 个设备" : "无外接设备") {
+                navRow(icon: "uu_ic_peripheral", title: L10n.tr("外设"), detail: pCount > 0 ? L10n.format("{0} 个设备", pCount) : L10n.tr("无外接设备")) {
                     pushPage(.peripherals)
                 }
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_more", title: "更多", detail: "文件 · 网络 · 高级") {
+                navRow(icon: "uu_ic_more", title: L10n.tr("更多"), detail: L10n.tr("文件 · 网络 · 高级")) {
                     pushPage(.more)
                 }
             }
@@ -587,7 +587,7 @@ struct UuNavAndControlCenterOverlay: View {
 
             // 5. Dedicated System Quick Actions Entry
             VStack(spacing: 0) {
-                navRow(icon: "uu_ic_system_ops", title: "系统快捷操作", detail: "") {
+                navRow(icon: "uu_ic_system_ops", title: L10n.tr("系统快捷操作"), detail: "") {
                     pushPage(.systemOps)
                 }
             }
@@ -623,7 +623,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
                 segmentedRow(
-                    options: ["流畅", "高清", "原画"],
+                    options: [L10n.tr("流畅"), L10n.tr("高清"), L10n.tr("原画")],
                     selectedIndex: min(2, max(0, session.videoSettings.selection.quality)),
                     disabled: !canEdit
                 ) { idx in
@@ -681,10 +681,10 @@ struct UuNavAndControlCenterOverlay: View {
                 let canChooseRes = canAdjust && !disp.modes.isEmpty
                 let curText = disp.current.width > 0
                     ? "\(disp.current.width) × \(disp.current.height)"
-                    : "\(disp.modes.count) 档可选"
+                    : L10n.format("{0} 档可选", disp.modes.count)
                 VStack(alignment: .leading, spacing: 8) {
                     if !disp.modes.isEmpty {
-                        navRow(icon: "uu_ic_display", title: "分辨率", detail: curText) {
+                        navRow(icon: "uu_ic_display", title: L10n.tr("分辨率"), detail: curText) {
                             pushPage(.resolutions)
                         }
                         Divider().overlay(UuColors.dividerDark)
@@ -761,7 +761,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                 segmentedRow(
-                    options: ["关闭", "仅滚轮", "外设条"],
+                    options: [L10n.tr("关闭"), L10n.tr("仅滚轮"), L10n.tr("外设条")],
                     selectedIndex: prefs.landscapeRightRailMode,
                     disabled: false
                 ) { idx in
@@ -770,11 +770,11 @@ struct UuNavAndControlCenterOverlay: View {
                         prefs.landscapeRightRailCollapsed = false
                     }
                 }
-                Text(
+                Text(L10n.tr(
                     prefs.landscapeRightRailMode != UuPrefsStore.rightRailOff && prefs.landscapeRightRailCollapsed
                         ? "当前已收起为右侧边缘微把手，轻触或左滑右侧把手即可展开"
                         : "横屏时在右侧显示滚轮与鼠标快捷外设，支持右滑或点击收起为微把手"
-                )
+                ))
                 .font(.system(size: 11))
                 .foregroundStyle(UuColors.textSecondaryDark.opacity(0.85))
             }
@@ -784,8 +784,8 @@ struct UuNavAndControlCenterOverlay: View {
             VStack(spacing: 8) {
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     toggleRow(
-                        title: "自动旋转屏幕",
-                        subtitle: "开启后画面随手机旋转，不受系统方向锁定影响",
+                        title: L10n.tr("自动旋转屏幕"),
+                        subtitle: L10n.tr("开启后画面随手机旋转，不受系统方向锁定影响"),
                         isOn: Binding(
                             get: { session.preferences.orientation == .automatic },
                             set: { enabled in
@@ -811,8 +811,8 @@ struct UuNavAndControlCenterOverlay: View {
                 )
                 Divider().overlay(UuColors.dividerDark)
                 toggleRow(
-                    title: "自适应防遮挡",
-                    subtitle: "键盘弹出时根据光标位置智能上移画面",
+                    title: L10n.tr("自适应防遮挡"),
+                    subtitle: L10n.tr("键盘弹出时根据光标位置智能上移画面"),
                     isOn: Binding(
                         get: { prefs.adaptiveAntiOcclusion },
                         set: { val in
@@ -883,8 +883,8 @@ struct UuNavAndControlCenterOverlay: View {
             VStack(alignment: .leading, spacing: 8) {
                 if (session.privacyScreen.snapshot?.supported ?? false) || session.privacyScreen.active {
                     toggleRow(
-                        title: "开启被控端隐私屏",
-                        subtitle: "黑屏隐藏远端显示器画面并阻止被控端本地操作",
+                        title: L10n.tr("开启被控端隐私屏"),
+                        subtitle: L10n.tr("黑屏隐藏远端显示器画面并阻止被控端本地操作"),
                         isOn: Binding(
                             get: { session.privacyScreen.active },
                             set: { _ in session.togglePrivacyScreen() }
@@ -903,8 +903,8 @@ struct UuNavAndControlCenterOverlay: View {
                 }
                 let hostLocks = (session.lockOnDisconnect == true)
                 toggleRow(
-                    title: "远程结束后，被控端锁屏",
-                    subtitle: hostLocks ? "被控端已默认开启断开自动锁屏" : "退出远控时优先锁定远程电脑屏幕",
+                    title: L10n.tr("远程结束后，被控端锁屏"),
+                    subtitle: L10n.tr(hostLocks ? "被控端已默认开启断开自动锁屏" : "退出远控时优先锁定远程电脑屏幕"),
                     isOn: Binding(
                         get: { hostLocks || prefs.lockOnDisconnect },
                         set: { prefs.lockOnDisconnect = $0 }
@@ -917,8 +917,8 @@ struct UuNavAndControlCenterOverlay: View {
 
             VStack(spacing: 8) {
                 toggleRow(
-                    title: "双向自动同步剪贴板",
-                    subtitle: "仅本次会话有效。开启后可与被控端自动互相复制粘贴文本",
+                    title: L10n.tr("双向自动同步剪贴板"),
+                    subtitle: L10n.tr("仅本次会话有效。开启后可与被控端自动互相复制粘贴文本"),
                     isOn: Binding(
                         get: { session.clipboardSyncEnabled },
                         set: { session.setClipboardSync($0) }
@@ -945,12 +945,12 @@ struct UuNavAndControlCenterOverlay: View {
     private var physicalMouseSmartCard: some View {
         let modeDesc: String = {
             if prefs.physicalMouseMode == 2 && !session.supportsRelativeMouse {
-                return "远端主机暂不支持相对鼠标"
+                return L10n.tr("远端主机暂不支持相对鼠标")
             }
             switch prefs.physicalMouseMode {
-            case 1: return "本地渲染指针，极低延迟跟手"
-            case 2: return "始终锁定相对鼠标，高游戏兼容性"
-            default: return "自动切换桌面与游戏鼠标，自绘光标游戏可切主控"
+            case 1: return L10n.tr("本地渲染指针，极低延迟跟手")
+            case 2: return L10n.tr("始终锁定相对鼠标，高游戏兼容性")
+            default: return L10n.tr("自动切换桌面与游戏鼠标，自绘光标游戏可切主控")
             }
         }()
         return VStack(alignment: .leading, spacing: 8) {
@@ -960,7 +960,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .foregroundStyle(UuColors.textSecondaryDark)
                 Spacer()
                 if controller.physicalPointerLocked || controller.smartMouseLockState == 3 {
-                    Text(controller.physicalPointerLocked ? "已锁定" : "未锁定")
+                    Text(L10n.tr(controller.physicalPointerLocked ? "已锁定" : "未锁定"))
                         .font(LGFonts.micro(10, bold: true))
                         .foregroundStyle(controller.physicalPointerLocked ? LGColors.emerald : LGColors.amber)
                         .padding(.horizontal, 7)
@@ -973,12 +973,12 @@ struct UuNavAndControlCenterOverlay: View {
             }
 
             segmentedRow(
-                options: ["智能鼠标", "主控端", "被控端"],
+                options: [L10n.tr("智能鼠标"), L10n.tr("主控端"), L10n.tr("被控端")],
                 selectedIndex: min(2, max(0, prefs.physicalMouseMode)),
                 disabled: session.viewOnly
             ) { idx in
                 if idx == 2 && !session.supportsRelativeMouse {
-                    controller.showToast("远端主机暂不支持相对鼠标")
+                    controller.showToast(L10n.tr("远端主机暂不支持相对鼠标"))
                     return
                 }
                 controller.setUserMouseMode(idx)
@@ -1048,8 +1048,8 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
                 if session.remotePlatform != .unknown && !prefs.keymappingEnabled && !session.viewOnly {
-                    navRow(icon: "uu_ic_keyboard", title: "修饰键映射方案",
-                           detail: session.keyboardProfile.isEmpty ? "默认" : "已自定义") {
+                    navRow(icon: "uu_ic_keyboard", title: L10n.tr("修饰键映射方案"),
+                           detail: L10n.tr(session.keyboardProfile.isEmpty ? "默认" : "已自定义")) {
                         controller.physicalKeyboard.releaseAll()
                         showingKeyboardMapping = true
                     }
@@ -1057,8 +1057,8 @@ struct UuNavAndControlCenterOverlay: View {
                 }
                 if session.canSwapCtrlAndCommand && session.keyboardProfile.isEmpty && !prefs.keymappingEnabled {
                     toggleRow(
-                        title: "互换 Ctrl 与 Cmd",
-                        subtitle: "让外接键盘的快捷键更贴合当前被控系统习惯",
+                        title: L10n.tr("互换 Ctrl 与 Cmd"),
+                        subtitle: L10n.tr("让外接键盘的快捷键更贴合当前被控系统习惯"),
                         isOn: Binding(
                             get: {
                                 session.remotePlatform == .macos
@@ -1081,8 +1081,8 @@ struct UuNavAndControlCenterOverlay: View {
                     Divider().overlay(UuColors.dividerDark)
                 }
                 toggleRow(
-                    title: "右 Ctrl 映射为 Win / Cmd",
-                    subtitle: "方便无 Win 键的外接便携键盘",
+                    title: L10n.tr("右 Ctrl 映射为 Win / Cmd"),
+                    subtitle: L10n.tr("方便无 Win 键的外接便携键盘"),
                     isOn: Binding(
                         get: { prefs.rightCtrlToWin },
                         set: { prefs.rightCtrlToWin = $0; controller.syncSettingsFromPrefs() }
@@ -1090,8 +1090,8 @@ struct UuNavAndControlCenterOverlay: View {
                     disabled: false
                 )
                 toggleRow(
-                    title: "右 Alt 映射为 Esc",
-                    subtitle: "快速触发远端 Esc 键",
+                    title: L10n.tr("右 Alt 映射为 Esc"),
+                    subtitle: L10n.tr("快速触发远端 Esc 键"),
                     isOn: Binding(
                         get: { prefs.rightAltToEsc },
                         set: { prefs.rightAltToEsc = $0; controller.syncSettingsFromPrefs() }
@@ -1099,8 +1099,8 @@ struct UuNavAndControlCenterOverlay: View {
                     disabled: false
                 )
                 toggleRow(
-                    title: "左 Alt + Caps 映射为 Tab",
-                    subtitle: "在 Windows / Linux 被控端替代系统拦截的 Alt+Tab",
+                    title: L10n.tr("左 Alt + Caps 映射为 Tab"),
+                    subtitle: L10n.tr("在 Windows / Linux 被控端替代系统拦截的 Alt+Tab"),
                     isOn: Binding(
                         get: { prefs.leftAltCapsToTab },
                         set: { prefs.leftAltCapsToTab = $0; controller.syncSettingsFromPrefs() }
@@ -1114,8 +1114,8 @@ struct UuNavAndControlCenterOverlay: View {
             if session.supportsMicrophone {
                 VStack(spacing: 8) {
                     toggleRow(
-                        title: "转发本机麦克风到电脑",
-                        subtitle: "用于远端语音输入或通话",
+                        title: L10n.tr("转发本机麦克风到电脑"),
+                        subtitle: L10n.tr("用于远端语音输入或通话"),
                         isOn: Binding(
                             get: { session.microphoneSharing || session.microphoneRequest != 0 },
                             set: { _ in session.toggleMicrophone() }
@@ -1123,8 +1123,8 @@ struct UuNavAndControlCenterOverlay: View {
                         disabled: session.viewOnly
                     )
                     toggleRow(
-                        title: "固定麦克风到顶部快捷栏",
-                        subtitle: "在控制中心顶部快捷栏常驻显示",
+                        title: L10n.tr("固定麦克风到顶部快捷栏"),
+                        subtitle: L10n.tr("在控制中心顶部快捷栏常驻显示"),
                         isOn: $prefs.pinMicrophoneToTopBar,
                         disabled: false
                     )
@@ -1138,20 +1138,20 @@ struct UuNavAndControlCenterOverlay: View {
     private var moreDrawerBody: some View {
         VStack(spacing: 10) {
             VStack(spacing: 0) {
-                navRow(icon: "uu_ic_file_transfer", title: "文件传输", detail: "双向收发 · 下载") {
+                navRow(icon: "uu_ic_file_transfer", title: L10n.tr("文件传输"), detail: L10n.tr("双向收发 · 下载")) {
                     closeControlCenter()
                     onOpenFileTransfer()
                 }
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_network", title: "网络状态", detail: RemoteNetworkSnapshot.latency(session.networkSnapshot.rttMilliseconds)) {
+                navRow(icon: "uu_ic_network", title: L10n.tr("网络状态"), detail: RemoteNetworkSnapshot.latency(session.networkSnapshot.rttMilliseconds)) {
                     pushPage(.networkStats)
                 }
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_settings", title: "高级选项", detail: "手势 · 悬浮键盘") {
+                navRow(icon: "uu_ic_settings", title: L10n.tr("高级选项"), detail: L10n.tr("手势 · 悬浮键盘")) {
                     pushPage(.advanced)
                 }
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_guide", title: "操控指南", detail: "触控与手势图解") {
+                navRow(icon: "uu_ic_guide", title: L10n.tr("操控指南"), detail: L10n.tr("触控与手势图解")) {
                     closeControlCenter()
                     onOpenOnboardingGuide()
                 }
@@ -1165,7 +1165,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
                 segmentedRow(
-                    options: ["映射时隐藏", "全局隐藏", "不隐藏"],
+                    options: [L10n.tr("映射时隐藏"), L10n.tr("全局隐藏"), L10n.tr("不隐藏")],
                     selectedIndex: prefs.toolbarAutoHidePolicy,
                     disabled: false
                 ) { idx in
@@ -1179,19 +1179,19 @@ struct UuNavAndControlCenterOverlay: View {
 
     private var systemOpsDrawerBody: some View {
         VStack(spacing: 0) {
-            navRow(icon: "uu_ic_lock", title: "锁定桌面", detail: "") {
+            navRow(icon: "uu_ic_lock", title: L10n.tr("锁定桌面"), detail: "") {
                 closeControlCenter()
                 controller.triggerSystemAction(UuSessionController.sysLockWorkstation)
             }
             Divider().overlay(UuColors.dividerDark)
             let isMac = (session.remotePlatform.rawValue == "macos")
-            navRow(icon: "uu_ic_system_ops", title: isMac ? "强制退出应用" : "任务管理器", detail: isMac ? "⌘⌥Esc" : "Ctrl+Shift+Esc") {
+            navRow(icon: "uu_ic_system_ops", title: L10n.tr(isMac ? "强制退出应用" : "任务管理器"), detail: isMac ? "⌘⌥Esc" : "Ctrl+Shift+Esc") {
                 closeControlCenter()
                 controller.triggerSystemAction(UuSessionController.sysTaskManager)
             }
             if session.remotePlatform == .windows {
                 Divider().overlay(UuColors.dividerDark)
-                navRow(icon: "uu_ic_security", title: "安全选项", detail: "Ctrl+Alt+Del") {
+                navRow(icon: "uu_ic_security", title: L10n.tr("安全选项"), detail: "Ctrl+Alt+Del") {
                     closeControlCenter()
                     controller.triggerSystemAction(UuSessionController.sysCtrlAltDel)
                 }
@@ -1246,8 +1246,8 @@ struct UuNavAndControlCenterOverlay: View {
                 Divider().overlay(UuColors.dividerDark)
 
                 toggleRow(
-                    title: "双指缩放",
-                    subtitle: "按键映射启用时允许双指捏合缩放画面",
+                    title: L10n.tr("双指缩放"),
+                    subtitle: L10n.tr("按键映射启用时允许双指捏合缩放画面"),
                     isOn: Binding(
                         get: { prefs.vkPinchZoomEnabled },
                         set: { prefs.vkPinchZoomEnabled = $0; controller.syncSettingsFromPrefs() }
@@ -1263,8 +1263,8 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UuColors.textSecondaryDark)
                 toggleRow(
-                    title: "点击按键时震动",
-                    subtitle: "触发触觉震动反馈",
+                    title: L10n.tr("点击按键时震动"),
+                    subtitle: L10n.tr("触发触觉震动反馈"),
                     isOn: Binding(
                         get: { prefs.vkClickVibrate },
                         set: { prefs.vkClickVibrate = $0; controller.syncSettingsFromPrefs() }
@@ -1285,20 +1285,20 @@ struct UuNavAndControlCenterOverlay: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         UuIconView(name: "uu_ic_network", size: 17, tint: LGColors.emerald)
-                        Text("网络延时：\(RemoteNetworkSnapshot.latency(snap.rttMilliseconds))")
+                        Text(L10n.format("网络延时：{0}", RemoteNetworkSnapshot.latency(snap.rttMilliseconds)))
                             .font(LGFonts.mono(14, bold: true))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                     }
                     Divider().overlay(UuColors.dividerDark)
-                    statLine("连接方式", "\(snap.connectionMode)\(srtp ? " · SRTP 加密" : "")")
-                    statLine("实时渲染帧率", "\(snap.framesPerSecond) FPS")
-                    statLine("端到端画面延迟", RemoteNetworkSnapshot.latency(snap.videoLatencyMilliseconds))
-                    statLine("视频接收码率", RemoteNetworkSnapshot.bitrate(snap.report?.video.inboundBitrate))
-                    statLine("总下行 / 上行码率",
+                    statLine(L10n.tr("连接方式"), "\(snap.connectionMode)\(srtp ? (" · " + L10n.tr("SRTP 加密")) : "")")
+                    statLine(L10n.tr("实时渲染帧率"), "\(snap.framesPerSecond) FPS")
+                    statLine(L10n.tr("端到端画面延迟"), RemoteNetworkSnapshot.latency(snap.videoLatencyMilliseconds))
+                    statLine(L10n.tr("视频接收码率"), RemoteNetworkSnapshot.bitrate(snap.report?.video.inboundBitrate))
+                    statLine(L10n.tr("总下行 / 上行码率"),
                              "\(RemoteNetworkSnapshot.bitrate(snap.report?.total.inboundBitrate)) / \(RemoteNetworkSnapshot.bitrate(snap.report?.total.outboundBitrate))")
-                    statLine("视频丢包率", RemoteNetworkSnapshot.lossRate(snap.report?.video.lossRate))
-                    statLine("远端编码 / 本地解码", "\(snap.remoteVideoEncoder.isEmpty ? "—" : snap.remoteVideoEncoder) / \(snap.localVideoDecoder.isEmpty ? "—" : snap.localVideoDecoder)")
+                    statLine(L10n.tr("视频丢包率"), RemoteNetworkSnapshot.lossRate(snap.report?.video.lossRate))
+                    statLine(L10n.tr("远端编码 / 本地解码"), "\(snap.remoteVideoEncoder.isEmpty ? "—" : snap.remoteVideoEncoder) / \(snap.localVideoDecoder.isEmpty ? "—" : snap.localVideoDecoder)")
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1307,8 +1307,8 @@ struct UuNavAndControlCenterOverlay: View {
 
             VStack(spacing: 0) {
                 toggleRow(
-                    title: "常驻显示网络状态",
-                    subtitle: "在画面左上角显示实时延迟与帧率浮窗",
+                    title: L10n.tr("常驻显示网络状态"),
+                    subtitle: L10n.tr("在画面左上角显示实时延迟与帧率浮窗"),
                     isOn: $prefs.showNetworkHud,
                     disabled: false
                 )
@@ -1324,8 +1324,8 @@ struct UuNavAndControlCenterOverlay: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(UuColors.textSecondaryDark)
             toggleRow(
-                title: "单指长按 (300ms) 触发右键",
-                subtitle: "关闭时保持默认单指长按左键拖拽，双指短按触发右键",
+                title: L10n.tr("单指长按 (300ms) 触发右键"),
+                subtitle: L10n.tr("关闭时保持默认单指长按左键拖拽，双指短按触发右键"),
                 isOn: Binding(
                     get: { prefs.longPressRightClick },
                     set: { prefs.longPressRightClick = $0; controller.syncSettingsFromPrefs() }
@@ -1334,8 +1334,8 @@ struct UuNavAndControlCenterOverlay: View {
             )
             Divider().overlay(UuColors.dividerDark)
             toggleRow(
-                title: "启用悬浮可缩放电脑键盘",
-                subtitle: "在“电脑键盘”页使用可自由拖动与 75%–100% 缩放的悬浮比例键盘",
+                title: L10n.tr("启用悬浮可缩放电脑键盘"),
+                subtitle: L10n.tr("在“电脑键盘”页使用可自由拖动与 75%–100% 缩放的悬浮比例键盘"),
                 isOn: Binding(
                     get: { prefs.floatingPcKeyboard },
                     set: { prefs.floatingPcKeyboard = $0; controller.syncSettingsFromPrefs() }
@@ -1344,8 +1344,8 @@ struct UuNavAndControlCenterOverlay: View {
             )
             Divider().overlay(UuColors.dividerDark)
             toggleRow(
-                title: "修饰键双击或上滑持久锁定",
-                subtitle: "组合键模式下支持双击或上滑 48pt 持久锁定 Ctrl/Shift/Alt/Win",
+                title: L10n.tr("修饰键双击或上滑持久锁定"),
+                subtitle: L10n.tr("组合键模式下支持双击或上滑 48pt 持久锁定 Ctrl/Shift/Alt/Win"),
                 isOn: Binding(
                     get: { prefs.persistentModifierLock },
                     set: { prefs.persistentModifierLock = $0; controller.syncSettingsFromPrefs() }
@@ -1354,8 +1354,8 @@ struct UuNavAndControlCenterOverlay: View {
             )
             Divider().overlay(UuColors.dividerDark)
             toggleRow(
-                title: "翻转滚轮方向",
-                subtitle: "反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向",
+                title: L10n.tr("翻转滚轮方向"),
+                subtitle: L10n.tr("反转双指滚动、虚拟鼠标滚轮与实体鼠标滚轮的垂直方向"),
                 isOn: Binding(
                     get: { prefs.invertWheel },
                     set: { val in
@@ -1372,7 +1372,7 @@ struct UuNavAndControlCenterOverlay: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                 segmentedRow(
-                    options: ["自由光标", "指针居中拖画面"],
+                    options: [L10n.tr("自由光标"), L10n.tr("指针居中拖画面")],
                     selectedIndex: prefs.virtualMouseStyle == 1 ? 1 : 0,
                     disabled: false
                 ) { idx in
@@ -1384,9 +1384,9 @@ struct UuNavAndControlCenterOverlay: View {
                     }
                     controller.syncSettingsFromPrefs()
                 }
-                Text(prefs.virtualMouseStyle == 1
+                Text(L10n.tr(prefs.virtualMouseStyle == 1
                      ? "指针保持居中，拖动虚拟鼠标时直接平移放大画面"
-                     : "自由移动光标，画面放大后光标贴边自动平缓跟屏")
+                     : "自由移动光标，画面放大后光标贴边自动平缓跟屏"))
                     .font(.system(size: 11))
                     .foregroundStyle(UuColors.textMutedDark)
             }

@@ -45,6 +45,8 @@ bool Matches(const std::string& text, const std::string& filter) {
 }
 }
 std::string FileBrowserWindow::Tr(const char* chinese, const char* english) const {
+  const auto& localized = localization::Literal(chinese, language_);
+  if (!localized.empty()) return localized;
   return language_ == 0 || language_ == 3 ? chinese : english;
 }
 FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string remote,
@@ -222,6 +224,74 @@ void FileBrowserWindow::SetPeerName(const std::string& name) {
 void FileBrowserWindow::UpdateActionLabels(int language) {
   language_ = language;
   window_->set_chinese(language == 0 || language == 3);
+  auto& fb = window_->global<ui::FileBrowserStrings>();
+  auto lit = [&](const char* key) { return S(localization::LiteralOrKey(key, language)); };
+  auto split_placeholder = [&](const char* key, std::string& prefix, std::string& suffix) {
+    const std::string tpl = localization::LiteralOrKey(key, language);
+    const auto pos = tpl.find("{0}");
+    if (pos == std::string::npos) {
+      prefix = tpl;
+      suffix.clear();
+    } else {
+      prefix = tpl.substr(0, pos);
+      suffix = tpl.substr(pos + 3);
+    }
+  };
+  fb.set_window_title(lit("文件传输"));
+  fb.set_refresh_folders(lit("刷新目录"));
+  fb.set_refresh_both_a11y(lit("刷新双方目录"));
+  fb.set_local_heading(lit("本机"));
+  fb.set_remote_heading(lit("远端"));
+  fb.set_destination(lit("接收目录"));
+  {
+    std::string p, s;
+    split_placeholder("已选 {0} 项", p, s);
+    fb.set_selected_prefix(S(p));
+    fb.set_selected_suffix(S(s));
+  }
+  fb.set_filter_placeholder(lit("筛选名称…"));
+  fb.set_open_parent_tooltip(lit("打开上一级目录"));
+  fb.set_enter_path_placeholder(lit("输入路径，按回车打开"));
+  fb.set_browse_tree_a11y(lit("浏览目录树"));
+  fb.set_select_all(lit("选择全部"));
+  fb.set_partially_selected(lit("，部分已选"));
+  fb.set_col_name(lit("名称"));
+  fb.set_col_modified(lit("修改日期"));
+  fb.set_col_size(lit("大小"));
+  fb.set_sort_desc(lit("，降序"));
+  fb.set_sort_asc(lit("，升序"));
+  fb.set_sort_click_desc(lit("，点击按降序排列"));
+  fb.set_sort_click_asc(lit("，点击按升序排列"));
+  fb.set_select_item_prefix(lit("选择 "));
+  fb.set_no_matching_items(lit("没有匹配的项目"));
+  fb.set_folder_empty(lit("此目录为空"));
+  fb.set_clear_filter(lit("清空筛选"));
+  fb.set_unable_open_folder(lit("无法读取目录"));
+  fb.set_open_home(lit("打开主目录"));
+  {
+    std::string p, s;
+    split_placeholder("松手复制 {0} 项到此目录", p, s);
+    fb.set_drop_copy_prefix(S(p));
+    fb.set_drop_copy_suffix(S(s));
+  }
+  fb.set_enter_open_esc_restore(lit("Enter 打开路径 · Esc 还原"));
+  fb.set_folder_unavailable(lit("目录不可用"));
+  fb.set_filtered_prefix(lit("筛选结果 · "));
+  fb.set_home_btn(lit("主目录"));
+  fb.set_drives_btn(lit("磁盘"));
+  fb.set_show_hidden(lit("显示隐藏项"));
+  fb.set_press_enter_open(lit("按 Enter 打开路径"));
+  fb.set_release_copy_esc_cancel(lit("松手复制 · Esc 取消"));
+  fb.set_remote_to_local(lit("远端 → 本机"));
+  fb.set_local_to_remote(lit("本机 → 远端"));
+  fb.set_select_or_drag(lit("选择文件，或拖到另一侧"));
+  fb.set_target_prefix(lit("目标："));
+  fb.set_clear_selection(lit("取消选择"));
+  fb.set_transfers_heading(lit("传输任务"));
+  fb.set_no_tasks(lit("暂无任务"));
+  fb.set_no_transfers_yet(lit("暂无传输任务"));
+  fb.set_collapse(lit("收起"));
+  fb.set_expand(lit("展开"));
   const auto& controller = localization::Literal("控制端", language);
   const auto& host = localization::Literal("被控端", language);
   window_->set_local_role(S(controller_ ? controller : host));
@@ -358,7 +428,7 @@ void FileBrowserWindow::UpdatePane(bool remote) {
   ui::UpdateModelRows(*pane.rows, std::move(rows));
   const auto summary = pane.busy
       ? pane.loading.empty() ? Tr("正在读取目录…", "Loading folder…") : pane.loading
-      : std::to_string(pane.rows->row_count()) + Tr(" 项", " items");
+      : localization::Format("{0} 项", language_, {std::to_string(pane.rows->row_count())});
   const bool up = pane.loaded && !pane.parent.empty() && pane.path != pane.parent;
   const bool all = selectable > 0 && pane.selected.size() == selectable;
   if (remote) {
@@ -483,8 +553,9 @@ bool FileBrowserWindow::QueueTransfer(bool download, const std::vector<std::stri
   if (!transfers_.Copy(remote_, paths, destination, download)) return false;
   next_sync_ = {};
   window_->set_tasks_expanded(true);
-  Notice(Tr("正在准备 ", "Preparing ") + std::to_string(paths.size()) +
-         Tr(" 项 → ", paths.size() == 1 ? " item → " : " items → ") + destination, false);
+  Notice(localization::Format("正在准备 {0} 项 → {1}", language_,
+                              {std::to_string(paths.size()), destination}),
+         false);
   panes_[download].selected.clear(); UpdatePane(download);
   return true;
 }
@@ -525,15 +596,19 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
   row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
   if (row.active && !row.queued && !task.batch)
-    row.detail = S(Tr("已传输 ", "Transferred ") + Size(task.sent_bytes));
+    row.detail = S(localization::Format("已传输 {0}", language_, {Size(task.sent_bytes)}));
   if (task.Transferring()) {
     row.speed = S(FormatTransferRate(task.rates.current_bps));
     row.remaining_time = S(FormatTransferRemaining(task.rates.RemainingSeconds(task.RemainingBytes()), language_));
   }
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("待传", "Queued")); break;
-    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
-    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
+    case Status::Sending:
+      row.status = S(localization::Format("发送中 {0}%", language_, {std::to_string(int(row.progress * 100))}));
+      break;
+    case Status::Receiving:
+      row.status = S(localization::Format("接收中 {0}%", language_, {std::to_string(int(row.progress * 100))}));
+      break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
     case Status::Failed:
       row.status = S(task.receiver_at_limit ? localization::failed[language_] : Tr("失败 · 请重试", "Failed · Retry"));
@@ -549,10 +624,10 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
     if (row.queued && !batch.waiting) row.status = S(localization::Literal("正在准备", language_));
     std::string detail;
     if (batch.files) {
-      detail = Tr("已完成 ", "Completed ") + std::to_string(batch.completed) + " / " +
-          std::to_string(batch.files) + Tr(" 个文件", batch.files == 1 ? " file" : " files");
-      if (batch.failed) detail += " · " + std::to_string(batch.failed) + Tr(" 个失败", " failed");
-      if (batch.cancelled) detail += " · " + std::to_string(batch.cancelled) + Tr(" 个已取消", " cancelled");
+      detail = localization::Format("已完成 {0} / {1} 个文件", language_,
+                                    {std::to_string(batch.completed), std::to_string(batch.files)});
+      if (batch.failed) detail += " · " + localization::Format("{0} 个失败", language_, {std::to_string(batch.failed)});
+      if (batch.cancelled) detail += " · " + localization::Format("{0} 个已取消", language_, {std::to_string(batch.cancelled)});
       detail += " · " + Size(task.sent_bytes) + " / " + Size(task.file_size);
     } else {
       row.size = "";
@@ -603,14 +678,14 @@ void FileBrowserWindow::UpdateTasks(std::chrono::steady_clock::time_point now) {
     if (!summary.empty()) summary += " · ";
     summary += text;
   };
-  if (totals.files) append(std::to_string(totals.files) + Tr(" 个文件", totals.files == 1 ? " file" : " files"));
-  if (totals.transferring) append(std::to_string(totals.transferring) + Tr(" 个传输中", " active"));
+  if (totals.files) append(localization::Format("{0} 个文件", language_, {std::to_string(totals.files)}));
+  if (totals.transferring) append(localization::Format("{0} 个传输中", language_, {std::to_string(totals.transferring)}));
   if (totals.waiting) append(FormatQueuedFiles(totals.waiting, language_));
   if (preparing) append(localization::Literal("正在准备", language_));
-  if (totals.cancelling) append(std::to_string(totals.cancelling) + Tr(" 个正在取消", " cancelling"));
-  if (totals.completed) append(std::to_string(totals.completed) + Tr(" 个已完成", " completed"));
-  if (totals.failed) append(std::to_string(totals.failed) + Tr(" 个失败", " failed"));
-  if (totals.cancelled) append(std::to_string(totals.cancelled) + Tr(" 个已取消", " cancelled"));
+  if (totals.cancelling) append(localization::Format("{0} 个正在取消", language_, {std::to_string(totals.cancelling)}));
+  if (totals.completed) append(localization::Format("{0} 个已完成", language_, {std::to_string(totals.completed)}));
+  if (totals.failed) append(localization::Format("{0} 个失败", language_, {std::to_string(totals.failed)}));
+  if (totals.cancelled) append(localization::Format("{0} 个已取消", language_, {std::to_string(totals.cancelled)}));
   if (summary.empty() && !rows.empty()) summary = Tr("已完成", "Completed");
   window_->set_task_summary(S(summary));
   ui::UpdateModelRows(*tasks_, std::move(rows));
@@ -655,8 +730,10 @@ bool FileBrowserWindow::Tick() {
     if (!request.tree && pane.request != event.id) continue;
     if (event.result.value("loading", false)) {
       if (!request.tree) {
-        pane.loading = Tr("正在加载 ", "Loading ") + std::to_string(event.result.value("loaded", size_t{})) +
-            " / " + std::to_string(event.result.value("total", size_t{})) + Tr(" 项…", " items…");
+        pane.loading = localization::Format(
+            "正在加载 {0} / {1} 项…", language_,
+            {std::to_string(event.result.value("loaded", size_t{})),
+             std::to_string(event.result.value("total", size_t{}))});
         if (request.remote) window_->set_remote_status(S(pane.loading));
         else window_->set_local_status(S(pane.loading));
       }

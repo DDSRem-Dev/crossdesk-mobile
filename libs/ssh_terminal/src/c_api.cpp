@@ -811,6 +811,19 @@ char* cd_term_parse_quick_target_json(const char* raw_input) {
   }
 }
 
+void cd_term_set_translator(void* user, CdTermTranslateCb cb) {
+  if (!cb) {
+    SetMessageTranslator({});
+    return;
+  }
+  SetMessageTranslator([user, cb](const std::string& key) -> std::string {
+    char buf[1024];
+    const size_t n = cb(user, key.c_str(), buf, sizeof(buf));
+    if (n == 0) return key;
+    return std::string(buf, std::min(n, sizeof(buf) - 1));
+  });
+}
+
 void cd_term_free_string(char* str) { std::free(str); }
 
 }  // extern "C"

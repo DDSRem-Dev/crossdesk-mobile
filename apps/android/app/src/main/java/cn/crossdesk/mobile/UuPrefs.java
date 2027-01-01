@@ -408,8 +408,8 @@ final class UuPrefs {
             if (pid.isEmpty()) continue;
             BuiltinPlanMeta meta = new BuiltinPlanMeta(
                     pid,
-                    o.optString("name", "未命名方案"),
-                    o.optString("category", "通用"),
+                    o.optString("name", L10n.tr("未命名方案")),
+                    o.optString("category", L10n.tr("通用")),
                     o.optString("tags", ""),
                     o.optInt("widget_count", 0),
                     o.optBoolean("has_3d_view", false));
@@ -460,7 +460,7 @@ final class UuPrefs {
             BuiltinPlanMeta meta = cachedBuiltinById.get(id);
             if (meta != null) return meta.name();
         }
-        return "默认键鼠方案";
+        return L10n.tr("默认键鼠方案");
     }
 
     static void normalizePlanWidgetIds(JSONObject planDoc) {
@@ -579,7 +579,7 @@ final class UuPrefs {
                 id = "plan_" + UUID.randomUUID().toString().substring(0, 8);
                 copy.put("plan_id", id);
                 if (info.optString("name").isEmpty()) {
-                    info.put("name", "我的方案");
+                    info.put("name", L10n.tr("我的方案"));
                 }
             }
             info.put("source", "custom");

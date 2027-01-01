@@ -915,6 +915,136 @@ inline int ApplyTerminalWindowStrings(
   ts.set_cancel(Text(localization::cancel[lang]));
   ts.set_confirm(pick(kConfirm));
   ts.set_terminate(pick(kTerminate));
+  auto lit = [&](const char* key) { return Text(localization::LiteralOrKey(key, lang)); };
+  auto split_tpl = [&](const char* key, std::string& p, std::string& s) {
+    const std::string tpl = localization::LiteralOrKey(key, lang);
+    const auto pos = tpl.find("{0}");
+    if (pos == std::string::npos) {
+      p = tpl;
+      s.clear();
+    } else {
+      p = tpl.substr(0, pos);
+      s = tpl.substr(pos + 3);
+    }
+  };
+  ts.set_status_ready(lit("就绪"));
+  ts.set_jump_direct(lit("直连（无跳板机）"));
+  ts.set_auth_code_label(lit("验证码"));
+  ts.set_shortcuts_prefix(lit("快捷键："));
+  ts.set_shortcut_new(lit(" 新建"));
+  ts.set_shortcut_close(lit(" 关闭"));
+  ts.set_shortcut_sidebar(lit(" 侧栏"));
+  ts.set_shortcut_clear(lit(" 清屏"));
+  ts.set_shortcut_tabs(lit(" 切标签"));
+  ts.set_open_p2p_prefix(lit("打开 P2P 持久化终端 · "));
+  ts.set_open_p2p_sub(lit("免 SSH 直连当前远端主机 · 断线保留后台进程 · 0ms Ctrl+C"));
+  ts.set_import_ssh_tip(lit("从本机 ~/.ssh/config 一键导入主机"));
+  ts.set_launchpad_no_hosts(lit("尚未保存 SSH 主机，可在上方输入地址直连、点击顶栏「+ SSH」新建，或从 ~/.ssh/config 导入。"));
+  ts.set_jump_tag(lit(" · 跳板机"));
+  ts.set_jump_short_tag(lit(" · 跳板"));
+  ts.set_edit_host_tip(lit("编辑主机"));
+  ts.set_import_ssh_drawer_tip(lit("导入本机 ~/.ssh/config 主机"));
+  ts.set_collapse_sidebar_tip(lit("收起侧栏"));
+  ts.set_drawer_no_hosts(lit("尚未保存 SSH 主机，点击顶栏「+ SSH」或上方「导入」本机 ~/.ssh/config。"));
+  {
+    std::string p, s;
+    split_tpl("没有匹配「{0}」的主机。", p, s);
+    ts.set_drawer_no_match_prefix(Text(p));
+    ts.set_drawer_no_match_suffix(Text(s));
+  }
+  ts.set_sftp_home_tip(lit("返回主目录 (~)"));
+  ts.set_sftp_up_tip(lit("返回上级目录"));
+  ts.set_sftp_refresh_tip(lit("刷新目录"));
+  ts.set_sftp_rename_title(lit("重命名文件 / 目录"));
+  ts.set_sftp_rename_ph(lit("输入新名称"));
+  ts.set_ok_btn(Text(localization::ok[lang]));
+  ts.set_sftp_loading_text(lit("正在读取目录…"));
+  ts.set_sftp_download_tip(lit("下载到本地"));
+  ts.set_sftp_rename_tip(lit("重命名"));
+  ts.set_sftp_delete_tip(lit("删除"));
+  ts.set_pf_copy_addr_tip(lit("复制本地监听地址"));
+  ts.set_pf_open_browser_prefix(lit("浏览器打开 "));
+  ts.set_pf_add_label(lit("添加转发规则（本地端口 → 远端主机:端口）"));
+  ts.set_pf_port_ph(lit("如 1455"));
+  ts.set_pf_remote_host_ph(lit("远端主机"));
+  ts.set_snippet_edit_title(lit("编辑自定义片段"));
+  ts.set_snippet_new_title(lit("新建快捷片段"));
+  ts.set_snippet_title_ph(lit("片段标题"));
+  ts.set_snippet_cmd_ph(lit("Shell 命令（回车保存）"));
+  ts.set_snippet_auto_run(lit("↵ 自动执行"));
+  ts.set_snippet_fill_only(lit("✎ 仅填入"));
+  ts.set_snippet_fill_only_tag(lit(" · 仅填入"));
+  ts.set_snippet_auto_tip(lit("切换点击片段时是否自动发送回车执行"));
+  ts.set_snippet_update_btn(lit("更新"));
+  ts.set_snippet_save_btn(lit("+ 保存"));
+  ts.set_snippet_edit_tip(lit("编辑片段"));
+  ts.set_snippet_delete_tip(lit("删除片段"));
+  ts.set_p2p_refresh_tip(lit("刷新会话列表"));
+  {
+    std::string p, s;
+    split_tpl("清理未打开的后台会话 ({0})", p, s);
+    ts.set_p2p_clean_prefix(Text(p));
+    ts.set_p2p_clean_suffix(Text(s));
+    split_tpl("确认终止 {0} 个后台会话?", p, s);
+    ts.set_p2p_confirm_clean_prefix(Text(p));
+    ts.set_p2p_confirm_clean_suffix(Text(s));
+  }
+  ts.set_p2p_opened_tag(lit(" [已打开]"));
+  ts.set_p2p_delete_tip(lit("终止并删除此远端会话"));
+  ts.set_font_dec_tip(lit("缩小字号"));
+  ts.set_font_reset_tip(lit("点击重置字号为 14pt"));
+  ts.set_font_inc_tip(lit("放大字号"));
+  ts.set_editor_channel_prefix(lit("SSH 通道 · "));
+  ts.set_editor_policy_label(lit("终端通道策略"));
+  ts.set_editor_policy_p2p_fb(lit("优先 P2P（自动回退）"));
+  ts.set_editor_policy_p2p_only(lit("仅 P2P"));
+  ts.set_editor_policy_ssh(lit("优先 SSH"));
+  ts.set_editor_quick_parse_label(lit("快速识别（可选）"));
+  ts.set_editor_quick_parse_ph(lit("粘贴 ssh -p 22 user@host"));
+  ts.set_editor_parse_btn(lit("识别"));
+  ts.set_editor_name_label(lit("备注名称"));
+  ts.set_editor_name_ph(lit("如：生产服务器 / Mac Studio"));
+  ts.set_editor_host_label(lit("主机 IP / 域名"));
+  ts.set_editor_host_ph(lit("192.168.1.10 或 example.com"));
+  ts.set_editor_port_label(lit("端口"));
+  ts.set_editor_user_label(lit("用户名"));
+  ts.set_editor_auth_label(lit("认证方式"));
+  ts.set_editor_auth_pwd(lit("密码"));
+  ts.set_editor_auth_pem(lit("私钥 PEM"));
+  ts.set_editor_auth_2fa(lit("2FA / 交互"));
+  ts.set_editor_pwd_2fa_label(lit("主密码（可选，连接时自动弹出 2FA 验证码输入框）"));
+  ts.set_editor_pwd_label(lit("SSH 密码（安全存入系统凭据库）"));
+  ts.set_editor_pwd_2fa_ph(lit("留空则在连接时输入全部 2FA 提示"));
+  ts.set_editor_pwd_ph(lit("输入登录密码"));
+  ts.set_hide_pwd_tip(lit("隐藏密码"));
+  ts.set_show_pwd_tip(lit("显示密码"));
+  ts.set_editor_browse_key(lit("选择密钥文件…"));
+  ts.set_editor_pem_ph(lit("-----BEGIN OPENSSH PRIVATE KEY-----\n粘贴完整多行私钥 PEM，或点击上方「选择密钥文件…」"));
+  ts.set_editor_passphrase_ph(lit("私钥口令（选填）"));
+  ts.set_hide_passphrase_tip(lit("隐藏口令"));
+  ts.set_show_passphrase_tip(lit("显示口令"));
+  ts.set_editor_agent_label(lit("本机 SSH Agent / 私钥路径（选填）"));
+  ts.set_editor_agent_ph(lit("留空自动使用 ssh-agent 与 ~/.ssh/id_ed25519 / id_rsa"));
+  ts.set_editor_agent_hint(lit("优先通过系统 SSH_AUTH_SOCK / Windows OpenSSH Agent 认证，自动回退读取本机默认密钥文件。"));
+  ts.set_editor_shell_label(lit("默认 Shell"));
+  ts.set_editor_shell_cmd(lit("命令提示符 (CMD)"));
+  ts.set_editor_shell_custom_ph(lit("如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l"));
+  ts.set_editor_jump_label(lit("跳板机 (ProxyJump)"));
+  ts.set_editor_jump_a11y(lit("跳板机"));
+  ts.set_editor_startup_label(lit("启动命令（可选）"));
+  ts.set_editor_startup_ph(lit("如 tmux attach"));
+  ts.set_editor_tofu_prefix(lit("TOFU 指纹: "));
+  ts.set_editor_reset_btn(lit("重置"));
+  ts.set_tofu_jump_prefix(lit("跳板机 #"));
+  ts.set_tofu_old_fp_label(lit("旧指纹：\n"));
+  ts.set_tofu_cur_fp_label(lit("\n\n当前指纹：\n"));
+  ts.set_tofu_sha256_label(lit("SHA-256 指纹：\n"));
+  ts.set_tofu_changed_warn(lit("远端主机指纹与之前保存的不一致，可能存在中间人攻击或系统重装。请核实后再决定是否信任。"));
+  ts.set_tofu_new_hint(lit("首次连接到此服务器，确认指纹无误后将固定保存用于后续防劫持校验。"));
+  ts.set_auth_code_ph(lit("请输入一次性验证码或回答"));
+  ts.set_auth_secret_ph(lit("请输入验证口令"));
+  ts.set_auth_answer_ph(lit("请输入回答"));
+  ts.set_auth_pwd_ph(lit("请输入密码/口令"));
   return lang;
 }
 
@@ -1135,14 +1265,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_clipboard_global_off(Text(localization::Literal("请先在设置中开启剪贴板同步", language)));
   strings.set_mute(Text(localization::mute[language]));
   strings.set_select_file(Text(localization::select_file[language]));
-  const bool is_zh = (language == 0 || language == 3);
-  const bool is_ja = (language == 4);
-  const bool is_ar = (language == 13);
-  strings.set_remote_terminal(Text(
-      is_zh ? "远程终端 (P2P / SSH)"
-            : is_ja ? "リモートターミナル (P2P / SSH)"
-            : is_ar ? "الطرفية البعيدة (P2P / SSH)"
-                    : "Remote Terminal (P2P / SSH)"));
+  strings.set_remote_terminal(Text(localization::LiteralOrKey("远程终端 (P2P / SSH)", language)));
   strings.set_file_browser_tooltip(Text(localization::Literal("文件传输", language) + "\n" +
       localization::Literal("打开后，对方可在本次连接中浏览本机目录并发送文件。", language)));
   strings.set_file_request_hint(Text(localization::Literal("对方希望传输文件，请点击文件夹按钮。", language)));

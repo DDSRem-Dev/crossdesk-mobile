@@ -23,9 +23,12 @@ struct SshJniContext {
   jmethodID on_send_p2p_frame_for_device = nullptr;
   jmethodID on_send_p2p_signal_for_device = nullptr;
   jmethodID on_p2p_list_updated = nullptr;
+  jmethodID on_translate = nullptr;
   CdTermHandle* handle = nullptr;
   std::atomic<bool> destroyed{false};
 };
+
+static std::atomic<SshJniContext*> g_translator_ctx{nullptr};
 
 struct ScopedJniEnv {
   JavaVM* vm = nullptr;
@@ -264,6 +267,32 @@ void CbP2pListUpdated(void* user, const char* device_id) {
   if (scope.env->ExceptionCheck()) scope.env->ExceptionClear();
 }
 
+size_t CbTranslateAndroid(void* user, const char* key, char* out_buf, size_t out_cap) {
+  auto* ctx = static_cast<SshJniContext*>(user);
+  if (!ctx || !key || !out_buf || out_cap == 0 || ctx->destroyed.load() || !ctx->on_translate) {
+    return 0;
+  }
+  ScopedJniEnv scope(ctx->vm);
+  if (!scope.env) return 0;
+  jstring jkey = NewUtf8String(scope.env, key);
+  if (!jkey) return 0;
+  auto* jres = static_cast<jstring>(
+      scope.env->CallObjectMethod(ctx->java_owner, ctx->on_translate, jkey));
+  scope.env->DeleteLocalRef(jkey);
+  if (scope.env->ExceptionCheck()) {
+    scope.env->ExceptionClear();
+    if (jres) scope.env->DeleteLocalRef(jres);
+    return 0;
+  }
+  if (!jres) return 0;
+  std::string utf8 = JStr(scope.env, jres);
+  scope.env->DeleteLocalRef(jres);
+  const size_t n = std::min(utf8.size(), out_cap - 1);
+  std::memcpy(out_buf, utf8.data(), n);
+  out_buf[n] = '\0';
+  return n;
+}
+
 void WriteHeaderToJava(JNIEnv* env, jintArray out_header, const CdTermGridHeader& hdr) {
   jint hbuf[13] = {
       hdr.cols,
@@ -374,8 +403,16 @@ JNIEXPORT jlong JNICALL SSH_JNI(nCreate)(JNIEnv* env, jobject thiz) {
     env->ExceptionClear();
     ctx->on_p2p_list_updated = nullptr;
   }
+  ctx->on_translate =
+      env->GetMethodID(cls, "onNativeTranslate", "(Ljava/lang/String;)Ljava/lang/String;");
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    ctx->on_translate = nullptr;
+  }
   env->DeleteLocalRef(cls);
 
+  g_translator_ctx.store(ctx);
+  cd_term_set_translator(ctx, CbTranslateAndroid);
   ctx->handle = cd_term_create();
   cd_term_set_callbacks(ctx->handle, ctx, CbGridDirty, CbTabUpdated, CbClipboard, CbBell,
                         nullptr, nullptr);
@@ -388,6 +425,10 @@ JNIEXPORT void JNICALL SSH_JNI(nDestroy)(JNIEnv* env, jclass, jlong ptr) {
   auto* ctx = Ctx(ptr);
   if (!ctx) return;
   ctx->destroyed.store(true);
+  SshJniContext* expected = ctx;
+  if (g_translator_ctx.compare_exchange_strong(expected, nullptr)) {
+    cd_term_set_translator(nullptr, nullptr);
+  }
   if (ctx->handle) {
     cd_term_destroy(ctx->handle);
     ctx->handle = nullptr;

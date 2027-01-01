@@ -1219,7 +1219,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(desktopFormBox, 18);
 
         // --- Minimal One-Shot Quick SSH Form (Mode == SSH) ---
-        TextView sshTargetLbl = text("SSH 目标地址 (user@host:port)", 12, true);
+        TextView sshTargetLbl = text(L10n.tr("SSH 目标地址 (user@host:port)"), 12, true);
         LiquidGlass.applyMicro(sshTargetLbl, 12f, false);
         sshTargetLbl.setTextColor(ui.secondary);
         sshFormBox.addView(sshTargetLbl);
@@ -1303,13 +1303,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sshFormBox.addView(sshPwdBox, ui.size(-1, 48));
         ui.gap(sshFormBox, 16);
 
-        TextView sshConnectBtn = ui.primary("连接 SSH 终端 →", () -> {
+        TextView sshConnectBtn = ui.primary(L10n.tr("连接 SSH 终端 →"), () -> {
             String raw = sshTargetInput.getText().toString().trim();
-            if (raw.isEmpty()) { toast("请输入 SSH 地址"); return; }
+            if (raw.isEmpty()) { toast(L10n.tr("请输入 SSH 地址")); return; }
             try {
                 JSONObject parsed = new JSONObject(UuSshNative.parseQuickTarget(raw));
                 if (!parsed.optBoolean("ok") || parsed.optString("host").isEmpty()) {
-                    toast("格式无效，请使用 user@host:port 或 ssh -p 22 user@host");
+                    toast(L10n.tr("格式无效，请使用 user@host:port 或 ssh -p 22 user@host"));
                     return;
                 }
                 String h = parsed.optString("host");
@@ -1324,13 +1324,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         "", "", false);
                 sshPwdInput.setText("");
             } catch (Exception e) {
-                toast("SSH 目标解析失败");
+                toast(L10n.tr("SSH 目标解析失败"));
             }
         });
         sshFormBox.addView(sshConnectBtn, ui.size(-1, 48));
         ui.gap(sshFormBox, 10);
 
-        TextView fullSshConfigLink = text("需要私钥 / 2FA / 跳板机或保存主机？完整配置 →", 12, true);
+        TextView fullSshConfigLink = text(L10n.tr("需要私钥 / 2FA / 跳板机或保存主机？完整配置 →"), 12, true);
         fullSshConfigLink.setTextColor(LiquidGlass.ACCENT_CYAN);
         fullSshConfigLink.setGravity(Gravity.CENTER);
         fullSshConfigLink.setPadding(dp(8), dp(6), dp(8), dp(2));
@@ -2489,7 +2489,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             if (sshCh != null && sshCh.autoFallback) {
                 ensureTerminalOverlay().openSshHost(sshCh);
-                toast("该主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+                toast(L10n.tr("该主机未启用免 SSH 终端，已自动切换至 SSH 通道"));
                 return;
             }
             new SshHostEditorDialog(this, sshCh, deviceId, displayName,
@@ -2501,14 +2501,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 && !recentPresence.isOnline(deviceId, android.os.SystemClock.elapsedRealtime())
                 && sshCh != null && sshCh.autoFallback) {
             ensureTerminalOverlay().openSshHost(sshCh);
-            toast("远端设备当前离线，已直连 SSH 备用通道");
+            toast(L10n.tr("远端设备当前离线，已直连 SSH 备用通道"));
             return;
         }
         // 3. Default: launch headless (terminal-only) P2P connection without video screen.
         if (session != null) {
             if (sshCh != null) {
                 ensureTerminalOverlay().openSshHost(sshCh);
-                toast("当前已有桌面会话，已通过 SSH 通道打开终端");
+                toast(L10n.tr("当前已有桌面会话，已通过 SSH 通道打开终端"));
             } else {
                 new SshHostEditorDialog(this, null, deviceId, displayName,
                         rec -> ensureTerminalOverlay().openSshHost(rec)).show();
@@ -2587,7 +2587,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         boolean hasJump = host.jumpHostId != null && !host.jumpHostId.isEmpty();
         int accent = hasJump ? LiquidGlass.ACCENT_VIOLET : LiquidGlass.ACCENT_CYAN;
-        TextView pill = LiquidGlass.microBadge(this, hasJump ? "跳板" : "SSH",
+        TextView pill = LiquidGlass.microBadge(this, hasJump ? L10n.tr("跳板") : "SSH",
                 LiquidGlass.withAlpha(accent, LiquidGlass.isLightTheme() ? 0.14f : 0.28f),
                 LiquidGlass.withAlpha(accent, 0.50f),
                 LiquidGlass.isLightTheme() ? accent : LiquidGlass.INK_PRIMARY);
@@ -2626,7 +2626,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         boolean hasJump = host.jumpHostId != null && !host.jumpHostId.isEmpty();
         int badgeAccent = hasJump ? LiquidGlass.ACCENT_VIOLET : LiquidGlass.ACCENT_CYAN;
-        TextView cardBadge = LiquidGlass.microBadge(this, hasJump ? "跳板" : "SSH",
+        TextView cardBadge = LiquidGlass.microBadge(this, hasJump ? L10n.tr("跳板") : "SSH",
                 LiquidGlass.withAlpha(badgeAccent, 0.30f),
                 LiquidGlass.withAlpha(badgeAccent, 0.55f),
                 Color.WHITE);
@@ -2668,7 +2668,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private void showSshHostActions(SshHostStore.HostRecord host) {
-        String[] labels = {"编辑配置", host.favorite ? "取消收藏" : "收藏主机", "删除主机"};
+        String[] labels = {L10n.tr("编辑配置"), L10n.tr(host.favorite ? "取消收藏" : "收藏主机"), L10n.tr("删除主机")};
         new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.SUBSTAGE_INDIGO)
                 .setTitle(host.displayName())
                 .setItems(labels, (d, idx) -> {
@@ -2677,10 +2677,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         case 0 -> new SshHostEditorDialog(this, host, "", "", rec -> renderRecentConnections()).show();
                         case 1 -> { SshHostStore.get(this).toggleFavorite(host.id); renderRecentConnections(); }
                         case 2 -> new LiquidGlass.GlassDialog(this, LiquidGlass.AuroraPreset.WARNING_AMBER)
-                                .setTitle("确认删除 SSH 主机？")
-                                .setMessage("将同时清除「" + host.displayName() + "」在 KeyStore 中加密保存的凭据。")
-                                .setNegative("取消", null)
-                                .setPositive("确认删除", () -> {
+                                .setTitle(L10n.tr("确认删除 SSH 主机？"))
+                                .setMessage(L10n.format("将同时清除「{0}」在 KeyStore 中加密保存的凭据。", host.displayName()))
+                                .setNegative(L10n.tr("取消"), null)
+                                .setPositive(L10n.tr("确认删除"), () -> {
                                     SshHostStore.get(this).deleteHost(host.id);
                                     renderRecentConnections();
                                 }).show();
@@ -3313,7 +3313,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (fb != null && fb.autoFallback) {
                 home("");
                 ensureTerminalOverlay().openSshHost(fb);
-                toast("P2P 不可达，已自动切换至 SSH 通道");
+                toast(L10n.tr("P2P 不可达，已自动切换至 SSH 通道"));
                 restoreTemporaryShareServerIfNeeded();
                 appUpdates.checkNow();
                 return;
@@ -3444,7 +3444,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         for (int i = 0; i < SshHostStore.SHELL_PRESET_VALUES.length; i++) {
             final int idx = i;
-            String label = (idx == curIdx ? "✓ " : "") + SshHostStore.SHELL_PRESET_LABELS[idx];
+            String label = (idx == curIdx ? "✓ " : "") + L10n.tr(SshHostStore.SHELL_PRESET_LABELS[idx]);
             TextView btn = idx == curIdx
                     ? LiquidGlass.primaryButton(this, label, true, () -> {
                         if (holder[0] != null) holder[0].dismiss();
@@ -3461,7 +3461,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
 
         EditText customInput = new EditText(this);
-        customInput.setHint("自定义命令（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）");
+        customInput.setHint(L10n.tr("自定义命令（如 pwsh -NoProfile 或 /opt/homebrew/bin/fish -l）"));
         customInput.setTextColor(LiquidGlass.INK_PRIMARY);
         customInput.setHintTextColor(LiquidGlass.INK_SECONDARY);
         customInput.setSingleLine(true);
@@ -4188,7 +4188,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 SFTP_IO.execute(() -> {
                     try (java.io.InputStream in = new java.io.FileInputStream(src);
                          java.io.OutputStream out = getContentResolver().openOutputStream(destUri)) {
-                        if (out == null) throw new java.io.IOException("无法打开目标文件");
+                        if (out == null) throw new java.io.IOException(L10n.tr("无法打开目标文件"));
                         byte[] buf = new byte[16384];
                         int n;
                         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
@@ -4232,7 +4232,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         java.io.File cacheRoot = getCacheDir().getCanonicalFile();
                         tmp = new java.io.File(cacheRoot, "sftp_up_" + System.currentTimeMillis() + "_" + safeName).getCanonicalFile();
                         if (!tmp.getPath().startsWith(cacheRoot.getPath() + java.io.File.separator)) {
-                            throw new java.io.IOException("非法文件名");
+                            throw new java.io.IOException(L10n.tr("非法文件名"));
                         }
                         try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
                             byte[] buf = new byte[16384];
@@ -4535,7 +4535,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         if (fb != null && fb.autoFallback) {
                             end("");
                             ensureTerminalOverlay().openSshHost(fb);
-                            toast("远端主机未启用免 SSH 终端，已自动切换至 SSH 通道");
+                            toast(L10n.tr("远端主机未启用免 SSH 终端，已自动切换至 SSH 通道"));
                         } else {
                             end(L10n.tr("远端主机未启用免 SSH 远程终端（可在宿主机安全设置中开启，或配置 SSH 通道）。"));
                         }
@@ -4785,7 +4785,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     if (fb != null && fb.autoFallback) {
                         end("");
                         ensureTerminalOverlay().openSshHost(fb);
-                        toast("远端主机已关闭免 SSH 终端，已自动切换至 SSH 通道");
+                        toast(L10n.tr("远端主机已关闭免 SSH 终端，已自动切换至 SSH 通道"));
                     } else {
                         end(L10n.tr("远端主机已关闭免 SSH 远程终端，请在该主机安全设置中开启，或配置 SSH 通道。"));
                     }

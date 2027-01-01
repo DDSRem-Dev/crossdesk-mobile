@@ -92,7 +92,7 @@ final class UuSshNative {
         if (prev != null && prev != session) {
             prev.setTerminalFrameListener(null);
             if (handle != 0) {
-                nMarkP2pDisconnected(handle, prevDeviceId, "P2P 连接已断开");
+                nMarkP2pDisconnected(handle, prevDeviceId, L10n.tr("P2P 连接已断开"));
             }
         }
         this.boundSession = session;
@@ -396,6 +396,11 @@ final class UuSshNative {
         main.post(() -> {
             for (Observer o : observers) o.onP2pListRefreshed();
         });
+    }
+
+    @SuppressWarnings("unused")
+    private String onNativeTranslate(String key) {
+        return key == null ? "" : L10n.tr(key);
     }
 
     private native long nCreate();

@@ -561,7 +561,7 @@
     <string name="text_c25686ae83767293" formatted="false">"לא ניתן היה לאמת את חבילת העדכון. אפשר להוריד אותה מהאתר הרשמי ולהתקין ידנית."</string>
     <string name="text_64cd6fc7a7333370" formatted="false">"יש לאפשר ל-CrossDesk להתקין אפליקציות לא מוכרות, לחזור ולנסות שוב."</string>
     <string name="text_d1e5056462f19dab" formatted="false">"העדכון לא הושלם. אפשר לנסות שוב או להתקין ידנית."</string>
-<string name="text_5e57c58892b37c70" formatted="false">"הפעלה מרחוק"</string>
+    <string name="text_5e57c58892b37c70" formatted="false">"הפעלה מרחוק"</string>
     <string name="text_7d878a6fc612d77a" formatted="false">"מזהה ממסר (ריק לשידור מקומי)"</string>
     <string name="text_17838e237721df39" formatted="false">"שולח בקשת הפעלה…"</string>
     <string name="text_9bc3c1143dd852ec" formatted="false">"החבילה נשלחה. ממתין למכשיר…"</string>
@@ -569,7 +569,7 @@
     <string name="text_be900ccc5305eefc" formatted="false">"הממסר לא זמין. בדקו הרשאות וגרסת שרת."</string>
     <string name="text_3b998d095d2dcfc7" formatted="false">"תם הזמן. בדקו חשמל והגדרות WoL."</string>
     <string name="text_583d7fd572a7b5b3" formatted="false">"בדקו MAC, כתובת IPv4 ומזהי מכשירים."</string>
-<string name="text_bce49bd65b83b1fa" formatted="false">"+ מארח SSH"</string>
+    <string name="text_bce49bd65b83b1fa" formatted="false">"+ מארח SSH"</string>
     <string name="text_c098fa71c67bd3d4" formatted="false">"מארח CrossDesk"</string>
     <string name="text_b6d4c490a35deb95" formatted="false">"שמירת חיבור מסוף CrossDesk"</string>
     <string name="text_e85de87722768aa6" formatted="false">"SSH ישיר"</string>
@@ -643,7 +643,7 @@
     <string name="text_7eb336e42cb5076b" formatted="false">"אוטומטי"</string>
     <string name="text_857be64561580c76" formatted="false">"המארח המרוחק אינו תומך בקלט ישיר עבור תו זה"</string>
     <string name="text_e0f7482935a734c1" formatted="false">"משטח מגע"</string>
-    <string name="text_e1506406a5bd8f02" formatted="false">"מכשירים"</string>
+    <string name="text_e1506406a5bd8f02" formatted="false">"מכשיר"</string>
     <string name="text_9a44ab80c123036b" formatted="false">"זהות המארח השתנתה"</string>
     <string name="text_61862c4c901b9003" formatted="false">"סיסמת גישה (אופציונלי)"</string>
     <string name="text_6fa276213696c5a0" formatted="false">"שגיאה בקריאת המפתח הפרטי: "</string>
@@ -677,14 +677,14 @@
     <string name="text_5e399b923861f649" formatted="false">"מתחבר למסוף…"</string>
     <string name="text_3ed3cf9b588af9f7" formatted="false">"חיבור המסוף נכשל / נותק"</string>
     <string name="text_3c735fef996c7d0a" formatted="false">"בדוק את הרשת או את פרטי האימות"</string>
-    <string name="text_68891ab35cab9663" formatted="false">"התחבר מחדש"</string>
+    <string name="text_68891ab35cab9663" formatted="false">"התחברות מחדש"</string>
     <string name="text_c35d0d95039aa679" formatted="false">"חבר SSH מחדש"</string>
     <string name="text_6d49093e966b33a6" formatted="false">"התחבר מחדש / הפעלת P2P חדשה"</string>
     <string name="text_89bbf862f01ed4ce" formatted="false">"עבור לשולחן העבודה המרוחק"</string>
     <string name="text_8413957fccdea20e" formatted="false">"אפשרויות מסוף"</string>
     <string name="text_12ca3951134162da" formatted="false">"A- הקטן"</string>
     <string name="text_d8d8328a05cb1708" formatted="false">"A+ הגדל"</string>
-    <string name="text_866c47563b5ae1eb" formatted="false">"נקה מסך"</string>
+    <string name="text_866c47563b5ae1eb" formatted="false">"נקה מסוף"</string>
     <string name="text_9f3310be7f89bf81" formatted="false">"שמירת מסך דולק: פעיל"</string>
     <string name="text_4a33eca8a5740ec8" formatted="false">"שמירת מסך דולק: כבוי"</string>
     <string name="text_6d42f96d610df233" formatted="false">"שמירת מסך דולק הופעלה"</string>
@@ -726,7 +726,7 @@
     <string name="text_a4c961e03ef43789" formatted="false">"הפורט חייב להיות בין 1 ל-65535"</string>
     <string name="text_889c2534bb408b37" formatted="false">"פרמטרים לא תקינים"</string>
     <string name="text_e1a79e4be4d24ed3" formatted="false">"מנהל קבצי SFTP"</string>
-    <string name="text_70dee9730f36e8e4" formatted="false">"סנן קבצים בתיקייה הנוכחית…"</string>
+    <string name="text_70dee9730f36e8e4" formatted="false">"סנן קבצים בתיקייה זו…"</string>
     <string name="text_9e07e3c0532d4976" formatted="false">"העלאה"</string>
     <string name="text_047c45a54bd1f83d" formatted="false">"+ תיקייה"</string>
     <string name="text_2d5a8e9c45578560" formatted="false">"תיקייה מרוחקת חדשה"</string>
@@ -763,7 +763,7 @@
     <string name="text_93ac45692091f920" formatted="false">"לא ניתן לנתח. השתמש בפורמט user@host:port או ssh -p 22 user@host."</string>
     <string name="text_82479cb6ca73042d" formatted="false">"חיבור"</string>
     <string name="text_1968cbaf31a13f0e" formatted="false">"כינוי (למשל שער ייצור)"</string>
-    <string name="text_e87d9f23a3f5a830" formatted="false">"מארח"</string>
+    <string name="text_e87d9f23a3f5a830" formatted="false">"מארחים"</string>
     <string name="text_c51f9a9997825661" formatted="false">"שם מארח או IP"</string>
     <string name="text_e71ac32b544b0ebf" formatted="false">"פורט"</string>
     <string name="text_1a3f0617d6de8e52" formatted="false">"שם משתמש"</string>
@@ -791,7 +791,7 @@
     <string name="text_d998de760376b77a" formatted="false">"העדף SSH"</string>
     <string name="text_0d6f286a3dea71a4" formatted="false">"P2P בלבד"</string>
     <string name="text_fcee5133cfbbe276" formatted="false">"טביעת אצבע TOFU ובדיקת חיבור"</string>
-    <string name="text_0a98a48eaaac4175" formatted="false">"בדוק חיבור"</string>
+    <string name="text_0a98a48eaaac4175" formatted="false">"בדוק"</string>
     <string name="text_a1e1dc1bc4e12ce7" formatted="false">"בודק לחיצת יד ואימות SSH…"</string>
     <string name="text_b8e59846d4a574c0" formatted="false">"הטביעה השמורה נמחקה"</string>
     <string name="text_a0c24b72b322a35c" formatted="false">"טביעת אצבע של מפתח המארח השתנתה!"</string>
@@ -807,4 +807,613 @@
     <string name="text_2b90be8c3cdac8dd" formatted="false">"המארח נשמר, אך הצפנת KeyStore נכשלה"</string>
     <string name="text_cb5d682bac3d1a2d" formatted="false">"אפס"</string>
     <string name="text_c771248e511fbf93" formatted="false">"פתח"</string>
+    <string name="text_11092ffc6f20c063" formatted="false">" [הוספה בלבד]"</string>
+    <string name="text_ecb95a6cdf49b1bc" formatted="false">" [פתוח]"</string>
+    <string name="text_dea3750ce7614394" formatted="false">"+ מסוף P2P חדש ({0})"</string>
+    <string name="text_b65ed70a09819565" formatted="false">"+ הוסף שרת עצמי"</string>
+    <string name="text_7ed3a7b7fe9b0cf6" formatted="false">"1 / 3  שליטה במגע וזום בצביטה"</string>
+    <string name="text_77ee21e1a8c15343" formatted="false">"2 / 3  סרגל ניווט, מרכז בקרה וכדור צף"</string>
+    <string name="text_744bf51d85f11dad" formatted="false">"אימות דו-שלבי / אינטראקטיבי נכשל"</string>
+    <string name="text_ac657024a9647b23" formatted="false">"3 / 3  מקלדת, מקשי משחק והעברת קבצים"</string>
+    <string name="text_f98c637f822d14e3" formatted="false">"תצוגת 3D"</string>
+    <string name="text_a3cb25833fbb9b8b" formatted="false">"שיתוף שליטה מרחוק CrossDesk"</string>
+    <string name="text_7cabcc483eb40ce6" formatted="false">"מכולות Docker"</string>
+    <string name="text_c4d168afa08d0b26" formatted="false">"F1/סמלים ›"</string>
+    <string name="text_282327c0f04e9b45" formatted="false">"מצב GPU"</string>
+    <string name="text_54030c68e840e87d" formatted="false">"מצב Git"</string>
+    <string name="text_2a80a9e6a5df2df9" formatted="false">"ניתוח JSON נכשל"</string>
+    <string name="text_1d4deb0b0626c3a3" formatted="false">"MMO"</string>
+    <string name="text_0e5c268523139292" formatted="false">"MOBA ואסטרטגיה"</string>
+    <string name="text_f770fcf5f796abcb" formatted="false">"P2P אינו נגיש, עבר אוטומטית ל-SSH"</string>
+    <string name="text_b3b61852e3aca332" formatted="false">"חיבור ה-P2P נותק"</string>
+    <string name="text_3746d59f09037809" formatted="false">"SFTP זמין רק בהפעלת SSH פעילה"</string>
+    <string name="text_e3750e935aac1098" formatted="false">"כתיבת SFTP נכשלה"</string>
+    <string name="text_d1840cb76628a36b" formatted="false">"קריאת SFTP נכשלה"</string>
+    <string name="text_e316f1b37ca4d592" formatted="false">"מוצפן SRTP"</string>
+    <string name="text_1a729a5cba6238ac" formatted="false">"אין מפתחות טעונים ב-SSH Agent"</string>
+    <string name="text_0ded2deb076aed20" formatted="false">"כל המפתחות ב-SSH Agent נדחו על ידי השרת"</string>
+    <string name="text_0d7a316b14159410" formatted="false">"אימות SSH Agent נכשל ({0})"</string>
+    <string name="text_0cca865b7b08d9ba" formatted="false">"הפעלת SSH אינה מחוברת"</string>
+    <string name="text_58bdff92953ae01a" formatted="false">"כתיבת SSH נכשלה, החיבור נותק"</string>
+    <string name="text_750756b25558dc72" formatted="false">"בדיקת חיות SSH נכשלה, החיבור נותק"</string>
+    <string name="text_8b9ff203dfced7d2" formatted="false">"לחיצת יד SSH נכשלה"</string>
+    <string name="text_2fa20084c315c9f4" formatted="false">"סיסמת כניסה ל-SSH"</string>
+    <string name="text_6fc8bd1e587e587c" formatted="false">"יעד SSH‏ (user@host:port)"</string>
+    <string name="text_ad6294ca2e9f0f36" formatted="false">"ניתוח יעד SSH נכשל"</string>
+    <string name="text_fb0986e24eb269da" formatted="false">"מסוף SSH"</string>
+    <string name="text_c32dd7a09b5a5510" formatted="false">"חיבור ה-SSH נקטע"</string>
+    <string name="text_fbb2f67e670c0dab" formatted="false">"SSH נותק"</string>
+    <string name="text_34ffed576df78231" formatted="false">"[קפיצה #{0} {1}] "</string>
+    <string name="text_4e300f4731652fe8" formatted="false">"[שרת קפיצה #{0}] "</string>
+    <string name="text_df75f70b1e913334" formatted="false">"אתחול הפעלת libssh2 נכשל"</string>
+    <string name="text_6eef5a6582692b67" formatted="false">"{0} × {1}  (נוכחי)"</string>
+    <string name="text_07ae849c7b45f2ca" formatted="false">"{0} התקנים"</string>
+    <string name="text_15f2f41dfae107e9" formatted="false">"עותק של {0}"</string>
+    <string name="text_4dda1d92125e3628" formatted="false">"{0} אפשרויות"</string>
+    <string name="text_5a59eaabe5786025" formatted="false">"{0} מקשים"</string>
+    <string name="text_548aa2c7f8279be3" formatted="false">"{0} (אלגוריתם החלפת מפתחות לא תואם)"</string>
+    <string name="text_2ba25e2a59c03cca" formatted="false">"{0} (פג הזמן ללחיצת יד)"</string>
+    <string name="text_0c97e00273d601b1" formatted="false">"{0}: הפעולה נכשלה (ודא שהתיקייה ריקה)"</string>
+    <string name="text_ab8b499bd67bc7d3" formatted="false">"{0}: קובץ או תיקייה לא נמצאו"</string>
+    <string name="text_91676456e8798d17" formatted="false">"{0}: אין הרשאה"</string>
+    <string name="text_a74dbcb3dffae8c2" formatted="false">"{0}: היעד לקריאה בלבד או מוגן מכתיבה"</string>
+    <string name="text_d36af8410c9e48ab" formatted="false">"{0}: כבר קיים"</string>
+    <string name="text_6b1e2af7e856c171" formatted="false">"{0}: אין מספיק שטח דיסק מרוחק"</string>
+    <string name="text_67dc097af2b87f59" formatted="false">"• הקש ללחיצה שמאלית, לחץ ממושך 300ms לגרירה (ניתן לשנות ללחיצה ימנית במתקדם).\n• הקשה בשתי אצבעות ללחיצה ימנית; צביטה לזום 1.0x–6.0x; החלקה בשתי אצבעות לגלילה."</string>
+    <string name="text_2120cf040600e169" formatted="false">"• סרגל קומפקטי של 5 קיצורים (פעולות, עכבר, מקלדת, שולחן עבודה, חלונות) ופס גלילה ימני לרוחב.\n• הקש על פעולות להחלפת מצב או לכיווץ לכדור צף חצי-שקוף."</string>
+    <string name="text_bc5a8c4e75a54cc8" formatted="false">"• לוח המקלדת כולל קלט מערכת, קיצורי 1–4 מקשים ומקלדת PC מלאה צפה.\n• תומך במיפוי משחק (גלגל 8 כיוונים, מאקרו ותיקיות) ובהעברת קבצים דו-כיוונית."</string>
+    <string name="text_dee75921dcce5751" formatted="false">"‹ ראשי"</string>
+    <string name="text_5c88f2f8397cbb3b" formatted="false">"✓ חובר ואומת · השהיה {0} ms‏ ({1})"</string>
+    <string name="text_775726594e351610" formatted="false">"⠿ מקלדת צפה"</string>
+    <string name="text_b40f25e2ebd5b9e4" formatted="false">"ניתן לסגור את הלשונית \"{0}\" ולהשאיר ברקע, או לסיים את המעטפת המרוחקת."</string>
+    <string name="text_6c3deb757feb1acf" formatted="false">"\"עדיפות ל-P2P\" עובר ל-SSH אם P2P אינו זמין; \"עדיפות ל-SSH\" מתחבר ישירות ב-SSH (כולל SFTP והעברת פורטים)."</string>
+    <string name="text_da336fdc0dbd1818" formatted="false">"הקודם"</string>
+    <string name="text_8e7847be62b68c2b" formatted="false">"למעלה"</string>
+    <string name="text_e224df004234456a" formatted="false">"מעלה את {0}…"</string>
+    <string name="text_7d5fb01f6872c40f" formatted="false">"ההעלאה נכשלה: {0}"</string>
+    <string name="text_acfc4e74a650e7df" formatted="false">"הבא"</string>
+    <string name="text_2db8faee9ad9339c" formatted="false">"הבא: סידור תאים"</string>
+    <string name="text_add677b477e0af32" formatted="false">"מוריד את {0}…"</string>
+    <string name="text_b24702d11d1cac23" formatted="false">"ההורדה נכשלה: {0}"</string>
+    <string name="text_ac4a6bfbfeacbb6a" formatted="false">"בקשת ההורדה נכשלה: {0}"</string>
+    <string name="text_a9b424d39eed121d" formatted="false">"הורד נבחרים"</string>
+    <string name="text_a54a0add54472cb1" formatted="false">"אל תציג שוב"</string>
+    <string name="text_518d04cab4f4b4cc" formatted="false">"לעולם לא"</string>
+    <string name="text_0d9f6449499aa5a8" formatted="false">"שונה מהשרת הנוכחי:"</string>
+    <string name="text_8eb022a5f090359e" formatted="false">"אמצעי"</string>
+    <string name="text_bffa8ffaa73c007f" formatted="false">"חיבור מהיר זמני (ללא שמירת פרטים). למפתח פרטי, 2FA או שרת קפיצה השתמש בהגדרה המלאה למעלה."</string>
+    <string name="text_de0ea1c465527d2f" formatted="false">"מקומי"</string>
+    <string name="text_5613d9e4b969e37e" formatted="false">"טביעת אצבע של מפתח המארח השתנתה"</string>
+    <string name="text_ecfc9d2e0157e9da" formatted="false">"ראשי"</string>
+    <string name="text_dc503b2661a0b109" formatted="false">"מקשים ראשיים (1/2)"</string>
+    <string name="text_85b9ef41d5f92d3b" formatted="false">"שיפורי אינטראקציה"</string>
+    <string name="text_515283eabadec460" formatted="false">"שחרור בלבד"</string>
+    <string name="text_7cf79038488b6264" formatted="false">"לחיצה בלבד"</string>
+    <string name="text_38e7e51b542bedea" formatted="false">"נתק בלבד"</string>
+    <string name="text_ae00e03e31644f11" formatted="false">"זמני להפעלה זו בלבד"</string>
+    <string name="text_03d6075c82276445" formatted="false">"תקף להפעלה זו בלבד. מסנכרן אוטומטית טקסט מועתק מול המחשב המרוחק."</string>
+    <string name="text_8ad59a9f1dd8640d" formatted="false">"גלילה בלבד"</string>
+    <string name="text_8988298623fcc612" formatted="false">"עכבר וירטואלי אינו זמין במצב צפייה בלבד"</string>
+    <string name="text_47d87ae4274430d4" formatted="false">"בחר מגלריית התמונות"</string>
+    <string name="text_5b8cc8a2cbd96fda" formatted="false">"הורד מהמחשב"</string>
+    <string name="text_934e87aa8715542b" formatted="false">"בחר תמונת QR מהגלריה"</string>
+    <string name="text_a4a28814913cfa4f" formatted="false">"הגדרות הפרוקסי נשמרו"</string>
+    <string name="text_ce522a454c01cfaa" formatted="false">"ההפעלה נסגרה"</string>
+    <string name="text_87c6ae890c5ddc82" formatted="false">"פעיל ({0})"</string>
+    <string name="text_50a52fa88e16c06c" formatted="false">"מעביר {0}% ({1} / {2})"</string>
+    <string name="text_e7fa8bf6d52c001e" formatted="false">"ההעברה נכשלה"</string>
+    <string name="text_081015e3418faea3" formatted="false">"העברות"</string>
+    <string name="text_fa48e89389404e60" formatted="false">"פעיל"</string>
+    <string name="text_6fdd49d70a53d5b3" formatted="false">"שמירת הקובץ שהורד נכשלה: {0}"</string>
+    <string name="text_2c1e158f186a654a" formatted="false">"שמור פרוקסי"</string>
+    <string name="text_1cfb7d3492fd1eca" formatted="false">"שמור למכשיר"</string>
+    <string name="text_6da73d3e205b0b7e" formatted="false">"שמור מאקרו"</string>
+    <string name="text_c9c8c42211611967" formatted="false">"שמור והחלף"</string>
+    <string name="text_3937d1cfb6ce9ac5" formatted="false">"שמור תיקייה"</string>
+    <string name="text_869fcc67b680fb2f" formatted="false">"שמור צירוף"</string>
+    <string name="text_36204e99c0af4cd4" formatted="false">"שמירת הקובץ שהועלה בשרת נכשלה"</string>
+    <string name="text_44b278b143bf5682" formatted="false">"הקשה כפולה או החלקה למעלה לנעילת מקשי שינוי"</string>
+    <string name="text_e83d81f640ffd6cc" formatted="false">"מיפוי מקשי שינוי"</string>
+    <string name="text_16833aa2becf6e94" formatted="false">"עצור"</string>
+    <string name="text_ff949f6f9075e921" formatted="false">"עגן"</string>
+    <string name="text_ecc15babed489537" formatted="false">"אטימות מקשים כללית: {0}%"</string>
+    <string name="text_c11760f00b0d4e1c" formatted="false">"קנה מידה כללי למקשים: {0}x"</string>
+    <string name="text_797131bbb8a46cbb" formatted="false">"הצג/הסתר את כל המקשים"</string>
+    <string name="text_3f754f38a6547e20" formatted="false">"כללי"</string>
+    <string name="text_1dc1573bc9dcc79d" formatted="false">"תמיד"</string>
+    <string name="text_b0b4234f2eabd0ca" formatted="false">"גלגל תנועה WASD ל-8 כיוונים"</string>
+    <string name="text_a8bc2cb74d3905df" formatted="false">"גלגל חצים ל-8 כיוונים"</string>
+    <string name="text_1f5647d2ed5a0007" formatted="false">"{0} פקדים ({1} במסך, {2} בתיקיות)"</string>
+    <string name="text_17c9aedc3dc7746f" formatted="false">"סגירה תנתק את הפעלת ה-SSH והעברות הפורטים של \"{0}\"."</string>
+    <string name="text_29b00aa0b4e82a27" formatted="false">"כשכבוי: לחיצה ממושכת גוררת בשמאל, שתי אצבעות בלחיצה ימנית"</string>
+    <string name="text_863edfe5ac737a09" formatted="false">"הגדרות נוספות"</string>
+    <string name="text_bd4d0b6fc328648a" formatted="false">"מובנה"</string>
+    <string name="text_b8ab4e374bda9d99" formatted="false">"מובנים ({0})"</string>
+    <string name="text_7f71c31fc662dd0c" formatted="false">"שמור שוב"</string>
+    <string name="text_7dbe623410628ff0" formatted="false">"כתיבה לדיסק המקומי נכשלה (בדוק שטח אחסון או הרשאות)"</string>
+    <string name="text_a71c5c7e5e0c279c" formatted="false">"שתף חיבור מרחוק"</string>
+    <string name="text_745ad5b8244fa23b" formatted="false">"שתף חיבור"</string>
+    <string name="text_e585b96aaec14817" formatted="false">"החלף פריסת שליטה"</string>
+    <string name="text_aedd6814ff8c516c" formatted="false">"טבלה"</string>
+    <string name="text_12c445c783821e48" formatted="false">"תיקיית טבלה"</string>
+    <string name="text_0ce26b93106e916c" formatted="false">"יצירת מנהרת קפיצה מקומית נכשלה"</string>
+    <string name="text_43d170a0ae6b780c" formatted="false">"יצירת תיקייה מרוחקת נכשלה"</string>
+    <string name="text_8d3ba65b9421278e" formatted="false">"מחק"</string>
+    <string name="text_ab6b223c2ef992da" formatted="false">"מחק מארח"</string>
+    <string name="text_09d3186400a78c46" formatted="false">"המחיקה נכשלה: {0}"</string>
+    <string name="text_03f1230d0700a43d" formatted="false">"למחוק את השרת השמור?"</string>
+    <string name="text_13a341aaaea7d6c5" formatted="false">"מחק תא"</string>
+    <string name="text_78618dde67cc6e4b" formatted="false">"מחיקת הקובץ המרוחק נכשלה"</string>
+    <string name="text_b516f2666bc6d0a4" formatted="false">"מחיקת התיקייה המרוחקת נכשלה"</string>
+    <string name="text_cc62b5658bca5eff" formatted="false">"סנכרון לוח העריכה"</string>
+    <string name="text_42fa718d50a95f11" formatted="false">"סנכרון לוח פעיל"</string>
+    <string name="text_ce36a0a532dbb3f4" formatted="false">"פרודוקטיביות"</string>
+    <string name="text_0d9fabc57ec93ec4" formatted="false">"פונקציות וסמלים (2/2)"</string>
+    <string name="text_a44aa62b379dc482" formatted="false">"כלים וגלגלים"</string>
+    <string name="text_845fe0a09cd70bb0" formatted="false">"ערוץ מוצפן"</string>
+    <string name="text_8a5de897b815326c" formatted="false">"אקשן ו-Souls"</string>
+    <string name="text_1eaf2e3566e9db46" formatted="false">"כלול סיסמת גישה שמורה"</string>
+    <string name="text_e6c537276d38d101" formatted="false">"גלילה רציפה למעלה"</string>
+    <string name="text_db97a040f8c2942c" formatted="false">"גלילה רציפה למטה"</string>
+    <string name="text_4787793402d3c8c7" formatted="false">"לחיצה ממושכת (300ms) ללחיצה ימנית"</string>
+    <string name="text_c830f070ac3a04e6" formatted="false">"גלילה +{0} שורות · חזרה למטה"</string>
+    <string name="text_2e44baabde6ecb80" formatted="false">"העברת מולטי-טאץ\' טבעית"</string>
+    <string name="text_e890613e4c15b168" formatted="false">"מקורי"</string>
+    <string name="text_458c18d803b261d5" formatted="false">"שליחה · קבלה · הורדה"</string>
+    <string name="text_6717cde4beede30d" formatted="false">"גלגלת דו-כיוונית"</string>
+    <string name="text_458c267ec62a3c01" formatted="false">"סנכרון אוטומטי דו-כיווני של הלוח"</string>
+    <string name="text_9c854dcad3c15977" formatted="false">"זום בשתי אצבעות"</string>
+    <string name="text_fb5d939b44cf04cc" formatted="false">"הפוך גלילה אנכית למחוות, עכבר וירטואלי ועכבר פיזי"</string>
+    <string name="text_1bc514ab36fedf4f" formatted="false">"התחלת ההורדה המרוחקת נכשלה. בדוק את החיבור."</string>
+    <string name="text_a179538643a33f92" formatted="false">"שלח תמונות ווידאו"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"הסר ממועדפים"</string>
+    <string name="text_0f57eb60fbafee94" formatted="false">"קישור:"</string>
+    <string name="text_357748a536c45b67" formatted="false">"מפה Alt ימני ל-Esc"</string>
+    <string name="text_59d77e7ac6e67a5d" formatted="false">"מפה Ctrl ימני ל-Win / Cmd"</string>
+    <string name="text_3ca47485aee8b3f0" formatted="false">"ימני"</string>
+    <string name="text_6eb17ad8d2aea9e6" formatted="false">"מתג גרירת מצלמה בלחיצה ימנית"</string>
+    <string name="text_ce4ab1d3ff35bca2" formatted="false">"כולל סיסמה"</string>
+    <string name="text_3b90821b04c123e4" formatted="false">"כולל סיסמת גישה"</string>
+    <string name="text_6056cd9ffda11d62" formatted="false">"ההפעלה נכשלה: {0}"</string>
+    <string name="text_86d2564ca987e1fc" formatted="false">"הפעל מקלדת PC צפה הניתנת לשינוי גודל"</string>
+    <string name="text_798615860b696389" formatted="false">"הצג/הסתר מקלדת מסך"</string>
+    <string name="text_db957db3c7df6d67" formatted="false">"שורת הפקודה (CMD)"</string>
+    <string name="text_df1dfdb7692db02a" formatted="false">"הצמד מיקרופון לסרגל העליון"</string>
+    <string name="text_2870d1b56f95b3f0" formatted="false">"לא זוהה קוד QR בתמונה"</string>
+    <string name="text_af46491b7ac1a97d" formatted="false">"מחליף את Alt+Tab שנחסם על ידי המערכת ב-Windows / Linux"</string>
+    <string name="text_eceee7ab523599b7" formatted="false">"השתמש במקלדת צפה ניתנת לגרירה ושינוי גודל (75%–100%) בלשונית מקלדת PC"</string>
+    <string name="text_ae3b4d618f9bc125" formatted="false">"הצג תמיד בסרגל המהיר של מרכז הבקרה"</string>
+    <string name="text_8cfa654b64e13a26" formatted="false">"הצג השהיה ו-FPS בזמן אמת בפינה השמאלית העליונה"</string>
+    <string name="text_6b89d1305614df8a" formatted="false">"פענוח DNS נכשל ({0}): {1}"</string>
+    <string name="text_692873ddd8f40e66" formatted="false">"הגדרות בסיסיות"</string>
+    <string name="text_6383fae9d5227b1f" formatted="false">"שם (אופציונלי, למשל שרת ביתי)"</string>
+    <string name="text_e4bc29556ce9ab81" formatted="false">"העתק קישור"</string>
+    <string name="text_fe742cdfb4c7088b" formatted="false">"העתק הודעה זו ופתח את CrossDesk להתחברות בלחיצה אחת"</string>
+    <string name="text_3144baeee2ddf361" formatted="false">"מצב עכבר חיצוני"</string>
+    <string name="text_949926cfe6197f3c" formatted="false">"ציוד היקפי"</string>
+    <string name="text_8c6834b880ed4072" formatted="false">"סרגל מלא"</string>
+    <string name="text_911b06a911dee03b" formatted="false">"למשל 1455"</string>
+    <string name="text_e66cf3e8f4e22a28" formatted="false">"לדוגמה pwsh -NoProfile או /bin/zsh -l"</string>
+    <string name="text_5b7fb75fd9263f60" formatted="false">"למשל tmux attach || tmux new -s main"</string>
+    <string name="text_75196fd157ec8613" formatted="false">"צייר סמן מקומית תמיד לעבודה ללא השהיה"</string>
+    <string name="text_28bce114c4e0668f" formatted="false">"נעל תמיד עכבר יחסי; הסמן מוצג על ידי המחשב המרוחק"</string>
+    <string name="text_0a088ca1a59b2676" formatted="false">"גופן {0}"</string>
+    <string name="text_afb63a620bdcff15" formatted="false">"אבטחה"</string>
+    <string name="text_d2ecd2ac93a37757" formatted="false">"מאקרו"</string>
+    <string name="text_f8fe27c15867c68d" formatted="false">"שם מאקרו"</string>
+    <string name="text_36c0f309a9dfbf5e" formatted="false">"קומבו מאקרו"</string>
+    <string name="text_2d9875aad1217690" formatted="false">"שרת רשמי"</string>
+    <string name="text_fb4c5ff8c558db4d" formatted="false">"שרת רשמי (ברירת מחדל)"</string>
+    <string name="text_94832a613ba7c011" formatted="false">"מקלדת"</string>
+    <string name="text_8574c5786ec6d480" formatted="false">"מיפוי מקלדת פיזית"</string>
+    <string name="text_49387a11407838e7" formatted="false">"קצב פריימים"</string>
+    <string name="text_ac9e303d1b015df5" formatted="false">"אימות הסיסמה נכשל. בדוק שם משתמש וסיסמה."</string>
+    <string name="text_68444cf8882a35f4" formatted="false">"כוון את המצלמה לקוד ה-QR של CrossDesk"</string>
+    <string name="text_576d81bb0631b165" formatted="false">"ייבוא"</string>
+    <string name="text_0fa7d8989e679069" formatted="false">"ייבא JSON"</string>
+    <string name="text_5e5d9071f1aaea4b" formatted="false">"ייבוא"</string>
+    <string name="text_f5f5636912df0abd" formatted="false">"ייבא פריסת מקשים וירטואליים"</string>
+    <string name="text_68364b2acf71f837" formatted="false">"ייבוא שיתוף"</string>
+    <string name="text_76420433f22d1c80" formatted="false">"ייצא"</string>
+    <string name="text_0c39865ea7acf865" formatted="false">"יריות וטקטיקה"</string>
+    <string name="text_6fb26929ee27f35c" formatted="false">"גם פרטי הכניסה המוצפנים של \"{0}\" ב-KeyStore יימחקו."</string>
+    <string name="text_925a822493d28c4f" formatted="false">"הזרק עד 10 אצבעות מגע ישירות למערכת המרוחקת"</string>
+    <string name="text_905ab7a8395bbc1f" formatted="false">"למחוק לצמיתות את הקובץ המרוחק {0}? לא ניתן לבטל."</string>
+    <string name="text_ed2d4be141d66e9b" formatted="false">"למחוק לצמיתות את התיקייה המרוחקת {0}? לא ניתן לבטל."</string>
+    <string name="text_698fd4eb6b5a4d25" formatted="false">"פעולה זו תסיים {0} מעטפות רקע מרוחקות שאינן פתוחות."</string>
+    <string name="text_b2b2046cfa9e7e7f" formatted="false">"ההפעלה המרוחקת \"{0}\" והתהליכים שבה יסתיימו מיידית."</string>
+    <string name="text_c12f385dbcc8ac3c" formatted="false">"תמונה בתוך תמונה"</string>
+    <string name="text_6572af661b95dfb2" formatted="false">"מספרים"</string>
+    <string name="text_2e4d29389a8c0e38" formatted="false">"גודל +"</string>
+    <string name="text_6ef8661a587bef55" formatted="false">"גודל -"</string>
+    <string name="text_906fec90ace905e6" formatted="false">"מגע"</string>
+    <string name="text_b3ab48f647f4595c" formatted="false">"הרחב את הסרגל הימני"</string>
+    <string name="text_68d64018136e6ca5" formatted="false">"מפה Alt שמאלי + Caps ל-Tab"</string>
+    <string name="text_1c424f18534f4d67" formatted="false">"ג\'ויסטיק דינמי שמאל-למטה (WASD)"</string>
+    <string name="text_5718442eaf286ae5" formatted="false">"שמאלי"</string>
+    <string name="text_6ccf89f648b679f9" formatted="false">"{0} הועלה"</string>
+    <string name="text_9f570d2d8f9950c5" formatted="false">"{0} הורד"</string>
+    <string name="text_133fd679694de5a7" formatted="false">"השרת הוחלף: "</string>
+    <string name="text_e7b3a337686d1b80" formatted="false">"נשלחו ({0})"</string>
+    <string name="text_5cec942be17e30fe" formatted="false">"נשלח למחשב"</string>
+    <string name="text_d5aabe15276b8653" formatted="false">"אימות דו-שלבי בוטל"</string>
+    <string name="text_fb2c92fc6af2aec3" formatted="false">"ההעלאה בוטלה"</string>
+    <string name="text_bc137adc57dd1da2" formatted="false">"ההורדה בוטלה"</string>
+    <string name="text_3a3cbe405d41d210" formatted="false">"אימות דו-שלבי בוטל"</string>
+    <string name="text_753bba145f2e6fd1" formatted="false">"האימות האינטראקטיבי בוטל"</string>
+    <string name="text_11bb2e12a64da85b" formatted="false">"החיבור בוטל"</string>
+    <string name="text_8c77a8a8278f9dc7" formatted="false">"בקשת ההורדה נשלחה — בדוק בלשוניות \"פעיל / התקבלו\""</string>
+    <string name="text_d42e02c7a800b937" formatted="false">"כולל סיסמה"</string>
+    <string name="text_4502368ab658ea9b" formatted="false">"כולל סיסמה"</string>
+    <string name="text_7dd87493a2145774" formatted="false">"טביעת אצבע מוצמדת: {0}"</string>
+    <string name="text_ac4717526bd25095" formatted="false">"{0} הועתק"</string>
+    <string name="text_4eeae2b121f814a7" formatted="false">"הועתק"</string>
+    <string name="text_7c492f0e9b6afd67" formatted="false">"הועתק אל \"הפריסות שלי\""</string>
+    <string name="text_874a937d4273c4c8" formatted="false">"הפריסה הוחלה: {0}"</string>
+    <string name="text_079b4f465709fd18" formatted="false">"העברת פורט מקומית הופעלה ב-127.0.0.1:{0}"</string>
+    <string name="text_74d0e136e322d0c4" formatted="false">"התקבלו ({0})"</string>
+    <string name="text_aa78ee567fe22a74" formatted="false">"התקבל"</string>
+    <string name="text_3f976cbcdf873cf6" formatted="false">"נוקו {0} הפעלות רקע קבועות"</string>
+    <string name="text_0ec5c0061a8bdf12" formatted="false">"ההפעלה המרוחקת {0} הסתיימה ונמחקה"</string>
+    <string name="text_7fc1c4755f59f20d" formatted="false">"השרת המקורי שוחזר אוטומטית"</string>
+    <string name="text_cca61cfb6c65d6e2" formatted="false">"לוח המחשב סונכרן למכשיר"</string>
+    <string name="text_07e1829e57a68a6e" formatted="false">"מותאם אישית"</string>
+    <string name="text_e4cf2de9b47ffd6e" formatted="false">"לא נעול"</string>
+    <string name="text_5726c9b1ded07d5e" formatted="false">"הגעת למספר המקשים המרבי בתיקייה"</string>
+    <string name="text_a128e8235a798da6" formatted="false">"ציוד היקפי פיזי מחובר"</string>
+    <string name="text_9ca731a4a6f8fa02" formatted="false">"נבחר: {0}"</string>
+    <string name="text_5a5c8318ef649672" formatted="false">"{0} נבחרו"</string>
+    <string name="text_56cee9095850d2fa" formatted="false">"נעול"</string>
+    <string name="text_e5e4686f651fff92" formatted="false">"מושתק"</string>
+    <string name="text_d1f20828beaedf7a" formatted="false">"שרתי איתות שמורים (הקש להחלפה)"</string>
+    <string name="text_9b9717c6c98a3f99" formatted="false">"הצג מצב רשת באופן קבוע"</string>
+    <string name="text_63c73c4730f4473e" formatted="false">"החל"</string>
+    <string name="text_9ec428625fee9e42" formatted="false">"פיתוח"</string>
+    <string name="text_6af21ddc834c50ca" formatted="false">"הפעל מסך פרטיות מרוחק"</string>
+    <string name="text_fc5e8a792bb6c19d" formatted="false">"התחל שליטה"</string>
+    <string name="text_96d33ee59870915c" formatted="false">"עולם פתוח ואנימה"</string>
+    <string name="text_362408c9b105f3ae" formatted="false">"כפה יציאה מיישומים"</string>
+    <string name="text_1401bc3f88596975" formatted="false">"נוכחי: {0}"</string>
+    <string name="text_aeb4da1ac6ce5281" formatted="false">"מכווץ לידית בקצה הימני; הקש או החלק שמאלה להרחבה"</string>
+    <string name="text_5a25217b1a932179" formatted="false">"הפעלת שולחן עבודה פעילה — המסוף נפתח דרך SSH"</string>
+    <string name="text_0dc5009ab7afd55c" formatted="false">"לא זוהו מקלדת או עכבר USB / Bluetooth חיצוניים"</string>
+    <string name="text_4c2c58cb44021c18" formatted="false">"פעולת הפעלה לשלב:"</string>
+    <string name="text_357541606e0e3e31" formatted="false">"אין העברות קבצים פעילות"</string>
+    <string name="text_cf7936bd32d83e9c" formatted="false">"המחשב המרוחק אינו תומך בנעילת עכבר יחסי"</string>
+    <string name="text_731cafb1866dddf6" formatted="false">"המארח המרוחק לא דיווח על רזולוציות זמינות"</string>
+    <string name="text_b89453d03b3d712a" formatted="false">"דפדוף תיקיות מרוחק אינו פעיל בגרסת מארח זו"</string>
+    <string name="text_4a386e70288c9d31" formatted="false">"אין מצלמה זמינה; ניתן לבחור קוד QR מהגלריה"</string>
+    <string name="text_64c1b6f48455fe14" formatted="false">"בחר מקש"</string>
+    <string name="text_3dbe6ebee1248994" formatted="false">"לחץ Ctrl+Alt+Enter או הקש על הכדור הצף לשחרור העכבר"</string>
+    <string name="text_49c8d1ced8c9b4be" formatted="false">"קיצור הדרך נשמר"</string>
+    <string name="text_9543c7dd2b630094" formatted="false">"קיצור: {0}"</string>
+    <string name="text_305ba12f21b08155" formatted="false">"הפעל במהירות את מקש Esc המרוחק"</string>
+    <string name="text_39f35699e347e443" formatted="false">"סה\"כ הורדה / העלאה"</string>
+    <string name="text_6651b11ccbcb2670" formatted="false">"חבר / צור tmux"</string>
+    <string name="text_50262db0f30568fe" formatted="false">"משטח מגע צף עם כפתורי שמאל/אמצע/ימין ופס גלילה"</string>
+    <string name="text_f11c23a16f76a5c6" formatted="false">"הפריסות שלי"</string>
+    <string name="text_b9a3ecfcfef93d27" formatted="false">"הפריסות שלי ({0})"</string>
+    <string name="text_93a60386c628de47" formatted="false">"ערוך / שלח טקסט מהלוח"</string>
+    <string name="text_cb4494c6e9c6ec82" formatted="false">"מחוות · מקלדת צפה"</string>
+    <string name="text_902fe5364ea3f5ec" formatted="false">"סובב הפעלה במסך מלא עם הטלפון ללא תלות בנעילת הכיוון"</string>
+    <string name="text_b89a0e4584f27ab5" formatted="false">"פתח מסוף"</string>
+    <string name="text_0e5a6b3f0a3a1525" formatted="false">"סריקה"</string>
+    <string name="text_b431a37597fca22f" formatted="false">"סרוק להתחברות"</string>
+    <string name="text_7287d05836f34d49" formatted="false">"שחרור"</string>
+    <string name="text_40af820bcb0bc5fc" formatted="false">"נדחתה כתיבה לנתיב לא חוקי"</string>
+    <string name="text_736e00ace3c784d1" formatted="false">"רגישות מצלמה: {0}"</string>
+    <string name="text_7ea95d3b928c9945" formatted="false">"גרירה"</string>
+    <string name="text_ab751ba79f06d6c7" formatted="false">"הסמן קבוע במרכז; החלקה בעכבר הווירטואלי מזיזה את המסך"</string>
+    <string name="text_8c5e6d86b8c2fdee" formatted="false">"סמן במרכז"</string>
+    <string name="text_be965bd5812076c0" formatted="false">"לחיצה"</string>
+    <string name="text_4ca501c801cfdc20" formatted="false">"גודל מקשים"</string>
+    <string name="text_0fc2fba97428716a" formatted="false">"פריסת המקשים נשמרה והופעלה"</string>
+    <string name="text_f44eb4693ae35b9e" formatted="false">"אפשר זום בצביטה במצב מיפוי מקשים"</string>
+    <string name="text_92a9e1d447895fa5" formatted="false">"הגדרות מיפוי מקשים כלליות"</string>
+    <string name="text_f00a15a649fdec23" formatted="false">"אפשר זום בצביטה כאשר מיפוי מקשים פעיל"</string>
+    <string name="text_d3dd311d04c0f577" formatted="false">"מיפוי מקשים"</string>
+    <string name="text_e5fde683764678d0" formatted="false">"שם תצוגה (אופציונלי)"</string>
+    <string name="text_35bdc4e607db49ef" formatted="false">"עריכת קיצור"</string>
+    <string name="text_da4f7f58880f82f0" formatted="false">"חפש משחקים, אפליקציות או קיצורים (כגון WoW/LOL/CAD)…"</string>
+    <string name="text_d2968acf0f6a7140" formatted="false">"המצלמה לא זמינה; בחר קוד QR מהגלריה"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"בקרה"</string>
+    <string name="text_a0a7196d89719929" formatted="false">"משוב"</string>
+    <string name="text_95d528f963a05494" formatted="false">"מדריך שליטה"</string>
+    <string name="text_e3a9570558b3a518" formatted="false">"מצב שליטה"</string>
+    <string name="text_9f3ec0cb8fe7ff80" formatted="false">"פריסות בקרה"</string>
+    <string name="text_f9e577384d975c84" formatted="false">"בתיקייה חייב להישאר לפחות מקש אחד מוקצה"</string>
+    <string name="text_19d80cbb64e76766" formatted="false">"הוסף למועדפים"</string>
+    <string name="text_c072ebe6050f1618" formatted="false">"הוסף למועדפים"</string>
+    <string name="text_b1ee8d132a09ac38" formatted="false">"כווץ את הסרגל הימני"</string>
+    <string name="text_6ed5f03ed9a45988" formatted="false">"כווץ את סרגל הגלילה הימני"</string>
+    <string name="text_2ef750e5d8bb3d11" formatted="false">"כווץ"</string>
+    <string name="text_3441804940632876" formatted="false">"ערוך"</string>
+    <string name="text_83c37e8a4a5f2c36" formatted="false">"שנה שם"</string>
+    <string name="text_80f8fbcfa0117633" formatted="false">"הגדל"</string>
+    <string name="text_9ed6f4d29b62c343" formatted="false">"קבצים · רשת · מתקדם"</string>
+    <string name="text_310c6e2759dcbffd" formatted="false">"תיקיית מקשים חדשה"</string>
+    <string name="text_1736461ac21363b3" formatted="false">"שימושי למקלדות ניידות ללא מקש Win"</string>
+    <string name="text_37bf8448ca62a3dc" formatted="false">"ניווט / עריכה"</string>
+    <string name="text_54137f88e5f3fb4f" formatted="false">"קובץ ה-JSON של הערכה הועתק ללוח"</string>
+    <string name="text_ba6745ee22a764e4" formatted="false">"שם הערכה"</string>
+    <string name="text_ac121a6ebff53127" formatted="false">"הערכה יובאה בהצלחה"</string>
+    <string name="text_0c13e4d023670593" formatted="false">"הערכה נמחקה"</string>
+    <string name="text_5809b1531fd7298a" formatted="false">"סובב"</string>
+    <string name="text_7b00a623cb7e84ad" formatted="false">"אין התקן חיצוני"</string>
+    <string name="text_f7897da4e90ea027" formatted="false">"JSON לא תקין: חסר virtual_keys"</string>
+    <string name="text_a77592ff7076fcab" formatted="false">"שם קובץ מרוחק לא חוקי"</string>
+    <string name="text_811635f099db7735" formatted="false">"לא ניתן לכתוב לקובץ המקומי: {0}"</string>
+    <string name="text_d91536f5b5c619b6" formatted="false">"הקצאת PTY מרוחק או הפעלת Shell נכשלה"</string>
+    <string name="text_fc687799c4746166" formatted="false">"אתחול SSH Agent נכשל"</string>
+    <string name="text_bfd0445c82696a23" formatted="false">"אתחול הפעלת ה-SSH למארח המעבר נכשל"</string>
+    <string name="text_f2680e03789fe7ae" formatted="false">"אתחול תת-מערכת SFTP במארח המרוחק נכשל"</string>
+    <string name="text_2acf71bff3902ad5" formatted="false">"יצירת קובץ זמני מרוחק {0} נכשלה"</string>
+    <string name="text_647d300631c3ed00" formatted="false">"לא ניתן לפתוח את קובץ היעד"</string>
+    <string name="text_270e64fa524d8ac1" formatted="false">"לא ניתן לפתוח את הקובץ המרוחק {0}"</string>
+    <string name="text_0ce63e2dd3678294" formatted="false">"לא ניתן לפתוח את התיקייה המרוחקת {0}"</string>
+    <string name="text_36bb6fd3ce83eb84" formatted="false">"לא ניתן לפתוח את הקישור: {0}"</string>
+    <string name="text_de55891886bf7e25" formatted="false">"לא ניתן להאזין לפורט המקומי {0} (ייתכן שהפורט תפוס או שהכתובת שגויה)"</string>
+    <string name="text_7892ce81dd895ef0" formatted="false">"קריאת רשימת המפתחות של SSH Agent נכשלה"</string>
+    <string name="text_f4b26d913b596c09" formatted="false">"לא ניתן לקרוא את הקובץ המקומי: {0}"</string>
+    <string name="text_1a4520687ee5bdab" formatted="false">"לא ניתן לקרוא תיקייה מרוחקת זו ({0})"</string>
+    <string name="text_b008b78f48e8fc27" formatted="false">"לא ניתן להתחבר אל {0}"</string>
+    <string name="text_028021cab630ba16" formatted="false">"הסתר בעת מיפוי"</string>
+    <string name="text_00081e19e6f4bc26" formatted="false">"צג {0}"</string>
+    <string name="text_3783869191a23fb5" formatted="false">"הצג/הסתר"</string>
+    <string name="text_7d8a21ce843f35c3" formatted="false">"עכבר חכם"</string>
+    <string name="text_06de2a6b49f5f05a" formatted="false">"אין עדיין קבצים שנשלחו"</string>
+    <string name="text_51df0ee2474606a3" formatted="false">"אין עדיין קבצים שהתקבלו"</string>
+    <string name="text_5feebbde91088b67" formatted="false">"אין עדיין ערכות מותאמות. הקש \'חדש\' או \'העתק\' מערכה מובנית."</string>
+    <string name="text_38844b135cf70dfc" formatted="false">"עוד"</string>
+    <string name="text_cbba277aa3cf556d" formatted="false">"החלף מקש"</string>
+    <string name="text_3148d39aef23a30c" formatted="false">"כתובת שרת (למשל server.example.com)"</string>
+    <string name="text_15cbc371605c794b" formatted="false">"ערכה ללא שם"</string>
+    <string name="text_320bedfecc432d83" formatted="false">"לא נמצאו ערכות מובנות תואמות. נסה קיצורים (כגון wow / lol / cs2 / cad)."</string>
+    <string name="text_3ade0888591a6e72" formatted="false">"לא נמצאו ערכות תואמות"</string>
+    <string name="text_7cff93b43d911058" formatted="false">"לא נמצאו ערכות מותאמות תואמות"</string>
+    <string name="text_49d9ae49bf6893cb" formatted="false">"אין הרשאת מצלמה. הקש למטה לבחירת קוד QR מהגלריה."</string>
+    <string name="text_1d652c0faad3eaaf" formatted="false">"לא זוהה SSH Agent פעיל"</string>
+    <string name="text_13a46616e16fe5e6" formatted="false">"שגיאה לא ידועה"</string>
+    <string name="text_74a9c1670ec3238d" formatted="false">"לא זוהה קוד QR תקין לשיתוף CrossDesk"</string>
+    <string name="text_7b420da8c03a01ed" formatted="false">"לא זוהה קוד שיתוף CrossDesk תקין"</string>
+    <string name="text_79f884126ba34792" formatted="false">"לא נבחר מקש"</string>
+    <string name="text_8436399d1ec21954" formatted="false">"משוחרר"</string>
+    <string name="text_00eb5926afba978b" formatted="false">"מקומי כגון 1455"</string>
+    <string name="text_3e719c1558531059" formatted="false">"פורט מקומי"</string>
+    <string name="text_5c06c7cd9d85ad29" formatted="false">"כבר קיים כלל עבור הפורט המקומי {0}"</string>
+    <string name="text_861df40c8a0cf2af" formatted="false">"מפענח מקומי"</string>
+    <string name="text_a748cc074f78de00" formatted="false">"הצג פרטים"</string>
+    <string name="text_d70cf6ebc7afced6" formatted="false">"הצג פלט"</string>
+    <string name="text_0feab9bdaadc39d9" formatted="false">"פעולות לחריץ #{0}:"</string>
+    <string name="text_bbdde6108dac8768" formatted="false">"החריץ נוסף"</string>
+    <string name="text_c0345bcec577a52d" formatted="false">"החריץ הוסר"</string>
+    <string name="text_ed24b12a6d1cd9c4" formatted="false">"פורמט לא תקין. השתמש ב-user@host:port או ssh -p 22 user@host"</string>
+    <string name="text_239e6134f737962d" formatted="false">"השהיה נמוכה בשולחן העבודה ונעילה אוטומטית במשחקים"</string>
+    <string name="text_96c9802873b51927" formatted="false">"זוהה שיתוף שליטה · "</string>
+    <string name="text_b85352886fed4606" formatted="false">"מצב: לחיצה ממושכת"</string>
+    <string name="text_445727851ebd52d7" formatted="false">"מצב: גרירת מצלמה"</string>
+    <string name="text_ddf7dc91bebdfec4" formatted="false">"מצב: נעילה בהקשה"</string>
+    <string name="text_7b1d206e3fa3a748" formatted="false">"סרגל ימני במצב אופקי"</string>
+    <string name="text_158e5d29d2d9d38b" formatted="false">"מציג גלגלת וקיצורי עכבר בצד ימין במצב אופקי; החלק ימינה או הקש לכיווץ."</string>
+    <string name="text_f08791893bf13b6c" formatted="false">"מעביר קבצים עם {0}"</string>
+    <string name="text_4dad0c1773586998" formatted="false">"עובר אל "</string>
+    <string name="text_026906e09639f0f8" formatted="false">"מחליף מצב מסך פרטיות…"</string>
+    <string name="text_e5e24d555ffe842c" formatted="false">"שולח · {0}%"</string>
+    <string name="text_744b7132c46a3247" formatted="false">"מקבל · {0}%"</string>
+    <string name="text_ef7150d8a4160638" formatted="false">"קורא תיקיית מחשב מרוחק…"</string>
+    <string name="text_3b3e9ee1564ceea7" formatted="false">"אוסף נתוני חיבור בזמן אמת…"</string>
+    <string name="text_dee9d4de4b3273a0" formatted="false">"תיקייה זו ריקה"</string>
+    <string name="text_471ef80ec63954c2" formatted="false">"אין בוחר תמונות זמין במכשיר זה"</string>
+    <string name="text_1e06bb5d37b31feb" formatted="false">"אין דפדפן זמין לפתיחת דפי אינטרנט"</string>
+    <string name="text_1025bc49a4b9e35f" formatted="false">"הבדיקה נכשלה: {0}"</string>
+    <string name="text_07804d90ae29ff22" formatted="false">"עיין במסמכים מקומיים"</string>
+    <string name="text_28044e12672be418" formatted="false">"עיין בדיסק המרוחק"</string>
+    <string name="text_7a8a11ead50742a2" formatted="false">"הוספה"</string>
+    <string name="text_5658f16219c55193" formatted="false">"הוסף שרת איתות עצמי"</string>
+    <string name="text_e69a87639e1f87f3" formatted="false">"נקה הפעלות רקע לא פתוחות ({0})"</string>
+    <string name="text_1ef3de06b32e521b" formatted="false">"נקה"</string>
+    <string name="text_7a0991d1e04ef341" formatted="false">"לנקות את כל שלבי המאקרו?"</string>
+    <string name="text_211752f479a62a3e" formatted="false">"לנקות את הקנבס?"</string>
+    <string name="text_f7c6586575ca3240" formatted="false">"בקרי משחק"</string>
+    <string name="text_479733c8d3ed29d0" formatted="false">"עכבר משחק נעול · לחץ Ctrl+Alt+Enter לשחרור"</string>
+    <string name="text_0fa69efed68a5dcd" formatted="false">"מהירות עכבר משחק"</string>
+    <string name="text_b2e538a7903bbcc5" formatted="false">"גלילה"</string>
+    <string name="text_04ad747a2b5dbe97" formatted="false">"גלילה ↑"</string>
+    <string name="text_afbb951ba1f3bdf7" formatted="false">"גלילה ↓"</string>
+    <string name="text_38cf49417709904f" formatted="false">"גלילה ↕"</string>
+    <string name="text_dc71485f8ee9d471" formatted="false">"לחיצה"</string>
+    <string name="text_93192b73eaec3099" formatted="false">"הקשה (לחיצה ושחרור)"</string>
+    <string name="text_415c4e4541cbde4d" formatted="false">"הקש על המקלדת למטה לבחירת 1–4 מקשים"</string>
+    <string name="text_d6da9024a37d20e7" formatted="false">"רטט בלחיצה על מקש"</string>
+    <string name="text_e90c2fdf252800ab" formatted="false">"משוב רטט בלחיצה על מקשים וירטואליים"</string>
+    <string name="text_97506579dcf02340" formatted="false">"פתח מקלדת אוטומטית בהקשה על שדה טקסט מרוחק"</string>
+    <string name="text_fb01c796527984ec" formatted="false">"הישרדות וארגז חול"</string>
+    <string name="text_a2df3e818101fcf8" formatted="false">"לקלט קולי או שיחות מרחוק"</string>
+    <string name="text_a3bf2bf2eb86e286" formatted="false">"פתח דרך ערוץ SSH מקושר ({0})"</string>
+    <string name="text_bdf3722f8ad1f600" formatted="false">"דיסק המחשב"</string>
+    <string name="text_6df9ae3d27419222" formatted="false">"שינוי האיכות נכשל. הקש לניסיון חוזר."</string>
+    <string name="text_24dd25ddc98d7ed0" formatted="false">"זום מהיר 2x"</string>
+    <string name="text_eaf541af55cd68fd" formatted="false">"פורט האזנה"</string>
+    <string name="text_52daa71ebc310581" formatted="false">"תיקייה"</string>
+    <string name="text_feedd62bfb17b1d3" formatted="false">"שליחת בקשת התיקייה נכשלה, נסה שוב"</string>
+    <string name="text_7ac827af554b1351" formatted="false">"צומת יעד:"</string>
+    <string name="text_987973e73433fca0" formatted="false">"המצלמה אינה זמינה. הקש למטה לבחירת קוד QR מהגלריה."</string>
+    <string name="text_1242d358801312a5" formatted="false">"אתחול תצוגת המצלמה נכשל. ניתן לבחור קוד QR מהגלריה."</string>
+    <string name="text_5f0ca8e6050d9805" formatted="false">"האם אתה בטוח שברצונך לנקות את כל שלבי המאקרו?"</string>
+    <string name="text_4358315f576c280b" formatted="false">"האם אתה בטוח שברצונך לנקות את כל המקשים בקנבס?"</string>
+    <string name="text_20124d3eda1b234a" formatted="false">"למחוק את \'{0}\'?"</string>
+    <string name="text_ee08fb1d94a74b97" formatted="false">"שימוש בדיסק"</string>
+    <string name="text_3ffe935f9d0ff77e" formatted="false">"מפתח פרטי"</string>
+    <string name="text_8b47f0cdd0f70aaa" formatted="false">"המפתח הפרטי ריק. הדבק מפתח או בחר קובץ מפתח."</string>
+    <string name="text_91a1fcf78a5c8a29" formatted="false">"המפתח הפרטי מוגן בסיסמה או שהסיסמה שגויה."</string>
+    <string name="text_a2297f4d3050d8cd" formatted="false">"פורמט מפתח פרטי לא תקין או לא נתמך (מומלץ OpenSSH Ed25519 / RSA PEM)"</string>
+    <string name="text_3f831c53894bf1ec" formatted="false">"אימות מפתח פרטי נכשל"</string>
+    <string name="text_0525225d758ea521" formatted="false">"הסר מקש"</string>
+    <string name="text_47017e5d2dcd71d2" formatted="false">"חריץ ריק #{0}"</string>
+    <string name="text_9efe01f647d67d91" formatted="false">"חלונות"</string>
+    <string name="text_8eadf97f5fd1fd50" formatted="false">"מרוצים וסימולציה"</string>
+    <string name="text_e8125cba8d30d66d" formatted="false">"השהיית פריים מקצה לקצה"</string>
+    <string name="text_7b10ef7f2a1f0565" formatted="false">"העברת פורטים זמינה רק בהפעלת SSH פעילה"</string>
+    <string name="text_abd1cc5ff73fa51a" formatted="false">"פרמטרי כלל העברת הפורטים אינם תקינים"</string>
+    <string name="text_e892654a499d52a7" formatted="false">"סמלים"</string>
+    <string name="text_237f83a0e2ac4b6e" formatted="false">"נהל ערוץ SSH"</string>
+    <string name="text_c16a5048f4ce15eb" formatted="false">"הדבק קישור crossdesk://…"</string>
+    <string name="text_44c4f37caceb99f0" formatted="false">"הדבק JSON של ערכת מקשים וירטואליים…"</string>
+    <string name="text_0796c123249cf169" formatted="false">"פעולות מערכת"</string>
+    <string name="text_90f4e7e86ec98cfe" formatted="false">"ניטור מערכת (htop)"</string>
+    <string name="text_04b77083689b0977" formatted="false">"ברירת מחדל של המערכת"</string>
+    <string name="text_c552de9c6ee0a373" formatted="false">"קיצורי דרך תומכים בעד 4 מקשים"</string>
+    <string name="text_cb676ba8973b7f54" formatted="false">"שילוב מקשים"</string>
+    <string name="text_6342a298c27c8d1f" formatted="false">"שילוב: פעיל"</string>
+    <string name="text_a486f2fc7e79faf7" formatted="false">"שילוב מקשים תומך בעד 4 מקשים"</string>
+    <string name="text_21d69e0c4816ec82" formatted="false">"במצב שילוב, הקשה כפולה או החלקה מעלה ב-48dp תנעל את Ctrl/Shift/Alt/Win"</string>
+    <string name="text_79a27b641d1b962d" formatted="false">"עריכת שילוב מקשים (בחר 2–4 מקשים)"</string>
+    <string name="text_9041147b1e0cc2d3" formatted="false">"יש לבחור לפחות 2 מקשים לשילוב"</string>
+    <string name="text_acc025290ade6cfd" formatted="false">"מארח מקושר"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"המשך לערוך"</string>
+    <string name="text_2203dc909afe4ef3" formatted="false">"ערוך תוכן"</string>
+    <string name="text_85fc3ea3a8c47c5a" formatted="false">"ערוך ערכה נוכחית"</string>
+    <string name="text_b2b5b9fafa31cb71" formatted="false">"ערוך הגדרה"</string>
+    <string name="text_97b31b5d63f57e51" formatted="false">"רשת"</string>
+    <string name="text_f9889fce4fbb030f" formatted="false">"הרשת אינה נגישה ({0}): בדוק את הרשת או הניתוב"</string>
+    <string name="text_0db29db1c61e4439" formatted="false">"הרשת נותקה: פג זמן התגובה של SSH"</string>
+    <string name="text_9cb8e7f7bfc00352" formatted="false">"הרשת נותקה: חיבור ה-SSH נסגר עקב פקיעת זמן"</string>
+    <string name="text_02c6d88df39c3e2e" formatted="false">"השהיה: {0}"</string>
+    <string name="text_7ec432867dae1d09" formatted="false">"שיתופי וקז\'ואל"</string>
+    <string name="text_dd7ae0b1e66887ea" formatted="false">"בחירה אוטומטית"</string>
+    <string name="text_53a4fd707de3d97b" formatted="false">"אוטומטי (העדפת pwsh ב-Windows)"</string>
+    <string name="text_4d1a88ec5a999847" formatted="false">"התאמה אוטומטית לרזולוציה וליחס המסך המקומי"</string>
+    <string name="text_841a13a5b5a8741b" formatted="false">"הסתרת סרגל אוטומטית"</string>
+    <string name="text_44453d2089bd1b86" formatted="false">"פקודה מותאמת…"</string>
+    <string name="text_e91042d366ae3ca2" formatted="false">"פקודה מותאמת (למשל pwsh -NoProfile או /opt/homebrew/bin/fish -l)"</string>
+    <string name="text_76b0de3562b4dd43" formatted="false">"ערכות מותאמות"</string>
+    <string name="text_75f4d2ef94ce54f2" formatted="false">"סמן חופשי"</string>
+    <string name="text_5d9eb15df6f0f61e" formatted="false">"הזזת סמן מרוחק חופשית; התצוגה עוקבת בהדרגה בקצוות"</string>
+    <string name="text_46d10fbfc8001420" formatted="false">"הסטה חכמה ממקלדת"</string>
+    <string name="text_35515e48c95b65b5" formatted="false">"צומת:"</string>
+    <string name="text_8c6cd8cc5d9c646e" formatted="false">"מצב עכבר וירטואלי"</string>
+    <string name="text_a4d307184d994bdc" formatted="false">"תיקיית רשת"</string>
+    <string name="text_ed295dc0c6bbb5ff" formatted="false">"תיקיית רשת (2–10 חריצים ב-2 עמודות)"</string>
+    <string name="text_3e581cf619bf9515" formatted="false">"נעילה אוטומטית בניתוק מופעלת כברירת מחדל במחשב המרוחק"</string>
+    <string name="text_69c42692b8d4c844" formatted="false">"המחשב המרוחק עדיין אינו תומך בהזנה ישירה של טקסט מרובה שורות"</string>
+    <string name="text_07863d7b45737fca" formatted="false">"מסך הפרטיות המרוחק פעיל"</string>
+    <string name="text_0b940dc05085de8e" formatted="false">"מסך הפרטיות המרוחק הופעל"</string>
+    <string name="text_89c3e9d8bd813948" formatted="false">"מצלמה"</string>
+    <string name="text_e106421b64706ca3" formatted="false">"אובדן מנות וידאו"</string>
+    <string name="text_5e7a1901781fe04d" formatted="false">"קצב סיביות וידאו"</string>
+    <string name="text_856ee7deb87eeadb" formatted="false">"הפעל משוב רטט"</string>
+    <string name="text_fe7c6af2488af4b7" formatted="false">"מדריך מגע ומחוות"</string>
+    <string name="text_017dfeef8ba51cce" formatted="false">"הגדרות ייחודיות להתקן"</string>
+    <string name="text_3dbd64c133030f94" formatted="false">"מכשיר:"</string>
+    <string name="text_25fb07b07b0ea877" formatted="false">"הגישה נדחתה"</string>
+    <string name="text_5119ebedc0004d86" formatted="false">"פענח"</string>
+    <string name="text_41cf31485e8aa891" formatted="false">"מסוף ללא SSH כבוי במארח זה; עבר אוטומטית לערוץ SSH"</string>
+    <string name="text_5f864f7207d125fc" formatted="false">"קובץ זה כבר נשמר בעבר. לשמור עותק נוסף מקומית?"</string>
+    <string name="text_e7351efe49a1671e" formatted="false">"התחבר קודם ב-SSH לפני השימוש במנהל הקבצים SFTP"</string>
+    <string name="text_b086e64c42076c07" formatted="false">"נתק תחילה את הפעלת השליטה הנוכחית"</string>
+    <string name="text_4fc70ca0bcaa3b84" formatted="false">"נתק את הפעלת השליטה הנוכחית לפני החלפת שרת"</string>
+    <string name="text_4d49cc739914e659" formatted="false">"ערוך תחילה את המקש הנוכחי"</string>
+    <string name="text_59c5ad09c0c49801" formatted="false">"אנא בחר תחילה {0} מקשים"</string>
+    <string name="text_49fa8d9fde3c5761" formatted="false">"בחר לפחות מקש אחד"</string>
+    <string name="text_1fac6b493b1bd188" formatted="false">"הזן כתובת SSH"</string>
+    <string name="text_1dbd02a479a8dbec" formatted="false">"הזן שם לקיצור הדרך"</string>
+    <string name="text_9765f655240de661" formatted="false">"קריאת תמונת קוד ה-QR נכשלה"</string>
+    <string name="text_0a22815387fe9254" formatted="false">"הקריאה נכשלה: {0}"</string>
+    <string name="text_a85096c433fc1ddc" formatted="false">"קריאת הקובץ המקומי נכשלה: {0}"</string>
+    <string name="text_fc6c65b7035a08eb" formatted="false">"קריאת התיקייה המרוחקת נכשלה"</string>
+    <string name="text_fdf13f6ef1396389" formatted="false">"עקוב אחר הגדרה כללית ({0})"</string>
+    <string name="text_44c5e1165f07ff9e" formatted="false">"עקוב אחר ברירת המחדל של השרת / המערכת"</string>
+    <string name="text_70a3058229d0c848" formatted="false">"אימות הנתיב נכשל"</string>
+    <string name="text_e7988fbd7aabae53" formatted="false">"מעבר"</string>
+    <string name="text_45473b2c5f0c1c4c" formatted="false">"מארח מעבר ({0}) {1}"</string>
+    <string name="text_959599bc123294eb" formatted="false">"מארח המעבר ({0}) דחה העברה אל {1} (בדוק AllowTcpForwarding)"</string>
+    <string name="text_335bf1a789ec5327" formatted="false">"לחיצת יד SSH עם מארח המעבר נכשלה ({0})"</string>
+    <string name="text_749f7f9d13b9a0ed" formatted="false">"טביעת האצבע של מארח המעבר השתנתה"</string>
+    <string name="text_fa0adb3bab01cb27" formatted="false">"דלג על המדריך"</string>
+    <string name="text_1479eea60d52b155" formatted="false">"העבר מיקרופון מקומי למחשב המרוחק"</string>
+    <string name="text_fa90e2fb0f1685af" formatted="false">"גלגל"</string>
+    <string name="text_4ecbb8c13dd39420" formatted="false">"תיקייה מעגלית"</string>
+    <string name="text_d2c361a408116fef" formatted="false">"תיקייה מעגלית (2–6 גזרות)"</string>
+    <string name="text_c9c58b95c113de7c" formatted="false">"הזן סיסמת התחברות ל-SSH"</string>
+    <string name="text_e3185fa1f549abea" formatted="false">"הזן שם (חובה, עד 12 תווים)"</string>
+    <string name="text_aa3a904604cb35cc" formatted="false">"מקלדת"</string>
+    <string name="text_2805edf2fbc2a32b" formatted="false">"תפעול"</string>
+    <string name="text_beef286e1e42b2d5" formatted="false">"חזור לקנבס"</string>
+    <string name="text_98ec600fbf5f7a39" formatted="false">"התהליך הסתיים (קוד: {0})"</string>
+    <string name="text_f8d2cc844925f3d2" formatted="false">"מרכז בקרה"</string>
+    <string name="text_3843f3f1952b68cc" formatted="false">"טביעת האצבע של המארח המרוחק {0} ({1}) השתנתה! ייתכן שמדובר בהתקנה מחדש או במתקפת MITM.\n\nטביעת אצבע קודמת:\n{2}\n\nטביעת אצבע חדשה:\n{3}"</string>
+    <string name="text_a361a8df9a320888" formatted="false">"קבצי המחשב המרוחק"</string>
+    <string name="text_2f558ead82b21a54" formatted="false">"נעל את המחשב המרוחק בסיום"</string>
+    <string name="text_5f0ab16d96671007" formatted="false">"תהליך ה-Shell המרוחק הסתיים"</string>
+    <string name="text_21f53576b9d9547f" formatted="false">"מארח מרוחק"</string>
+    <string name="text_c9f1ce4f6b5ac13b" formatted="false">"המארח המרוחק כיבה מסוף ללא SSH; עבר אוטומטית ל-SSH"</string>
+    <string name="text_9434a0d5210212d2" formatted="false">"מסוף ללא SSH אינו מופעל במארח; עבר אוטומטית ל-SSH"</string>
+    <string name="text_bfe1c541ece6e09f" formatted="false">"מרוחק כגון 1455"</string>
+    <string name="text_64515eebfdc0fadf" formatted="false">"נדחה מרחוק"</string>
+    <string name="text_b7ca22b9ac9b4491" formatted="false">"הורדת הקובץ המרוחק נקטעה: {0}"</string>
+    <string name="text_66a86b7b3d8fc618" formatted="false">"צג מרוחק"</string>
+    <string name="text_baf38c3448097dc2" formatted="false">"היעד המרוחק דחה את החיבור המועבר"</string>
+    <string name="text_f85764cf69130d92" formatted="false">"פורט מרוחק"</string>
+    <string name="text_539f709d3f8ff7b7" formatted="false">"מקודד מרוחק"</string>
+    <string name="text_074695c2e632a5d3" formatted="false">"קנה מידה מרוחק"</string>
+    <string name="text_14f90e0506a51b65" formatted="false">"ההתקן המרוחק לא מקוון; התחבר ישירות דרך ערוץ SSH חלופי"</string>
+    <string name="text_8d8e1aa29f18fad7" formatted="false">"התחבר למסוף SSH →"</string>
+    <string name="text_af9a15636d9c4067" formatted="false">"חיבור: {0}"</string>
+    <string name="text_a512e58d2f6417d9" formatted="false">"התחבר למסוף מרוחק ללא SSH"</string>
+    <string name="text_cac9181f83e85ea4" formatted="false">"שיטת חיבור: {0}{1}\nהשהיית רשת (RTT): {2}\nקצב רענון: {3} FPS ({4})\nהשהיית וידאו מקצה לקצה: {5}\nקצב סיביות וידאו: {6}\nסה\"כ הורדה / העלאה: {7} / {8}\nאובדן מנות וידאו: {9}\nמקודד מרוחק / מפענח מקומי: {10} / {11}"</string>
+    <string name="text_429950ff1d855367" formatted="false">"נדרשת סיסמה"</string>
+    <string name="text_41d751c5ab5ff576" formatted="false">"החיבור נדחה ({0}): ודא ששירות ה-SSH פועל והפורט נכון"</string>
+    <string name="text_ebfdae56881ef7bd" formatted="false">"פג זמן החיבור ({0}): הרשת אינה נגישה או חסומה בחומת האש"</string>
+    <string name="text_54b2ddfa6a90f78c" formatted="false">"פג זמן החיבור ({0}): בדוק IP, פורט והגדרות חומת אש"</string>
+    <string name="text_39e396c34a5af34e" formatted="false">"מעקב יומנים"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"יציאה"</string>
+    <string name="text_2c45ba48bde5d737" formatted="false">"שינויים שלא נשמרו בערכת המקשים יאבדו ביציאה."</string>
+    <string name="text_efbd80256bcb531a" formatted="false">"לצאת מהעריכה?"</string>
+    <string name="text_5a767b28ce1b0564" formatted="false">"נתק"</string>
+    <string name="text_6622f4f98bde1355" formatted="false">"נעל את מסך המחשב המרוחק בעת ניתוק"</string>
+    <string name="text_254f8a88f61564f9" formatted="false">"צא ממסך הפרטיות"</string>
+    <string name="text_d86d54b67ae39245" formatted="false">"בחר מקשים לתיקייה ({0} מתוך {1})"</string>
+    <string name="text_6b2fcabfa3933c19" formatted="false">"בחר מקש לחריץ זה"</string>
+    <string name="text_6a396f493c965427" formatted="false">"בחר סוג פקד וירטואלי"</string>
+    <string name="text_298f4ae37531dcf5" formatted="false">"שקיפות {0}%"</string>
+    <string name="text_835b700e028c9b20" formatted="false">"כללי"</string>
+    <string name="text_ab0d890871a487c8" formatted="false">"קצב לכידה"</string>
+    <string name="text_4b10a1c3b4676c74" formatted="false">"שינוי השם נכשל: {0}"</string>
+    <string name="text_ae161a3373c2a65d" formatted="false">"שנה שם ערכת מקשים"</string>
+    <string name="text_6d5a90ba7599ad48" formatted="false">"שינוי שם הנתיב המרוחק נכשל"</string>
+    <string name="text_eeb3e51d4b1ea355" formatted="false">"אישור ייצוא חוזר"</string>
+    <string name="text_1b50ac15f6bdac93" formatted="false">"אפס זום ל-100%"</string>
+    <string name="text_52299ece6a3216a3" formatted="false">"נעל מסך"</string>
+    <string name="text_0c9d1d5fc1aa715b" formatted="false">"שקיפות מקשים"</string>
+    <string name="text_13a2ec66c2abe5e9" formatted="false">"הסט את המסך מעלה אוטומטית לפי הסמן בפתיחת המקלדת"</string>
+    <string name="text_7e5d74ee7ca30b4e" formatted="false">"מקש מקלדת"</string>
+    <string name="text_5475dc0aa2e62b07" formatted="false">"מקלדת ועכבר"</string>
+    <string name="text_882ed236329c637d" formatted="false">"רגישות מצלמה"</string>
+    <string name="text_1e7700b70578e7d8" formatted="false">"נדרש אימות טביעת אצבע של המארח"</string>
+    <string name="text_01c1793b5dcc482a" formatted="false">"נדרש אימות טביעת אצבע של מארח המעבר"</string>
+    <string name="text_be632341480c7c3c" formatted="false">"צריך מפתח פרטי / 2FA / מארח מעבר או שמירה? הגדרה מלאה →"</string>
+    <string name="text_2d2e095ad9660f30" formatted="false">"שם קובץ לא חוקי"</string>
+    <string name="text_1dd35d9b61295267" formatted="false">"חיבור ראשון אל {0} ({1}). אמת את טביעת האצבע SHA-256 הבאה:\n\n{2}"</string>
+    <string name="text_91a61fdde856cd9e" formatted="false">"מתקדם"</string>
+    <string name="text_714cac30e2ff8bc9" formatted="false">"מיקרופון"</string>
+    <string name="text_a18b9eaeef0f1e05" formatted="false">"החשך את המסך המרוחק וחסום מקלדת ועכבר מקומיים"</string>
+    <string name="text_fadea6378d747e31" formatted="false">"ערכת ברירת מחדל"</string>
+    <string name="text_555f01b3d260f0f1" formatted="false">"ערכת מקלדת ועכבר ברירת מחדל"</string>
+    <string name="text_f93ba1b7e9289659" formatted="false">"עכבר"</string>
+    <string name="text_f108c9c7acbc8fe7" formatted="false">"עכבר / משטח מגע"</string>
+    <string name="text_a2b509448991924d" formatted="false">"עכבר וגלילה"</string>
+    <string name="text_43645a86c3b9302f" formatted="false">"לחיצה אמצעית"</string>
+    <string name="text_12b284d44fff8e8f" formatted="false">"לחצן ימני"</string>
+    <string name="text_2c3c432593de9a42" formatted="false">"לחצן שמאלי"</string>
+    <string name="text_6f9588c5a280cfa8" formatted="false">"העכבר משוחרר · לחץ על המסך לחידוש"</string>
+    <string name="text_a34dc213ad56b0db" formatted="false">"סמן עכבר"</string>
+    <string name="text_de28194c5c825b1e" formatted="false">"+ הבא"</string>
+    <string name="text_710895850bb24ba9" formatted="false">"+ חדש"</string>
+    <string name="text_8faa5a2638f19e6e" formatted="false">"+ מקש בודד"</string>
+    <string name="text_a78be1ced9f306ac" formatted="false">"+ מקש מאקרו"</string>
+    <string name="text_9637cc4ca3f16b7f" formatted="false">"+ הוספה מהירה"</string>
+    <string name="text_29ee8e0f26343562" formatted="false">"+ תיקייה"</string>
+    <string name="text_7f2aabb85047f747" formatted="false">"+ הוסף מקש לחריץ ריק זה"</string>
+    <string name="text_07c8f7b09dfd5b13" formatted="false">"+ הוסף חריץ"</string>
+    <string name="text_64fa0fb11c3c5dfb" formatted="false">"+ שילוב מקשים"</string>
 </resources>

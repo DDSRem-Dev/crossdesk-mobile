@@ -1,3 +1,4 @@
 "NSLocalNetworkUsageDescription" = "CrossDesk משתמש ברשת המקומית כדי לאתר מחשבים ולהתחבר אליהם.";
 "NSMicrophoneUsageDescription" = "כשהשיתוף מופעל, CrossDesk מעביר את השמע מהמיקרופון של המכשיר הזה למחשב המחובר.";
 "NSMotionUsageDescription" = "כשהסיבוב האוטומטי מופעל, CrossDesk משתמש במד התאוצה של הטלפון כדי לזהות את כיוונו ולסובב את המסך המרוחק בהתאם.";
+"NSCameraUsageDescription" = "‏CrossDesk זקוק לגישה למצלמה כדי לסרוק קודי QR משותפים ולהתחיל חיבור מרחוק במהירות.";

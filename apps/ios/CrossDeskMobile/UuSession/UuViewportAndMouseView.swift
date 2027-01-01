@@ -621,9 +621,9 @@ struct UuVirtualMousePanelView: View {
 
                         // L / M / R Holdable Buttons
                         HStack(spacing: 4) {
-                            holdableMouseButton(title: "左键", slot: 0, ledgerCode: 1)
-                            holdableMouseButton(title: "中键", slot: 1, ledgerCode: 3)
-                            holdableMouseButton(title: "右键", slot: 2, ledgerCode: 2)
+                            holdableMouseButton(title: L10n.tr("左键"), slot: 0, ledgerCode: 1)
+                            holdableMouseButton(title: L10n.tr("中键"), slot: 1, ledgerCode: 3)
+                            holdableMouseButton(title: L10n.tr("右键"), slot: 2, ledgerCode: 2)
                         }
                         .frame(height: 32)
                     }

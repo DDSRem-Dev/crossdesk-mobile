@@ -123,9 +123,9 @@ struct SshHostEditorSheet: View {
         var id: Int { rawValue }
         var title: String {
             switch self {
-            case .p2pAutoFallback: return "优先 P2P"
-            case .p2pOnly: return "仅 P2P"
-            case .preferSsh: return "优先 SSH"
+            case .p2pAutoFallback: return L10n.tr("优先 P2P")
+            case .p2pOnly: return L10n.tr("仅 P2P")
+            case .preferSsh: return L10n.tr("优先 SSH")
             }
         }
     }
@@ -163,7 +163,7 @@ struct SshHostEditorSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(linkedDeviceName)
                                     .font(LGFonts.headline(14))
-                                Text("绑定主机 ID: \(linkedDeviceID)")
+                                Text(L10n.format("绑定主机 ID: {0}", linkedDeviceID))
                                     .font(LGFonts.mono(11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -284,9 +284,9 @@ struct SshHostEditorSheet: View {
                         HStack {
                             Group {
                                 if passwordVisible {
-                                    TextField(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码", text: $password)
+                                    TextField(L10n.tr(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码"), text: $password)
                                 } else {
-                                    SecureField(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码", text: $password)
+                                    SecureField(L10n.tr(authKind == .keyboardInteractive ? "主密码（可选，连接时自动弹 2FA 框）" : "SSH 密码"), text: $password)
                                 }
                             }
                             .textInputAutocapitalization(.never)
@@ -308,7 +308,7 @@ struct SshHostEditorSheet: View {
                 Section {
                     DisclosureGroup("高级路由与默认 Shell", isExpanded: $advancedExpanded) {
                         Picker("默认 Shell", selection: $shellSelection) {
-                            Text("跟随全局设置（\(store.defaultShellDisplayTitle)）").tag("")
+                            Text(L10n.format("跟随全局设置 ({0})", store.defaultShellDisplayTitle)).tag("")
                             ForEach(TerminalShellPreset.allCases) { preset in
                                 Text(preset.title).tag(preset.rawValue)
                             }
@@ -333,7 +333,7 @@ struct SshHostEditorSheet: View {
                             .font(LGFonts.mono(13))
                     }
 
-                    DisclosureGroup("本地端口转发 (-L) · \(portForwards.count) 条", isExpanded: $forwardsExpanded) {
+                    DisclosureGroup(L10n.format("本地端口转发 (-L) · {0} 条", portForwards.count), isExpanded: $forwardsExpanded) {
                         ForEach(portForwards) { rule in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -388,11 +388,11 @@ struct SshHostEditorSheet: View {
                                 Button("+ OAuth 1455") {
                                     portForwardError = nil
                                     if portForwards.contains(where: { $0.localPort == 1455 && $0.remotePort == 1455 }) {
-                                        portForwardError = "已存在本地 1455 端口转发规则"
+                                        portForwardError = L10n.tr("已存在本地 1455 端口转发规则")
                                         return
                                     }
                                     portForwards.append(SshPortForwardConfig(
-                                        label: "AI CLI OAuth 回调",
+                                        label: L10n.tr("AI CLI OAuth 回调"),
                                         localHost: "127.0.0.1",
                                         localPort: 1455,
                                         remoteHost: "127.0.0.1",
@@ -438,7 +438,7 @@ struct SshHostEditorSheet: View {
                             } else {
                                 Image(systemName: "antenna.radiowaves.left.and.right")
                             }
-                            Text(testing ? "正在测试 SSH 握手与认证…" : "测试连接")
+                            Text(L10n.tr(testing ? "正在测试 SSH 握手与认证…" : "测试连接"))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -457,11 +457,11 @@ struct SshHostEditorSheet: View {
                     if let prompt = pendingTestPrompt {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 6) {
-                                Text(prompt.isChanged ? "⚠️ 主机指纹已变更！" : "首次连接主机，请核对 SHA-256 指纹：")
+                                Text(L10n.tr(prompt.isChanged ? "⚠️ 主机指纹已变更！" : "首次连接主机，请核对 SHA-256 指纹："))
                                     .font(.caption.bold())
                                     .foregroundStyle(prompt.isChanged ? LGColors.coral : LGColors.amber)
                                 if prompt.jumpHopIndex >= 0 {
-                                    LGMicroBadge(text: "跳板 #\(prompt.jumpHopIndex + 1)", active: true, accent: LGColors.amber)
+                                    LGMicroBadge(text: L10n.format("跳板 #{0}", prompt.jumpHopIndex + 1), active: true, accent: LGColors.amber)
                                 }
                             }
                             Text("\(prompt.host):\(prompt.port) · \(prompt.algorithm)")
@@ -471,7 +471,7 @@ struct SshHostEditorSheet: View {
                                 .font(LGFonts.mono(11))
                                 .textSelection(.enabled)
                             HStack {
-                                Button(prompt.isChanged ? "接受风险并重测" : "信任指纹并重测") {
+                                Button(L10n.tr(prompt.isChanged ? "接受风险并重测" : "信任指纹并重测")) {
                                     let fp = prompt.fingerprintSha256
                                     if prompt.jumpHopIndex >= 0 {
                                         if let hop = store.host(byEndpoint: prompt.host, port: prompt.port) {
@@ -529,15 +529,15 @@ struct SshHostEditorSheet: View {
                     do {
                         let content = try String(contentsOf: url, encoding: .utf8)
                         if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            keyImportErrorMessage = "所选私钥文件为空。"
+                            keyImportErrorMessage = L10n.tr("所选私钥文件为空。")
                         } else {
                             privateKeyPem = content
                         }
                     } catch {
-                        keyImportErrorMessage = "无法读取所选文件（仅支持 UTF-8 编码的 OpenSSH / PEM 私钥）：\(error.localizedDescription)"
+                        keyImportErrorMessage = L10n.format("无法读取所选文件（仅支持 UTF-8 编码的 OpenSSH / PEM 私钥）：{0}", error.localizedDescription)
                     }
                 case .failure(let error):
-                    keyImportErrorMessage = "文件选择失败：\(error.localizedDescription)"
+                    keyImportErrorMessage = L10n.format("文件选择失败：{0}", error.localizedDescription)
                 }
             }
             .alert("私钥导入失败", isPresented: Binding(
@@ -574,7 +574,7 @@ struct SshHostEditorSheet: View {
         guard let data = json.data(using: .utf8),
               let parsed = try? JSONDecoder().decode(ParsedSshTarget.self, from: data),
               parsed.ok else {
-            quickParseError = "无法解析，请使用 user@host:port 或 ssh -p 22 user@host 格式"
+            quickParseError = L10n.tr("无法解析，请使用 user@host:port 或 ssh -p 22 user@host 格式")
             return
         }
         if let h = parsed.host, !h.isEmpty { host = h }
@@ -590,16 +590,16 @@ struct SshHostEditorSheet: View {
         portForwardError = nil
         guard let lp = Int(newLocalPort.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(lp),
               let rp = Int(newRemotePort.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(rp) else {
-            portForwardError = "本地端口和远端端口必须是 1–65535 的有效整数"
+            portForwardError = L10n.tr("本地端口和远端端口必须是 1–65535 的有效整数")
             return
         }
         let rh = newRemoteHost.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rh.isEmpty else {
-            portForwardError = "请填写远端目标主机地址"
+            portForwardError = L10n.tr("请填写远端目标主机地址")
             return
         }
         if portForwards.contains(where: { $0.localPort == lp }) {
-            portForwardError = "本地端口 \(lp) 已存在转发规则"
+            portForwardError = L10n.format("本地端口 {0} 已存在转发规则", lp)
             return
         }
         portForwards.append(SshPortForwardConfig(
@@ -668,7 +668,7 @@ struct SshHostEditorSheet: View {
                 testing = false
                 guard let decoded else {
                     testSucceeded = false
-                    testStatusMessage = "测试结果解析失败"
+                    testStatusMessage = L10n.tr("测试结果解析失败")
                     return
                 }
                 if decoded.ok {
@@ -676,14 +676,14 @@ struct SshHostEditorSheet: View {
                     if !decoded.fingerprintSha256.isEmpty {
                         pinnedFingerprint = decoded.fingerprintSha256
                     }
-                    testStatusMessage = "连接与认证成功 · 延迟 \(decoded.latencyMs) ms (\(decoded.algorithm))"
+                    testStatusMessage = L10n.format("连接与认证成功 · 延迟 {0} ms ({1})", decoded.latencyMs, decoded.algorithm)
                 } else if let prompt = decoded.hostKeyPrompt {
                     pendingTestPrompt = prompt
                     testSucceeded = false
-                    testStatusMessage = prompt.isChanged ? "远端主机公钥指纹发生变化！" : "请先核对并信任首次连接的主机指纹"
+                    testStatusMessage = L10n.tr(prompt.isChanged ? "远端主机公钥指纹发生变化！" : "请先核对并信任首次连接的主机指纹")
                 } else {
                     testSucceeded = false
-                    testStatusMessage = decoded.error.isEmpty ? "连接失败" : decoded.error
+                    testStatusMessage = decoded.error.isEmpty ? L10n.tr("连接失败") : decoded.error
                 }
             }
         }
@@ -699,7 +699,7 @@ struct SshHostEditorSheet: View {
             passphrase: authKind == .privateKey ? passphrase : nil
         )
         if !ok {
-            vaultErrorMessage = "主机信息已保存，但 Keychain 写入认证凭据失败，请检查设备解锁状态后重试。"
+            vaultErrorMessage = L10n.tr("主机信息已保存，但 Keychain 写入认证凭据失败，请检查设备解锁状态后重试。")
             return
         }
         onSaved?(record)

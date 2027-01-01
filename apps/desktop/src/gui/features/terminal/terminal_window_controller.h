@@ -116,12 +116,15 @@ class TerminalWindowController {
   void PickOpenFileAsync(const std::string& title, std::function<void(std::string)> done);
   void PickSaveFileAsync(const std::string& title, const std::string& default_name,
                          std::function<void(std::string)> done);
+  std::string Tr(const char* key) const;
+  std::string Fmt(const char* key, std::initializer_list<std::string_view> args) const;
 
   DesktopSshStore store_;
   ssh_term::TerminalSessionManager mgr_;
   TerminalPixelRenderer renderer_;
   slint::ComponentHandle<ui::TerminalWindow> window_ = ui::TerminalWindow::create();
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+  std::shared_ptr<std::atomic<int>> language_ = std::make_shared<std::atomic<int>>(0);
 
   StartHeadlessP2pFn start_headless_p2p_;
   LookupSessionFn lookup_session_;

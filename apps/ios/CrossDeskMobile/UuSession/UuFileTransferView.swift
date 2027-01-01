@@ -78,9 +78,9 @@ struct UuFileTransferModalView: View {
                 session.sendFiles(pickedURLs, generation: session.transfers.generation)
                 activeTab = 0
                 if pickedURLs.count == 1, let first = pickedURLs.first {
-                    controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                    controller.showToast(L10n.format("已加入发送队列：{0}", first.lastPathComponent))
                 } else {
-                    controller.showToast("已加入发送队列（共 \(pickedURLs.count) 个文件）")
+                    controller.showToast(L10n.format("已加入发送队列（共 {0} 个文件）", pickedURLs.count))
                 }
             }
         }
@@ -90,9 +90,9 @@ struct UuFileTransferModalView: View {
                 session.sendFiles(urls, generation: session.transfers.generation)
                 activeTab = 0
                 if urls.count == 1, let first = urls.first {
-                    controller.showToast("已加入发送队列：\(first.lastPathComponent)")
+                    controller.showToast(L10n.format("已加入发送队列：{0}", first.lastPathComponent))
                 } else {
-                    controller.showToast("已加入发送队列（共 \(urls.count) 个文件）")
+                    controller.showToast(L10n.format("已加入发送队列（共 {0} 个文件）", urls.count))
                 }
             }
             .ignoresSafeArea()
@@ -119,7 +119,7 @@ struct UuFileTransferModalView: View {
                 pendingDuplicateSaveRecord = nil
             }
         } message: {
-            Text("「\(pendingDuplicateSaveRecord?.name ?? "")」已保存过一次，是否再次导出保存？")
+            Text(L10n.format("「{0}」已保存过一次，是否再次导出保存？", pendingDuplicateSaveRecord?.name ?? ""))
         }
         .onValueChange(of: session.fileBrowserEventRevision) { _ in
             handleRemoteFileBrowserEvent(session.latestFileBrowserEvent)
@@ -153,8 +153,8 @@ struct UuFileTransferModalView: View {
                     HStack(spacing: 10) {
                         actionCard(
                             icon: "uu_ic_photo",
-                            title: "发送照片＆视频",
-                            subtitle: "从手机相册选择",
+                            title: L10n.tr("发送照片＆视频"),
+                            subtitle: L10n.tr("从手机相册选择"),
                             enabled: canTransfer
                         ) {
                             showingPhotoPicker = true
@@ -162,8 +162,8 @@ struct UuFileTransferModalView: View {
 
                         actionCard(
                             icon: "uu_ic_folder",
-                            title: "发送文件",
-                            subtitle: "浏览“文件”App",
+                            title: L10n.tr("发送文件"),
+                            subtitle: L10n.tr("浏览“文件”App"),
                             enabled: canTransfer
                         ) {
                             showingFileImporter = true
@@ -171,8 +171,8 @@ struct UuFileTransferModalView: View {
 
                         actionCard(
                             icon: "uu_ic_download",
-                            title: "从电脑下载",
-                            subtitle: "浏览远端磁盘目录",
+                            title: L10n.tr("从电脑下载"),
+                            subtitle: L10n.tr("浏览远端磁盘目录"),
                             enabled: canTransfer
                         ) {
                             openRemoteDirectoryBrowser()
@@ -181,9 +181,9 @@ struct UuFileTransferModalView: View {
 
                     // 3 Task Tabs: 传输中 | 已接收 | 已发送
                     HStack(spacing: 5) {
-                        taskTabButton(title: "传输中 (\(transferring.count))", index: 0)
-                        taskTabButton(title: "已接收 (\(received.count))", index: 1)
-                        taskTabButton(title: "已发送 (\(sent.count))", index: 2)
+                        taskTabButton(title: L10n.format("传输中 ({0})", transferring.count), index: 0)
+                        taskTabButton(title: L10n.format("已接收 ({0})", received.count), index: 1)
+                        taskTabButton(title: L10n.format("已发送 ({0})", sent.count), index: 2)
                     }
                     .padding(4)
                     .background(LGColors.segmentTrack, in: RoundedRectangle(cornerRadius: LGRadius.md, style: .continuous))
@@ -195,7 +195,7 @@ struct UuFileTransferModalView: View {
                     if activeRecords.isEmpty {
                         VStack(spacing: 10) {
                             UuIconView(name: "uu_ic_file_transfer", size: 34, tint: LGColors.blue.opacity(0.55))
-                            Text(activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件"))
+                            Text(L10n.tr(activeTab == 0 ? "当前没有正在传输的文件" : (activeTab == 1 ? "暂无已接收的文件" : "暂无已发送的文件")))
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(LGColors.inkSecondary)
                         }
@@ -220,7 +220,7 @@ struct UuFileTransferModalView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     LGGlassGroup(spacing: 8) {
-                        LGHeaderBackButton(title: "返回") {
+                        LGHeaderBackButton(title: L10n.tr("返回")) {
                             cancelActiveRemoteListIfNeeded()
                             onClose()
                         }
@@ -231,7 +231,7 @@ struct UuFileTransferModalView: View {
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(LGColors.inkPrimary)
                             .lineLimit(1)
-                        Text("正在与 \(session.currentHostDisplayName) 互传文件")
+                        Text(L10n.format("正在与 {0} 互传文件", session.currentHostDisplayName))
                             .font(.system(size: 11.5))
                             .foregroundStyle(LGColors.inkSecondary)
                             .lineLimit(1)
@@ -335,10 +335,10 @@ struct UuFileTransferModalView: View {
                     .lineLimit(1)
 
                 let statusText: String = {
-                    if rec.failed { return "传输失败" }
-                    if completed { return rec.sending ? "已发送至电脑" : "已接收至本机" }
+                    if rec.failed { return L10n.tr("传输失败") }
+                    if completed { return L10n.tr(rec.sending ? "已发送至电脑" : "已接收至本机") }
                     let pct = Int((rec.progress * 100.0).rounded())
-                    return "\(rec.sending ? "正在发送" : "正在接收") · \(pct)%"
+                    return L10n.format(rec.sending ? "正在发送 · {0}%" : "正在接收 · {0}%", pct)
                 }()
 
                 Text(statusText)
@@ -359,7 +359,7 @@ struct UuFileTransferModalView: View {
                 Button {
                     if session.retryFailedUuTransfer(named: rec.name) {
                         activeTab = 0
-                        controller.showToast("已重新加入发送队列：\(rec.name)")
+                        controller.showToast(L10n.format("已重新加入发送队列：{0}", rec.name))
                     }
                 } label: {
                     Text(NSLocalizedString("重试", comment: ""))
@@ -381,7 +381,7 @@ struct UuFileTransferModalView: View {
                         exportingFileURL = fileURL
                     }
                 } label: {
-                    Text(savedOnce ? "再次保存" : "保存至手机")
+                    Text(L10n.tr(savedOnce ? "再次保存" : "保存至手机"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(savedOnce ? LGColors.inkPrimary : LGColors.onPrimaryGlassButton)
                         .padding(.horizontal, 12)
@@ -439,7 +439,7 @@ struct UuFileTransferModalView: View {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.system(size: 30, weight: .medium))
                             .foregroundStyle(LGColors.coral)
-                        Text("目录读取失败：\(listError)")
+                        Text(L10n.format("目录读取失败：{0}", listError))
                             .font(.system(size: 13.5))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(LGColors.coral)
@@ -483,7 +483,7 @@ struct UuFileTransferModalView: View {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
                     LGGlassGroup(spacing: 8) {
-                        LGHeaderBackButton(title: isAtRoots ? "传输页" : "上一级") {
+                        LGHeaderBackButton(title: L10n.tr(isAtRoots ? "传输页" : "上一级")) {
                             navigateUpOrBack()
                         }
                     }
@@ -501,7 +501,7 @@ struct UuFileTransferModalView: View {
                                 Button {
                                     downloadSelectedRemoteFiles()
                                 } label: {
-                                    Text("下载 (\(selectedRemotePaths.count))")
+                                    Text(L10n.format("下载 ({0})", selectedRemotePaths.count))
                                         .font(.system(size: 12.5, weight: .bold))
                                         .monospacedDigit()
                                 }
@@ -741,7 +741,7 @@ struct UuFileTransferModalView: View {
     }
 
     private func buildBreadcrumbs() -> [BreadcrumbSegment] {
-        var result = [BreadcrumbSegment(id: "@roots", title: "电脑磁盘", path: "@roots")]
+        var result = [BreadcrumbSegment(id: "@roots", title: L10n.tr("电脑磁盘"), path: "@roots")]
         guard !isAtRoots else { return result }
 
         let p = currentRemotePath
@@ -793,7 +793,7 @@ struct UuFileTransferModalView: View {
         session.listRemoteDirectory(remotePath) { reqID in
             if reqID == 0 {
                 listLoading = false
-                listError = "无法发起远程目录读取请求"
+                listError = L10n.tr("无法发起远程目录读取请求")
             } else {
                 activeListRequestID = reqID
             }
@@ -813,13 +813,13 @@ struct UuFileTransferModalView: View {
         guard !targets.isEmpty else { return }
         session.downloadRemotePaths(targets) { reqID in
             if reqID > 0 {
-                controller.showToast("已请求从电脑下载 \(targets.count) 项文件")
+                controller.showToast(L10n.format("已请求从电脑下载 {0} 项文件", targets.count))
                 selectedRemotePaths.removeAll()
                 browsingRemotePC = false
                 dirHistory.removeAll()
                 activeTab = 0
             } else {
-                controller.showToast("下载请求发送失败")
+                controller.showToast(L10n.tr("下载请求发送失败"))
             }
         }
     }
@@ -887,12 +887,12 @@ struct UuFileTransferModalView: View {
                 }
                 listError = ""
             } else {
-                listError = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? "目录读取失败"
+                listError = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? L10n.tr("目录读取失败")
             }
         } else if evType == "download_queued" || evType == "download_ack" || evType == "download_notice" {
             let ok = obj["ok"] as? Bool ?? false
             if !ok {
-                let err = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? "电脑端拒绝下载请求"
+                let err = (obj["error"] as? String) ?? (obj["errorMessage"] as? String) ?? L10n.tr("电脑端拒绝下载请求")
                 controller.showToast(err)
             }
         }

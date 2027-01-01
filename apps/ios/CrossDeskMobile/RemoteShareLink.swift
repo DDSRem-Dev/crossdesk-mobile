@@ -61,17 +61,17 @@ struct RemoteSharePayload: Equatable, Identifiable {
 
     func formatShareCard() -> String {
         let uri = encodeURI()
-        let devLine = deviceName.isEmpty ? formattedID : "\(deviceName)（\(formattedID)）"
+        let devLine = deviceName.isEmpty ? formattedID : "\(deviceName) (\(formattedID))"
         let pwdNote = password.isEmpty
-            ? NSLocalizedString("连接时输入密码", comment: "")
-            : NSLocalizedString("含访问密码", comment: "")
-        return """
-        CrossDesk 远控分享
-        设备：\(devLine)
-        节点：\(serverDisplayName) · \(pwdNote)
-        口令：\(uri)
-        复制整段内容打开 CrossDesk 即可一键连接
-        """
+            ? L10n.tr("连接时输入密码")
+            : L10n.tr("含访问密码")
+        return [
+            L10n.tr("CrossDesk 远控分享"),
+            L10n.format("设备：{0}", devLine),
+            L10n.format("节点：{0} · {1}", serverDisplayName, pwdNote),
+            L10n.format("口令：{0}", uri),
+            L10n.tr("复制整段内容打开 CrossDesk 即可一键连接")
+        ].joined(separator: "\n")
     }
 
     static func normalizeID(_ raw: String) -> String {

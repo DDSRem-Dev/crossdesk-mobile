@@ -76,6 +76,50 @@ inline ssize_t SendNoSigPipe(SocketFd s, const char* buf, std::size_t len) {
 namespace crossdesk::ssh_term {
 
 namespace {
+std::mutex g_translator_mutex;
+MessageTranslator g_translator;
+}  // namespace
+
+void SetMessageTranslator(MessageTranslator translator) {
+  std::lock_guard<std::mutex> lock(g_translator_mutex);
+  g_translator = std::move(translator);
+}
+
+std::string TrMsg(const std::string& key) {
+  MessageTranslator fn;
+  {
+    std::lock_guard<std::mutex> lock(g_translator_mutex);
+    fn = g_translator;
+  }
+  if (!fn) return key;
+  std::string out = fn(key);
+  return out.empty() ? key : out;
+}
+
+std::string FmtMsg(const std::string& key, std::initializer_list<std::string_view> args) {
+  const std::string tpl = TrMsg(key);
+  std::vector<std::string_view> values(args);
+  std::string out;
+  out.reserve(tpl.size() + 32);
+  for (std::size_t i = 0; i < tpl.size();) {
+    if (tpl[i] == '{') {
+      std::size_t j = i + 1;
+      while (j < tpl.size() && tpl[j] >= '0' && tpl[j] <= '9') ++j;
+      if (j > i + 1 && j < tpl.size() && tpl[j] == '}') {
+        const std::size_t idx = static_cast<std::size_t>(std::stoul(tpl.substr(i + 1, j - i - 1)));
+        if (idx < values.size()) {
+          out.append(values[idx].data(), values[idx].size());
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    out.push_back(tpl[i++]);
+  }
+  return out;
+}
+
+namespace {
 
 void EnsureLibssh2Init() {
   static std::once_flag once;
@@ -146,33 +190,34 @@ std::string HostKeyTypeName(int type) {
 
 std::string FormatDialError(const std::string& host, uint16_t port, int so_err, bool timed_out,
                             bool cancelled) {
-  if (cancelled) return "已取消连接";
+  if (cancelled) return TrMsg("已取消连接");
   const std::string target = host + ":" + std::to_string(port);
   if (timed_out) {
-    return "连接超时（" + target + "）：请检查主机 IP、端口与防火墙设置";
+    return FmtMsg("连接超时（{0}）：请检查主机 IP、端口与防火墙设置", {target});
   }
 #if defined(_WIN32)
   if (so_err == WSAECONNREFUSED) {
-    return "连接被拒绝（" + target + "）：请确认目标主机 SSH 服务已启动且端口正确";
+    return FmtMsg("连接被拒绝（{0}）：请确认目标主机 SSH 服务已启动且端口正确", {target});
   }
   if (so_err == WSAETIMEDOUT) {
-    return "连接超时（" + target + "）：网络不可达或防火墙拦截";
+    return FmtMsg("连接超时（{0}）：网络不可达或防火墙拦截", {target});
   }
   if (so_err == WSAEHOSTUNREACH || so_err == WSAENETUNREACH) {
-    return "网络不可达（" + target + "）：请检查当前网络或路由";
+    return FmtMsg("网络不可达（{0}）：请检查当前网络或路由", {target});
   }
 #else
   if (so_err == ECONNREFUSED) {
-    return "连接被拒绝（" + target + "）：请确认目标主机 SSH 服务已启动且端口正确";
+    return FmtMsg("连接被拒绝（{0}）：请确认目标主机 SSH 服务已启动且端口正确", {target});
   }
   if (so_err == ETIMEDOUT) {
-    return "连接超时（" + target + "）：网络不可达或防火墙拦截";
+    return FmtMsg("连接超时（{0}）：网络不可达或防火墙拦截", {target});
   }
   if (so_err == EHOSTUNREACH || so_err == ENETUNREACH) {
-    return "网络不可达（" + target + "）：请检查当前网络或路由";
+    return FmtMsg("网络不可达（{0}）：请检查当前网络或路由", {target});
   }
 #endif
-  return "无法连接到 " + target + (so_err ? (" (errno=" + std::to_string(so_err) + ")") : "");
+  return FmtMsg("无法连接到 {0}", {target}) +
+         (so_err ? (" (errno=" + std::to_string(so_err) + ")") : "");
 }
 
 std::string SessionLastError(LIBSSH2_SESSION* session, const std::string& fallback) {
@@ -185,16 +230,16 @@ std::string SessionLastError(LIBSSH2_SESSION* session, const std::string& fallba
     const std::string lower = ToLowerAscii(raw);
     if (lower.find("bcrypted without passphrase") != std::string::npos ||
         lower.find("passphrase") != std::string::npos) {
-      return "私钥受口令保护或口令错误，请填写正确的私钥口令";
+      return TrMsg("私钥受口令保护或口令错误，请填写正确的私钥口令");
     }
     if (lower.find("unable to extract public key") != std::string::npos ||
         (lower.find("invalid") != std::string::npos && lower.find("key") != std::string::npos)) {
-      return "私钥格式无效或不受支持（建议使用 OpenSSH Ed25519 / RSA PEM）";
+      return TrMsg("私钥格式无效或不受支持（建议使用 OpenSSH Ed25519 / RSA PEM）");
     }
-    return fallback + "：" + raw;
+    return fallback + ": " + raw;
   }
-  if (code == LIBSSH2_ERROR_TIMEOUT) return fallback + "（握手超时）";
-  if (code == LIBSSH2_ERROR_KEX_FAILURE) return fallback + "（密钥交换算法不兼容）";
+  if (code == LIBSSH2_ERROR_TIMEOUT) return FmtMsg("{0}（握手超时）", {fallback});
+  if (code == LIBSSH2_ERROR_KEX_FAILURE) return FmtMsg("{0}（密钥交换算法不兼容）", {fallback});
   return fallback;
 }
 
@@ -202,12 +247,12 @@ std::string FormatSftpError(LIBSSH2_SFTP* sftp, const std::string& action) {
   if (!sftp) return action;
   const unsigned long fx = libssh2_sftp_last_error(sftp);
   switch (fx) {
-    case LIBSSH2_FX_NO_SUCH_FILE: return action + "：文件或目录不存在";
-    case LIBSSH2_FX_PERMISSION_DENIED: return action + "：权限不足";
-    case LIBSSH2_FX_FILE_ALREADY_EXISTS: return action + "：目标已存在";
-    case LIBSSH2_FX_WRITE_PROTECT: return action + "：目标只读或受写保护";
-    case LIBSSH2_FX_NO_SPACE_ON_FILESYSTEM: return action + "：远端磁盘空间不足";
-    case LIBSSH2_FX_FAILURE: return action + "：操作失败（若为目录请确认目录为空）";
+    case LIBSSH2_FX_NO_SUCH_FILE: return FmtMsg("{0}：文件或目录不存在", {action});
+    case LIBSSH2_FX_PERMISSION_DENIED: return FmtMsg("{0}：权限不足", {action});
+    case LIBSSH2_FX_FILE_ALREADY_EXISTS: return FmtMsg("{0}：目标已存在", {action});
+    case LIBSSH2_FX_WRITE_PROTECT: return FmtMsg("{0}：目标只读或受写保护", {action});
+    case LIBSSH2_FX_NO_SPACE_ON_FILESYSTEM: return FmtMsg("{0}：远端磁盘空间不足", {action});
+    case LIBSSH2_FX_FAILURE: return FmtMsg("{0}：操作失败（若为目录请确认目录为空）", {action});
     default:
       return fx > 0 ? (action + " (SFTP code " + std::to_string(fx) + ")") : action;
   }
@@ -345,7 +390,7 @@ SocketFd DialTcp(const std::string& host, uint16_t port, int timeout_sec,
                  std::atomic<SocketFd>* active_dial_sock,
                  std::string& err) {
   if (stop_flag && stop_flag->load()) {
-    err = "已取消连接";
+    err = TrMsg("已取消连接");
     return kInvalidSock;
   }
   struct addrinfo hints{};
@@ -360,7 +405,7 @@ SocketFd DialTcp(const std::string& host, uint16_t port, int timeout_sec,
 #else
     const char* gai_msg = gai_strerror(gai);
 #endif
-    err = "域名解析失败（" + host + "）：" + (gai_msg ? gai_msg : "未知错误");
+    err = FmtMsg("域名解析失败（{0}）：{1}", {host, gai_msg ? std::string_view(gai_msg) : std::string_view(TrMsg("未知错误"))});
     return kInvalidSock;
   }
 
@@ -595,14 +640,14 @@ void Libssh2KbdCallback(const char* name, int name_len,
 bool TrySshAgentAuth(LIBSSH2_SESSION* session, const std::string& username, std::string& detail_out) {
   LIBSSH2_AGENT* agent = libssh2_agent_init(session);
   if (!agent) {
-    detail_out = "无法初始化 SSH Agent";
+    detail_out = TrMsg("无法初始化 SSH Agent");
     return false;
   }
   bool ok = false;
   if (libssh2_agent_connect(agent) != 0) {
-    detail_out = "未检测到运行中的 SSH Agent";
+    detail_out = TrMsg("未检测到运行中的 SSH Agent");
   } else if (libssh2_agent_list_identities(agent) != 0) {
-    detail_out = "无法读取 SSH Agent 密钥列表";
+    detail_out = TrMsg("无法读取 SSH Agent 密钥列表");
   } else {
     struct libssh2_agent_publickey* identity = nullptr;
     struct libssh2_agent_publickey* prev_identity = nullptr;
@@ -623,7 +668,7 @@ bool TrySshAgentAuth(LIBSSH2_SESSION* session, const std::string& username, std:
       prev_identity = identity;
     }
     if (!ok) {
-      detail_out = tried == 0 ? "SSH Agent 中没有已加载的密钥" : "SSH Agent 中的密钥均被服务端拒绝";
+      detail_out = TrMsg(tried == 0 ? "SSH Agent 中没有已加载的密钥" : "SSH Agent 中的密钥均被服务端拒绝");
     }
   }
   libssh2_agent_disconnect(agent);
@@ -668,7 +713,7 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
         return true;
       }
       if (kbd_ctx.cancelled) {
-        error_out = "已取消二次验证";
+        error_out = TrMsg("已取消二次验证");
         return false;
       }
     }
@@ -704,7 +749,7 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
       if (rc == 0 || libssh2_userauth_authenticated(session)) return true;
       if (refresh_methods_for_partial() && try_second_factor()) return true;
     }
-    error_out = "SSH Agent 认证失败（" + agent_err + "）";
+    error_out = FmtMsg("SSH Agent 认证失败（{0}）", {agent_err});
     return false;
   }
 
@@ -714,7 +759,7 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
       pem_buf = ReadSmallKeyFile(private_key_path);
     }
     if (pem_buf.empty()) {
-      error_out = "私钥 PEM 为空，请粘贴私钥或选择密钥文件";
+      error_out = TrMsg("私钥 PEM 为空，请粘贴私钥或选择密钥文件");
       return false;
     }
     const int rc = libssh2_userauth_publickey_frommemory(
@@ -726,7 +771,7 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
     if (rc == 0 || libssh2_userauth_authenticated(session)) return true;
     if (refresh_methods_for_partial() && try_second_factor()) return true;
     if (!error_out.empty()) return false;
-    error_out = SessionLastError(session, "私钥认证失败");
+    error_out = SessionLastError(session, TrMsg("私钥认证失败"));
     return false;
   }
 
@@ -736,10 +781,10 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
         session, username.c_str(), &Libssh2KbdCallback);
     if (rc == 0 || libssh2_userauth_authenticated(session)) return true;
     if (kbd_ctx.cancelled) {
-      error_out = "已取消 2FA / 交互认证";
+      error_out = TrMsg("已取消 2FA / 交互认证");
       return false;
     }
-    error_out = SessionLastError(session, "2FA / 交互认证失败");
+    error_out = SessionLastError(session, TrMsg("2FA / 交互认证失败"));
     return false;
   }
 
@@ -762,11 +807,11 @@ bool AuthenticateSession(LIBSSH2_SESSION* session,
       return true;
     }
     if (kbd_ctx.cancelled) {
-      error_out = "已取消交互验证";
+      error_out = TrMsg("已取消交互验证");
       return false;
     }
   }
-  error_out = SessionLastError(session, "密码认证失败，请核对用户名与密码");
+  error_out = SessionLastError(session, TrMsg("密码认证失败，请核对用户名与密码"));
   return false;
 }
 
@@ -842,7 +887,7 @@ SocketFd EstablishTransportSocket(
   for (std::size_t i = 0; i < cfg.jump_hops.size(); ++i) {
     if (stop_flag && stop_flag->load()) {
       CloseSock(current_sock);
-      error_out = "已取消连接";
+      error_out = TrMsg("已取消连接");
       return kInvalidSock;
     }
     const auto& hop = cfg.jump_hops[i];
@@ -859,7 +904,7 @@ SocketFd EstablishTransportSocket(
 
     handle->outer_session = libssh2_session_init_ex(nullptr, nullptr, nullptr, handle->kbd_ctx.get());
     if (!handle->outer_session) {
-      error_out = "无法初始化跳板机 SSH 会话";
+      error_out = TrMsg("无法初始化跳板机 SSH 会话");
       return kInvalidSock;
     }
     InstallRecvTracker(handle->outer_session, *handle->kbd_ctx, &handle->last_transport_rx_ms);
@@ -868,7 +913,7 @@ SocketFd EstablishTransportSocket(
     const int hs = libssh2_session_handshake(handle->outer_session, current_sock);
     if (active_dial_sock) active_dial_sock->store(kInvalidSock);
     if (hs != 0) {
-      error_out = SessionLastError(handle->outer_session, "跳板机 SSH 握手失败 (" + hop.host + ")");
+      error_out = SessionLastError(handle->outer_session, FmtMsg("跳板机 SSH 握手失败 ({0})", {hop.host}));
       return kInvalidSock;
     }
 
@@ -882,14 +927,14 @@ SocketFd EstablishTransportSocket(
             hop.expected_fingerprint_sha256, hop.accept_fingerprint_sha256,
             static_cast<int32_t>(i))) {
       host_key_prompt_out = *prompt;
-      error_out = prompt->is_changed ? "跳板机公钥指纹已变更" : "需要核对跳板机公钥指纹";
+      error_out = TrMsg(prompt->is_changed ? "跳板机公钥指纹已变更" : "需要核对跳板机公钥指纹");
       return kInvalidSock;
     }
 
     if (!AuthenticateSession(handle->outer_session, hop.username, hop.auth_kind,
                              hop.password, hop.private_key_pem, hop.private_key_path,
                              hop.private_key_passphrase, *handle->kbd_ctx, error_out)) {
-      error_out = "跳板机 (" + hop.host + ") " + error_out;
+      error_out = FmtMsg("跳板机 ({0}) {1}", {hop.host, error_out});
       return kInvalidSock;
     }
     ZeroizeString(handle->kbd_ctx->fallback_password);
@@ -899,15 +944,15 @@ SocketFd EstablishTransportSocket(
     if (!handle->direct_channel) {
       error_out = SessionLastError(
           handle->outer_session,
-          "跳板机 (" + hop.host + ") 拒绝转发至 " + next_host + ":" + std::to_string(next_port) +
-              "（请检查 AllowTcpForwarding）");
+          FmtMsg("跳板机 ({0}) 拒绝转发至 {1}（请检查 AllowTcpForwarding）",
+                 {hop.host, next_host + ":" + std::to_string(next_port)}));
       return kInvalidSock;
     }
 
     SocketFd local_for_next = kInvalidSock;
     SocketFd local_for_pump = kInvalidSock;
     if (!CreateLoopbackSocketPair(local_for_next, local_for_pump)) {
-      error_out = "创建本地跳板隧道失败";
+      error_out = TrMsg("创建本地跳板隧道失败");
       return kInvalidSock;
     }
     handle->pump_sock = local_for_pump;
@@ -1111,7 +1156,7 @@ struct SshTransport::Impl {
                           bool record_failure = false) {
     const std::string bind_host = rule.local_host.empty() ? "127.0.0.1" : rule.local_host;
     if (rule.id.empty() || rule.local_port == 0 || rule.remote_port == 0 || rule.remote_host.empty()) {
-      error_out = "端口转发规则参数无效";
+      error_out = TrMsg("端口转发规则参数无效");
       return false;
     }
     RemoveForwardLocked(rule.id);
@@ -1166,8 +1211,8 @@ struct SshTransport::Impl {
     af->status.remote_port = rule.remote_port;
 
     if (ls == kInvalidSock) {
-      error_out = "无法监听本地端口 " + bind_host + ":" + std::to_string(rule.local_port) +
-                  "（端口可能已被占用或地址无效）";
+      error_out = FmtMsg("无法监听本地端口 {0}（端口可能已被占用或地址无效）",
+                         {bind_host + ":" + std::to_string(rule.local_port)});
       if (record_failure) {
         af->status.listening = false;
         af->status.error = error_out;
@@ -1216,7 +1261,7 @@ struct SshTransport::Impl {
           fwd->status.active_connections = static_cast<uint32_t>(fwd->conns.size());
         } else {
           CloseSock(client);
-          fwd->status.error = SessionLastError(session, "远端目标拒绝转发连接");
+          fwd->status.error = SessionLastError(session, TrMsg("远端目标拒绝转发连接"));
         }
       }
 
@@ -1312,7 +1357,7 @@ struct SshTransport::Impl {
 
   LIBSSH2_SFTP* EnsureSftpLocked(std::string& error_out) {
     if (!session || !connected.load()) {
-      error_out = "SSH 会话未连接";
+      error_out = TrMsg("SSH 会话未连接");
       return nullptr;
     }
     if (sftp) return sftp;
@@ -1320,7 +1365,7 @@ struct SshTransport::Impl {
     sftp = libssh2_sftp_init(session);
     libssh2_session_set_blocking(session, 0);
     if (!sftp) {
-      error_out = SessionLastError(session, "无法在远端主机初始化 SFTP 子系统");
+      error_out = SessionLastError(session, TrMsg("无法在远端主机初始化 SFTP 子系统"));
     }
     return sftp;
   }
@@ -1452,14 +1497,14 @@ SshTestResult SshTransport::TestConnection(
   LIBSSH2_SESSION* sess = libssh2_session_init_ex(nullptr, nullptr, nullptr, &kbd_ctx);
   if (!sess) {
     CloseSock(sock);
-    result.error = "libssh2 会话初始化失败";
+    result.error = TrMsg("libssh2 会话初始化失败");
     ZeroizeConfig(config);
     ZeroizeString(kbd_ctx.fallback_password);
     return result;
   }
   libssh2_session_set_timeout(sess, config.connect_timeout_sec * 1000L);
   if (libssh2_session_handshake(sess, sock) != 0) {
-    result.error = SessionLastError(sess, "SSH 握手失败");
+    result.error = SessionLastError(sess, TrMsg("SSH 握手失败"));
     libssh2_session_free(sess);
     CloseSock(sock);
     ZeroizeConfig(config);
@@ -1478,7 +1523,7 @@ SshTestResult SshTransport::TestConnection(
                                      config.expected_fingerprint_sha256,
                                      config.accept_fingerprint_sha256, -1)) {
     result.host_key_prompt = *tofu;
-    result.error = tofu->is_changed ? "主机公钥指纹已变更" : "需要核对主机公钥指纹";
+    result.error = TrMsg(tofu->is_changed ? "主机公钥指纹已变更" : "需要核对主机公钥指纹");
     libssh2_session_disconnect(sess, "Host key verification pending");
     libssh2_session_free(sess);
     CloseSock(sock);
@@ -1565,7 +1610,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
       ZeroizeConfig(cfg);
       ZeroizeString(self->kbd_ctx.fallback_password);
       if (!self->stop_flag.load() && self->callbacks.on_disconnected) {
-        self->callbacks.on_disconnected("libssh2 会话初始化失败");
+        self->callbacks.on_disconnected(TrMsg("libssh2 会话初始化失败"));
       }
       return;
     }
@@ -1575,7 +1620,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     const int hs = libssh2_session_handshake(sess, sock);
     self->active_dial_sock.store(kInvalidSock);
     if (hs != 0) {
-      const std::string hs_err = SessionLastError(sess, "SSH 握手失败");
+      const std::string hs_err = SessionLastError(sess, TrMsg("SSH 握手失败"));
       libssh2_session_free(sess);
       CloseSock(sock);
       ZeroizeConfig(cfg);
@@ -1722,7 +1767,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
       }
     }
     if (!ch || !launch_ok) {
-      const std::string pty_err = SessionLastError(sess, "无法分配远端 PTY 或启动 Shell");
+      const std::string pty_err = SessionLastError(sess, TrMsg("无法分配远端 PTY 或启动 Shell"));
       if (ch) libssh2_channel_free(ch);
       libssh2_session_disconnect(sess, "PTY/shell failed");
       libssh2_session_free(sess);
@@ -1767,7 +1812,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
     auto last_keepalive = connected_at;
     int keepalives_without_rx = 0;
 
-    std::string disconnect_reason = "会话已关闭";
+    std::string disconnect_reason = TrMsg("会话已关闭");
     bool normal_exit = false;
     std::optional<int32_t> exit_code;
     char buf[16384];
@@ -1829,7 +1874,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
             did_work = true;
           } else if (w < 0 && w != LIBSSH2_ERROR_EAGAIN) {
             eof_hit = true;
-            disconnect_reason = "SSH 写入失败，连接已中断";
+            disconnect_reason = TrMsg("SSH 写入失败，连接已中断");
           }
         }
 
@@ -1845,14 +1890,14 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
               keepalives_without_rx = 0;
             } else if (n < 0 && n != LIBSSH2_ERROR_EAGAIN) {
               eof_hit = true;
-              disconnect_reason = "SSH 连接已断开";
+              disconnect_reason = TrMsg("SSH 连接已断开");
               break;
             }
           }
           if (!eof_hit && libssh2_channel_eof(self->shell_channel)) {
             eof_hit = true;
             normal_exit = true;
-            disconnect_reason = "远端 Shell 进程已结束";
+            disconnect_reason = TrMsg("远端 Shell 进程已结束");
             libssh2_session_set_blocking(self->session, 1);
             libssh2_session_set_timeout(self->session, 1000);
             libssh2_channel_close(self->shell_channel);
@@ -1887,14 +1932,14 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
             }
             if (keepalives_without_rx >= 3) {
               eof_hit = true;
-              disconnect_reason = "网络已中断，SSH 心跳超时未响应";
+              disconnect_reason = TrMsg("网络已中断，SSH 心跳超时未响应");
             } else {
               int next_sec = 0;
               const int ka_rc = libssh2_keepalive_send(self->session, &next_sec);
               last_keepalive = now;
               if (ka_rc < 0 && ka_rc != LIBSSH2_ERROR_EAGAIN) {
                 eof_hit = true;
-                disconnect_reason = "SSH 心跳失败，连接已断开";
+                disconnect_reason = TrMsg("SSH 心跳失败，连接已断开");
               } else {
                 int so_err = 0;
                 socklen_t slen = sizeof(so_err);
@@ -1902,7 +1947,7 @@ void SshTransport::Connect(SshConnectConfig config, SshTransportCallbacks callba
                                reinterpret_cast<char*>(&so_err), &slen) == 0 &&
                     so_err != 0) {
                   eof_hit = true;
-                  disconnect_reason = "网络已中断，SSH 连接超时断开";
+                  disconnect_reason = TrMsg("网络已中断，SSH 连接超时断开");
                 }
               }
             }
@@ -2024,7 +2069,7 @@ bool SshTransport::SendPosixSignal(int32_t signal_code) {
 bool SshTransport::AddPortForward(const PortForwardRule& rule, std::string& error_out) {
   std::lock_guard<std::mutex> lock(impl_->session_mutex);
   if (!impl_->connected.load()) {
-    error_out = "SSH 会话未连接";
+    error_out = TrMsg("SSH 会话未连接");
     return false;
   }
   return impl_->StartForwardLocked(rule, error_out);
@@ -2062,7 +2107,7 @@ bool SshTransport::SftpListDir(const std::string& remote_path,
 
   LIBSSH2_SFTP_HANDLE* dir = libssh2_sftp_opendir(sftp, resolved.c_str());
   if (!dir) {
-    error_out = FormatSftpError(sftp, "无法打开远端目录 " + resolved);
+    error_out = FormatSftpError(sftp, FmtMsg("无法打开远端目录 {0}", {resolved}));
     libssh2_session_set_blocking(impl_->session, 0);
     return false;
   }
@@ -2101,7 +2146,7 @@ bool SshTransport::SftpListDir(const std::string& remote_path,
     entries_out.push_back(std::move(e));
   }
   if (read_rc < 0) {
-    error_out = FormatSftpError(sftp, "读取远端目录失败");
+    error_out = FormatSftpError(sftp, TrMsg("读取远端目录失败"));
   }
   libssh2_sftp_closedir(dir);
   libssh2_session_set_blocking(impl_->session, 0);
@@ -2138,7 +2183,7 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
     }
     rh = libssh2_sftp_open(sftp, resolved_remote.c_str(), LIBSSH2_FXF_READ, 0);
     if (!rh) {
-      error_out = FormatSftpError(sftp, "无法打开远端文件 " + resolved_remote);
+      error_out = FormatSftpError(sftp, FmtMsg("无法打开远端文件 {0}", {resolved_remote}));
       libssh2_session_set_blocking(impl_->session, 0);
       return false;
     }
@@ -2155,7 +2200,7 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
       libssh2_sftp_close(rh);
       libssh2_session_set_blocking(impl_->session, 0);
     }
-    error_out = "无法写入本地文件：" + local_path;
+    error_out = FmtMsg("无法写入本地文件：{0}", {local_path});
     return false;
   }
 
@@ -2168,12 +2213,12 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
 
   while (true) {
     if (cancel_flag && cancel_flag->load()) {
-      error_out = "已取消下载";
+      error_out = TrMsg("已取消下载");
       ok = false;
       break;
     }
     if (impl_->stop_flag.load() || !impl_->connected.load()) {
-      error_out = "SSH 连接已中断";
+      error_out = TrMsg("SSH 连接已中断");
       ok = false;
       break;
     }
@@ -2181,21 +2226,21 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
     {
       std::lock_guard<std::mutex> lock(impl_->session_mutex);
       if (!impl_->session || !impl_->sftp) {
-        error_out = "SSH 连接已中断";
+        error_out = TrMsg("SSH 连接已中断");
         ok = false;
         break;
       }
       libssh2_session_set_blocking(impl_->session, 1);
       n = libssh2_sftp_read(rh, buf.data(), buf.size());
       if (n < 0) {
-        error_out = FormatSftpError(impl_->sftp, "SFTP 读取失败");
+        error_out = FormatSftpError(impl_->sftp, TrMsg("SFTP 读取失败"));
       }
       libssh2_session_set_blocking(impl_->session, 0);
     }
     if (n > 0) {
       out.write(buf.data(), n);
       if (!out.good()) {
-        error_out = "写入本地磁盘失败（请检查磁盘空间或权限）";
+        error_out = TrMsg("写入本地磁盘失败（请检查磁盘空间或权限）");
         ok = false;
         break;
       }
@@ -2223,7 +2268,7 @@ bool SshTransport::SftpDownloadFile(const std::string& remote_path,
     ec.clear();
     std::filesystem::rename(part_fs_path, final_fs_path, ec);
     if (ec) {
-      error_out = "保存下载文件失败：" + ec.message();
+      error_out = FmtMsg("保存下载文件失败：{0}", {ec.message()});
       std::filesystem::remove(part_fs_path, ec);
       ok = false;
     }
@@ -2240,7 +2285,7 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
                                   std::string& error_out) {
   std::ifstream in(PathFromUtf8(local_path), std::ios::binary | std::ios::ate);
   if (!in.is_open()) {
-    error_out = "无法读取本地文件：" + local_path;
+    error_out = FmtMsg("无法读取本地文件：{0}", {local_path});
     return false;
   }
   const std::streampos end_pos = in.tellg();
@@ -2265,7 +2310,7 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
         LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_TRUNC,
         LIBSSH2_SFTP_S_IRUSR | LIBSSH2_SFTP_S_IWUSR | LIBSSH2_SFTP_S_IRGRP | LIBSSH2_SFTP_S_IROTH);
     if (!rh) {
-      error_out = FormatSftpError(sftp, "无法在远端创建临时文件 " + temp_remote);
+      error_out = FormatSftpError(sftp, FmtMsg("无法在远端创建临时文件 {0}", {temp_remote}));
       libssh2_session_set_blocking(impl_->session, 0);
       return false;
     }
@@ -2279,12 +2324,12 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
 
   while (in.good()) {
     if (cancel_flag && cancel_flag->load()) {
-      error_out = "已取消上传";
+      error_out = TrMsg("已取消上传");
       ok = false;
       break;
     }
     if (impl_->stop_flag.load() || !impl_->connected.load()) {
-      error_out = "SSH 连接已中断";
+      error_out = TrMsg("SSH 连接已中断");
       ok = false;
       break;
     }
@@ -2294,7 +2339,7 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
     std::size_t off = 0;
     while (off < static_cast<std::size_t>(got)) {
       if (cancel_flag && cancel_flag->load()) {
-        error_out = "已取消上传";
+        error_out = TrMsg("已取消上传");
         ok = false;
         break;
       }
@@ -2302,14 +2347,14 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
       {
         std::lock_guard<std::mutex> lock(impl_->session_mutex);
         if (!impl_->session || !impl_->sftp) {
-          error_out = "SSH 连接已中断";
+          error_out = TrMsg("SSH 连接已中断");
           ok = false;
           break;
         }
         libssh2_session_set_blocking(impl_->session, 1);
         w = libssh2_sftp_write(rh, buf.data() + off, static_cast<std::size_t>(got) - off);
         if (w <= 0) {
-          error_out = FormatSftpError(impl_->sftp, "SFTP 写入失败");
+          error_out = FormatSftpError(impl_->sftp, TrMsg("SFTP 写入失败"));
         }
         libssh2_session_set_blocking(impl_->session, 0);
       }
@@ -2324,7 +2369,7 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
     if (progress) progress(SftpTransferProgress{transferred, total});
   }
   if (ok && in.bad()) {
-    error_out = "读取本地文件失败：" + local_path;
+    error_out = FmtMsg("读取本地文件失败：{0}", {local_path});
     ok = false;
   }
   {
@@ -2346,7 +2391,7 @@ bool SshTransport::SftpUploadFile(const std::string& local_path,
           rrc = libssh2_sftp_rename(impl_->sftp, temp_remote.c_str(), resolved_remote.c_str());
         }
         if (rrc != 0) {
-          error_out = FormatSftpError(impl_->sftp, "保存远端上传文件失败");
+          error_out = FormatSftpError(impl_->sftp, TrMsg("保存远端上传文件失败"));
           libssh2_sftp_unlink(impl_->sftp, temp_remote.c_str());
           ok = false;
         }
@@ -2367,7 +2412,7 @@ bool SshTransport::SftpMkdir(const std::string& remote_path, std::string& error_
   libssh2_session_set_blocking(impl_->session, 1);
   const std::string resolved = ResolveSftpPathLocked(sftp, remote_path);
   int rc = libssh2_sftp_mkdir(sftp, resolved.c_str(), 0755);
-  if (rc != 0) error_out = FormatSftpError(sftp, "创建远端目录失败");
+  if (rc != 0) error_out = FormatSftpError(sftp, TrMsg("创建远端目录失败"));
   libssh2_session_set_blocking(impl_->session, 0);
   return rc == 0;
 }
@@ -2382,7 +2427,7 @@ bool SshTransport::SftpRename(const std::string& old_path, const std::string& ne
   const std::string resolved_old = ResolveSftpPathLocked(sftp, old_path);
   const std::string resolved_new = ResolveSftpPathLocked(sftp, new_path);
   int rc = libssh2_sftp_rename(sftp, resolved_old.c_str(), resolved_new.c_str());
-  if (rc != 0) error_out = FormatSftpError(sftp, "重命名远端路径失败");
+  if (rc != 0) error_out = FormatSftpError(sftp, TrMsg("重命名远端路径失败"));
   libssh2_session_set_blocking(impl_->session, 0);
   return rc == 0;
 }
@@ -2398,7 +2443,7 @@ bool SshTransport::SftpRemove(const std::string& remote_path, bool is_dir,
   int rc = is_dir ? libssh2_sftp_rmdir(sftp, resolved.c_str())
                   : libssh2_sftp_unlink(sftp, resolved.c_str());
   if (rc != 0) {
-    error_out = FormatSftpError(sftp, is_dir ? "删除远端目录失败" : "删除远端文件失败");
+    error_out = FormatSftpError(sftp, TrMsg(is_dir ? "删除远端目录失败" : "删除远端文件失败"));
   }
   libssh2_session_set_blocking(impl_->session, 0);
   return rc == 0;

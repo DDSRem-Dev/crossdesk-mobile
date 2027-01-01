@@ -406,7 +406,7 @@ final class UuTerminalOverlayView {
             }
             public void onScrollOffsetChanged(int offset, int maxLines) {
                 if (offset > 0) {
-                    scrollbackPill.setText("历史回滚 +" + offset + " 行 · 回到底部");
+                    scrollbackPill.setText(L10n.format("历史回滚 +{0} 行 · 回到底部", offset));
                     scrollbackPill.setVisibility(View.VISIBLE);
                 } else {
                     hideScrollPill();
@@ -545,7 +545,7 @@ final class UuTerminalOverlayView {
         stActions.setGravity(Gravity.CENTER);
         statusReconnectBtn = LiquidGlass.primaryButton(activity, L10n.tr("重新连接"), true, this::reconnectActiveTab);
         stActions.addView(statusReconnectBtn, new LinearLayout.LayoutParams(-2, dp(36)));
-        statusDismissBtn = LiquidGlass.secondaryButton(activity, "查看输出", true, () -> {
+        statusDismissBtn = LiquidGlass.secondaryButton(activity, L10n.tr("查看输出"), true, () -> {
             if (activeTabId > 0) {
                 dismissedErrorTabs.add(activeTabId);
                 statusOverlay.setVisibility(View.GONE);
@@ -824,7 +824,7 @@ final class UuTerminalOverlayView {
 
     private void showFontSizeHud(String text) {
         if (fontHudPill == null) return;
-        fontHudPill.setText("字号 " + text);
+        fontHudPill.setText(L10n.format("字号 {0}", text));
         fontHudPill.setVisibility(View.VISIBLE);
         if (hideFontHudRunnable != null) main.removeCallbacks(hideFontHudRunnable);
         hideFontHudRunnable = () -> {
@@ -877,7 +877,7 @@ final class UuTerminalOverlayView {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             activity.startActivity(intent);
         } catch (Exception e) {
-            toast("无法打开链接: " + e.getMessage());
+            toast(L10n.format("无法打开链接: {0}", e.getMessage()));
         }
     }
 
@@ -1346,7 +1346,7 @@ final class UuTerminalOverlayView {
             statusOverlay.setVisibility(View.GONE);
             exitedBanner.setVisibility(View.VISIBLE);
             int code = activeTabObj.optInt("exitCode", 0);
-            exitedBannerText.setText("进程已退出 (code: " + code + ")");
+            exitedBannerText.setText(L10n.format("进程已退出 (code: {0})", code));
             exitedBannerBtn.setText(isP2p ? L10n.tr("新建会话") : L10n.tr("重新连接"));
         } else if (st == 2 && activeTabObj.has("hostKeyPrompt")) {
             statusOverlay.setVisibility(View.GONE);
@@ -1451,8 +1451,8 @@ final class UuTerminalOverlayView {
         LiquidGlass.GlassDialog dlg = new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
                 .setTitle(L10n.tr("关闭终端标签？"))
                 .setMessage(isP2p
-                        ? "「" + title + "」可仅收起标签让远端后台继续运行，或彻底终止远端 Shell。"
-                        : "关闭将断开与「" + title + "」的 SSH 会话与活动端口转发。")
+                        ? L10n.format("「{0}」可仅收起标签让远端后台继续运行，或彻底终止远端 Shell。", title)
+                        : L10n.format("关闭将断开与「{0}」的 SSH 会话与活动端口转发。", title))
                 .setNegative(L10n.tr("取消"), null)
                 .setPositive(isP2p ? L10n.tr("仅关闭（保留后台）") : L10n.tr("关闭并断开"), () -> closeTabAndSync(tid, false));
         if (isP2p) {
@@ -1713,10 +1713,10 @@ final class UuTerminalOverlayView {
         String fp = prompt.optString("fingerprintSha256");
         String expected = prompt.optString("expectedFingerprintSha256");
 
-        String hopPrefix = jumpHopIdx >= 0 ? ("[跳板机 #" + (jumpHopIdx + 1) + "] ") : "";
+        String hopPrefix = jumpHopIdx >= 0 ? L10n.format("[跳板机 #{0}] ", (jumpHopIdx + 1)) : "";
         String msg = changed
-                ? hopPrefix + "远程主机 " + hostPort + " (" + algo + ") 公钥指纹已变化，可能存在重装或中间人攻击风险！\n\n旧指纹：\n" + expected + "\n\n新指纹：\n" + fp
-                : hopPrefix + "首次连接 " + hostPort + " (" + algo + ")，请核对以下 SHA-256 公钥指纹：\n\n" + fp;
+                ? hopPrefix + L10n.format("远程主机 {0} ({1}) 公钥指纹已变化，可能存在重装或中间人攻击风险！\n\n旧指纹：\n{2}\n\n新指纹：\n{3}", hostPort, algo, expected, fp)
+                : hopPrefix + L10n.format("首次连接 {0} ({1})，请核对以下 SHA-256 公钥指纹：\n\n{2}", hostPort, algo, fp);
 
         final boolean[] answered = {false};
         LiquidGlass.GlassDialog builder = new LiquidGlass.GlassDialog(activity,
@@ -1902,7 +1902,7 @@ final class UuTerminalOverlayView {
                     long tot = p.optLong("total", 0);
                     int pct = tot > 0 ? (int) Math.min(100, (done * 100) / tot) : 0;
                     pBar.setProgress(pct);
-                    pLabel.setText("传输中 " + pct + "% (" + formatBytes(done) + " / " + formatBytes(tot) + ")");
+                    pLabel.setText(L10n.format("传输中 {0}% ({1} / {2})", pct, formatBytes(done), formatBytes(tot)));
                     main.postDelayed(pollProgress[0], 100);
                 }
             } catch (Exception ignored) {}
@@ -1941,7 +1941,7 @@ final class UuTerminalOverlayView {
                 txt.addView(nTv);
                 TextView sTv = new TextView(activity);
                 String permStr = formatPermissions(e.optInt("permissions", 0), isDir, isSym);
-                String detail = permStr + " · " + (isDir ? "目录" : formatBytes(size));
+                String detail = permStr + " · " + (isDir ? L10n.tr("目录") : formatBytes(size));
                 if (isSym && !linkTarget.isEmpty()) detail += " → " + linkTarget;
                 sTv.setText(detail);
                 sTv.setTextColor(LiquidGlass.INK_SECONDARY);
@@ -1957,7 +1957,7 @@ final class UuTerminalOverlayView {
                     } else if (activeTransferId[0] == 0) {
                         String safeLeaf = new File(name).getName();
                         if (safeLeaf.isEmpty() || ".".equals(safeLeaf) || "..".equals(safeLeaf)) {
-                            toast("无效的远端文件名");
+                            toast(L10n.tr("无效的远端文件名"));
                             return;
                         }
                         File outDir = new File(activity.getCacheDir(), "sftp");
@@ -1967,17 +1967,17 @@ final class UuTerminalOverlayView {
                             String rootCanon = outDir.getCanonicalPath();
                             String dstCanon = localFile.getCanonicalPath();
                             if (!dstCanon.startsWith(rootCanon + File.separator)) {
-                                toast("拒绝写入非法路径");
+                                toast(L10n.tr("拒绝写入非法路径"));
                                 return;
                             }
                         } catch (Exception ex) {
-                            toast("路径校验失败");
+                            toast(L10n.tr("路径校验失败"));
                             return;
                         }
                         int tid = nativeTerm.sftpBeginTransfer();
                         activeTransferId[0] = tid;
                         pBar.setProgress(0);
-                        pLabel.setText("下载 " + safeLeaf + "…");
+                        pLabel.setText(L10n.format("下载 {0}…", safeLeaf));
                         progressCard.setVisibility(View.VISIBLE);
                         main.postDelayed(pollProgress[0], 100);
                         IO_POOL.execute(() -> {
@@ -1988,10 +1988,10 @@ final class UuTerminalOverlayView {
                                 try {
                                     JSONObject dr = new JSONObject(dJson);
                                     if (dr.optBoolean("ok")) {
-                                        toast("已下载 " + safeLeaf);
+                                        toast(L10n.format("已下载 {0}", safeLeaf));
                                         if (hostCallbacks != null) hostCallbacks.onShareDownloadedFile(localFile);
                                     } else {
-                                        toast("下载失败: " + dr.optString("error"));
+                                        toast(L10n.format("下载失败: {0}", dr.optString("error")));
                                     }
                                 } catch (Exception ignored) {}
                             });
@@ -1999,7 +1999,7 @@ final class UuTerminalOverlayView {
                     }
                 });
 
-                TextView renBtn = LiquidGlass.secondaryButton(activity, "改名", true, () -> {
+                TextView renBtn = LiquidGlass.secondaryButton(activity, L10n.tr("改名"), true, () -> {
                     EditText et = styledInput(L10n.tr("新名称"), InputType.TYPE_CLASS_TEXT, true);
                     et.setText(name);
                     new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.BRAND_BLUE)
@@ -2017,7 +2017,7 @@ final class UuTerminalOverlayView {
                                         try {
                                             JSONObject rr = new JSONObject(rJson);
                                             if (rr.optBoolean("ok")) loadDir[0].run();
-                                            else toast("重命名失败: " + rr.optString("error"));
+                                            else toast(L10n.format("重命名失败: {0}", rr.optString("error")));
                                         } catch (Exception ignored) {}
                                     });
                                 });
@@ -2027,10 +2027,10 @@ final class UuTerminalOverlayView {
                 renLp.setMarginEnd(dp(4));
                 row.addView(renBtn, renLp);
 
-                TextView delBtn = LiquidGlass.destructiveButton(activity, "删", true, () -> {
+                TextView delBtn = LiquidGlass.destructiveButton(activity, L10n.tr("删"), true, () -> {
                     new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
                             .setTitle(L10n.tr("确认删除？"))
-                            .setMessage("将永久删除远端 " + (isDir ? "目录 " : "文件 ") + name + "，此操作不可撤销。")
+                            .setMessage(L10n.format(isDir ? "将永久删除远端目录 {0}，此操作不可撤销。" : "将永久删除远端文件 {0}，此操作不可撤销。", name))
                             .setNegative(L10n.tr("取消"), null)
                             .setPositive(L10n.tr("确认删除"), () -> IO_POOL.execute(() -> {
                                 String rJson = nativeTerm.sftpRemove(tabId, path, isDir);
@@ -2038,7 +2038,7 @@ final class UuTerminalOverlayView {
                                     try {
                                         JSONObject rr = new JSONObject(rJson);
                                         if (rr.optBoolean("ok")) loadDir[0].run();
-                                        else toast("删除失败: " + rr.optString("error"));
+                                        else toast(L10n.format("删除失败: {0}", rr.optString("error")));
                                     } catch (Exception ignored) {}
                                 });
                             })).show();
@@ -2076,7 +2076,7 @@ final class UuTerminalOverlayView {
                         if (!res.optBoolean("ok")) {
                             listHost.removeAllViews();
                             TextView err = new TextView(activity);
-                            err.setText("读取失败: " + res.optString("error"));
+                            err.setText(L10n.format("读取失败: {0}", res.optString("error")));
                             err.setTextColor(LiquidGlass.ACCENT_CORAL);
                             listHost.addView(err);
                             return;
@@ -2149,7 +2149,7 @@ final class UuTerminalOverlayView {
                         int tid = nativeTerm.sftpBeginTransfer();
                         activeTransferId[0] = tid;
                         pBar.setProgress(0);
-                        pLabel.setText("上传 " + stagedFile.getName() + "…");
+                        pLabel.setText(L10n.format("上传 {0}…", stagedFile.getName()));
                         progressCard.setVisibility(View.VISIBLE);
                         main.postDelayed(pollProgress[0], 100);
                         IO_POOL.execute(() -> {
@@ -2165,10 +2165,10 @@ final class UuTerminalOverlayView {
                                 try {
                                     JSONObject ur = new JSONObject(uJson);
                                     if (ur.optBoolean("ok")) {
-                                        toast("已上传 " + stagedFile.getName());
+                                        toast(L10n.format("已上传 {0}", stagedFile.getName()));
                                         if (sftpDlg.isShowing()) loadDir[0].run();
                                     } else {
-                                        toast("上传失败: " + ur.optString("error"));
+                                        toast(L10n.format("上传失败: {0}", ur.optString("error")));
                                     }
                                 } catch (Exception ignored) {}
                             });
@@ -2251,7 +2251,7 @@ final class UuTerminalOverlayView {
                     TextView tv = new TextView(activity);
                     tv.setText((f.optBoolean("listening") ? "● " : "○ ")
                             + localEp + " → " + f.optString("remoteHost") + ":" + f.optInt("remotePort")
-                            + "\n连接:" + f.optInt("activeConnections")
+                            + "\n" + L10n.format("连接:{0}", f.optInt("activeConnections"))
                             + " ↑" + formatBytes(f.optLong("bytesTx"))
                             + " ↓" + formatBytes(f.optLong("bytesRx")));
                     tv.setTextColor(LiquidGlass.INK_PRIMARY);
@@ -2259,7 +2259,7 @@ final class UuTerminalOverlayView {
                     row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
 
                     TextView copyBtn = LiquidGlass.secondaryButton(activity, L10n.tr("复制"), true,
-                            () -> copyToClipboard(localEp, "已复制 " + localEp));
+                            () -> copyToClipboard(localEp, L10n.format("已复制 {0}", localEp)));
                     LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(-2, dp(30));
                     cLp.setMarginEnd(dp(4));
                     row.addView(copyBtn, cLp);
@@ -2270,7 +2270,7 @@ final class UuTerminalOverlayView {
                     oLp.setMarginEnd(dp(4));
                     row.addView(openBtn, oLp);
 
-                    row.addView(LiquidGlass.destructiveButton(activity, "停", true, () -> {
+                    row.addView(LiquidGlass.destructiveButton(activity, L10n.tr("停"), true, () -> {
                         nativeTerm.removePortForward(tabId, rid);
                         reload[0].run();
                     }), new LinearLayout.LayoutParams(-2, dp(30)));
@@ -2288,10 +2288,10 @@ final class UuTerminalOverlayView {
         LinearLayout addRow = new LinearLayout(activity);
         addRow.setOrientation(LinearLayout.HORIZONTAL);
         addRow.setPadding(0, dp(6), 0, 0);
-        EditText lpEt = styledInput("如 1455", InputType.TYPE_CLASS_NUMBER, true);
-        EditText rhEt = styledInput("远端主机", InputType.TYPE_CLASS_TEXT, true);
+        EditText lpEt = styledInput(L10n.tr("如 1455"), InputType.TYPE_CLASS_NUMBER, true);
+        EditText rhEt = styledInput(L10n.tr("远端主机"), InputType.TYPE_CLASS_TEXT, true);
         rhEt.setText("127.0.0.1");
-        EditText rpEt = styledInput("如 1455", InputType.TYPE_CLASS_NUMBER, true);
+        EditText rpEt = styledInput(L10n.tr("如 1455"), InputType.TYPE_CLASS_NUMBER, true);
         addRow.addView(lpEt, new LinearLayout.LayoutParams(0, dp(40), 1));
         addRow.addView(rhEt, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
         addRow.addView(rpEt, new LinearLayout.LayoutParams(0, dp(40), 1));
@@ -2316,13 +2316,13 @@ final class UuTerminalOverlayView {
                 rule.put("autoStart", true);
                 JSONObject r = new JSONObject(nativeTerm.addPortForward(tabId, rule.toString()));
                 if (!r.optBoolean("ok")) {
-                    toast("启动失败: " + r.optString("error"));
+                    toast(L10n.format("启动失败: {0}", r.optString("error")));
                 } else {
                     labelEt.setText("");
                     lpEt.setText("");
                     rpEt.setText("");
                     if (hostCallbacks != null) hostCallbacks.onEnsureSshKeepAlive();
-                    toast("已开启本地端口转发 127.0.0.1:" + lp);
+                    toast(L10n.format("已开启本地端口转发 127.0.0.1:{0}", lp));
                 }
                 reload[0].run();
             } catch (Exception e) {
@@ -2451,7 +2451,8 @@ final class UuTerminalOverlayView {
                 LinearLayout info = new LinearLayout(activity);
                 info.setOrientation(LinearLayout.VERTICAL);
                 TextView t = new TextView(activity);
-                t.setText(s.title + " · " + s.category + (s.autoEnter ? "" : " [仅填入]"));
+                String snTitle = s.builtin ? L10n.tr(s.title) : s.title;
+                t.setText(snTitle + " · " + L10n.tr(s.category) + (s.autoEnter ? "" : L10n.tr(" [仅填入]")));
                 t.setTextColor(LiquidGlass.INK_PRIMARY);
                 LiquidGlass.applyHeadline(t, 13.5f, false);
                 info.addView(t);
@@ -2473,14 +2474,14 @@ final class UuTerminalOverlayView {
                 });
 
                 if (!s.builtin) {
-                    TextView edBtn = LiquidGlass.secondaryButton(activity, "改", true, () -> openEditor.accept(s));
+                    TextView edBtn = LiquidGlass.secondaryButton(activity, L10n.tr("改"), true, () -> openEditor.accept(s));
                     LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(-2, dp(30));
                     eLp.setMarginEnd(dp(4));
                     row.addView(edBtn, eLp);
-                    TextView delBtn = LiquidGlass.destructiveButton(activity, "删", true, () -> {
+                    TextView delBtn = LiquidGlass.destructiveButton(activity, L10n.tr("删"), true, () -> {
                         new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
                                 .setTitle(L10n.tr("删除自定义片段？"))
-                                .setMessage("确认删除「" + s.title + "」？")
+                                .setMessage(L10n.format("确认删除「{0}」？", s.title))
                                 .setNegative(L10n.tr("取消"), null)
                                 .setPositive(L10n.tr("删除"), () -> {
                                     hostStore.deleteCustomSnippet(s.id);
@@ -2553,10 +2554,10 @@ final class UuTerminalOverlayView {
                 if (detachedCount > 0) {
                     final int dc = detachedCount;
                     TextView cleanBtn = LiquidGlass.destructiveButton(activity,
-                            "清理未打开的后台会话 (" + dc + ")", true, () -> {
+                            L10n.format("清理未打开的后台会话 ({0})", dc), true, () -> {
                                 new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
                                         .setTitle(L10n.tr("清理后台会话？"))
-                                        .setMessage("将终止远端 " + dc + " 个未打开的后台持久化 Shell。")
+                                        .setMessage(L10n.format("将终止远端 {0} 个未打开的后台持久化 Shell。", dc))
                                         .setNegative(L10n.tr("取消"), null)
                                         .setPositive(L10n.tr("全部终止"), () -> {
                                             try {
@@ -2570,7 +2571,7 @@ final class UuTerminalOverlayView {
                                             } catch (Exception ignored) {}
                                             refreshTabsUi();
                                             nativeTerm.requestP2pList();
-                                            toast("已清理 " + dc + " 个后台持久化会话");
+                                            toast(L10n.format("已清理 {0} 个后台持久化会话", dc));
                                             rebuild[0].run();
                                         }).show();
                             });
@@ -2602,7 +2603,7 @@ final class UuTerminalOverlayView {
                     row.setGravity(Gravity.CENTER_VERTICAL);
 
                     StringBuilder btnLbl = new StringBuilder();
-                    btnLbl.append(title).append(isAttached ? " [已打开]" : "").append(" · ").append(stateLabel)
+                    btnLbl.append(title).append(isAttached ? L10n.tr(" [已打开]") : "").append(" · ").append(stateLabel)
                             .append(" (").append(s.optInt("cols")).append("×").append(s.optInt("rows")).append(")");
                     if (!shell.isEmpty() || !cwd.isEmpty()) {
                         btnLbl.append("\n");
@@ -2628,14 +2629,14 @@ final class UuTerminalOverlayView {
                     TextView delBtn = LiquidGlass.destructiveButton(activity, L10n.tr("删除"), true, () -> {
                         new LiquidGlass.GlassDialog(activity, LiquidGlass.AuroraPreset.WARNING_AMBER)
                                 .setTitle(L10n.tr("终止并删除远端会话？"))
-                                .setMessage("将终止远端会话「" + title + "」，其内运行进程会立即结束。")
+                                .setMessage(L10n.format("将终止远端会话「{0}」，其内运行进程会立即结束。", title))
                                 .setNegative(L10n.tr("取消"), null)
                                 .setPositive(L10n.tr("确认终止"), () -> {
                                     nativeTerm.terminateP2pSession(termNum);
                                     refreshTabsUi();
                                     if (canvasView != null) canvasView.refreshGridNow();
                                     nativeTerm.requestP2pList();
-                                    toast("已终止并删除远端会话 " + title);
+                                    toast(L10n.format("已终止并删除远端会话 {0}", title));
                                     rebuild[0].run();
                                 }).show();
                     });
@@ -2680,7 +2681,7 @@ final class UuTerminalOverlayView {
         boolean addedTopItem = false;
         if (hostCallbacks != null && hostCallbacks.isP2pAvailable()) {
             TextView p2pBtn = LiquidGlass.primaryButton(activity,
-                    "+ 新建免 SSH P2P 终端 (" + hostCallbacks.getRemoteDeviceName() + ")", true, () -> {
+                    L10n.format("+ 新建免 SSH P2P 终端 ({0})", hostCallbacks.getRemoteDeviceName()), true, () -> {
                         if (holder[0] != null) holder[0].dismiss();
                         openP2pTerminal(hostCallbacks.getRemoteDeviceName());
                     });
@@ -2691,7 +2692,7 @@ final class UuTerminalOverlayView {
         SshHostStore.HostRecord linkedSsh = (rid != null && !rid.isEmpty()) ? hostStore.fallbackForDevice(rid) : null;
         if (linkedSsh != null) {
             TextView linkedBtn = LiquidGlass.secondaryButton(activity,
-                    "用关联 SSH 通道打开 (" + linkedSsh.endpointSummary() + ")", true, () -> {
+                    L10n.format("用关联 SSH 通道打开 ({0})", linkedSsh.endpointSummary()), true, () -> {
                         if (holder[0] != null) holder[0].dismiss();
                         openSshHost(linkedSsh);
                     });
