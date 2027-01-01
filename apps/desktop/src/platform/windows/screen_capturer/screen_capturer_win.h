@@ -61,9 +61,10 @@ class ScreenCapturerWin : public ScreenCapturer {
   void EnableWebCursorFrames() { web_cursor_frames_ = true; }  // Before Init.
   bool PrepareWebCursorFrame(const std::string& stream_id, MiniRtcVideoFrame& frame);
   // Applied on the capture-management thread, including secure-desktop capture.
-  void SetCursorCapture(bool enabled) {
+  void SetCursorCapture(bool enabled) override {
     show_cursor_.store(enabled, std::memory_order_relaxed);
   }
+  bool SupportsCursorCaptureControl() const override { return true; }
 
   int Pause(int monitor_index) override;
   int Resume(int monitor_index) override;

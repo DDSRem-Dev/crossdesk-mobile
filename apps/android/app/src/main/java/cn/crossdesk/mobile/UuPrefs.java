@@ -161,6 +161,42 @@ final class UuPrefs {
         sp.edit().putBoolean("fixed_picture", enabled).apply();
     }
 
+    // Unified Virtual Mouse Style: 0 = FreeCursor (default), 1 = CenteredPan.
+    int virtualMouseStyle() {
+        if (sp.contains("virtual_mouse_style")) {
+            return sp.getInt("virtual_mouse_style", 0) == 1 ? 1 : 0;
+        }
+        return fixedMousePointer() ? 1 : 0;
+    }
+
+    void setVirtualMouseStyle(int style) {
+        int clamped = (style == 1) ? 1 : 0;
+        sp.edit()
+                .putInt("virtual_mouse_style", clamped)
+                .putBoolean("fixed_mouse_pointer", clamped == 1)
+                .putBoolean("fixed_picture", false)
+                .putBoolean("virtual_mouse_follows_pointer", false)
+                .apply();
+    }
+
+    // Unified Smart Mouse Mode for external physical mice: 0=Smart, 1=Controller, 2=Controlled.
+    int physicalMouseMode() {
+        return Math.max(0, Math.min(2, sp.getInt("physical_mouse_mode", 0)));
+    }
+
+    void setPhysicalMouseMode(int mode) {
+        sp.edit().putInt("physical_mouse_mode", Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    // Relative game mouse speed percentage (20..300, default 100).
+    int gameMouseSpeedPercent() {
+        return Math.max(20, Math.min(300, sp.getInt("game_mouse_speed_pct", 100)));
+    }
+
+    void setGameMouseSpeedPercent(int pct) {
+        sp.edit().putInt("game_mouse_speed_pct", Math.max(20, Math.min(300, pct))).apply();
+    }
+
     boolean adaptiveAntiOcclusion() {
         return sp.getBoolean("adaptive_anti_occlusion", true);
     }

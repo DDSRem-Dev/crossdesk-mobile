@@ -78,8 +78,13 @@ struct ContentView: View {
     var body: some View {
         Group {
             if session.sessionVisible {
-                UuRemoteSessionView(session: session)
-                    .transition(.opacity)
+                UuSessionPointerLockHostView {
+                    UuRemoteSessionView(session: session)
+                        .modifier(TerminalFullScreenHostModifier(colorScheme: themeMode.scheme))
+                        .preferredColorScheme(themeMode.scheme)
+                }
+                .ignoresSafeArea()
+                .transition(.opacity)
             } else {
                 NavigationStack(path: $navigationPath) {
                     MainHomeShellView(session: session) { destination in

@@ -24,14 +24,17 @@ class WindowsCursorState {
  public:
   void Sample(const CURSORINFO& info, bool embedded, CursorState* state) {
     const bool showing = (info.flags & CURSOR_SHOWING) != 0;
+    const bool confined = showing && !embedded && IsConfinedToTinyForegroundRect();
     state->render_mode = embedded ? CursorRenderMode::embedded
-                         : showing ? CursorRenderMode::separate
-                                   : CursorRenderMode::hidden;
+                         : (showing && !confined) ? CursorRenderMode::separate
+                                                  : CursorRenderMode::hidden;
     state->visible = state->render_mode == CursorRenderMode::separate;
     state->shape = state->visible ? ShapeFromWindowsCursor(info.hCursor)
                                   : RemoteCursorShape::none;
     state->hidden_reason = CursorHiddenReason::unspecified;
-    if (!showing && !embedded) {
+    if (confined) {
+      state->hidden_reason = CursorHiddenReason::confined_by_app;
+    } else if (!showing && !embedded) {
       state->hidden_reason = (info.flags & CURSOR_SUPPRESSED)
                                  ? CursorHiddenReason::system_suppressed
                              : NoPointingDevice()
@@ -41,6 +44,30 @@ class WindowsCursorState {
   }
 
  private:
+  // Detect 3D games that confine the cursor to a tiny <=4x4px box inside the
+  // active foreground window without hiding the OS cursor.
+  static bool IsConfinedToTinyForegroundRect() {
+    RECT clip{};
+    if (!GetClipCursor(&clip)) return false;
+    const LONG w = clip.right - clip.left;
+    const LONG h = clip.bottom - clip.top;
+    if (w <= 0 || h <= 0 || w > 4 || h > 4) return false;
+    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) ||
+        (GetAsyncKeyState(VK_RBUTTON) & 0x8000) ||
+        (GetAsyncKeyState(VK_MBUTTON) & 0x8000)) {
+      return false;
+    }
+    HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    RECT client{};
+    if (!GetClientRect(fg, &client)) return false;
+    POINT tl{client.left, client.top};
+    POINT br{client.right, client.bottom};
+    if (!ClientToScreen(fg, &tl) || !ClientToScreen(fg, &br)) return false;
+    RECT screen_client{tl.x, tl.y, br.x, br.y};
+    RECT intersection{};
+    return IntersectRect(&intersection, &screen_client, &clip) != FALSE;
+  }
   // A null cursor handle cannot distinguish application hiding from a desktop
   // without a mouse. Use device presence to gate the locator; the controller
   // still requires remote pointer input before displaying it.

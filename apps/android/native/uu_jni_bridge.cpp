@@ -66,6 +66,13 @@ JNIEXPORT void JNICALL UU_JNI(nSetPointerOptions)(
   }
 }
 
+JNIEXPORT void JNICALL UU_JNI(nSetVirtualMouseStyle)(
+    JNIEnv*, jclass, jlong handle, jint style) {
+  if (auto* ctx = Ctx(handle)) {
+    ctx->SetVirtualMouseStyle(style);
+  }
+}
+
 JNIEXPORT jstring JNICALL UU_JNI(nSyncRemoteCursor)(
     JNIEnv* env, jclass, jlong handle, jfloat u, jfloat v) {
   auto* ctx = Ctx(handle);
@@ -81,11 +88,74 @@ JNIEXPORT jstring JNICALL UU_JNI(nTriggerButtonClick)(
 
 JNIEXPORT void JNICALL UU_JNI(nSetHostCapabilities)(
     JNIEnv* env, jclass, jlong handle, jstring platform_str, jboolean rel_mouse,
-    jboolean precise_wheel, jboolean native_touch, jboolean text_input, jboolean win_service) {
+    jboolean precise_wheel, jboolean native_touch, jboolean text_input, jboolean win_service,
+    jboolean cursor_capture_control) {
   if (auto* ctx = Ctx(handle)) {
     ctx->SetHostCapabilities(JStr(env, platform_str), rel_mouse, precise_wheel, native_touch,
-                             text_input, win_service);
+                             text_input, win_service, cursor_capture_control);
   }
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nSetUserMouseMode)(
+    JNIEnv* env, jclass, jlong handle, jint mode, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->SetUserMouseMode(mode, now_ms) : "[]");
+}
+
+JNIEXPORT jint JNICALL UU_JNI(nGetUserMouseMode)(JNIEnv*, jclass, jlong handle) {
+  auto* ctx = Ctx(handle);
+  return ctx ? ctx->GetUserMouseMode() : 0;
+}
+
+JNIEXPORT jint JNICALL UU_JNI(nGetSmartMouseLockState)(JNIEnv*, jclass, jlong handle) {
+  auto* ctx = Ctx(handle);
+  return ctx ? ctx->GetSmartMouseLockState() : 0;
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nSetPhysicalMouseConnected)(
+    JNIEnv* env, jclass, jlong handle, jboolean connected, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->SetPhysicalMouseConnected(connected, now_ms) : "[]");
+}
+
+JNIEXPORT void JNICALL UU_JNI(nSetGameMouseSpeedPercent)(
+    JNIEnv*, jclass, jlong handle, jint percent) {
+  if (auto* ctx = Ctx(handle)) ctx->SetGameMouseSpeedPercent(percent);
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nOnRemoteCursorState)(
+    JNIEnv* env, jclass, jlong handle, jboolean visible, jint render_mode, jint hidden_reason,
+    jboolean position_valid, jboolean position_update, jfloat x, jfloat y, jint display_id,
+    jint selected_display, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->OnRemoteCursorState(visible, render_mode, hidden_reason,
+                                                    position_valid, position_update, x, y,
+                                                    display_id, selected_display, now_ms)
+                         : "[]");
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nOnPhysicalMouseLockChanged)(
+    JNIEnv* env, jclass, jlong handle, jboolean actually_locked, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->OnPhysicalMouseLockChanged(actually_locked, now_ms) : "[]");
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nOnToggleMouseLockShortcut)(
+    JNIEnv* env, jclass, jlong handle, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->OnToggleMouseLockShortcut(now_ms) : "[]");
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nSetUiBlockingForMouseLock)(
+    JNIEnv* env, jclass, jlong handle, jboolean blocking, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->SetUiBlockingForMouseLock(blocking, now_ms) : "[]");
+}
+
+JNIEXPORT jstring JNICALL UU_JNI(nOnVideoAreaTappedForMouseLock)(
+    JNIEnv* env, jclass, jlong handle, jlong now_ms) {
+  auto* ctx = Ctx(handle);
+  return ToJStr(env, ctx ? ctx->OnVideoAreaTappedForMouseLock(now_ms) : "[]");
 }
 
 JNIEXPORT void JNICALL UU_JNI(nNotifyPendingDisplayChange)(JNIEnv*, jclass, jlong handle) {

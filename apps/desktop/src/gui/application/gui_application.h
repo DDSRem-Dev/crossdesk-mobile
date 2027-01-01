@@ -195,7 +195,12 @@ private:
   enum class InputReset { All, KeepLocalUi, DisplaySwitch };
   void ReleasePressedInput(InputReset reset = InputReset::All);
   void ReleasePressedMouseButtons(bool relative = false, int only_button = 0);
-  void EndGameMouse(StreamView& view);
+  int64_t SmartMouseNowMs() const;
+  SmartMouseGuards BuildSmartMouseGuards(StreamView& view) const;
+  void SendHostCursorCapture(RemoteSession& session, bool embed);
+  void ApplySmartMouseDecision(StreamView& view, const SmartMouseDecision& decision);
+  void SyncSmartMouse(StreamView& view);
+  void ReleaseSmartMouseCapture(StreamView& view, std::optional<VideoPoint> warp_remote = std::nullopt);
   bool FlushGameMouseMotion(StreamView& view);
   void ReleaseInput(bool preserve_local_ui = false);
   void ReleaseControl(bool preserve_local_ui = false);
@@ -222,7 +227,7 @@ private:
   bool SwitchStreamDisplay(StreamView& view, int slot, bool dock = false);
   void SyncSessionUnlock(StreamView& view);
   void SyncStreamCursor(StreamView& view);
-  bool SelectStreamCursorMode(StreamView& view, StreamCursorMode mode);
+  bool SelectStreamMouseMode(StreamView& view, UserMouseMode mode);
   void ShowStreamWindow(const std::shared_ptr<RemoteSession>& session,
                         const std::string& activation_token = {});
 #if defined(__APPLE__)
@@ -321,10 +326,6 @@ private:
   uint32_t next_disconnect_lock_request_ = 0;
   void CloseDisconnectedSessions();
   void ResetPointerMotion();
-  bool PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed);
-  bool FlushSensitivityCapture(StreamView& view);
-  void EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff = {},
-                             std::optional<VideoEdge> edge = {}, bool keep_drag = false);
   std::optional<VideoPoint> MapRemotePointer(RemoteSession& session, float x, float y,
                                              bool apply_sensitivity = true);
   void SyncPointerShift(bool shift);

@@ -104,7 +104,7 @@ target("uu_session")
     add_syslinks("z", {public = true})
     add_files(path.join(uu_dir, "src/*.cpp"))
     add_headerfiles(path.join(uu_dir, "include/(uu_session/*.h)"))
-    add_includedirs(path.join(uu_dir, "include"), {public = true})
+    add_includedirs(path.join(uu_dir, "include"), path.join(source_dir, "libs/controller/include"), {public = true})
 target_end()
 
 target("crossdesk_ssh_terminal")
@@ -156,6 +156,16 @@ if os.isdir(path.join(uu_dir, "tests")) then
         set_default(false)
         add_deps("uu_session")
         add_files(path.join(uu_dir, "tests/uu_session_test.cpp"))
+    target_end()
+end
+
+if os.isdir(path.join(source_dir, "libs/controller/tests")) then
+    target("smart_mouse_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("crossdesk_wire")
+        add_includedirs(path.join(source_dir, "libs/controller/include"))
+        add_files(path.join(source_dir, "libs/controller/tests/smart_mouse_test.cpp"))
     target_end()
 end
 

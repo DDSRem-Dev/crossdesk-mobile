@@ -90,17 +90,23 @@ struct Session {
   std::mutex render_mutex, cursor_mutex;
   mobile_controller::MobileCursorPresentation cursor;
   RemoteCursorShape published_shape = RemoteCursorShape::default_cursor;
+  CursorRenderMode published_render_mode = CursorRenderMode::legacy;
+  CursorHiddenReason published_hidden_reason = CursorHiddenReason::unspecified;
+  bool published_visible = true;
   std::shared_ptr<const CapturedCursorImage> published_bitmap;
 
   // Keep event submission ordered across RTC callbacks and local input.
   void PublishCursor(bool position_update = false) {
     const auto shape = cursor.Shape();
     const auto bitmap = cursor.Bitmap(shape);
+    const auto& state = cursor.State();
     const bool appearance_changed = shape != published_shape || bitmap != published_bitmap;
+    const bool meta_changed = state.render_mode != published_render_mode ||
+                              state.hidden_reason != published_hidden_reason ||
+                              state.visible != published_visible;
     // A heartbeat can confirm a position ignored during a local drag. A late
     // bitmap or shape-only packet must never replay that position as input.
-    if (!appearance_changed && !position_update) return;
-    const auto& state = cursor.State();
+    if (!appearance_changed && !meta_changed && !position_update) return;
     const auto position = HostCursorPositionFor(state, bool(bitmap));
     Environment scope;
     auto* env = scope.env;
@@ -122,10 +128,18 @@ struct Session {
           bitmap ? bitmap->hotspot_x : 0, bitmap ? bitmap->hotspot_y : 0,
           appearance_changed && bitmap ? cursor.DisplayScale(*bitmap) : 1.f,
           static_cast<jboolean>(appearance_changed), static_cast<jboolean>(position_update),
-          position.display_id, state.x, state.y, position.x, position.y);
+          position.display_id, state.x, state.y, position.x, position.y,
+          static_cast<jboolean>(state.visible),
+          static_cast<jint>(state.render_mode),
+          static_cast<jint>(state.hidden_reason),
+          static_cast<jboolean>(state.position_valid),
+          static_cast<jint>(state.display_id));
     if (colors) env->DeleteLocalRef(colors);
     if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
     published_shape = shape;
+    published_render_mode = state.render_mode;
+    published_hidden_reason = state.hidden_reason;
+    published_visible = state.visible;
     published_bitmap = bitmap;
   }
   void NotePointerInput() {
@@ -575,7 +589,7 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->owner = env->NewGlobalRef(owner);
     auto cls = env->GetObjectClass(owner);
     s->event_method = env->GetMethodID(cls, "onNativeEvent", "(I[B)V");
-    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIFZZIFFFF)V");
+    s->cursor_method = env->GetMethodID(cls, "onNativeCursor", "(I[IIIIIFZZIFFFFZIIZI)V");
     s->audio_method = env->GetMethodID(cls, "onNativeAudio", "([B)V");
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     auto proxy_field = env->GetFieldID(cls, "signalingProxy", "Ljava/lang/String;");
@@ -758,6 +772,14 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nPointerRelative)(
   s->NotePointerInput();
   s->TrackMouseButton(flag, Session::ButtonState::relative_down);
   if (!s->GameHoldsMouseButton(flag)) s->Send(kMouseStream, message);
+}
+extern "C" JNIEXPORT void JNICALL JNI_METHOD(nSendCursorCapture)(
+    JNIEnv*, jclass, jlong handle, jboolean embed_cursor) {
+  auto* s = From(handle); if (!s) return;
+  RemoteAction action{};
+  action.type = ControlType::cursor_capture;
+  action.embed_cursor = embed_cursor;
+  s->Send(kControlStream, action.to_json());
 }
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(matchDisplayResolution)(JNIEnv* env, jclass, jstring request) {
   const auto result = mobile_controller::MatchDisplayResolution(String(env, request));

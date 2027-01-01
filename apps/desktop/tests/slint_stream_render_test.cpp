@@ -331,36 +331,6 @@ int main() {
   stream->window().dispatch_pointer_move_event(dragged);
   stream->set_use_remote_cursor(true);
   stream->set_native_cursor_transparent(false);
-  stream->set_sensitivity_capture_active(true);
-  stream->window().dispatch_pointer_move_event(slint::LogicalPosition({60, top + 350}));
-  tick();
-  if (stream->get_native_cursor_wants_bitmap() || stream->get_native_cursor_wants_transparent() ||
-      !red(720, 350)) {
-    std::cerr << "Relative capture must draw its bitmap at the virtual hotspot independently of native hover\n";
-    return 1;
-  }
-  unsigned captured_presses = 0;
-  stream->on_pointer_input([&](slint::PointerEventButton, slint::PointerEventKind kind, float, float) {
-    if (kind == slint::PointerEventKind::Down) ++captured_presses;
-  });
-  const slint::LogicalPosition toolbar({1270, top + 19});
-  stream->window().dispatch_pointer_press_event(toolbar, slint::PointerEventButton::Left);
-  stream->window().dispatch_pointer_release_event(toolbar, slint::PointerEventButton::Left);
-  tick();
-  if (captured_presses != 1 || !red(720, 350)) {
-    std::cerr << "The captured pointer must take clicks even when the physical pointer is over the toolbar\n";
-    return 1;
-  }
-  stream->set_use_remote_cursor(false);
-  tick();
-  if (red(720, 350) || adapter.pixels[(int(top) + 355) * 1280 + 723].r != 32) {
-    std::cerr << "Relative capture must draw the local arrow when remote cursors are disabled\n";
-    return 1;
-  }
-  stream->set_sensitivity_capture_active(false);
-  stream->set_use_remote_cursor(true);
-  stream->window().dispatch_pointer_move_event(dragged);
-  stream->set_native_cursor_transparent(true);
   stream->set_native_cursor_active(true);
   tick();
   if (red(720, 350)) {

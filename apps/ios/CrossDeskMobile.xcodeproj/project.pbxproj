@@ -676,6 +676,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/../../deps/submodules/minirtc/src/api",
 					"$(PROJECT_DIR)/../../libs/wire/include",
+					"$(PROJECT_DIR)/../../libs/controller/include",
 					"$(PROJECT_DIR)/../../libs/uu_session/include",
 					"$(PROJECT_DIR)/../../libs/ssh_terminal/include",
 				);
@@ -734,6 +735,7 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/../../deps/submodules/minirtc/src/api",
 					"$(PROJECT_DIR)/../../libs/wire/include",
+					"$(PROJECT_DIR)/../../libs/controller/include",
 					"$(PROJECT_DIR)/../../libs/uu_session/include",
 					"$(PROJECT_DIR)/../../libs/ssh_terminal/include",
 				);

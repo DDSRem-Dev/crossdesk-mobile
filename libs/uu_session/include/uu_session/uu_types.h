@@ -30,6 +30,11 @@ enum class AutoHideToolbarPolicy : uint8_t {
   Never = 2,
 };
 
+enum class VirtualMouseStyle : uint8_t {
+  FreeCursor = 0,   // Free-moving cursor with smooth edge panning when zoomed
+  CenteredPan = 1,  // Centered cursor; drag pans the zoomed screen underneath
+};
+
 struct EnhancementSwitches {
   bool single_finger_long_press_right_click = false;
   bool floating_resizable_keyboard = false;
@@ -39,6 +44,7 @@ struct EnhancementSwitches {
   bool invert_wheel = false;
   bool fixed_mouse_pointer = false;
   bool fixed_picture = false;
+  VirtualMouseStyle virtual_mouse_style = VirtualMouseStyle::FreeCursor;
 };
 
 struct DeviceMetrics {
@@ -111,6 +117,8 @@ struct OutboundCommand {
     ToggleKeyboardPanel = 4,
     ToggleVkVisibility = 5,
     ToastMessage = 6,
+    SetPhysicalPointerLock = 7,
+    SetHostCursorCapture = 8,
   };
 
   Kind kind = Kind::SendWireAction;
@@ -120,6 +128,11 @@ struct OutboundCommand {
   float rel_dy = 0.0f;
   int wheel_delta = 0;
   bool bypass_view_only = false;
+  bool bool_flag = false;
+  int smart_mouse_lock_state = 0;
+  int user_mouse_mode = 0;
+  bool emit_lock_toast = false;
+  bool emit_unlock_toast = false;
   ViewportSnapshot viewport{};
   std::string message;
 };

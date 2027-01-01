@@ -8,6 +8,7 @@
 #define _RUNTIME_STATE_H_
 
 #include <stream_names.h>
+#include <smart_mouse_handoff.h>
 
 #include <algorithm>
 #include <atomic>
@@ -241,6 +242,7 @@ struct ConnectionState {
   std::unordered_map<std::string, ControllerDisplays> controller_displays_;
   std::unordered_set<std::string> file_controllers_;  // Guarded by connection_status_mutex_.
   std::unordered_set<std::string> cursor_image_controllers_;
+  std::unordered_set<std::string> cursor_capture_controllers_;
   struct ControllerHost {
     std::string name;
     HostPlatform platform = HostPlatform::Unknown;
@@ -276,6 +278,8 @@ struct ConnectionState {
   std::mutex remote_pointer_input_mutex_;
   std::unordered_map<std::string, std::chrono::steady_clock::time_point>
       last_remote_pointer_input_time_;
+  std::atomic<bool> host_cursor_game_hidden_{false};
+  std::unordered_map<std::string, SmartMouseHandoffFilter> smart_mouse_handoffs_;
   std::string selected_server_remote_id_;
   std::mutex pending_presence_probe_mutex_;
   bool pending_presence_probe_ = false;

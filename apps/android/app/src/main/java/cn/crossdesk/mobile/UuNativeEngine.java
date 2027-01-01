@@ -37,6 +37,8 @@ final class UuNativeEngine implements AutoCloseable {
         void onToggleKeyboardPanelRequested();
         void onToggleVkVisibilityRequested();
         void onToastRequested(String message);
+        default void onPhysicalPointerLockChanged(boolean locked, int lockState, int userMode,
+                                                  boolean emitLockToast, boolean emitUnlockToast) {}
     }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -78,6 +80,12 @@ final class UuNativeEngine implements AutoCloseable {
         }
     }
 
+    void setVirtualMouseStyle(int style) {
+        if (handle != 0) {
+            nSetVirtualMouseStyle(handle, style);
+        }
+    }
+
     void syncRemoteCursor(float u, float v) {
         if (handle == 0) return;
         dispatchBatch(nSyncRemoteCursor(handle, u, v));
@@ -90,11 +98,70 @@ final class UuNativeEngine implements AutoCloseable {
     }
 
     void setHostCapabilities(String platform, boolean relMouse, boolean preciseWheel,
-                             boolean nativeTouch, boolean textInput, boolean winService) {
+                             boolean nativeTouch, boolean textInput, boolean winService,
+                             boolean cursorCaptureControl) {
         if (handle != 0) {
             nSetHostCapabilities(handle, platform == null ? "unknown" : platform,
-                    relMouse, preciseWheel, nativeTouch, textInput, winService);
+                    relMouse, preciseWheel, nativeTouch, textInput, winService,
+                    cursorCaptureControl);
         }
+    }
+
+    void setUserMouseMode(int mode) {
+        if (handle == 0) return;
+        dispatchBatch(nSetUserMouseMode(handle, mode, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    int getUserMouseMode() {
+        return handle == 0 ? 0 : nGetUserMouseMode(handle);
+    }
+
+    int getSmartMouseLockState() {
+        return handle == 0 ? 0 : nGetSmartMouseLockState(handle);
+    }
+
+    void setPhysicalMouseConnected(boolean connected) {
+        if (handle == 0) return;
+        dispatchBatch(nSetPhysicalMouseConnected(handle, connected, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    void setGameMouseSpeedPercent(int percent) {
+        if (handle != 0) nSetGameMouseSpeedPercent(handle, percent);
+    }
+
+    void onRemoteCursorState(boolean visible, int renderMode, int hiddenReason,
+                             boolean positionValid, boolean positionUpdate,
+                             float x, float y, int displayId, int selectedDisplay) {
+        if (handle == 0) return;
+        dispatchBatch(nOnRemoteCursorState(handle, visible, renderMode, hiddenReason,
+                positionValid, positionUpdate, x, y, displayId, selectedDisplay, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    void onPhysicalMouseLockChanged(boolean actuallyLocked) {
+        if (handle == 0) return;
+        dispatchBatch(nOnPhysicalMouseLockChanged(handle, actuallyLocked, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    void onToggleMouseLockShortcut() {
+        if (handle == 0) return;
+        dispatchBatch(nOnToggleMouseLockShortcut(handle, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    void setUiBlockingForMouseLock(boolean blocking) {
+        if (handle == 0) return;
+        dispatchBatch(nSetUiBlockingForMouseLock(handle, blocking, nowMs()));
+        scheduleTickIfNeeded();
+    }
+
+    void onVideoAreaTappedForMouseLock() {
+        if (handle == 0) return;
+        dispatchBatch(nOnVideoAreaTappedForMouseLock(handle, nowMs()));
+        scheduleTickIfNeeded();
     }
 
     void notifyPendingDisplayChange() {
@@ -391,6 +458,21 @@ final class UuNativeEngine implements AutoCloseable {
                     case "toast" -> {
                         if (observer != null) observer.onToastRequested(cmd.optString("message", ""));
                     }
+                    case "physical_pointer_lock" -> {
+                        if (observer != null) {
+                            observer.onPhysicalPointerLockChanged(
+                                    cmd.optBoolean("locked", false),
+                                    cmd.optInt("lockState", 0),
+                                    cmd.optInt("userMode", 0),
+                                    cmd.optBoolean("emitLockToast", false),
+                                    cmd.optBoolean("emitUnlockToast", false));
+                        }
+                    }
+                    case "host_cursor_capture" -> {
+                        if (session != null) {
+                            session.sendCursorCapture(cmd.optBoolean("embedCursor", false));
+                        }
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -418,12 +500,27 @@ final class UuNativeEngine implements AutoCloseable {
                                                 boolean mouseFollows, boolean antiOcclusion);
     private static native void nSetPointerOptions(long handle, boolean invertWheel,
                                                   boolean fixedMousePointer, boolean fixedPicture);
+    private static native void nSetVirtualMouseStyle(long handle, int style);
     private static native String nSyncRemoteCursor(long handle, float u, float v);
     private static native String nTriggerButtonClick(long handle, int button, float u, float v,
                                                      boolean useCurrentCursor, long nowMs);
     private static native void nSetHostCapabilities(long handle, String platform, boolean relMouse,
                                                     boolean preciseWheel, boolean nativeTouch,
-                                                    boolean textInput, boolean winService);
+                                                    boolean textInput, boolean winService,
+                                                    boolean cursorCaptureControl);
+    private static native String nSetUserMouseMode(long handle, int mode, long nowMs);
+    private static native int nGetUserMouseMode(long handle);
+    private static native int nGetSmartMouseLockState(long handle);
+    private static native String nSetPhysicalMouseConnected(long handle, boolean connected, long nowMs);
+    private static native void nSetGameMouseSpeedPercent(long handle, int percent);
+    private static native String nOnRemoteCursorState(long handle, boolean visible, int renderMode,
+                                                      int hiddenReason, boolean positionValid,
+                                                      boolean positionUpdate, float x, float y,
+                                                      int displayId, int selectedDisplay, long nowMs);
+    private static native String nOnPhysicalMouseLockChanged(long handle, boolean actuallyLocked, long nowMs);
+    private static native String nOnToggleMouseLockShortcut(long handle, long nowMs);
+    private static native String nSetUiBlockingForMouseLock(long handle, boolean blocking, long nowMs);
+    private static native String nOnVideoAreaTappedForMouseLock(long handle, long nowMs);
     private static native void nNotifyPendingDisplayChange(long handle);
     private static native String nOnRemoteVideoSize(long handle, int width, int height);
     private static native String nResetViewportZoom(long handle);

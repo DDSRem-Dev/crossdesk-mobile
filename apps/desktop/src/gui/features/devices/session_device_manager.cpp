@@ -479,12 +479,24 @@ int SessionDeviceManager::InitializeScreenCapturer() {
   return -1;
 }
 
+bool SessionDeviceManager::SupportsCursorCaptureControl() const {
+  if (screen_capturer_) return screen_capturer_->SupportsCursorCaptureControl();
+#if defined(_WIN32) || defined(__APPLE__)
+  return true;
+#elif defined(__linux__) && !defined(__OHOS__)
+  return x11_backend_.load();
+#else
+  return false;
+#endif
+}
+
 bool SessionDeviceManager::ShouldCaptureCursor() const {
   std::shared_lock lock(owner_.connection_status_mutex_);
   return std::any_of(owner_.connection_status_.begin(),
-                     owner_.connection_status_.end(), [](const auto& entry) {
+                     owner_.connection_status_.end(), [&](const auto& entry) {
     return entry.second == MiniRtcConnectionConnected &&
-           PrivacySessionPolicy::IsWebController(entry.first);
+           (PrivacySessionPolicy::IsWebController(entry.first) ||
+            owner_.cursor_capture_controllers_.contains(entry.first));
   });
 }
 
@@ -1088,14 +1100,12 @@ void SessionDeviceManager::UpdateInteractions(bool window_shortcut_in_progress,
     if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_))
       capture_stop_pending_ = !windows->Running();
   }
-  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
-      cursor_capture_dirty_.load(std::memory_order_relaxed)) {
-    if (auto* windows = dynamic_cast<ScreenCapturerWin*>(screen_capturer_)) {
-      cursor_capture_dirty_.store(false, std::memory_order_relaxed);
-      windows->SetCursorCapture(ShouldCaptureCursor());
-    }
-  }
 #endif
+  if (owner_.screen_capturer_is_started_ && !capture_stop_pending_ &&
+      screen_capturer_ && cursor_capture_dirty_.load(std::memory_order_relaxed)) {
+    cursor_capture_dirty_.store(false, std::memory_order_relaxed);
+    screen_capturer_->SetCursorCapture(ShouldCaptureCursor());
+  }
   const int capture_rate = owner_.preview_subscriptions_.CaptureFrameRate(controllers);
   // Decide on the device thread from the current controllers. Never hold
   // the connection lock across Stop(): the last frame callback also takes it.

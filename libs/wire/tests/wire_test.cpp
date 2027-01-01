@@ -34,7 +34,9 @@ int main() {
                    static_cast<int>(crossdesk::ControlType::cursor_state) == 8 &&
                    static_cast<int>(crossdesk::ControlType::privacy_command) == 9 &&
                    static_cast<int>(crossdesk::ControlType::privacy_status) == 10 &&
-                   static_cast<int>(crossdesk::ControlType::cursor_image) == 20,
+                   static_cast<int>(crossdesk::ControlType::cursor_image) == 20 &&
+                   static_cast<int>(crossdesk::ControlType::terminal_signal) == 200 &&
+                   static_cast<int>(crossdesk::ControlType::cursor_capture) == 201,
                "ControlType wire values changed");
   ok &= Expect(static_cast<int>(crossdesk::RemoteCursorShape::default_cursor) ==
                        0 &&
@@ -119,6 +121,37 @@ int main() {
                    parsed_shape_only_cursor.cs.shape == cursor.cs.shape,
                "shape-only cursor state should preserve update semantics");
 
+  crossdesk::RemoteAction confined_cursor{};
+  confined_cursor.type = crossdesk::ControlType::cursor_state;
+  confined_cursor.cs = cursor.cs;
+  confined_cursor.cs.visible = false;
+  confined_cursor.cs.render_mode = crossdesk::CursorRenderMode::hidden;
+  confined_cursor.cs.hidden_reason =
+      crossdesk::CursorHiddenReason::confined_by_app;
+  crossdesk::RemoteAction parsed_confined_cursor{};
+  ok &= Expect(parsed_confined_cursor.from_json(confined_cursor.to_json()) &&
+                   parsed_confined_cursor.cs.render_mode ==
+                       crossdesk::CursorRenderMode::hidden &&
+                   parsed_confined_cursor.cs.hidden_reason ==
+                       crossdesk::CursorHiddenReason::confined_by_app,
+               "confined_by_app cursor hidden reason should round trip");
+
+  for (bool embed : {false, true}) {
+    crossdesk::RemoteAction capture_cmd{};
+    capture_cmd.type = crossdesk::ControlType::cursor_capture;
+    capture_cmd.embed_cursor = embed;
+    crossdesk::RemoteAction parsed_capture{};
+    ok &= Expect(parsed_capture.from_json(capture_cmd.to_json()) &&
+                     parsed_capture.type ==
+                         crossdesk::ControlType::cursor_capture &&
+                     parsed_capture.embed_cursor == embed,
+                 "cursor_capture command should round trip");
+  }
+  crossdesk::RemoteAction bad_capture{};
+  ok &= Expect(!bad_capture.from_json("{\"type\":201}") &&
+                   !bad_capture.from_json("{\"type\":201,\"embed_cursor\":1}"),
+               "malformed cursor_capture JSON should be rejected");
+
   crossdesk::RemoteAction image{};
   image.type = crossdesk::ControlType::cursor_image;
   image.cursor_bitmap = {UINT64_MAX, 32, 24, 6, 24, 1.5f, "aGVsbG8="};
@@ -202,13 +235,16 @@ int main() {
   auto advertised = crossdesk::MakeHostInformation("Host", {}, true,
                                                    "1.5.3-20260928");
   advertised.i.supports_cursor_image = true;
+  advertised.i.supports_cursor_capture_control = true;
   advertised.i.supports_separate_display_cursor = true;
   advertised.i.uses_wayland_pointer = true;
   ok &= Expect(parsed_host.from_json(advertised.to_json()) &&
                    std::string(parsed_host.i.app_version) == "1.5.3-20260928" &&
-                   parsed_host.i.supports_cursor_image && parsed_host.i.supports_separate_display_cursor &&
+                   parsed_host.i.supports_cursor_image &&
+                   parsed_host.i.supports_cursor_capture_control &&
+                   parsed_host.i.supports_separate_display_cursor &&
                    parsed_host.i.uses_wayland_pointer,
-               "host information should advertise both cursor images and the Wayland pointer");
+               "host information should advertise cursor image, cursor capture control and Wayland pointer");
   crossdesk::FreeRemoteAction(parsed_host);
   crossdesk::FreeRemoteAction(advertised);
 
@@ -241,7 +277,9 @@ int main() {
     parsed_host.i.platform = crossdesk::HostPlatform::Windows;
     ok &= Expect(parsed_host.from_json(message) &&
                      parsed_host.i.platform == crossdesk::HostPlatform::Unknown &&
-                     !parsed_host.i.supports_cursor_image && !parsed_host.i.supports_separate_display_cursor &&
+                     !parsed_host.i.supports_cursor_image &&
+                     !parsed_host.i.supports_cursor_capture_control &&
+                     !parsed_host.i.supports_separate_display_cursor &&
                      !parsed_host.i.uses_wayland_pointer &&
                      std::string(parsed_host.i.host_name) == "Legacy" &&
                      parsed_host.i.display_num == 1 &&

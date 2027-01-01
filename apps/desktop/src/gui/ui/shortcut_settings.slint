@@ -45,6 +45,7 @@ export component ShortcutSettings inherits ScrollView {
     in property <length> gutter;
     in property <string> session-title;
     in property <string> toggle-control-bar-label: "Show / hide control bar";
+    in property <string> toggle-mouse-lock-label: "Lock / unlock mouse";
     in property <bool> privacy-available;
     callback edit(int);
     callback toggle(int);
@@ -56,7 +57,7 @@ export component ShortcutSettings inherits ScrollView {
         width: root.content-width; height: root.content-height;
         padding: 0px; padding-right: root.gutter; padding-bottom: 2px; spacing: 5px;
         SettingsGroup {
-            title: root.session-title; rows: root.bindings[5].available ? 7 : 6;
+            title: root.session-title; rows: root.bindings[5].available ? 6 : 5;
             ShortcutRow {
                 label: GalleryStrings.texts[185]; binding: root.bindings[0];
                 recording: root.recording == 0;
@@ -76,16 +77,10 @@ export component ShortcutSettings inherits ScrollView {
                 toggle => { root.toggle(8); }
             }
             ShortcutRow {
-                label: GalleryStrings.texts[359]; binding: root.bindings[1];
+                label: root.toggle-mouse-lock-label; binding: root.bindings[1];
                 recording: root.recording == 1;
                 edit => { root.edit(1); }
                 toggle => { root.toggle(1); }
-            }
-            ShortcutRow {
-                label: GalleryStrings.texts[369]; binding: root.bindings[7];
-                recording: root.recording == 7;
-                edit => { root.edit(7); }
-                toggle => { root.toggle(7); }
             }
             ShortcutRow {
                 label: GalleryStrings.texts[365]; binding: root.bindings[3];

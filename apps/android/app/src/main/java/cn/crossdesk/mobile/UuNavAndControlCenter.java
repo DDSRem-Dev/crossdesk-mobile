@@ -87,8 +87,12 @@ final class UuNavAndControlCenter extends FrameLayout {
         void onPhysicalKeySettingsUpdated();
         default boolean isKeyboardMappingCustom() { return false; }
         default void onOpenKeyboardMapping() {}
-        default boolean isGameMouseCaptured() { return false; }
-        default void onToggleGameMouseCapture() {}
+        default boolean isPhysicalMouseConnected() { return false; }
+        default boolean isPhysicalPointerLocked() { return false; }
+        default int getSmartMouseLockState() { return 0; }
+        default void onSelectPhysicalMouseMode(int mode) {}
+        default void onGameMouseSpeedChanged(int percent) {}
+        default void onControlCenterVisibilityChanged(boolean open) {}
     }
 
     private enum SubPage {
@@ -243,6 +247,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         syncNavAndBallVisibility();
         positionDrawerAndNav();
         renderDrawerContent(true, 0, 0);
+        actions.onControlCenterVisibilityChanged(true);
     }
 
     void closeControlCenter() {
@@ -262,9 +267,11 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
         syncNavAndBallVisibility();
         rebuildPrimaryNavItems();
+        actions.onControlCenterVisibilityChanged(false);
     }
 
     void collapseToFloatingBall() {
+        boolean wasOpen = drawerOpen;
         drawerOpen = false;
         backStack.clear();
         pageScrollPositions.clear();
@@ -274,6 +281,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         clearLiveDrawerRefs();
         navCollapsedToBall = true;
         syncNavAndBallVisibility();
+        if (wasOpen) {
+            actions.onControlCenterVisibilityChanged(false);
+        }
     }
 
     private void clearLiveDrawerRefs() {
@@ -822,58 +832,54 @@ final class UuNavAndControlCenter extends FrameLayout {
         body.addView(quickScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 2. Keymapping Card (UU parity: expands Plan / Edit / Other Settings when enabled)
-        LinearLayout vkCard = makeCard(ctx);
+        // 1.5 Auto-surfaced External Physical Mouse Smart Mouse Card
+        if (actions.isPhysicalMouseConnected()) {
+            body.addView(buildPhysicalMouseSmartCard(ctx));
+        }
+
+        // 2. Unified 3-Way Control Mode Card (屏幕触控 / 鼠标指针 / 游戏键鼠)
+        LinearLayout inputCard = makeCard(ctx);
         boolean voDisabled = actions.isViewOnly();
         boolean kmEnabled = prefs.keymappingEnabled();
+        int baseMode = prefs.baseControlMode();
+        int activeControlSeg = kmEnabled ? 2
+                : (baseMode == UuNativeEngine.MODE_NORMAL_POINTER ? 1 : 0);
 
-        addSwitchRow(ctx, vkCard, "启用按键映射", kmEnabled ? "" : "开启游戏虚拟按键与轮盘操控",
-                kmEnabled, !voDisabled, checked -> {
-                    prefs.setKeymappingEnabled(checked);
+        inputCard.addView(sectionTitle(ctx, "操控方式"));
+        inputCard.addView(makeSegmentedRow(ctx,
+                new String[]{"屏幕触控", "鼠标指针", "游戏键鼠"},
+                activeControlSeg, !voDisabled, idx -> {
+                    if (idx == 2) {
+                        prefs.setKeymappingEnabled(true);
+                    } else {
+                        prefs.setKeymappingEnabled(false);
+                        prefs.setBaseControlMode(idx == 1
+                                ? UuNativeEngine.MODE_NORMAL_POINTER
+                                : UuNativeEngine.MODE_NORMAL_TOUCH);
+                    }
                     actions.onControlModeUpdated();
                     applyAutoHideRuleOnModeChange();
-                    renderDrawerContent();
-                });
+                }));
 
         if (kmEnabled && !voDisabled) {
             String planName = prefs.activeVkPlanName();
-
-            vkCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, vkCard, R.drawable.uu_ic_keymapping, "切换操控方案", planName, () -> {
+            inputCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_keymapping, "切换操控方案", planName, () -> {
                 closeControlCenter();
                 actions.onOpenVkPlanLibrary();
             });
-            vkCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, vkCard, R.drawable.uu_ic_edit, "编辑当前方案", "", () -> {
+            inputCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_edit, "编辑当前方案", "", () -> {
                 closeControlCenter();
                 actions.onOpenVkCanvasEditor();
             });
-            vkCard.addView(UuTheme.divider(ctx, true));
-            addNavRow(ctx, vkCard, R.drawable.uu_ic_settings, "其他设置", "", () -> navigateTo(SubPage.VK_SETTINGS));
-        }
-        body.addView(vkCard);
-
-        // 3. Touch / Pointer / Virtual Mouse Card
-        LinearLayout inputCard = makeCard(ctx);
-        int baseMode = prefs.baseControlMode();
-        int segSelected = (baseMode == UuNativeEngine.MODE_NORMAL_POINTER) ? 1 : 0;
-        inputCard.addView(makeSegmentedRow(ctx, new String[]{"屏幕触控", "鼠标指针"}, segSelected, !voDisabled, idx -> {
-            prefs.setBaseControlMode(idx == 1 ? UuNativeEngine.MODE_NORMAL_POINTER : UuNativeEngine.MODE_NORMAL_TOUCH);
-            if (prefs.keymappingEnabled()) {
-                prefs.setKeymappingEnabled(false);
-            }
-            actions.onControlModeUpdated();
-            renderDrawerContent();
-        }));
-
-        if (session.supportsNativeTouch()) {
-            boolean rawTouch = prefs.baseControlMode() == UuNativeEngine.MODE_RAW_MULTI_TOUCH && !kmEnabled;
-            boolean nativeTouchEnabled = !voDisabled && !kmEnabled;
-            String ntSub = kmEnabled
-                    ? "按键映射与原生多点触控手势存在冲突，无法开启"
-                    : "将最多 10 指触控直接注入被控系统";
-            addSwitchRow(ctx, inputCard, "原生多点触控直通", ntSub,
-                    rawTouch, nativeTouchEnabled, checked -> {
+            inputCard.addView(UuTheme.divider(ctx, true));
+            addNavRow(ctx, inputCard, R.drawable.uu_ic_settings, "其他设置", "", () -> navigateTo(SubPage.VK_SETTINGS));
+        } else if (!kmEnabled && activeControlSeg == 0 && session.supportsNativeTouch()) {
+            boolean rawTouch = baseMode == UuNativeEngine.MODE_RAW_MULTI_TOUCH;
+            inputCard.addView(UuTheme.divider(ctx, true));
+            addSwitchRow(ctx, inputCard, "原生多点触控直通", "将最多 10 指触控直接注入被控系统",
+                    rawTouch, !voDisabled, checked -> {
                         prefs.setBaseControlMode(checked ? UuNativeEngine.MODE_RAW_MULTI_TOUCH
                                 : UuNativeEngine.MODE_NORMAL_TOUCH);
                         actions.onControlModeUpdated();
@@ -881,11 +887,14 @@ final class UuNavAndControlCenter extends FrameLayout {
                     });
         }
 
-        addSwitchRow(ctx, inputCard, "虚拟鼠标", "悬浮触控板与独立左/中/右键及滚轮条",
-                prefs.virtualMouseVisible(), !voDisabled, checked -> {
-                    prefs.setVirtualMouseVisible(checked);
-                    actions.onVirtualMouseToggled(checked);
-                });
+        if (!actions.isPhysicalMouseConnected()) {
+            inputCard.addView(UuTheme.divider(ctx, true));
+            addSwitchRow(ctx, inputCard, "虚拟鼠标", "悬浮触控板与独立左/中/右键及滚轮条",
+                    prefs.virtualMouseVisible(), !voDisabled, checked -> {
+                        prefs.setVirtualMouseVisible(checked);
+                        actions.onVirtualMouseToggled(checked);
+                    });
+        }
         body.addView(inputCard);
 
         // 4. Sub-Drawer Entry Card
@@ -1173,6 +1182,10 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
         body.addView(devCard);
 
+        if (actions.isPhysicalMouseConnected()) {
+            body.addView(buildPhysicalMouseSmartCard(ctx));
+        }
+
         LinearLayout remapCard = makeCard(ctx);
         remapCard.addView(sectionTitle(ctx, "实体键盘按键映射"));
         boolean knownHost = hostPlatform != null && !hostPlatform.isEmpty() && !"unknown".equals(hostPlatform);
@@ -1199,14 +1212,6 @@ final class UuNavAndControlCenter extends FrameLayout {
                     prefs.setLeftAltCapsToTab(checked);
                     actions.onPhysicalKeySettingsUpdated();
                 });
-        if (prefs.keymappingEnabled() && session.supportsRelativeMouse() && !actions.isViewOnly()) {
-            remapCard.addView(UuTheme.divider(ctx, true));
-            addSwitchRow(ctx, remapCard, "捕获外接鼠标指针（游戏模式）", "锁定外接鼠标用于视角控制，按 Ctrl+Alt+Enter 退出",
-                    actions.isGameMouseCaptured(), true, checked -> {
-                        closeControlCenter();
-                        actions.onToggleGameMouseCapture();
-                    });
-        }
         body.addView(remapCard);
 
         if (session.supportsMicrophoneSharing()) {
@@ -1320,6 +1325,98 @@ final class UuNavAndControlCenter extends FrameLayout {
                     actions.onVkSettingsUpdated();
                 });
         body.addView(feedbackCard);
+    }
+
+    private LinearLayout buildPhysicalMouseSmartCard(Context ctx) {
+        LinearLayout card = makeCard(ctx);
+        boolean locked = actions.isPhysicalPointerLocked();
+        int lockState = actions.getSmartMouseLockState();
+        int mouseMode = prefs.physicalMouseMode();
+        boolean voDisabled = actions.isViewOnly();
+
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 8));
+        hdr.addView(UuTheme.label(ctx, "外接鼠标模式", 13.5f, UuTheme.TEXT_PRIMARY_DARK, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        String badgeText = locked ? "已锁定" : (lockState == 3 ? "已解锁" : "未锁定");
+        int badgeBg = locked ? 0x3334D399 : (lockState == 3 ? 0x33F59E0B : 0x22FFFFFF);
+        int badgeInk = locked ? 0xFF34D399 : (lockState == 3 ? 0xFFF59E0B : UuTheme.TEXT_SECONDARY_DARK);
+        TextView badge = UuTheme.label(ctx, badgeText, 10.5f, badgeInk, true);
+        badge.setPadding(UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 3), UuTheme.dp(ctx, 8), UuTheme.dp(ctx, 3));
+        badge.setBackground(UuTheme.roundRect(badgeBg, UuTheme.dpF(ctx, 999), 0, 0));
+        hdr.addView(badge);
+        card.addView(hdr);
+
+        card.addView(makeSegmentedRow(ctx,
+                new String[]{"智能鼠标", "主控端", "被控端"},
+                mouseMode, !voDisabled, idx -> {
+                    if (idx == 2 && !session.supportsRelativeMouse()) {
+                        actions.onToast(L10n.tr("当前被控端不支持相对鼠标锁定"));
+                        return;
+                    }
+                    prefs.setPhysicalMouseMode(idx);
+                    actions.onSelectPhysicalMouseMode(idx);
+                }));
+
+        String desc = switch (mouseMode) {
+            case 1 -> "始终本地绘制光标，桌面办公零延迟";
+            case 2 -> "始终锁定为相对鼠标，由被控端渲染画面内光标";
+            default -> "桌面用主控端低延迟，进游戏自动锁定被控端";
+        };
+        TextView descTv = UuTheme.label(ctx, desc, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
+        descTv.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 6));
+        card.addView(descTv);
+
+        card.addView(UuTheme.divider(ctx, true));
+        int curSpeed = prefs.gameMouseSpeedPercent();
+        card.addView(makeSteppedPercentSliderRow(ctx, "游戏鼠标速度", 20, 300, 10, curSpeed, pct -> {
+            prefs.setGameMouseSpeedPercent(pct);
+            actions.onGameMouseSpeedChanged(pct);
+        }));
+
+        TextView hintTv = UuTheme.label(ctx, "快捷键 Ctrl+Alt+Enter 或轻点悬浮球可解锁鼠标",
+                10.5f, UuTheme.TEXT_MUTED_DARK, false);
+        hintTv.setPadding(0, UuTheme.dp(ctx, 2), 0, UuTheme.dp(ctx, 2));
+        card.addView(hintTv);
+        return card;
+    }
+
+    private View makeSteppedPercentSliderRow(Context ctx, String title, int minPct, int maxPct, int step,
+                                             int currentPct, java.util.function.IntConsumer onChange) {
+        int steps = Math.max(1, (maxPct - minPct) / step);
+        int initStep = Math.max(0, Math.min(steps, Math.round((currentPct - minPct) / (float) step)));
+        int snappedInit = minPct + initStep * step;
+
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 4));
+
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.addView(UuTheme.label(ctx, title, 12.5f, Color.WHITE, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView valTv = UuTheme.label(ctx, snappedInit + "%", 12f, UuTheme.SELECTED_BORDER_BLUE, true);
+        valTv.setFontFeatureSettings("tnum");
+        hdr.addView(valTv);
+        wrap.addView(hdr);
+
+        android.widget.SeekBar bar = new android.widget.SeekBar(ctx);
+        bar.setMax(steps);
+        bar.setProgress(initStep);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
+                int pct = minPct + p * step;
+                valTv.setText(pct + "%");
+                onChange.accept(pct);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        wrap.addView(bar);
+        return wrap;
     }
 
     private View makeSliderRow(Context ctx, String title, String valueLabel, int min, int max, int current,
@@ -1467,26 +1564,20 @@ final class UuNavAndControlCenter extends FrameLayout {
                     actions.onEnhancementsUpdated();
                 });
         card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "固定虚拟鼠标指针",
-                "开启后指针固定在视野中，拖动虚拟鼠标或指针会直接平移画面",
-                prefs.fixedMousePointer(), true, checked -> {
-                    prefs.setFixedMousePointer(checked);
+        card.addView(sectionTitle(ctx, "虚拟鼠标交互模式"));
+        int vmStyle = prefs.virtualMouseStyle();
+        card.addView(makeSegmentedRow(ctx,
+                new String[]{"自由光标", "指针居中拖画面"},
+                vmStyle, true, idx -> {
+                    prefs.setVirtualMouseStyle(idx);
                     actions.onEnhancementsUpdated();
-                });
-        card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "虚拟鼠标面板跟随光标",
-                "开启后虚拟鼠标自动停靠在远程光标旁，关闭后可自由拖动位置",
-                prefs.virtualMouseFollowsPointer(), true, checked -> {
-                    prefs.setVirtualMouseFollowsPointer(checked);
-                    actions.onEnhancementsUpdated();
-                });
-        card.addView(UuTheme.divider(ctx, true));
-        addSwitchRow(ctx, card, "光标贴边时固定画面",
-                "开启后光标移至屏幕边缘时不自动平移画布；关闭则自动平移",
-                prefs.fixedPicture(), true, checked -> {
-                    prefs.setFixedPicture(checked);
-                    actions.onEnhancementsUpdated();
-                });
+                }));
+        String vmStyleDesc = vmStyle == 1
+                ? "指针固定在视野中心，滑动虚拟鼠标直接平移画面"
+                : "自由移动远程光标，光标到达边缘时平滑跟进画面";
+        TextView vmDescTv = UuTheme.label(ctx, vmStyleDesc, 11f, UuTheme.TEXT_SECONDARY_DARK, false);
+        vmDescTv.setPadding(0, UuTheme.dp(ctx, 6), 0, UuTheme.dp(ctx, 2));
+        card.addView(vmDescTv);
         body.addView(card);
     }
 
@@ -1902,7 +1993,8 @@ final class UuNavAndControlCenter extends FrameLayout {
                     && prefs.landscapeRightRailMode() != UuPrefs.RIGHT_RAIL_OFF
                     && !actions.isViewOnly()
                     && !prefs.keymappingEnabled()
-                    && !actions.isKeyboardPanelVisible();
+                    && !actions.isKeyboardPanelVisible()
+                    && !actions.isPhysicalMouseConnected();
         }
 
         void syncVisibilityAndLayout() {

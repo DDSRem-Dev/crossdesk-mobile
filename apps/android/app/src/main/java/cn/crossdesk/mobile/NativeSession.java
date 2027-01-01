@@ -99,7 +99,7 @@ final class NativeSession implements AutoCloseable {
         execute(() -> { if (handle != 0) nVerifySignaling(handle, afterBackground); });
     }
     private boolean signalReady, joining, started;
-    private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
+    private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsCursorCaptureControl, supportsNativeTouch, supportsNativePen;
     private volatile boolean supportsFileBrowser, supportsPrivacyScreen, supportsVideoSettings, supportsHighFrameRate, supportsPreciseWheel, supportsRemoteTerminal;
     private volatile java.util.function.Consumer<byte[]> terminalFrameListener;
     private volatile boolean prefersImeKeys;
@@ -329,6 +329,12 @@ final class NativeSession implements AutoCloseable {
     int cursorShape; // Main-thread state survives Activity recreation.
     RemoteCursorBitmap cursorBitmap;
     int cursorDisplay = -1;
+    boolean cursorVisible = true;
+    int cursorRenderMode = 0;
+    int cursorHiddenReason = 0;
+    boolean cursorPositionValid = false;
+    int cursorStateDisplay = -1;
+    float cursorRawX = 0.5f, cursorRawY = 0.5f;
     int frameDisplay = -1;
     int selectedDisplay;
     boolean displayFixed;
@@ -343,6 +349,12 @@ final class NativeSession implements AutoCloseable {
     private boolean cursorPosted, pendingPositionUpdate;
     private int pendingCursorDisplay;
     private float pendingCursorX, pendingCursorY;
+    private boolean pendingCursorVisible = true;
+    private int pendingCursorRenderMode = 0;
+    private int pendingCursorHiddenReason = 0;
+    private boolean pendingCursorPositionValid = false;
+    private int pendingCursorStateDisplay = -1;
+    private float pendingCursorRawX = 0.5f, pendingCursorRawY = 0.5f;
     private Runnable pendingAppearance;
     private final Runnable applyCursor = () -> {
         Runnable appearance;
@@ -353,6 +365,13 @@ final class NativeSession implements AutoCloseable {
             pendingAppearance = null;
             positionUpdate = pendingPositionUpdate;
             pendingPositionUpdate = false;
+            cursorVisible = pendingCursorVisible;
+            cursorRenderMode = pendingCursorRenderMode;
+            cursorHiddenReason = pendingCursorHiddenReason;
+            cursorPositionValid = pendingCursorPositionValid;
+            cursorStateDisplay = pendingCursorStateDisplay;
+            cursorRawX = pendingCursorRawX;
+            cursorRawY = pendingCursorRawY;
             if (positionUpdate) {
                 cursorDisplay = pendingCursorDisplay;
                 cursorX = pendingCursorX;
@@ -646,6 +665,7 @@ final class NativeSession implements AutoCloseable {
                         supportsNativePen = info.optBoolean("supports_native_pen", false);
                         supportsNativeTouch = info.optBoolean("supports_native_touch", false);
                         supportsRelativeMouse = info.optBoolean("supports_relative_mouse", false);
+                        supportsCursorCaptureControl = info.optBoolean("supports_cursor_capture_control", false);
                         supportsPrivacyScreen = info.optBoolean("supports_privacy_screen", false);
                         supportsVideoSettings = info.optBoolean("supports_video_settings", false);
                         supportsHighFrameRate = info.optBoolean("supports_high_frame_rate", false);
@@ -727,8 +747,16 @@ final class NativeSession implements AutoCloseable {
     @SuppressWarnings("unused") private synchronized void onNativeCursor(
             int shape, int[] colors, int width, int height, int hotX, int hotY, float scale,
             boolean appearanceChanged, boolean positionUpdate, int display,
-            float x, float y, float visualX, float visualY) {
+            float x, float y, float visualX, float visualY,
+            boolean visible, int renderMode, int hiddenReason, boolean positionValid, int stateDisplay) {
         if (closed) return;
+        pendingCursorVisible = visible;
+        pendingCursorRenderMode = renderMode;
+        pendingCursorHiddenReason = hiddenReason;
+        pendingCursorPositionValid = positionValid;
+        pendingCursorStateDisplay = stateDisplay;
+        pendingCursorRawX = x;
+        pendingCursorRawY = y;
         // Only the viewer uses glyph offsets. Mouse input needs the exact hotspot.
         boolean viewer = viewOnly;
         if (positionUpdate || viewer) {
@@ -876,6 +904,13 @@ final class NativeSession implements AutoCloseable {
         });
     }
     public boolean supportsRelativeMouse() { return supportsRelativeMouse; }
+    public boolean supportsCursorCaptureControl() { return supportsCursorCaptureControl; }
+    public void sendCursorCapture(boolean embedCursor) {
+        execute(() -> {
+            if (connected && supportsCursorCaptureControl && handle != 0)
+                nSendCursorCapture(handle, embedCursor);
+        });
+    }
     public void sendRawAction(int actionType, String payloadJson, boolean bypassViewOnly) {
         sendRawAction(actionType, payloadJson, bypassViewOnly, false);
     }
@@ -1204,6 +1239,7 @@ final class NativeSession implements AutoCloseable {
     private static native void nPointer(long handle, float x, float y, int flag, int wheel, boolean compatibilityClick, int focusRequest);
     private static native void nGameInput(long handle, int control, float x, float y, int binding, boolean relative);
     private static native void nPointerRelative(long handle,int flag,float dx,float dy,int wheel);
+    private static native void nSendCursorCapture(long handle, boolean embedCursor);
     private static native void nPhysicalKey(long handle, int code, boolean down, String profile, boolean swap);
     private static native void nKey(long handle, int code, boolean down);
     private static native void nText(long handle,byte[] text);

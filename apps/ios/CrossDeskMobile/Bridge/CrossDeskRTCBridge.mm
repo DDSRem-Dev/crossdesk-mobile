@@ -1653,6 +1653,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   [self sendMessage:action.to_json() reliable:YES stream:kMouseStream];
 }
 
+- (void)sendCursorCapture:(BOOL)embedCursor {
+  RemoteAction action{};
+  action.type = ControlType::cursor_capture;
+  action.embed_cursor = embedCursor;
+  [self sendMessage:action.to_json() reliable:YES stream:kControlStream];
+}
+
 - (void)listRemoteDirectory:(NSString *)path
                  completion:(void (^)(uint32_t requestID))completion {
   const std::string remote_path = path.UTF8String ?: "";
@@ -2446,6 +2453,18 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
           visualOffsetX:state.visual_offset_x visualOffsetY:state.visual_offset_y
           displayIndex:state.display_id];
     }
+    if (!appearanceOnly && [delegate respondsToSelector:@selector(
+            rtcBridge:didReceiveCursorRenderMode:hiddenReason:visible:positionUpdate:positionValid:x:y:displayIndex:)]) {
+      [delegate rtcBridge:self
+          didReceiveCursorRenderMode:static_cast<NSInteger>(state.render_mode)
+                        hiddenReason:static_cast<NSInteger>(state.hidden_reason)
+                             visible:state.visible
+                      positionUpdate:state.position_update
+                       positionValid:state.position_valid
+                                   x:state.x
+                                   y:state.y
+                        displayIndex:state.display_id];
+    }
   });
 }
 
@@ -2581,6 +2600,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     const BOOL supports_pen = action.i.supports_native_pen;
     const BOOL supports_touch = action.i.supports_native_touch;
     const BOOL supports_relative_mouse = action.i.supports_relative_mouse;
+    const BOOL supports_cursor_capture_control = action.i.supports_cursor_capture_control;
     const BOOL supports_file_browser = action.i.supports_file_browser;
     const BOOL supports_precise_wheel = action.i.supports_precise_wheel;
     const BOOL supports_remote_terminal = action.i.supports_remote_terminal;
@@ -2659,6 +2679,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         [delegate rtcBridge:self
             didReceiveExtendedHostCapabilities:supports_file_browser
                                   preciseWheel:supports_precise_wheel];
+      }
+      if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveCursorCaptureControlSupported:)]) {
+        [delegate rtcBridge:self didReceiveCursorCaptureControlSupported:supports_cursor_capture_control];
       }
       if ([delegate respondsToSelector:@selector(rtcBridge:didReceiveRemoteTerminalSupported:)]) {
         [delegate rtcBridge:self didReceiveRemoteTerminalSupported:supports_remote_terminal];

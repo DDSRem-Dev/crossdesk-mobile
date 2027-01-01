@@ -13,11 +13,9 @@
 #include <optional>
 
 #include <remote_action.h>
+#include <smart_mouse_controller.h>
 
 namespace crossdesk {
-
-// Persisted values also define the order of the control bar menu.
-enum class StreamCursorMode { Local = 0, Remote = 1, Hidden = 2 };
 
 struct ToolbarPreferences {
   bool privacy_screen = false;
@@ -25,7 +23,7 @@ struct ToolbarPreferences {
   bool microphone = false;
   bool fullscreen = false;
   bool lock_remote = false;
-  std::optional<StreamCursorMode> cursor_mode;
+  std::optional<UserMouseMode> mouse_mode;
 };
 
 class RemoteDisplaySettingsStore {
@@ -45,7 +43,7 @@ public:
   ToolbarPreferences GetToolbarPreferences(const std::string &device) const;
   bool RememberToolbarSetting(const std::string &device,
                               bool ToolbarPreferences::*setting, bool enabled);
-  bool RememberCursorMode(const std::string &device, StreamCursorMode mode);
+  bool RememberMouseMode(const std::string &device, UserMouseMode mode);
 
 private:
   bool SaveToolbarLocked(const std::string &device, const ToolbarPreferences &saved);

@@ -62,6 +62,10 @@ std::string FromNS(NSString *s) {
   _ctx->SetPointerOptions(invertWheel, fixedMousePointer, fixedPicture);
 }
 
+- (void)setVirtualMouseStyle:(NSInteger)style {
+  _ctx->SetVirtualMouseStyle(static_cast<int>(style));
+}
+
 - (NSString *)syncRemoteCursorU:(float)u v:(float)v {
   return ToNS(_ctx->SyncRemoteCursor(u, v));
 }
@@ -81,7 +85,70 @@ std::string FromNS(NSString *s) {
                              textInput:(BOOL)textInput
                         windowsService:(BOOL)winService {
   _ctx->SetHostCapabilities(FromNS(platform), relMouse, preciseWheel, nativeTouch, textInput,
-                            winService);
+                            winService, false);
+}
+
+- (void)setHostCapabilitiesForPlatform:(NSString *)platform
+                         relativeMouse:(BOOL)relMouse
+                          preciseWheel:(BOOL)preciseWheel
+                           nativeTouch:(BOOL)nativeTouch
+                             textInput:(BOOL)textInput
+                        windowsService:(BOOL)winService
+                  cursorCaptureControl:(BOOL)cursorCaptureControl {
+  _ctx->SetHostCapabilities(FromNS(platform), relMouse, preciseWheel, nativeTouch, textInput,
+                            winService, cursorCaptureControl);
+}
+
+- (NSString *)setUserMouseMode:(NSInteger)mode nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->SetUserMouseMode(static_cast<int>(mode), nowMs));
+}
+
+- (NSInteger)userMouseMode {
+  return _ctx->GetUserMouseMode();
+}
+
+- (NSInteger)smartMouseLockState {
+  return _ctx->GetSmartMouseLockState();
+}
+
+- (NSString *)setPhysicalMouseConnected:(BOOL)connected nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->SetPhysicalMouseConnected(connected, nowMs));
+}
+
+- (void)setGameMouseSpeedPercent:(NSInteger)percent {
+  _ctx->SetGameMouseSpeedPercent(static_cast<int>(percent));
+}
+
+- (NSString *)onRemoteCursorStateVisible:(BOOL)visible
+                              renderMode:(NSInteger)renderMode
+                            hiddenReason:(NSInteger)hiddenReason
+                           positionValid:(BOOL)positionValid
+                          positionUpdate:(BOOL)positionUpdate
+                                       x:(float)x
+                                       y:(float)y
+                               displayId:(NSInteger)displayId
+                         selectedDisplay:(NSInteger)selectedDisplay
+                                   nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->OnRemoteCursorState(visible, static_cast<int>(renderMode),
+                                        static_cast<int>(hiddenReason), positionValid,
+                                        positionUpdate, x, y, static_cast<int>(displayId),
+                                        static_cast<int>(selectedDisplay), nowMs));
+}
+
+- (NSString *)onPhysicalMouseLockChanged:(BOOL)actuallyLocked nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->OnPhysicalMouseLockChanged(actuallyLocked, nowMs));
+}
+
+- (NSString *)onToggleMouseLockShortcutNowMs:(int64_t)nowMs {
+  return ToNS(_ctx->OnToggleMouseLockShortcut(nowMs));
+}
+
+- (NSString *)setUiBlockingForMouseLock:(BOOL)blocking nowMs:(int64_t)nowMs {
+  return ToNS(_ctx->SetUiBlockingForMouseLock(blocking, nowMs));
+}
+
+- (NSString *)onVideoAreaTappedForMouseLockNowMs:(int64_t)nowMs {
+  return ToNS(_ctx->OnVideoAreaTappedForMouseLock(nowMs));
 }
 
 - (void)notifyPendingDisplayChange {

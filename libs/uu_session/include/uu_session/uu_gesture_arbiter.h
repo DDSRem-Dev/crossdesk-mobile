@@ -60,6 +60,10 @@ class UuGestureArbiter {
   }
   void SetHostSupportsRelativeMouse(bool supported) { host_relative_mouse_ = supported; }
   void SetHostSupportsPreciseWheel(bool supported) { host_precise_wheel_ = supported; }
+  void SetPhysicalMouseLocked(bool locked) { physical_mouse_locked_ = locked; }
+  void SetPhysicalMouseSpeedGain(float gain) {
+    physical_mouse_speed_gain_ = gain > 0.05f ? gain : 1.0f;
+  }
   void SetInvertWheel(bool invert) { invert_wheel_ = invert; }
   void SetPointerSensitivity(float speed_factor) {
     pointer_speed_ = (speed_factor > 0.1f) ? speed_factor : 1.0f;
@@ -161,6 +165,8 @@ class UuGestureArbiter {
   bool vk_view_drag_btn_held_ = false;
   bool host_relative_mouse_ = true;
   bool host_precise_wheel_ = true;
+  bool physical_mouse_locked_ = false;
+  float physical_mouse_speed_gain_ = 1.0f;
   bool invert_wheel_ = false;
   float pointer_speed_ = 1.0f;
 

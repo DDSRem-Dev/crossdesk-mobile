@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -93,10 +94,17 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     private final TextView privacyBannerActionBtn;
     private final LinearLayout clipboardBanner;
     private final TextView clipboardBannerText;
+    private final LinearLayout mouseResumePill;
     private final LinearLayout networkHudPill;
     private final TextView networkHudText;
     private final UuFileTransferView fileTransferLayer;
     private final FrameLayout onboardingOverlay;
+
+    private final InputManager inputManager;
+    private final InputManager.InputDeviceListener inputDeviceListener;
+    private boolean physicalMouseConnected = false;
+    private boolean physicalPointerLocked = false;
+    private int smartMouseLockState = 0;
 
     private final Runnable hideClipboardBannerRunnable = this::hideClipboardBannerNow;
 
@@ -423,13 +431,34 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             }
 
             @Override
-            public boolean isGameMouseCaptured() {
-                return viewportCanvas.isGameMouseCaptured();
+            public boolean isPhysicalMouseConnected() {
+                return physicalMouseConnected;
             }
 
             @Override
-            public void onToggleGameMouseCapture() {
-                toggleGameMouseCapture();
+            public boolean isPhysicalPointerLocked() {
+                return physicalPointerLocked;
+            }
+
+            @Override
+            public int getSmartMouseLockState() {
+                return smartMouseLockState;
+            }
+
+            @Override
+            public void onSelectPhysicalMouseMode(int mode) {
+                engine.setUserMouseMode(mode);
+                navAndDrawer.refreshIfOpen();
+            }
+
+            @Override
+            public void onGameMouseSpeedChanged(int percent) {
+                engine.setGameMouseSpeedPercent(percent);
+            }
+
+            @Override
+            public void onControlCenterVisibilityChanged(boolean open) {
+                syncLayerVisibility();
             }
         });
         addView(navAndDrawer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -499,6 +528,28 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         cbLp.topMargin = UuTheme.dp(context, 48);
         addView(clipboardBanner, cbLp);
 
+        // Top Amber Smart Mouse Resume Pill (visible when physical mouse lock is suspended)
+        mouseResumePill = new LinearLayout(context);
+        mouseResumePill.setOrientation(LinearLayout.HORIZONTAL);
+        mouseResumePill.setGravity(Gravity.CENTER_VERTICAL);
+        mouseResumePill.setPadding(UuTheme.dp(context, 12), UuTheme.dp(context, 7),
+                UuTheme.dp(context, 12), UuTheme.dp(context, 7));
+        mouseResumePill.setBackground(LiquidGlass.glassShell(context, 999, 0.86f, 0.72f, LiquidGlass.ACCENT_AMBER));
+        mouseResumePill.setElevation(UuTheme.dpF(context, 11));
+        mouseResumePill.setVisibility(GONE);
+        View resumeDot = LiquidGlass.semanticDot(context, LiquidGlass.ACCENT_AMBER);
+        LinearLayout.LayoutParams rdLp = new LinearLayout.LayoutParams(UuTheme.dp(context, 8), UuTheme.dp(context, 8));
+        rdLp.rightMargin = UuTheme.dp(context, 7);
+        mouseResumePill.addView(resumeDot, rdLp);
+        TextView resumeTv = UuTheme.label(context, "鼠标已解锁 · 点击画面恢复游戏鼠标", 12f, UuTheme.TEXT_PRIMARY_DARK, true);
+        LiquidGlass.applyGlassTextShadow(context, resumeTv);
+        mouseResumePill.addView(resumeTv);
+        mouseResumePill.setOnClickListener(v -> engine.onVideoAreaTappedForMouseLock());
+        LayoutParams mrLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        mrLp.topMargin = UuTheme.dp(context, 10);
+        addView(mouseResumePill, mrLp);
+
         // Top-Left Persistent Network Status HUD Pill
         networkHudPill = new LinearLayout(context);
         networkHudPill.setOrientation(LinearLayout.HORIZONTAL);
@@ -561,10 +612,26 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         onboardingOverlay.setVisibility(GONE);
         addView(onboardingOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        // Detect connected physical mouse/trackpad and watch attach/detach events
+        inputManager = context.getSystemService(InputManager.class);
+        inputDeviceListener = new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int deviceId) { refreshPhysicalMousePresence(); }
+            @Override public void onInputDeviceRemoved(int deviceId) { refreshPhysicalMousePresence(); }
+            @Override public void onInputDeviceChanged(int deviceId) { refreshPhysicalMousePresence(); }
+        };
+        if (inputManager != null) {
+            inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler);
+        }
+        physicalMouseConnected = detectPhysicalMouseConnected();
+        if (physicalMouseConnected && prefs.virtualMouseVisible()) {
+            prefs.setVirtualMouseVisible(false);
+        }
+
         // Push initial configuration to C++ engine
         syncEnhancementsToEngine();
         syncPhysicalKeySettingsToEngine();
         syncHostCapabilitiesToEngine();
+        engine.setPhysicalMouseConnected(physicalMouseConnected);
         vkLayer.reloadActivePlanIntoEngine();
         syncControlModeAndKeymapping();
         viewportCanvas.setCursor(session.cursorShape, session.cursorBitmap);
@@ -584,22 +651,64 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     // =========================================================================
     // C++ Engine Configuration & Observer Callbacks
     // =========================================================================
+    private boolean detectPhysicalMouseConnected() {
+        if (inputManager == null) return false;
+        for (int id : inputManager.getInputDeviceIds()) {
+            InputDevice dev = inputManager.getInputDevice(id);
+            if (dev == null || dev.isVirtual()) continue;
+            int src = dev.getSources();
+            boolean isMouse = (src & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+                    || (src & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD
+                    || (android.os.Build.VERSION.SDK_INT >= 26
+                        && (src & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE);
+            if (isMouse) return true;
+        }
+        return false;
+    }
+
+    private void refreshPhysicalMousePresence() {
+        boolean next = detectPhysicalMouseConnected();
+        if (next == physicalMouseConnected) return;
+        physicalMouseConnected = next;
+        if (next && prefs.virtualMouseVisible()) {
+            prefs.setVirtualMouseVisible(false);
+            viewportCanvas.setVirtualMouseVisible(false);
+            navAndDrawer.resetPeripheralRailButtonIndicators();
+        }
+        engine.setPhysicalMouseConnected(next);
+        syncLayerVisibility();
+        navAndDrawer.refreshIfOpen();
+    }
+
+    private void updateMouseResumePillVisibility() {
+        boolean show = !pictureInPicture
+                && physicalMouseConnected
+                && smartMouseLockState == 3
+                && !hasBlockingOverlayOpen()
+                && !keyboardLayer.isPanelVisible();
+        mouseResumePill.setVisibility(show ? VISIBLE : GONE);
+    }
+
     private void syncEnhancementsToEngine() {
+        int vmStyle = prefs.virtualMouseStyle();
         engine.setEnhancements(
                 prefs.longPressRightClick(),
                 prefs.floatingPcKeyboard(),
                 prefs.persistentModifierLock(),
-                prefs.virtualMouseFollowsPointer(),
+                false,
                 prefs.adaptiveAntiOcclusion());
         engine.setPointerOptions(
                 prefs.invertWheel(),
-                prefs.fixedMousePointer(),
-                prefs.fixedPicture());
+                vmStyle == 1,
+                false);
+        engine.setVirtualMouseStyle(vmStyle);
+        engine.setGameMouseSpeedPercent(prefs.gameMouseSpeedPercent());
+        engine.setUserMouseMode(prefs.physicalMouseMode());
         hostCallbacks.onSyncPointerSettingsToHostDefaults(
                 prefs.invertWheel(),
-                prefs.fixedMousePointer(),
-                prefs.virtualMouseFollowsPointer(),
-                prefs.fixedPicture());
+                vmStyle == 1,
+                false,
+                false);
     }
 
     private void syncPhysicalKeySettingsToEngine() {
@@ -617,11 +726,16 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 session.supportsPreciseWheel(),
                 session.supportsNativeTouch(),
                 session.supportsTextInput(),
-                remoteServiceAvailable);
+                remoteServiceAvailable,
+                session.supportsCursorCaptureControl());
     }
 
     boolean isKeymappingActive() {
         return !session.isViewOnly() && prefs.keymappingEnabled();
+    }
+
+    boolean hasPhysicalMouseConnected() {
+        return physicalMouseConnected;
     }
 
     private void syncLayerVisibility() {
@@ -647,9 +761,11 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean allowVkRuntime = prefs.keymappingEnabled() && !session.isViewOnly()
                 && !fullModalOpen && !kbDockedOpen;
         vkLayer.setRuntimeKeymappingActive(allowVkRuntime);
-        if (!allowVkRuntime || navAndDrawer.isControlCenterOpen()) {
-            viewportCanvas.releaseGameMouseCapture();
-        }
+        boolean uiBlockingMouseLock = fullModalOpen
+                || keyboardLayer.isPanelVisible()
+                || navAndDrawer.isControlCenterOpen();
+        engine.setUiBlockingForMouseLock(uiBlockingMouseLock);
+        updateMouseResumePillVisibility();
         session.autoKeyboard = hostCallbacks.isAutoKeyboardEnabled()
                 && !session.isViewOnly()
                 && !fullModalOpen
@@ -790,6 +906,11 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             cbLp.topMargin = Math.max(UuTheme.dp(ctx, 48), safeInsetT + UuTheme.dp(ctx, 44));
             clipboardBanner.setLayoutParams(cbLp);
         }
+        LayoutParams mrLp = (LayoutParams) mouseResumePill.getLayoutParams();
+        if (mrLp != null) {
+            mrLp.topMargin = Math.max(UuTheme.dp(ctx, 10), safeInsetT + UuTheme.dp(ctx, 4));
+            mouseResumePill.setLayoutParams(mrLp);
+        }
 
         navAndDrawer.setSafeInsets(left, top, right, bottom);
         fileTransferLayer.setSafeInsets(left, top, right, bottom);
@@ -844,6 +965,24 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         }
     }
 
+    @Override
+    public void onPhysicalPointerLockChanged(boolean locked, int lockState, int userMode,
+                                             boolean emitLockToast, boolean emitUnlockToast) {
+        physicalPointerLocked = locked;
+        smartMouseLockState = lockState;
+        if (prefs.physicalMouseMode() != userMode) {
+            prefs.setPhysicalMouseMode(userMode);
+        }
+        viewportCanvas.setPhysicalPointerLock(locked);
+        updateMouseResumePillVisibility();
+        navAndDrawer.refreshIfOpen();
+        if (emitLockToast) {
+            hostCallbacks.onToast(L10n.tr("游戏鼠标已锁定 · 按 Ctrl+Alt+Enter 解锁"));
+        } else if (emitUnlockToast && lockState == 3) {
+            hostCallbacks.onToast(L10n.tr("鼠标已解锁 · 点击画面恢复游戏鼠标"));
+        }
+    }
+
     // =========================================================================
     // MainActivity Event & Lifecycle Forwarding
     // =========================================================================
@@ -885,6 +1024,16 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             boolean valid = cursorDisplay == selectedDisplayIndex && cursorX >= 0f && cursorY >= 0f;
             viewportCanvas.setHostCursor(valid, cursorX, cursorY);
         }
+        engine.onRemoteCursorState(
+                session.cursorVisible,
+                session.cursorRenderMode,
+                session.cursorHiddenReason,
+                session.cursorPositionValid,
+                positionUpdate,
+                session.cursorRawX,
+                session.cursorRawY,
+                session.cursorStateDisplay,
+                selectedDisplayIndex);
     }
 
     void onFilesChanged() {
@@ -895,14 +1044,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         navAndDrawer.refreshIfOpen();
     }
 
-    boolean toggleGameMouseCapture() {
-        boolean captured = viewportCanvas.toggleGameMouseCapture(isKeymappingActive());
-        if (isKeymappingActive()) {
-            hostCallbacks.onToast(captured
-                    ? L10n.tr("已捕获鼠标，按 Ctrl+Alt+Enter 退出")
-                    : L10n.tr("已释放鼠标捕获"));
-        }
-        return captured;
+    void onToggleMouseLockShortcut() {
+        if (!physicalMouseConnected) return;
+        engine.onToggleMouseLockShortcut();
     }
 
     void handleHardwareRightButtonBack(int deviceId, boolean down) {
@@ -1052,7 +1196,10 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         fileTransferLayer.setVisibility(pip ? GONE : (fileTransferLayer.isPageOpen() ? VISIBLE : GONE));
         onboardingOverlay.setVisibility(pip ? GONE : (onboardingOpen ? VISIBLE : GONE));
         if (!pip) syncLayerVisibility();
-        else networkHudPill.setVisibility(GONE);
+        else {
+            networkHudPill.setVisibility(GONE);
+            mouseResumePill.setVisibility(GONE);
+        }
         onPrivacyChanged();
     }
 
@@ -1140,6 +1287,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     void onInputDeviceRemoved(int deviceId) {
         viewportCanvas.onInputDeviceRemoved(deviceId);
+        refreshPhysicalMousePresence();
     }
 
     boolean handleBackPressed() {
@@ -1319,6 +1467,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     @Override
     public void close() {
         mainHandler.removeCallbacks(hideClipboardBannerRunnable);
+        if (inputManager != null) {
+            inputManager.unregisterInputDeviceListener(inputDeviceListener);
+        }
         viewportCanvas.releaseAllInputs();
         engine.close();
     }

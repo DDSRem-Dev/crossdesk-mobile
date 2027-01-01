@@ -179,6 +179,17 @@ typedef struct {
     didReceiveExtendedHostCapabilities:(BOOL)supportsFileBrowser
                          preciseWheel:(BOOL)supportsPreciseWheel;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveCursorCaptureControlSupported:(BOOL)supported;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
+    didReceiveCursorRenderMode:(NSInteger)renderMode
+                  hiddenReason:(NSInteger)hiddenReason
+                       visible:(BOOL)visible
+                positionUpdate:(BOOL)positionUpdate
+                 positionValid:(BOOL)positionValid
+                             x:(float)x
+                             y:(float)y
+                  displayIndex:(NSInteger)displayIndex;
+- (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveRemoteTerminalSupported:(BOOL)supported;
 - (void)rtcBridge:(CrossDeskRTCBridge *)bridge
     didReceiveTerminalFrame:(NSData *)frame;
@@ -299,6 +310,8 @@ typedef struct {
                         wheel:(NSInteger)wheel
                bypassViewOnly:(BOOL)bypassViewOnly
     NS_SWIFT_NAME(sendRelativeMouse(flag:dx:dy:wheel:bypassViewOnly:));
+- (void)sendCursorCapture:(BOOL)embedCursor
+    NS_SWIFT_NAME(sendCursorCapture(embed:));
 - (void)listRemoteDirectory:(NSString *)path
                  completion:(void (^)(uint32_t requestID))completion;
 - (void)cancelRemoteDirectoryList:(uint32_t)requestID;

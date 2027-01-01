@@ -36,9 +36,137 @@ void UuSessionFacade::SetPointerOptions(bool invert_wheel, bool fixed_mouse_poin
   switches_.invert_wheel = invert_wheel;
   switches_.fixed_mouse_pointer = fixed_mouse_pointer;
   switches_.fixed_picture = fixed_picture;
+  switches_.virtual_mouse_style =
+      fixed_mouse_pointer ? VirtualMouseStyle::CenteredPan : VirtualMouseStyle::FreeCursor;
   gesture_.SetInvertWheel(invert_wheel);
   viewport_.SetFixedMousePointer(fixed_mouse_pointer);
   viewport_.SetFixedPicture(fixed_picture);
+}
+
+void UuSessionFacade::SetVirtualMouseStyle(VirtualMouseStyle style) {
+  switches_.virtual_mouse_style = style;
+  switches_.fixed_mouse_pointer = (style == VirtualMouseStyle::CenteredPan);
+  switches_.fixed_picture = false;
+  switches_.virtual_mouse_follows_pointer = false;
+  viewport_.SetFixedMousePointer(switches_.fixed_mouse_pointer);
+  viewport_.SetFixedPicture(false);
+}
+
+crossdesk::SmartMouseGuards UuSessionFacade::BuildSmartMouseGuards() const {
+  crossdesk::SmartMouseGuards g{};
+  g.connected = physical_mouse_connected_;
+  g.relative_mouse_supported = host_supports_relative_mouse_;
+  g.control_enabled = !IsViewOnly();
+  g.window_active = session_active_for_mouse_lock_;
+  g.pointer_in_video = physical_mouse_connected_;
+  g.ui_blocking = ui_blocking_for_mouse_lock_;
+  return g;
+}
+
+void UuSessionFacade::ApplySmartMouseDecision(const crossdesk::SmartMouseDecision& decision) {
+  const bool want_lock = decision.want_relative_capture;
+  gesture_.SetPhysicalMouseLocked(want_lock);
+  viewport_.SetCursorVisible(!want_lock);
+
+  if (decision.should_warp_to_remote) {
+    viewport_.SetCursorNormalized(decision.warp_remote_x, decision.warp_remote_y);
+    PushViewportUpdate();
+  }
+
+  const auto lock_state = decision.lock_state;
+  const auto user_mode = smart_mouse_.user_mode();
+  if (want_lock != physical_pointer_lock_emitted_ ||
+      lock_state != emitted_lock_state_ ||
+      user_mode != emitted_user_mode_ ||
+      decision.emit_lock_toast || decision.emit_unlock_toast) {
+    physical_pointer_lock_emitted_ = want_lock;
+    emitted_lock_state_ = lock_state;
+    emitted_user_mode_ = user_mode;
+    OutboundCommand lock_cmd;
+    lock_cmd.kind = OutboundCommand::Kind::SetPhysicalPointerLock;
+    lock_cmd.bool_flag = want_lock;
+    lock_cmd.smart_mouse_lock_state = static_cast<int>(lock_state);
+    lock_cmd.user_mouse_mode = static_cast<int>(user_mode);
+    lock_cmd.emit_lock_toast = decision.emit_lock_toast;
+    lock_cmd.emit_unlock_toast = decision.emit_unlock_toast;
+    pending_out_.push_back(std::move(lock_cmd));
+    PushViewportUpdate();
+  }
+
+  if (host_supports_cursor_capture_control_) {
+    const bool want_embed = want_lock && decision.want_host_embed_cursor;
+    if (want_embed != host_cursor_capture_sent_) {
+      host_cursor_capture_sent_ = want_embed;
+      OutboundCommand cap_cmd;
+      cap_cmd.kind = OutboundCommand::Kind::SetHostCursorCapture;
+      cap_cmd.bool_flag = want_embed;
+      pending_out_.push_back(std::move(cap_cmd));
+    }
+  }
+}
+
+void UuSessionFacade::SetUserMouseMode(crossdesk::UserMouseMode mode, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  session_active_for_mouse_lock_ = true;
+  smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  const auto decision = smart_mouse_.SetUserMode(mode, now_ms);
+  ApplySmartMouseDecision(decision);
+}
+
+void UuSessionFacade::SetPhysicalMouseConnected(bool connected, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  physical_mouse_connected_ = connected;
+  if (connected) session_active_for_mouse_lock_ = true;
+  const auto decision = smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  ApplySmartMouseDecision(decision);
+}
+
+void UuSessionFacade::SetGameMouseSpeedPercent(int percent) {
+  game_mouse_speed_percent_ = std::clamp(percent, 20, 300);
+  gesture_.SetPhysicalMouseSpeedGain(game_mouse_speed_percent_ / 100.0f);
+}
+
+void UuSessionFacade::OnRemoteCursorState(const crossdesk::CursorState& state,
+                                          int selected_display, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  if (state.position_valid && state.position_update &&
+      (selected_display < 0 || state.display_id == selected_display)) {
+    viewport_.SetCursorNormalized(state.x, state.y);
+  }
+  const auto decision = smart_mouse_.OnRemoteCursorState(state, selected_display, now_ms);
+  ApplySmartMouseDecision(decision);
+}
+
+void UuSessionFacade::OnPhysicalMouseLockChanged(bool actually_locked, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  if (!actually_locked && smart_mouse_.is_locked()) {
+    const auto decision = smart_mouse_.OnExternalLockLost(now_ms);
+    ApplySmartMouseDecision(decision);
+  }
+}
+
+void UuSessionFacade::OnToggleMouseLockShortcut(int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  session_active_for_mouse_lock_ = true;
+  smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  const auto decision = smart_mouse_.OnToggleShortcut(now_ms);
+  ApplySmartMouseDecision(decision);
+}
+
+void UuSessionFacade::SetUiBlockingForMouseLock(bool blocking, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  ui_blocking_for_mouse_lock_ = blocking;
+  if (!blocking) session_active_for_mouse_lock_ = true;
+  const auto decision = smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  ApplySmartMouseDecision(decision);
+}
+
+void UuSessionFacade::OnVideoAreaTappedForMouseLock(int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  session_active_for_mouse_lock_ = true;
+  smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  const auto decision = smart_mouse_.OnVideoClick(now_ms);
+  ApplySmartMouseDecision(decision);
 }
 
 void UuSessionFacade::SyncRemoteCursorNormalized(float u, float v) {
@@ -56,13 +184,18 @@ void UuSessionFacade::SetHostCapabilities(crossdesk::HostPlatform platform,
                                           bool supports_relative_mouse,
                                           bool supports_precise_wheel, bool supports_native_touch,
                                           bool supports_text_input,
-                                          bool windows_service_available) {
+                                          bool windows_service_available,
+                                          bool supports_cursor_capture_control) {
   host_platform_ = platform;
   supports_native_touch_ = supports_native_touch;
   supports_text_input_ = supports_text_input;
   windows_service_available_ = windows_service_available;
+  host_supports_relative_mouse_ = supports_relative_mouse;
+  host_supports_cursor_capture_control_ = supports_cursor_capture_control;
   gesture_.SetHostSupportsRelativeMouse(supports_relative_mouse);
   gesture_.SetHostSupportsPreciseWheel(supports_precise_wheel);
+  const auto decision = smart_mouse_.SetGuards(BuildSmartMouseGuards(), last_known_now_ms_);
+  ApplySmartMouseDecision(decision);
 }
 
 void UuSessionFacade::OnRemoteVideoSizeChanged(int width, int height) {
@@ -107,6 +240,7 @@ void UuSessionFacade::SetKeymappingEnabled(bool enabled, int64_t now_ms) {
 }
 
 void UuSessionFacade::SetViewOnly(bool view_only, int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
   if (view_only) {
     vk_.StopAllRuntimeInputs(macro_runner_, ledger_, pending_out_);
     key_mapper_.SetComboModeEnabled(false, ledger_, pending_out_);
@@ -116,9 +250,15 @@ void UuSessionFacade::SetViewOnly(bool view_only, int64_t now_ms) {
   } else if (gesture_.Mode() == SessionControlMode::ViewOnly) {
     gesture_.SetMode(saved_non_vk_mode_, now_ms, ledger_, pending_out_);
   }
+  const auto decision = smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  ApplySmartMouseDecision(decision);
 }
 
 void UuSessionFacade::OnSessionPauseOrBackground(int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  session_active_for_mouse_lock_ = false;
+  const auto decision = smart_mouse_.SetGuards(BuildSmartMouseGuards(), now_ms);
+  ApplySmartMouseDecision(decision);
   gesture_.CancelAll(now_ms, ledger_, pending_out_);
   vk_.StopAllRuntimeInputs(macro_runner_, ledger_, pending_out_);
   key_mapper_.SetComboModeEnabled(false, ledger_, pending_out_);
@@ -153,11 +293,29 @@ void UuSessionFacade::OnVirtualMouseHidden() {
 
 void UuSessionFacade::OnPhysicalMouseMove(int32_t device_id, float x_or_dx, float y_or_dy,
                                           bool is_relative) {
+  if (!physical_mouse_connected_) {
+    SetPhysicalMouseConnected(true, last_known_now_ms_);
+  }
+  if (!smart_mouse_.is_locked()) {
+    const auto d = smart_mouse_.OnPointerActivity(last_known_now_ms_);
+    ApplySmartMouseDecision(d);
+  }
   gesture_.OnPhysicalMouseMove(device_id, x_or_dx, y_or_dy, is_relative, viewport_, pending_out_);
 }
 
 void UuSessionFacade::OnPhysicalMouseButton(int32_t device_id, LedgerMouseButton button,
                                             bool is_down) {
+  if (!physical_mouse_connected_) {
+    SetPhysicalMouseConnected(true, last_known_now_ms_);
+  }
+  if (is_down &&
+      smart_mouse_.lock_state() == crossdesk::SmartMouseLockState::SuspendedWaitingClick) {
+    OnVideoAreaTappedForMouseLock(last_known_now_ms_);
+    if (smart_mouse_.is_locked()) {
+      // Swallow wake-up click that resumed locked game mouse.
+      return;
+    }
+  }
   gesture_.OnPhysicalMouseButton(device_id, button, is_down, viewport_, ledger_, pending_out_);
 }
 
@@ -168,12 +326,14 @@ void UuSessionFacade::OnPhysicalMouseScroll(float h_notches, float v_notches) {
 void UuSessionFacade::OnPhysicalKeyAndroid(int32_t device_id, int32_t android_key_code,
                                            bool is_down, bool is_repeat) {
   if (IsViewOnly() && is_down) return;
+  if (is_down) smart_mouse_.OnKeyboardActivity(last_known_now_ms_);
   key_mapper_.OnPhysicalKeyAndroid(device_id, android_key_code, is_down, is_repeat, host_platform_,
                                    ledger_, pending_out_);
 }
 
 void UuSessionFacade::OnPhysicalKeyIosHid(int32_t device_id, int32_t hid_usage, bool is_down) {
   if (IsViewOnly() && is_down) return;
+  if (is_down) smart_mouse_.OnKeyboardActivity(last_known_now_ms_);
   key_mapper_.OnPhysicalKeyIosHid(device_id, hid_usage, is_down, host_platform_, ledger_,
                                   pending_out_);
 }
@@ -339,11 +499,15 @@ void UuSessionFacade::OnVkWidgetTouchUpOrCancel(int32_t widget_id, bool is_cance
 }
 
 int64_t UuSessionFacade::Tick(int64_t now_ms) {
+  last_known_now_ms_ = std::max(last_known_now_ms_, now_ms);
+  const auto sm_decision = smart_mouse_.Tick(now_ms);
+  ApplySmartMouseDecision(sm_decision);
   const int64_t t1 = gesture_.Tick(now_ms, switches_, viewport_, ledger_, pending_out_);
   const int64_t t2 = macro_runner_.Tick(now_ms, key_mapper_, viewport_, ledger_, pending_out_);
   const int64_t t3 = vk_.Tick(now_ms, viewport_, pending_out_);
+  const int64_t t4 = sm_decision.next_tick_ms;
   int64_t earliest = 0;
-  for (int64_t t : {t1, t2, t3}) {
+  for (int64_t t : {t1, t2, t3, t4}) {
     if (t > 0) earliest = (earliest == 0) ? t : std::min(earliest, t);
   }
   return earliest;
@@ -428,6 +592,22 @@ nlohmann::json UuSessionFacade::DrainOutboundCommandsJson() {
         break;
       case OutboundCommand::Kind::ToastMessage:
         arr.push_back({{"kind", "toast"}, {"message", c.message}});
+        break;
+      case OutboundCommand::Kind::SetPhysicalPointerLock:
+        arr.push_back({
+            {"kind", "physical_pointer_lock"},
+            {"locked", c.bool_flag},
+            {"lockState", c.smart_mouse_lock_state},
+            {"userMode", c.user_mouse_mode},
+            {"emitLockToast", c.emit_lock_toast},
+            {"emitUnlockToast", c.emit_unlock_toast},
+        });
+        break;
+      case OutboundCommand::Kind::SetHostCursorCapture:
+        arr.push_back({
+            {"kind", "host_cursor_capture"},
+            {"embedCursor", c.bool_flag},
+        });
         break;
     }
   }

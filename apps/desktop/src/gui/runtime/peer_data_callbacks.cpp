@@ -579,6 +579,19 @@ void PeerEventHandler::OnReceiveDataBuffer(
           "keys/buttons");
     return;
   }
+  if (remote_action.type == ControlType::cursor_capture) {
+    if (source_id != runtime->control_data_label_ ||
+        !runtime->IsAuthorizedController(remote_id)) return;
+    {
+      std::unique_lock lock(runtime->connection_status_mutex_);
+      if (remote_action.embed_cursor)
+        runtime->cursor_capture_controllers_.insert(remote_id);
+      else
+        runtime->cursor_capture_controllers_.erase(remote_id);
+    }
+    runtime->devices_.MarkCursorCaptureDirty();
+    return;
+  }
   if (remote_action.type == ControlType::audio_capture) {
     if (!runtime->IsAuthorizedController(remote_id)) return;
 #ifdef _WIN32
@@ -644,6 +657,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
       }
       props->remote_cursor_state_ = merged;
       props->remote_cursor_state_received_ = true;
+      ++props->remote_cursor_state_generation_;
       props->cursor_presentation_.Observe(merged, SDL_GetTicks());
       if (changed) {
         LOG_DEBUG("Received cursor state: seq={}, visible={}, shape={}, "
@@ -750,6 +764,8 @@ void PeerEventHandler::OnReceiveDataBuffer(
         props->display_windows_reported_ = remote_action.i.display_windows_reported;
         props->virtual_display_.available = remote_action.i.can_create_virtual_display;
         props->relative_mouse_supported_ = remote_action.i.supports_relative_mouse;
+        props->supports_cursor_capture_control_ =
+            remote_action.i.supports_cursor_capture_control;
         props->precise_wheel_supported_ = remote_action.i.supports_precise_wheel;
         props->side_buttons_supported_ = remote_action.i.supports_side_buttons;
         props->remote_terminal_supported_ = remote_action.i.supports_remote_terminal;
@@ -979,20 +995,41 @@ InputOutcome GuiRuntime::ApplyRemoteInput(const std::string& remote_id,
   }
   if (remote_action.type == ControlType::touch_frame)
     return devices_.ApplyTouch(remote_id, remote_action, display);
-  if (is_server_mode_ && remote_action.type == ControlType::mouse) {
-    std::lock_guard lock(remote_pointer_input_mutex_);
+  RemoteAction effective_action = remote_action;
+  if (is_server_mode_ && effective_action.type == ControlType::mouse) {
     const auto now = std::chrono::steady_clock::now();
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now.time_since_epoch()).count();
+    const bool cursor_hidden = host_cursor_game_hidden_.load(std::memory_order_relaxed);
+    int display_w = 0;
+    int display_h = 0;
+    if (!effective_action.m.relative) {
+      const auto displays = devices_.display_info_list();
+      if (display >= 0 && display < static_cast<int>(displays.size())) {
+        display_w = displays[display].width;
+        display_h = displays[display].height;
+      }
+    }
+    std::lock_guard lock(remote_pointer_input_mutex_);
+    auto& handoff = smart_mouse_handoffs_[remote_id];
+    handoff.OnCursorHiddenChanged(cursor_hidden);
+    if (HostSupportsRelativeMouse()) {
+      handoff.FilterMouse(effective_action.m, display, display_w, display_h, now_ms);
+    }
     auto [position, first] = last_remote_pointer_input_time_.try_emplace(remote_id, now);
-    // Relative input has no predicted screen position. Its sender needs the
-    // host's actual hotspot to point at menus while its own mouse is captured.
-    position->second = remote_action.m.relative ? std::chrono::steady_clock::time_point{} : now;
+    // Relative input (including handoff-converted moves) has no predicted
+    // screen position; bypass 300ms echo suppression so the controller always
+    // receives up-to-date cursor position for fixPoint exit and fallback overlay.
+    position->second = effective_action.m.relative
+                           ? std::chrono::steady_clock::time_point{}
+                           : now;
     if (first) LOG_INFO("Remote pointer input received");
   }
 
-  if (remote_action.type == ControlType::mouse) {
-    return devices_.ApplyRemoteMouse(remote_id, remote_action.m.flag,
-        [this, &remote_id, &remote_action, display] {
-          return InjectRemoteMouse(remote_id, remote_action, display);
+  if (effective_action.type == ControlType::mouse) {
+    return devices_.ApplyRemoteMouse(remote_id, effective_action.m.flag,
+        [this, &remote_id, &effective_action, display] {
+          return InjectRemoteMouse(remote_id, effective_action, display);
         });
   } else if (remote_action.type == ControlType::keyboard) {
     return keyboard_.ApplyRemoteEvent(remote_id, remote_action);

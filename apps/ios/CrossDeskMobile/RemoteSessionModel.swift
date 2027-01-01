@@ -690,10 +690,23 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var sessionVisible = false
     var canStartConnection: Bool { !isConnecting && !isConnected && !sessionVisible }
     let videoFrames = RemoteVideoFrames()
+    struct RemoteCursorStateSnapshot: Equatable {
+        var visible: Bool = true
+        var renderMode: Int = 0
+        var hiddenReason: Int = 0
+        var positionUpdate: Bool = false
+        var positionValid: Bool = false
+        var x: Float = 0.5
+        var y: Float = 0.5
+        var displayIndex: Int = -1
+        var revision: UInt64 = 0
+    }
+
     @Published private(set) var remoteCursorShape = 0
     @Published private(set) var remoteCursorBitmap: RemoteCursorBitmap?
     @Published private(set) var remoteCursorPosition: CGPoint?
     @Published private(set) var remoteCursorPositionRevision: UInt64 = 0
+    @Published private(set) var remoteCursorStateSnapshot = RemoteCursorStateSnapshot()
     @Published private(set) var remoteCursorVisualOffset = CGPoint.zero
     private var networkStatistics = RemoteNetworkStatistics()
     private var videoFrameID: UInt64 = 0
@@ -738,6 +751,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsNativePen = false
     @Published private(set) var supportsNativeTouch = false
     @Published private(set) var supportsRelativeMouse = false
+    @Published private(set) var supportsCursorCaptureControl = false
     @Published private(set) var supportsTextInput = false
     @Published private(set) var prefersImeKeys = false
     @Published private(set) var supportsFileBrowser = false
@@ -1579,6 +1593,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         supportsNativeTouch = false
         supportsNativePen = false
         supportsRelativeMouse = false
+        supportsCursorCaptureControl = false
         supportsTextInput = false
         prefersImeKeys = false
         supportsFileBrowser = false
@@ -2521,6 +2536,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         bridge.sendRelativeMouse(flag: flag, dx: dx, dy: dy, wheel: wheel, bypassViewOnly: bypassViewOnly)
     }
 
+    func sendCursorCapture(embed: Bool) {
+        guard hasNetworkConsent, isConnected, supportsCursorCaptureControl else { return }
+        bridge.sendCursorCapture(embed: embed)
+    }
+
     func lockWorkstation() {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
         bridge.sendLockWorkstation()
@@ -3282,6 +3302,36 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         if self.supportsPreciseWheel != supportsPreciseWheel {
             self.supportsPreciseWheel = supportsPreciseWheel
         }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveCursorCaptureControlSupported supported: Bool) {
+        if self.supportsCursorCaptureControl != supported {
+            self.supportsCursorCaptureControl = supported
+        }
+    }
+
+    func rtcBridge(_ bridge: CrossDeskRTCBridge,
+                   didReceiveCursorRenderMode renderMode: Int,
+                   hiddenReason: Int,
+                   visible: Bool,
+                   positionUpdate: Bool,
+                   positionValid: Bool,
+                   x: Float,
+                   y: Float,
+                   display displayIndex: Int) {
+        let terminalOpen = Thread.isMainThread ? MainActor.assumeIsolated { UuTerminalController.shared.isPresented } : false
+        guard sessionVisible, !terminalOpen else { return }
+        remoteCursorStateSnapshot = RemoteCursorStateSnapshot(
+            visible: visible,
+            renderMode: renderMode,
+            hiddenReason: hiddenReason,
+            positionUpdate: positionUpdate,
+            positionValid: positionValid,
+            x: x,
+            y: y,
+            displayIndex: displayIndex,
+            revision: remoteCursorStateSnapshot.revision &+ 1
+        )
     }
 
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveRemoteTerminalSupported supported: Bool) {

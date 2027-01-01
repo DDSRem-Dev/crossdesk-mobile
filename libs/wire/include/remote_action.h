@@ -50,6 +50,7 @@ enum ControlType {
   create_virtual_display = 25,
   virtual_display_result = 26,
   terminal_signal = 200,
+  cursor_capture = 201,
 };
 
 struct TerminalSignal {
@@ -192,6 +193,7 @@ enum class CursorHiddenReason : uint8_t {
   no_pointing_device,
   sampling_failed,
   secure_desktop_pending,
+  confined_by_app,
 };
 
 struct CursorState {
@@ -284,6 +286,7 @@ struct HostInfo {
   int file_clipboard_version;
   // A controller advertises this after its cursor receiver is ready.
   bool supports_cursor_image;
+  bool supports_cursor_capture_control;
   bool supports_remote_terminal;
   bool wayland_share_ended;  // The host needs a new portal session to resume capture.
 };
@@ -409,6 +412,8 @@ struct RemoteAction {
   // Controller preferences sent with its initial host information.
   std::vector<DisplayResolutionPreference> preferred_display_resolutions;
   TerminalSignal terminal_signal{};
+  // ControlType::cursor_capture payload: true embeds the host cursor in video.
+  bool embed_cursor = false;
 
   std::string to_json() const;
   bool from_json(const std::string& json_string);

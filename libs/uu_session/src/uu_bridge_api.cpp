@@ -176,6 +176,12 @@ void UuBridgeContext::SetPointerOptions(bool invert_wheel, bool fixed_mouse_poin
   impl_->facade.SetPointerOptions(invert_wheel, fixed_mouse_pointer, fixed_picture);
 }
 
+void UuBridgeContext::SetVirtualMouseStyle(int style) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetVirtualMouseStyle(
+      style == 1 ? VirtualMouseStyle::CenteredPan : VirtualMouseStyle::FreeCursor);
+}
+
 std::string UuBridgeContext::SyncRemoteCursor(float u, float v) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->facade.SyncRemoteCursorNormalized(u, v);
@@ -197,10 +203,87 @@ std::string UuBridgeContext::TriggerButtonClick(int button, float u, float v,
 
 void UuBridgeContext::SetHostCapabilities(const std::string& platform_str, bool rel_mouse,
                                           bool precise_wheel, bool native_touch, bool text_input,
-                                          bool win_service) {
+                                          bool win_service, bool cursor_capture_control) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->facade.SetHostCapabilities(ParseHostPlatform(platform_str), rel_mouse, precise_wheel,
-                                    native_touch, text_input, win_service);
+                                    native_touch, text_input, win_service,
+                                    cursor_capture_control);
+}
+
+std::string UuBridgeContext::SetUserMouseMode(int mode, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetUserMouseMode(crossdesk::UserMouseModeFromInt(mode), now_ms);
+  return impl_->Drain();
+}
+
+int UuBridgeContext::GetUserMouseMode() {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return static_cast<int>(impl_->facade.UserMouseMode());
+}
+
+int UuBridgeContext::GetSmartMouseLockState() {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return static_cast<int>(impl_->facade.SmartMouseLockState());
+}
+
+std::string UuBridgeContext::SetPhysicalMouseConnected(bool connected, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetPhysicalMouseConnected(connected, now_ms);
+  return impl_->Drain();
+}
+
+void UuBridgeContext::SetGameMouseSpeedPercent(int percent) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetGameMouseSpeedPercent(percent);
+}
+
+std::string UuBridgeContext::OnRemoteCursorState(bool visible, int render_mode, int hidden_reason,
+                                                 bool position_valid, bool position_update,
+                                                 float x, float y, int display_id,
+                                                 int selected_display, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  crossdesk::CursorState state{};
+  state.visible = visible;
+  state.render_mode =
+      (render_mode >= 0 && render_mode <= static_cast<int>(crossdesk::CursorRenderMode::unknown))
+          ? static_cast<crossdesk::CursorRenderMode>(render_mode)
+          : crossdesk::CursorRenderMode::legacy;
+  state.hidden_reason =
+      (hidden_reason >= 0 &&
+       hidden_reason <= static_cast<int>(crossdesk::CursorHiddenReason::confined_by_app))
+          ? static_cast<crossdesk::CursorHiddenReason>(hidden_reason)
+          : crossdesk::CursorHiddenReason::unspecified;
+  state.position_valid = position_valid;
+  state.position_update = position_update;
+  state.x = x;
+  state.y = y;
+  state.display_id = display_id;
+  impl_->facade.OnRemoteCursorState(state, selected_display, now_ms);
+  return impl_->Drain();
+}
+
+std::string UuBridgeContext::OnPhysicalMouseLockChanged(bool actually_locked, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.OnPhysicalMouseLockChanged(actually_locked, now_ms);
+  return impl_->Drain();
+}
+
+std::string UuBridgeContext::OnToggleMouseLockShortcut(int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.OnToggleMouseLockShortcut(now_ms);
+  return impl_->Drain();
+}
+
+std::string UuBridgeContext::SetUiBlockingForMouseLock(bool blocking, int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.SetUiBlockingForMouseLock(blocking, now_ms);
+  return impl_->Drain();
+}
+
+std::string UuBridgeContext::OnVideoAreaTappedForMouseLock(int64_t now_ms) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->facade.OnVideoAreaTappedForMouseLock(now_ms);
+  return impl_->Drain();
 }
 
 void UuBridgeContext::NotifyPendingDisplayChange() {

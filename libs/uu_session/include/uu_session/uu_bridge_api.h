@@ -19,11 +19,27 @@ class UuBridgeContext {
   void SetEnhancements(bool long_press_right, bool floating_kb, bool persistent_mod,
                        bool mouse_follows, bool anti_occlusion);
   void SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer, bool fixed_picture);
+  void SetVirtualMouseStyle(int style);
   std::string SyncRemoteCursor(float u, float v);
   std::string TriggerButtonClick(int button, float u, float v, bool use_current_cursor,
                                  int64_t now_ms);
   void SetHostCapabilities(const std::string& platform_str, bool rel_mouse, bool precise_wheel,
-                           bool native_touch, bool text_input, bool win_service);
+                           bool native_touch, bool text_input, bool win_service,
+                           bool cursor_capture_control = false);
+
+  // Unified Smart Mouse API for external physical mice
+  std::string SetUserMouseMode(int mode, int64_t now_ms);
+  int GetUserMouseMode();
+  int GetSmartMouseLockState();
+  std::string SetPhysicalMouseConnected(bool connected, int64_t now_ms);
+  void SetGameMouseSpeedPercent(int percent);
+  std::string OnRemoteCursorState(bool visible, int render_mode, int hidden_reason,
+                                  bool position_valid, bool position_update, float x, float y,
+                                  int display_id, int selected_display, int64_t now_ms);
+  std::string OnPhysicalMouseLockChanged(bool actually_locked, int64_t now_ms);
+  std::string OnToggleMouseLockShortcut(int64_t now_ms);
+  std::string SetUiBlockingForMouseLock(bool blocking, int64_t now_ms);
+  std::string OnVideoAreaTappedForMouseLock(int64_t now_ms);
   void NotifyPendingDisplayChange();
   std::string OnRemoteVideoSize(int width, int height);
   std::string ResetViewportZoom();

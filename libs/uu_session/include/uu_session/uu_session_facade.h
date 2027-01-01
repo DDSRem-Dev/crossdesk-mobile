@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <smart_mouse_controller.h>
 
 #include "uu_session/uu_folder_engine.h"
 #include "uu_session/uu_gesture_arbiter.h"
@@ -26,6 +27,7 @@ class UuSessionFacade {
   void UpdateDeviceMetrics(const DeviceMetrics& metrics);
   void SetEnhancementSwitches(const EnhancementSwitches& switches);
   void SetPointerOptions(bool invert_wheel, bool fixed_mouse_pointer, bool fixed_picture);
+  void SetVirtualMouseStyle(VirtualMouseStyle style);
   const EnhancementSwitches& Switches() const { return switches_; }
   void SyncRemoteCursorNormalized(float u, float v);
   void TriggerButtonClick(LedgerMouseButton button, float u, float v, bool use_current_cursor,
@@ -33,7 +35,24 @@ class UuSessionFacade {
 
   void SetHostCapabilities(crossdesk::HostPlatform platform, bool supports_relative_mouse,
                            bool supports_precise_wheel, bool supports_native_touch,
-                           bool supports_text_input, bool windows_service_available);
+                           bool supports_text_input, bool windows_service_available,
+                           bool supports_cursor_capture_control = false);
+
+  // Unified Smart Mouse API for external physical mice (Bluetooth / USB / Trackpad)
+  void SetUserMouseMode(crossdesk::UserMouseMode mode, int64_t now_ms);
+  crossdesk::UserMouseMode UserMouseMode() const { return smart_mouse_.user_mode(); }
+  crossdesk::SmartMouseLockState SmartMouseLockState() const { return smart_mouse_.lock_state(); }
+  bool IsPhysicalMouseLocked() const { return smart_mouse_.is_locked(); }
+  bool IsPhysicalMouseConnected() const { return physical_mouse_connected_; }
+  void SetPhysicalMouseConnected(bool connected, int64_t now_ms);
+  void SetGameMouseSpeedPercent(int percent);
+  int GameMouseSpeedPercent() const { return game_mouse_speed_percent_; }
+  void OnRemoteCursorState(const crossdesk::CursorState& state, int selected_display,
+                           int64_t now_ms);
+  void OnPhysicalMouseLockChanged(bool actually_locked, int64_t now_ms);
+  void OnToggleMouseLockShortcut(int64_t now_ms);
+  void SetUiBlockingForMouseLock(bool blocking, int64_t now_ms);
+  void OnVideoAreaTappedForMouseLock(int64_t now_ms);
 
   void NotifyPendingDisplayOrResolutionChange() { viewport_.NotifyPendingDisplayOrResolutionChange(); }
   void OnRemoteVideoSizeChanged(int width, int height);
@@ -109,12 +128,27 @@ class UuSessionFacade {
 
  private:
   void PushViewportUpdate();
+  crossdesk::SmartMouseGuards BuildSmartMouseGuards() const;
+  void ApplySmartMouseDecision(const crossdesk::SmartMouseDecision& decision);
 
   EnhancementSwitches switches_{};
   crossdesk::HostPlatform host_platform_ = crossdesk::HostPlatform::Windows;
   bool supports_native_touch_ = false;
   bool supports_text_input_ = true;
   bool windows_service_available_ = false;
+  bool host_supports_relative_mouse_ = true;
+  bool host_supports_cursor_capture_control_ = false;
+
+  crossdesk::SmartMouseController smart_mouse_;
+  bool physical_mouse_connected_ = false;
+  bool ui_blocking_for_mouse_lock_ = false;
+  bool session_active_for_mouse_lock_ = true;
+  bool physical_pointer_lock_emitted_ = false;
+  crossdesk::SmartMouseLockState emitted_lock_state_ = crossdesk::SmartMouseLockState::Absolute;
+  crossdesk::UserMouseMode emitted_user_mode_ = crossdesk::UserMouseMode::Smart;
+  bool host_cursor_capture_sent_ = false;
+  int game_mouse_speed_percent_ = 100;
+  int64_t last_known_now_ms_ = 0;
 
   SessionControlMode saved_non_vk_mode_ = SessionControlMode::NormalTouch;
 

@@ -57,6 +57,7 @@
 #include "features/gallery/preview_resolution.h"
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
+#include "smart_mouse_controller.h"
 #include "features/input/stream_keyboard_focus.h"
 #include "features/input/stream_restore_shortcut.h"
 #include "drop_directory.h"
@@ -1715,14 +1716,14 @@ struct GuiApplication::StreamView {
   };
   std::shared_ptr<FileDrag> file_drag;
 #endif
-  StreamCursorMode cursor_mode = StreamCursorMode::Remote;
+  SmartMouseController smart_mouse;
   RelativeMouseMotion game_motion;
-  bool game_exit_requested = false;
+  bool mouse_lock_toggle_requested = false;
+  bool relative_capture_acquired = false;
+  bool host_embed_cursor_sent = false;
+  uint32_t smart_mouse_cursor_generation = 0;
+  int64_t smart_mouse_last_keyboard_ms = 0;
   std::chrono::steady_clock::time_point restore_warning_until{};
-  enum class SensitivityCapture { Ready, Active, Unavailable, Handoff, HandoffInside, WarpedEdge };
-  SensitivityCapture sensitivity_capture = SensitivityCapture::Ready;
-  std::optional<VideoEdge> sensitivity_exit_edge;
-  PointerMotion sensitivity_motion;
   std::string endpoint;
   unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1280, 720};
@@ -1876,12 +1877,6 @@ struct GuiApplication::StreamView {
     return VideoBounds{frame.x, frame.y, frame.x + frame.width, frame.y + frame.height};
   }
 
-  bool WaitingForSensitivityReentry() const {
-    return sensitivity_capture == SensitivityCapture::Handoff ||
-           sensitivity_capture == SensitivityCapture::HandoffInside ||
-           sensitivity_capture == SensitivityCapture::WarpedEdge;
-  }
-
   void DetachNativeCursor() {
     if (auto* handle = std::exchange(native_cursor_window, nullptr))
       ClearNativeStreamCursor(handle);
@@ -1891,8 +1886,10 @@ struct GuiApplication::StreamView {
 
   ~StreamView() {
 #ifndef __OHOS__
-    if (sensitivity_capture == SensitivityCapture::Active)
+    if (relative_capture_acquired) {
       window->window().set_relative_mouse_capture(false);
+      relative_capture_acquired = false;
+    }
 #endif
     for (auto& [_, display] : display_windows) display.Hide();
     session->display_windows_.Reset();
@@ -2648,13 +2645,6 @@ void GuiApplication::InitializeUi() {
     }
     auto* view = FindStreamView(controlled_remote_id_);
     if (!view) return false;
-    if (action == shortcuts::CycleCursor) {
-      if (!focus_on_stream_window_ || !ui_->gallery_control_id.empty() || ui_->releasing_input ||
-          view->window->get_local_input_active()) return false;
-      const auto next = view->cursor_mode == StreamCursorMode::Hidden ? StreamCursorMode::Local
-          : view->cursor_mode == StreamCursorMode::Local ? StreamCursorMode::Remote : StreamCursorMode::Hidden;
-      return SelectStreamCursorMode(*view, next);
-    }
     if (action == shortcuts::ToggleControlBar) {
       if (!focus_on_stream_window_ || !ui_->gallery_control_id.empty() || ui_->releasing_input ||
           view->window->get_modal_visible()) return false;
@@ -2669,11 +2659,14 @@ void GuiApplication::InitializeUi() {
     }
     if (action == shortcuts::PreviousTab || action == shortcuts::NextTab)
       return QueueDisplayTab(*view, action == shortcuts::NextTab ? 1 : -1);
-    if (action != shortcuts::ExitGame || !focus_on_stream_window_ || ui_->input_display >= 0 ||
-        !ui_->gallery_control_id.empty() || !view->window->get_game_mode_enabled()) return false;
+    if (action != shortcuts::ToggleMouseLock || !focus_on_stream_window_ || ui_->input_display >= 0 ||
+        !ui_->gallery_control_id.empty() || ui_->releasing_input ||
+        !view->session->relative_mouse_supported_ || !view->session->control_mouse_ ||
+        view->session->view_only_) return false;
+    if (view->window->get_local_input_active() && !view->relative_capture_acquired) return false;
     // SyncPointerShift can drain the keyboard in the middle of a button
-    // press. Finish that input before releasing the captured mouse.
-    view->game_exit_requested = true;
+    // press. Finish that input before toggling mouse capture.
+    view->mouse_lock_toggle_requested = true;
     return true;
   });
   drain_keyboard_ = std::make_shared<std::function<void()>>([this] {
@@ -4339,8 +4332,8 @@ void GuiApplication::BindKeyboardMapping(StreamView& view) {
 void GuiApplication::BindStreamCallbacks(StreamView& view) {
   BindKeyboardMapping(view);
   auto& stream = view.window;
-  stream->on_select_cursor_mode([this, &view](int index) {
-    SelectStreamCursorMode(view, static_cast<StreamCursorMode>(index));
+  stream->on_select_mouse_mode([this, &view](int index) {
+    SelectStreamMouseMode(view, UserMouseModeFromInt(index));
   });
   stream->set_session_unlock_can_save(unlock::VaultAvailable());
   stream->on_submit_session_unlock([this, &view](slint::SharedString text, bool remember, bool blank) {
@@ -4363,42 +4356,9 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     return StreamWindowVideoTransitionInset(view.window->window().appkit_view(), width, height);
   });
 #endif
-#ifndef __OHOS__
-  stream->set_sensitivity_capture_enabled(true);
-  stream->on_toggle_game_mode([this, &view] {
-    if (view.window->get_game_mode_enabled()) {
-      EndGameMouse(view);
-      return;
-    }
-    if (!view.session->relative_mouse_supported_ || !AcceptStreamInput(view)) return;
-    ReleasePressedMouseButtons();
-    view.window->invoke_reset_pressed_input();
-    ResetPointerMotion();
-    view.window->set_game_mode_enabled(true);
-  });
-  stream->on_capture_game_mouse([this, &view](float x, float y) {
-    if (!AcceptStreamInput(view) || !view.window->get_game_mode_enabled() ||
-        !view.session->relative_mouse_supported_) return;
-    // Capture begins over the actual video, even with custom desktop pointer gain.
-    if (!MapRemotePointer(*view.session, x, y, false)) return;
-    FlushPointerMove();
-    if (!view.window->window().set_relative_mouse_capture(true)) {
-      EndGameMouse(view);
-      view.window->invoke_show_drop_error(UiText(localization::Literal(
-          "无法捕获游戏鼠标", localization_language_index_)));
-      return;
-    }
-    view.game_motion = {};
-    view.window->set_game_mouse_active(true);
-  });
-#endif
-  stream->on_pointer_left_video([&view] {
-    using Capture = StreamView::SensitivityCapture;
-    if (view.sensitivity_capture == Capture::Unavailable ||
-        view.sensitivity_capture == Capture::HandoffInside) {
-      view.sensitivity_capture = Capture::Ready;
-      view.sensitivity_motion = {};
-    }
+  stream->on_pointer_left_video([this, &view] {
+    const auto d = view.smart_mouse.SetGuards(BuildSmartMouseGuards(view), SmartMouseNowMs());
+    ApplySmartMouseDecision(view, d);
   });
   stream->on_native_cursor_changed([&view] { view.SyncNativeCursor(); });
   stream->on_place_control_pointer([&view](float x, float y) {
@@ -4852,8 +4812,7 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
 #if defined(__APPLE__)
     if (IsStreamWindowFullscreenTransitioning(view.window->window().appkit_view())) return;
 #endif
-    EndSensitivityCapture(view);
-    view.sensitivity_capture = StreamView::SensitivityCapture::Ready;
+    ReleaseSmartMouseCapture(view);
     view.ObserveWindowState();
     const bool fullscreen = !view.window->get_fullscreen_enabled();
     SetStreamFullscreen(view, fullscreen);
@@ -4886,28 +4845,42 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       return;
     }
     const auto mouse_button = static_cast<int>(button);
-    const bool relative = view.window->get_game_mouse_active();
+    const bool relative = view.relative_capture_acquired;
     const bool accepted = AcceptStreamInput(view);
+    if (accepted && !relative) {
+      const int64_t now_ms = SmartMouseNowMs();
+      if (kind == slint::PointerEventKind::Down &&
+          view.smart_mouse.lock_state() == SmartMouseLockState::SuspendedWaitingClick &&
+          MapRemotePointer(*view.session, x, y, false)) {
+        const auto d = view.smart_mouse.OnVideoClick(now_ms);
+        ApplySmartMouseDecision(view, d);
+        if (view.relative_capture_acquired) {
+          // Swallow the wake-up click that resumed locked game mouse so it
+          // cannot fire an unintended in-game click.
+          view.window->invoke_set_remote_button(button, false);
+          return;
+        }
+      } else if (kind == slint::PointerEventKind::Move || kind == slint::PointerEventKind::Down) {
+        const auto d = view.smart_mouse.OnPointerActivity(now_ms);
+        ApplySmartMouseDecision(view, d);
+      }
+    }
 #ifndef __OHOS__
-    const auto drag_position = view.sensitivity_capture == StreamView::SensitivityCapture::Active
-        ? view.sensitivity_motion.Position() : VideoPoint{x, y};
+    const VideoPoint drag_position{x, y};
     if (accepted && HandleFileDrag(view, mouse_button, static_cast<int>(kind), drag_position)) return;
 #endif
     bool send = false;
     if (accepted && relative) {
       send = kind != slint::PointerEventKind::Move && FlushGameMouseMotion(view);
-    } else if (accepted && view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
-      send = kind != slint::PointerEventKind::Move && FlushSensitivityCapture(view);
     } else if (accepted) {
-      send = kind == slint::PointerEventKind::Up ||
-          PrepareSensitivityCapture(view, {x, y}, kind == slint::PointerEventKind::Down);
+      send = true;
     }
     if (send) {
       SendPointerInput(mouse_button, static_cast<int>(kind), x, y,
                        view.window->get_pointer_shift(), relative);
 #ifndef __OHOS__
       if (kind == slint::PointerEventKind::Down && button == slint::PointerEventButton::Left &&
-          !relative && !view.window->get_game_mode_enabled() && ui_->pressed_mouse_buttons.size() == 1 &&
+          !relative && !view.relative_capture_acquired && ui_->pressed_mouse_buttons.size() == 1 &&
           ui_->pressed_mouse_buttons.count(mouse_button) && transfers_.SupportsDragSources(view.session->remote_id_) &&
           SupportsFolderHitTesting() && CanUseGlobalPointerPosition()) {
         if (auto origin = RemoteFilePoint(*view.session, {ui_->pointer_x, ui_->pointer_y})) {
@@ -4926,12 +4899,9 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     }
   });
   stream->on_scroll_input([this, &view](float dx, float dy, float x, float y) {
-    const bool relative = view.window->get_game_mouse_active();
+    const bool relative = view.relative_capture_acquired;
     if (!AcceptStreamInput(view)) return;
-    const bool send = relative ? FlushGameMouseMotion(view)
-        : view.sensitivity_capture == StreamView::SensitivityCapture::Active
-            ? FlushSensitivityCapture(view)
-            : !view.WaitingForSensitivityReentry();
+    const bool send = relative ? FlushGameMouseMotion(view) : true;
     if (send)
       SendScrollInput(dx, dy, x, y, view.window->get_pointer_shift(),
                       IsPreciseScrollEvent(view.window->window()), relative);
@@ -5386,8 +5356,7 @@ void GuiApplication::Tick() {
 #ifndef __OHOS__
     const auto& drag = focused_stream->file_drag;
     if (drag && ((drag->drop_target.valid() && now >= drag->release_deadline) ||
-        (focused_stream->sensitivity_capture != StreamView::SensitivityCapture::Active &&
-         keyboard_.TakeEscapePress()))) CancelFileDrag(*focused_stream, true);
+        keyboard_.TakeEscapePress())) CancelFileDrag(*focused_stream, true);
 #endif
   }
   if (devices_.TakeFullscreenToggle() && focused_stream && ui_->gallery_control_id.empty()) {
@@ -5621,6 +5590,7 @@ void GuiApplication::ShareLocalCursorState() {
     }
   }
   if (!is_server_mode_ || connected_controllers.empty()) {
+    host_cursor_game_hidden_.store(false, std::memory_order_relaxed);
     cursor_delivery_states_.clear();
     return;
   }
@@ -5643,6 +5613,11 @@ void GuiApplication::ShareLocalCursorState() {
                                           : CursorRenderMode::hidden;
     sampled.hidden_reason = sampled.visible ? CursorHiddenReason::unspecified
                                             : CursorHiddenReason::system_hidden;
+  }
+  if (sample_ok) {
+    host_cursor_game_hidden_.store(
+        SmartMouseController::IsRemoteGameCursorHidden(sampled),
+        std::memory_order_relaxed);
   }
 
   const std::string* encoded_image = nullptr;
@@ -7252,17 +7227,21 @@ GuiApplication::StreamView* GuiApplication::FindStreamView(const std::string& id
   return it == ui_->streams.end() ? nullptr : &it->second;
 }
 
-bool GuiApplication::SelectStreamCursorMode(StreamView& view, StreamCursorMode mode) {
+bool GuiApplication::SelectStreamMouseMode(StreamView& view, UserMouseMode mode) {
   const auto& session = view.session;
-  if (mode < StreamCursorMode::Local || mode > StreamCursorMode::Hidden ||
+  if (mode < UserMouseMode::Smart || mode > UserMouseMode::Controlled ||
       !session->control_mouse_ || session->view_only_ || session->closing_ ||
       session->connection_status_ != MiniRtcConnectionConnected) return false;
-  if (view.cursor_mode == mode) return true;
-  view.cursor_mode = mode;
+  if (mode == UserMouseMode::Controlled && !session->relative_mouse_supported_) return false;
+  const bool changed = view.smart_mouse.user_mode() != mode;
+  const auto decision = view.smart_mouse.SetUserMode(mode, SmartMouseNowMs());
+  ApplySmartMouseDecision(view, decision);
   SyncStreamCursor(view);
-  view.window->invoke_show_cursor_mode();
-  if (!remote_display_settings_.RememberCursorMode(session->device_preference_key_, mode))
-    session->toolbar_save_failed_ = true;
+  if (changed) {
+    view.window->invoke_show_mouse_mode_notice();
+    if (!remote_display_settings_.RememberMouseMode(session->device_preference_key_, mode))
+      session->toolbar_save_failed_ = true;
+  }
   return true;
 }
 
@@ -7274,11 +7253,10 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     std::lock_guard lock(props->remote_version_mutex_);
     platform = props->remote_platform_;
   }
-  const bool hide_cursor = view.cursor_mode == StreamCursorMode::Hidden && props->control_mouse_;
-  const bool use_remote_cursor = view.cursor_mode == StreamCursorMode::Remote;
+  const bool use_remote_cursor = true;
   auto shape = RemoteCursorShape::default_cursor;
   bool active = false;
-  bool suppressed = hide_cursor;
+  bool suppressed = false;
   CursorState state{};
   uint64_t id = 0;
   std::shared_ptr<const CapturedCursorImage> bitmap;
@@ -7287,8 +7265,8 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     if (props->connection_status_ == MiniRtcConnectionConnected && props->remote_cursor_state_received_) {
       state = props->remote_cursor_state_;
       active = use_remote_cursor;
-      if (active) shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
-      suppressed = hide_cursor || CursorPresentation::SuppressCursor(state, shape);
+      shape = props->cursor_presentation_.Resolve(SDL_GetTicks(), platform);
+      suppressed = CursorPresentation::SuppressCursor(state, shape);
       if (active && !suppressed && state.visible &&
           (state.render_mode == CursorRenderMode::separate ||
            state.render_mode == CursorRenderMode::legacy)) {
@@ -7304,7 +7282,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
   } else {
     view.DetachNativeCursor();
   }
-  stream->set_cursor_mode(static_cast<int>(view.cursor_mode));
+  stream->set_mouse_mode(static_cast<int>(view.smart_mouse.user_mode()));
   stream->set_use_remote_cursor(use_remote_cursor);
   stream->set_remote_cursor_active(active && props->control_mouse_);
   stream->set_remote_cursor_shape(static_cast<int>(shape));
@@ -7360,7 +7338,7 @@ void GuiApplication::SyncStreamCursor(StreamView& view) {
     const bool separate = props->separate_display_cursor_supported_ || legacy_primary;
     // Old hosts compose the independent stream. A focus-driven legacy primary
     // instead follows the cursor mode reported on the session's mouse channel.
-    window->set_suppress_local_cursor(separate ? suppressed : hide_cursor || props->display_input_supported_.load());
+    window->set_suppress_local_cursor(separate ? suppressed : props->display_input_supported_.load());
     window->set_remote_cursor_shape(separate ? static_cast<int>(shape) : 0);
     window->set_host_cursor(host_position(slot, separate));
     window->set_remote_cursor_display(separate ? view.stream_cursor.DisplaySize(*props, slot, shape)
@@ -7688,8 +7666,11 @@ void GuiApplication::SyncStreamRecovery(StreamView& view) {
 
 void GuiApplication::InitializeStreamWindow(StreamView& view) {
   auto& stream = view.window;
-  view.cursor_mode = remote_display_settings_.GetToolbarPreferences(view.session->device_preference_key_)
-      .cursor_mode.value_or(config_center_->UseRemoteCursor() ? StreamCursorMode::Remote : StreamCursorMode::Local);
+  const UserMouseMode saved_mode =
+      remote_display_settings_.GetToolbarPreferences(view.session->device_preference_key_)
+          .mouse_mode.value_or(UserMouseMode::Smart);
+  view.smart_mouse.Reset(saved_mode);
+  stream->set_mouse_mode(static_cast<int>(saved_mode));
   ui_theme::Apply(stream, config_center_->GetThemePreference());
   // DeskHub may already have closed since this preview's window was requested.
   if (!view.session->view_only_) {
@@ -8653,23 +8634,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
       props->control_mouse_ && !props->view_only_ &&
       status == MiniRtcConnectionConnected;
   stream->set_game_mouse_available(game_mouse_available);
-  if (stream->get_game_mode_enabled()) {
-    if (game_mouse_available && focus_on_stream_window_ && ui_->input_display < 0 &&
-        controlled_remote_id_ == props->remote_id_ && !stream->get_local_input_active())
-      FlushGameMouseMotion(view);
-    else
-      EndGameMouse(view);
-  }
-  if (view.sensitivity_capture == StreamView::SensitivityCapture::Active) {
-    if (visible && focus_on_stream_window_ && ui_->input_display < 0 && controlled_remote_id_ == props->remote_id_ &&
-        ui_->gallery_control_id.empty() && props->control_mouse_ && !props->view_only_ &&
-        status == MiniRtcConnectionConnected &&
-        !stream->get_local_input_active() && !stream->get_fullscreen_transitioning()) {
-      FlushSensitivityCapture(view);
-    } else {
-      EndSensitivityCapture(view);
-    }
-  }
+  SyncSmartMouse(view);
 #endif
   stream->set_mapping_platform(remote_platform == HostPlatform::Unknown ? "" :
       UiText(std::string(PlatformLabel(ClientPlatform())) + "  →  " + PlatformLabel(remote_platform)));
@@ -8763,7 +8728,10 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   }
   if (restore_privacy) view.SendPrivacy(StreamView::PrivacyAction::Restore);
   std::optional<VideoPoint> game_cursor;
-  if (stream->get_game_mouse_active() && view.cursor_mode != StreamCursorMode::Hidden) {
+  // On hosts supporting dynamic cursor capture control, the host embeds its
+  // cursor directly into the video stream while locked. Only draw the local
+  // fallback game cursor overlay on legacy/upstream hosts that lack it.
+  if (view.relative_capture_acquired && !props->supports_cursor_capture_control_) {
     std::lock_guard lock(props->remote_cursor_state_mutex_);
     const bool remote_cursor_active =
         status == MiniRtcConnectionConnected && props->control_mouse_ &&
@@ -12063,9 +12031,6 @@ void GuiApplication::ResetPointerMotion() {
   ui_->pointer_motion = {};
   ui_->wall->global<ui::RemoteCursor>().invoke_reset();
   if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty()) {
-    EndSensitivityCapture(*view);
-    view->sensitivity_capture = StreamView::SensitivityCapture::Ready;
-    view->sensitivity_motion = {};
     view->window->global<ui::RemoteCursor>().invoke_reset();
   }
 }
@@ -12171,166 +12136,208 @@ void GuiApplication::FinishFileDrag(StreamView& view) {
 }
 #endif
 
-bool GuiApplication::PrepareSensitivityCapture(StreamView& view, VideoPoint local, bool pressed) {
-#ifndef __OHOS__
-  using Capture = StreamView::SensitivityCapture;
-  auto& stream = view.window;
-  if (config_center_->GetMouseSensitivityPercent() == 100) return true;
-  const auto bounds = view.VideoFrame();
-  if (!bounds || view.session->view_only_ || stream->get_fullscreen_transitioning()) return false;
-  auto& state = view.sensitivity_capture;
-  if (view.WaitingForSensitivityReentry()) {
-    if (!bounds->Contains(local)) {
-      if (state == Capture::WarpedEdge) return false;
-      state = Capture::Ready;
-      return false;
-    }
-    if (state == Capture::WarpedEdge) {
-      // A queued move can still carry the coordinates from before the warp.
-      constexpr float kReentryInset = 2;
-      const auto edge = *view.sensitivity_exit_edge;
-      if (!bounds->HasReenteredFrom(local, edge, kReentryInset)) return false;
-      auto native = StreamPointerPosition(stream->window());
-      if (!native) return false;
-      native->y -= stream->get_video_area_top();
-      if (!bounds->HasReenteredFrom(*native, edge, kReentryInset) ||
-          stream->invoke_is_local_control_area(native->x, native->y)) return false;
-      local = *native;
-    } else if (!pressed) {
-      if (state == Capture::Handoff) state = Capture::HandoffInside;
-      return false;
-    }
-    state = Capture::Ready;
-  }
-  if (state == Capture::Ready && bounds->Contains(local) &&
-      !stream->invoke_is_local_control_area(local.x, local.y)) {
-    if (!stream->window().set_relative_mouse_capture(true)) {
-      state = Capture::Unavailable;
-    } else {
-      keyboard_.TakeEscapePress();
-      state = Capture::Active;
-      view.sensitivity_motion.Start(local, *bounds);
-      auto& cursor = stream->global<ui::RemoteCursor>();
-      cursor.set_adjusted_y(local.y);
-      cursor.set_adjusted_x(local.x);
-      cursor.set_outside_video(false);
-      stream->set_sensitivity_capture_active(true);
-    }
-  }
-#endif
-  return true;
+int64_t GuiApplication::SmartMouseNowMs() const {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void GuiApplication::EndSensitivityCapture(StreamView& view, std::optional<VideoPoint> handoff,
-                                           std::optional<VideoEdge> edge, bool keep_drag) {
+SmartMouseGuards GuiApplication::BuildSmartMouseGuards(StreamView& view) const {
+  SmartMouseGuards g{};
+  const auto& props = view.session;
+  const auto& stream = view.window;
+  g.connected = !props->closing_ && !props->recovery_from_ &&
+                props->connection_status_.load() == MiniRtcConnectionConnected;
+  g.relative_mouse_supported = props->relative_mouse_supported_.load();
+  g.control_enabled = props->control_mouse_ && !props->view_only_;
+  g.window_active = view.Visible() && focus_on_stream_window_ &&
+                    ui_->input_display < 0 && ui_->gallery_control_id.empty() &&
+                    controlled_remote_id_ == props->remote_id_ &&
+                    stream->get_window_active();
+  g.pointer_in_video = stream->get_pointer_over_video();
+  g.ui_blocking = stream->get_local_input_active() ||
+                  stream->get_fullscreen_transitioning();
+  return g;
+}
+
+void GuiApplication::SendHostCursorCapture(RemoteSession& session, bool embed) {
+  if (!session.peer_ || session.closing_ ||
+      !session.supports_cursor_capture_control_.load() ||
+      session.connection_status_.load() != MiniRtcConnectionConnected) {
+    return;
+  }
+  RemoteAction action{};
+  action.type = ControlType::cursor_capture;
+  action.embed_cursor = embed;
+  const std::string message = action.to_json();
+  if (message.empty()) return;
+  MiniRtcSendReliableDataFrame(session.peer_, message.data(), message.size(),
+                               session.control_data_label_.c_str());
+}
+
+void GuiApplication::ReleaseSmartMouseCapture(StreamView& view,
+                                              std::optional<VideoPoint> warp_remote) {
 #ifndef __OHOS__
-  using Capture = StreamView::SensitivityCapture;
-  if (view.sensitivity_capture != Capture::Active) return;
-  view.sensitivity_capture = Capture::Handoff;
-  if (!keep_drag && ui_->gallery_control_id.empty() && controlled_remote_id_ == view.session->remote_id_)
-    ReleasePressedMouseButtons();
+  if (!view.relative_capture_acquired) return;
   auto& stream = view.window;
   const auto& window = stream->window();
-  const auto place_handoff = [&] {
-    if (!handoff) return false;
-    const auto video_top = stream->get_video_area_top();
-    if (edge) {
-      if (const auto bounds = view.VideoFrame()) {
-        constexpr float kEdgeExitOffset = 4;
-        const auto outside = bounds->OffsetFromEdge(view.sensitivity_motion.Position(), *edge,
-                                                    kEdgeExitOffset);
-        const float pixel = 1 / std::max(1.0f, window.scale_factor());
-        const auto inside = bounds->Clamp(bounds->OffsetFromEdge(*handoff, *edge, -pixel));
-        // At the outermost display edge, land just inside the frame.
-        if (PlaceStreamControlPointer(window, outside.x, video_top + outside.y, true) ||
-            PlaceStreamControlPointer(window, inside.x, video_top + inside.y, true)) return true;
-      }
-    }
-    return PlaceStreamControlPointer(window, handoff->x, video_top + handoff->y);
-  };
-  if (keep_drag) {
-    // Relative-mode buttons came from the capture overlay. Transfer the
-    // outstanding release to the absolute input surface before hiding it.
-    stream->invoke_set_remote_button(slint::PointerEventButton::Left, true);
-  } else {
-    stream->invoke_reset_pressed_input();
+  if (controlled_remote_id_ == view.session->remote_id_ && ui_->gallery_control_id.empty()) {
+    ReleasePressedMouseButtons(true);
   }
-  bool placed = false;
+  const auto place_fix_point = [&]() -> bool {
+    if (!warp_remote) return false;
+    const auto bounds = view.VideoFrame();
+    if (!bounds) return false;
+    const float target_x =
+        bounds->left + std::clamp(warp_remote->x, 0.0f, 1.0f) * (bounds->right - bounds->left);
+    const float target_y = stream->get_video_area_top() + bounds->top +
+                           std::clamp(warp_remote->y, 0.0f, 1.0f) * (bounds->bottom - bounds->top);
+    return PlaceStreamControlPointer(window, target_x, target_y);
+  };
+  stream->invoke_reset_pressed_input();
 #if defined(__APPLE__)
-  // Quartz can place the cursor while it is still disassociated.
-  placed = place_handoff();
+  place_fix_point();
   window.set_relative_mouse_capture(false);
 #else
-  // Windows and X11 must remove confinement before moving the hidden cursor.
-  window.release_relative_mouse_capture([&] { placed = place_handoff(); });
+  window.release_relative_mouse_capture([&] { place_fix_point(); });
 #endif
-  view.sensitivity_exit_edge = placed ? edge : std::nullopt;
-  stream->global<ui::RemoteCursor>().invoke_reset();
-  stream->set_sensitivity_capture_active(false);
-  view.sensitivity_motion = {};
-  if (placed) {
-    if (edge) {
-      view.sensitivity_capture = Capture::WarpedEdge;
-    } else if (stream->invoke_is_local_control_area(handoff->x, handoff->y)) {
-      view.sensitivity_capture = Capture::Ready;
-    }
-  }
+  view.relative_capture_acquired = false;
+  stream->set_game_mouse_active(false);
+#else
+  (void)view;
+  (void)warp_remote;
 #endif
 }
 
-bool GuiApplication::FlushSensitivityCapture(StreamView& view) {
+void GuiApplication::ApplySmartMouseDecision(StreamView& view,
+                                             const SmartMouseDecision& decision) {
 #ifndef __OHOS__
   auto& stream = view.window;
-  const auto bounds = view.VideoFrame();
-  const int percent = config_center_->GetMouseSensitivityPercent();
-  double dx = 0, dy = 0;
-  if (!bounds || percent == 100 || !stream->window().take_relative_mouse_motion(dx, dy)) {
-    EndSensitivityCapture(view);
-    return false;
+  const auto& props = view.session;
+  const bool connected = !props->closing_ && !props->recovery_from_ &&
+                         props->connection_status_.load() == MiniRtcConnectionConnected;
+
+  if (decision.want_relative_capture && !view.relative_capture_acquired) {
+    FlushPointerMove();
+    if (controlled_remote_id_ == props->remote_id_ && ui_->gallery_control_id.empty()) {
+      ReleasePressedMouseButtons();
+    }
+    stream->invoke_reset_pressed_input();
+    if (!stream->window().set_relative_mouse_capture(true)) {
+      view.relative_capture_acquired = false;
+      stream->set_game_mouse_active(false);
+      const auto fallback = view.smart_mouse.OnExternalLockLost(SmartMouseNowMs());
+      stream->set_mouse_lock_suspended(
+          fallback.lock_state == SmartMouseLockState::SuspendedWaitingClick);
+      stream->invoke_show_drop_error(UiText(localization::Literal(
+          "无法捕获游戏鼠标", localization_language_index_)));
+    } else {
+      view.relative_capture_acquired = true;
+      view.game_motion = {};
+      stream->set_game_mouse_active(true);
+    }
+  } else if (!decision.want_relative_capture && view.relative_capture_acquired) {
+    std::optional<VideoPoint> warp;
+    if (decision.should_warp_to_remote) {
+      warp = VideoPoint{decision.warp_remote_x, decision.warp_remote_y};
+    }
+    ReleaseSmartMouseCapture(view, warp);
   }
-  if (keyboard_.TakeEscapePress()) {
-    CancelFileDrag(view);
-    EndSensitivityCapture(view, bounds->Clamp(view.sensitivity_motion.Position()));
-    return false;
+
+  stream->set_mouse_mode(static_cast<int>(view.smart_mouse.user_mode()));
+  stream->set_game_mouse_active(view.relative_capture_acquired);
+  stream->set_mouse_lock_suspended(
+      view.smart_mouse.lock_state() == SmartMouseLockState::SuspendedWaitingClick);
+
+  if (!connected) {
+    view.host_embed_cursor_sent = false;
+  } else if (props->supports_cursor_capture_control_.load()) {
+    const bool want_embed = view.relative_capture_acquired && decision.want_host_embed_cursor;
+    if (want_embed != view.host_embed_cursor_sent) {
+      SendHostCursorCapture(*props, want_embed);
+      view.host_embed_cursor_sent = want_embed;
+    }
   }
-  const auto previous = view.sensitivity_motion.Position();
-  const auto point = view.sensitivity_motion.Move(dx, dy, *bounds, percent);
-  if (view.file_drag && (dx || dy))
-    HandleFileDrag(view, 0, static_cast<int>(slint::PointerEventKind::Move), point);
-  // Keep the remote drag captured until its last button-up has been sent.
-  const bool can_handoff = ui_->pressed_mouse_buttons.empty();
-  // The toolbar can sit over a black bar. Use the attempted motion only for
-  // local hit testing, and keep the displayed and forwarded hotspot in-frame.
-  const VideoBounds surface{0, 0, stream->get_video_area_width(), stream->get_video_area_height()};
-  const auto toolbar_target = surface.Clamp(view.sensitivity_motion.ProjectedPosition());
-  if (can_handoff && stream->invoke_is_local_control_area(toolbar_target.x, toolbar_target.y)) {
-    EndSensitivityCapture(view, toolbar_target);
-    return false;
+
+  if (decision.emit_lock_toast && view.relative_capture_acquired) {
+    stream->invoke_show_mouse_lock_hint();
+  } else if (decision.emit_unlock_toast &&
+             view.smart_mouse.lock_state() == SmartMouseLockState::SuspendedWaitingClick) {
+    stream->invoke_show_mouse_unlock_hint();
   }
-  if (point.x != previous.x || point.y != previous.y) {
-    auto& cursor = stream->global<ui::RemoteCursor>();
-    cursor.set_adjusted_y(point.y);
-    cursor.set_adjusted_x(point.x);
-    SendPointerInput(static_cast<int>(slint::PointerEventButton::Other),
-                     static_cast<int>(slint::PointerEventKind::Move), point.x, point.y, false);
-  }
-  const auto edge = view.sensitivity_motion.ExitEdge();
-  const bool file_drag = view.file_drag && view.file_drag->paths && !view.file_drag->paths->empty();
-  if ((can_handoff || file_drag) && edge && !stream->get_fullscreen_enabled()) {
-    // Native placement can round to a physical pixel. Stay at least one
-    // physical pixel inside the exclusive frame edges.
-    const float pixel = 1 / std::max(0.01f, stream->window().scale_factor());
-    const VideoPoint target{std::min(point.x, std::max(bounds->left, bounds->right - pixel)),
-                            std::min(point.y, std::max(bounds->top, bounds->bottom - pixel))};
-    EndSensitivityCapture(view, target, edge, file_drag);
-    return false;
-  }
+#else
+  (void)view;
+  (void)decision;
 #endif
-  return true;
+}
+
+void GuiApplication::SyncSmartMouse(StreamView& view) {
+#ifndef __OHOS__
+  const auto& props = view.session;
+  const int64_t now_ms = SmartMouseNowMs();
+
+  // 1. Feed latest keyboard activity for typing-hide suppression.
+  const int64_t kb_ms = props->last_keyboard_activity_ms_.load(std::memory_order_relaxed);
+  if (kb_ms > view.smart_mouse_last_keyboard_ms) {
+    view.smart_mouse_last_keyboard_ms = kb_ms;
+    view.smart_mouse.OnKeyboardActivity(kb_ms);
+  }
+
+  // 2. Feed latest remote cursor state snapshot if updated.
+  CursorState cursor_snapshot{};
+  uint32_t cursor_gen = 0;
+  bool cursor_received = false;
+  {
+    std::lock_guard lock(props->remote_cursor_state_mutex_);
+    cursor_gen = props->remote_cursor_state_generation_;
+    cursor_received = props->remote_cursor_state_received_;
+    if (cursor_received && cursor_gen != view.smart_mouse_cursor_generation) {
+      cursor_snapshot = props->remote_cursor_state_;
+    }
+  }
+  if (cursor_received && cursor_gen != view.smart_mouse_cursor_generation) {
+    view.smart_mouse_cursor_generation = cursor_gen;
+    const auto d = view.smart_mouse.OnRemoteCursorState(
+        cursor_snapshot, props->selected_display_, now_ms);
+    ApplySmartMouseDecision(view, d);
+  }
+
+  // 3. Update 6 safety guards (connection, capability, control, focus, region, UI blocking).
+  {
+    const auto d = view.smart_mouse.SetGuards(BuildSmartMouseGuards(view), now_ms);
+    ApplySmartMouseDecision(view, d);
+  }
+
+  // 4. Process deferred hotkey toggle after keyboard draining completed.
+  if (std::exchange(view.mouse_lock_toggle_requested, false)) {
+    const UserMouseMode prev_mode = view.smart_mouse.user_mode();
+    const auto d = view.smart_mouse.OnToggleShortcut(now_ms);
+    ApplySmartMouseDecision(view, d);
+    if (view.smart_mouse.user_mode() != prev_mode) {
+      view.window->invoke_show_mouse_mode_notice();
+      if (!remote_display_settings_.RememberMouseMode(
+              props->device_preference_key_, view.smart_mouse.user_mode())) {
+        props->toolbar_save_failed_ = true;
+      }
+    }
+  }
+
+  // 5. Advance 120ms hidden-cursor debounce timer.
+  {
+    const auto d = view.smart_mouse.Tick(now_ms);
+    ApplySmartMouseDecision(view, d);
+  }
+
+  // 6. Pump relative mouse motion while locked.
+  if (view.relative_capture_acquired) {
+    FlushGameMouseMotion(view);
+  }
+#else
+  (void)view;
+#endif
 }
 
 std::optional<VideoPoint> GuiApplication::MapRemotePointer(
-    RemoteSession& session, float x, float y, bool apply_sensitivity) {
+    RemoteSession& session, float x, float y, bool /*apply_sensitivity*/) {
   const bool gallery = !ui_->gallery_control_id.empty();
   auto* view = FindStreamView(session.remote_id_);
   if (!gallery && !view) return std::nullopt;
@@ -12354,40 +12361,11 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   if (!bounds) return std::nullopt;
   const float scale = gallery ? ui_->wall->window().scale_factor()
                               : view->window->window().scale_factor();
-  if (!apply_sensitivity) return bounds->Normalize({x, y}, scale);
-  if (!gallery && view->sensitivity_capture == StreamView::SensitivityCapture::Active)
-    return bounds->Normalize(view->sensitivity_motion.Position(), scale);
-
-  const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
-                               : view->window->global<ui::RemoteCursor>();
   if (!std::isfinite(width) || !std::isfinite(height) ||
       !(width > 0 && height > 0 && x >= 0 && x < width && y >= 0 && y < height)) {
-    cursor.set_adjusted_x(-1);
-    cursor.set_outside_video(true);
     return std::nullopt;
   }
-  const int percent = config_center_->GetMouseSensitivityPercent();
-  if (percent != 100) {
-    auto& motion = gallery ? ui_->pointer_motion : view->sensitivity_motion;
-    if (!cursor.get_adjusted()) {
-      if (!bounds->Contains({x, y})) return std::nullopt;
-      motion.Start({x, y}, *bounds);
-    }
-    const auto adjusted = motion.Update({x, y}, *bounds, percent);
-    x = adjusted.x;
-    y = adjusted.y;
-    cursor.set_adjusted_y(y);
-    cursor.set_adjusted_x(x);
-  }
-  const auto point = bounds->Normalize({x, y}, scale);
-  cursor.set_outside_video(!point);
-  // The stream takes over local hover after this callback. Do not send the
-  // covered move, press or scroll to the peer.
-  if (percent != 100 && !gallery && ui_->pressed_mouse_buttons.empty() &&
-      view->window->invoke_is_local_control_area(x, y)) {
-    return std::nullopt;
-  }
-  return point;
+  return bounds->Normalize({x, y}, scale);
 }
 
 void GuiApplication::SyncPointerShift(bool shift) {
@@ -12400,29 +12378,10 @@ void GuiApplication::SyncPointerShift(bool shift) {
   }
 }
 
-void GuiApplication::EndGameMouse(StreamView& view) {
-  if (!view.window->get_game_mode_enabled()) return;
-  view.game_exit_requested = false;
-  view.window->set_game_mode_enabled(false);
-  if (view.window->get_game_mouse_active()) {
-    if (controlled_remote_id_ == view.session->remote_id_ && ui_->gallery_control_id.empty())
-      ReleasePressedMouseButtons(true);
-    view.window->set_game_mouse_active(false);
-#ifndef __OHOS__
-    view.window->window().set_relative_mouse_capture(false);
-#endif
-  }
-  view.window->invoke_reset_pressed_input();
-}
-
 bool GuiApplication::FlushGameMouseMotion(StreamView& view) {
 #ifndef __OHOS__
   double dx = 0, dy = 0;
-  if (view.game_exit_requested) {
-    EndGameMouse(view);
-    return false;
-  }
-  if (!view.window->get_game_mouse_active()) return true;
+  if (!view.relative_capture_acquired) return true;
   if (view.window->window().take_relative_mouse_motion(dx, dy)) {
     if (dx || dy) {
       const float gain = config_center_->GetMouseSensitivityPercent() / 100.0f;
@@ -12433,8 +12392,11 @@ bool GuiApplication::FlushGameMouseMotion(StreamView& view) {
     }
     return true;
   }
+  // OS revoked relative capture externally; sync state machine cleanly.
+  ReleaseSmartMouseCapture(view);
+  const auto d = view.smart_mouse.OnExternalLockLost(SmartMouseNowMs());
+  ApplySmartMouseDecision(view, d);
 #endif
-  EndGameMouse(view);
   return false;
 }
 
@@ -12547,7 +12509,7 @@ void GuiApplication::SendScrollInput(float delta_x, float delta_y, float x,
 KeyboardLayoutMode GuiApplication::CurrentKeyboardLayoutMode(MappedTypingKeys& keys) {
   if (controlled_remote_id_.empty()) return KeyboardLayoutMode::Physical;
   if (auto* view = FindStreamView(controlled_remote_id_);
-      ui_->input_display < 0 && ui_->gallery_control_id.empty() && view && view->window->get_game_mode_enabled())
+      ui_->input_display < 0 && ui_->gallery_control_id.empty() && view && view->relative_capture_acquired)
     return KeyboardLayoutMode::Physical;
   if (gallery_group_control_id_ != controlled_remote_id_) {
     const auto props = FindRemoteSession(controlled_remote_id_);
@@ -12888,7 +12850,11 @@ void GuiApplication::ReleasePressedInput(InputReset reset) {
 #ifndef __OHOS__
   if (view) view->file_drag.reset();
 #endif
-  if (view && ui_->gallery_control_id.empty()) EndGameMouse(*view);
+  if (view && ui_->gallery_control_id.empty()) {
+    ReleaseSmartMouseCapture(*view);
+    const auto d = view->smart_mouse.SetGuards(BuildSmartMouseGuards(*view), SmartMouseNowMs());
+    ApplySmartMouseDecision(*view, d);
+  }
   ReleasePressedMouseButtons();
   if (view && ui_->gallery_control_id.empty()) {
     if (reset == InputReset::KeepLocalUi) view->window->invoke_reset_pressed_input();

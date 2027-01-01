@@ -16,12 +16,14 @@ namespace crossdesk::shortcuts {
 
 // These indices also identify bits in the saved shortcut_disabled_mask.
 enum Action {
-  Fullscreen = 0, ExitGame = 1, ReleaseGallery = 2, PreviousTab = 3, NextTab = 4,
-  ToggleWindow = 5, PrivacyUnlock = 6, CycleCursor = 7, ToggleControlBar = 8, Count
+  Fullscreen = 0, ExitGame = 1, ToggleMouseLock = 1, ReleaseGallery = 2,
+  PreviousTab = 3, NextTab = 4, ToggleWindow = 5, PrivacyUnlock = 6,
+  CycleCursor = 7, ToggleControlBar = 8, Count
 };
 inline constexpr bool Available(int action) {
+  if (action == CycleCursor) return false;
 #ifdef __OHOS__
-  return action != ToggleWindow && action != PrivacyUnlock;
+  return action != ToggleWindow && action != PrivacyUnlock && action < Count;
 #else
   return action < Count;
 #endif

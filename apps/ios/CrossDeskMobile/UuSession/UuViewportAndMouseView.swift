@@ -80,7 +80,8 @@ struct UuViewportAndMouseLayer: View {
     private var shouldShowLocalCursor: Bool {
         guard session.hasVideoFrame,
               session.remoteCursorShape != 1,
-              controller.viewport.cursorVisible else {
+              controller.viewport.cursorVisible,
+              !(controller.physicalPointerLocked && session.supportsCursorCaptureControl) else {
             return false
         }
         if session.viewOnly {
@@ -269,7 +270,8 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
     }
 
     @objc private func onHover(_ gr: UIHoverGestureRecognizer) {
-        guard let controller, gr.state == .began || gr.state == .changed else { return }
+        guard let controller, !controller.physicalPointerLocked,
+              gr.state == .began || gr.state == .changed else { return }
         let loc = gr.location(in: self)
         let s = Float(UIScreen.main.scale)
         controller.dispatchBatch(
@@ -377,6 +379,10 @@ final class UuMultiTouchUIView: UIView, UIPointerInteractionDelegate, UIPencilIn
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let controller, controller.hardwareMouseConnected && controller.smartMouseLockState == 3 {
+            controller.onVideoAreaTappedForMouseLock()
+            return
+        }
         for t in touches {
             if handlePencil(t, event: event, phase: 0) { continue }
             if rejectingPalm { continue }

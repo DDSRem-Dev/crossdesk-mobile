@@ -388,9 +388,11 @@ struct RemoteSession {
   uint32_t next_virtual_display_request_ = 0;
   bool wayland_share_ended_ = false;
   std::atomic<bool> relative_mouse_supported_{false};
+  std::atomic<bool> supports_cursor_capture_control_{false};
   std::atomic<bool> precise_wheel_supported_{false};
   std::atomic<bool> side_buttons_supported_{false};
   std::atomic<bool> remote_terminal_supported_{false};
+  std::atomic<int64_t> last_keyboard_activity_ms_{0};
   std::mutex terminal_callback_mutex_;
   std::function<void(const char*, std::size_t)> on_terminal_frame_;
   bool supports_text_input_ = false;  // Guarded by remote_version_mutex_.
@@ -451,6 +453,7 @@ struct RemoteSession {
   std::mutex remote_cursor_state_mutex_;
   CursorState remote_cursor_state_{};
   bool remote_cursor_state_received_ = false;
+  uint32_t remote_cursor_state_generation_ = 0;
   CursorPresentation cursor_presentation_;
   CursorImageCache<std::shared_ptr<const CapturedCursorImage>> cursor_images_;
   std::function<void()> refresh_cursor_image_;

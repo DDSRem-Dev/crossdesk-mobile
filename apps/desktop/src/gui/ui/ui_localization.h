@@ -438,6 +438,13 @@ inline int ApplyMainWindowStrings(
       "Mostrar / ocultar barra", "Mostrar / ocultar barra",
       "Kontrol çubuğunu göster / gizle", "הצג / הסתר סרגל בקרה",
       "Hiện / ẩn thanh điều khiển", "إظهار / إخفاء شريط التحكم"};
+  static constexpr const char* kToggleMouseLockShortcut[14] = {
+      "锁定 / 解锁鼠标", "Lock / unlock mouse", "Заблокировать / разблокировать мышь",
+      "鎖定 / 解鎖滑鼠", "マウスをロック / 解除", "마우스 잠금 / 해제",
+      "Maus sperren / entsperren", "Verrouiller / déverrouiller la souris",
+      "Bloquear / desbloquear ratón", "Bloquear / desbloquear mouse",
+      "Fareyi kilitle / kilidi aç", "נעילה / שחרור עכבר",
+      "Khóa / mở khóa chuột", "قفل / إلغاء قفل الماوس"};
 
   strings.set_allow_remote_terminal_label(pick14(kAllowTerm));
   strings.set_allow_remote_terminal_hint(pick14(kAllowTermHint));
@@ -449,6 +456,7 @@ inline int ApplyMainWindowStrings(
   strings.set_open_host_terminal(pick14(kOpenHostTerm));
   strings.set_manage_ssh_channel(pick14(kManageSsh));
   strings.set_toggle_control_bar_shortcut_label(pick14(kToggleBarShortcut));
+  strings.set_toggle_mouse_lock_shortcut_label(pick14(kToggleMouseLockShortcut));
 
   static constexpr const char* kShareBtn[14] = {
       "一键分享", "Share", "Поделиться", "一鍵分享", "共有", "공유", "Teilen",
@@ -939,26 +947,152 @@ inline int ApplyStreamWindowStrings(
   strings.set_send_shortcut(Text(localization::send_shortcut[language]));
   strings.set_resume_control(Text(localization::Literal("恢复控制", language)));
   strings.set_settings(Text(localization::settings[language]));
-  const auto cursor_shortcut = shortcuts::Label(bindings[shortcuts::CycleCursor]);
-  strings.set_cycle_cursor(Text(localization::Literal("切换光标模式", language) +
-      (cursor_shortcut.empty() ? "" : " (" + cursor_shortcut + ")")));
-  strings.set_cursor_modes(std::make_shared<slint::VectorModel<slint::SharedString>>(
-      std::vector{Text(localization::Literal("主控端光标", language)),
-                  Text(localization::Literal("被控端光标", language)),
-                  Text(localization::Literal("隐藏光标", language))}));
-  strings.set_cursor_mode_notices(std::make_shared<slint::VectorModel<slint::SharedString>>(
-      std::vector{Text(localization::Literal("使用主控端光标", language)),
-                  Text(localization::Literal("使用被控端光标", language)),
-                  Text(localization::Literal("光标已隐藏", language))}));
-  strings.set_game_mode(Text(localization::Literal("游戏模式", language)));
-  const auto exit_shortcut = shortcuts::Label(bindings[shortcuts::ExitGame]);
-  strings.set_exit_game_mode(Text(localization::Literal("退出游戏模式", language) +
-      (exit_shortcut.empty() ? "" : " (" + exit_shortcut + ")")));
-  auto exit_hint = localization::Literal(exit_shortcut.empty() ? "切换窗口可退出游戏模式" : "按 {0} 退出游戏模式", language);
-  if (const auto pos = exit_hint.find("{0}"); pos != std::string::npos)
-    exit_hint.replace(pos, 3, exit_shortcut);
-  strings.set_game_mode_exit_hint(Text(exit_hint));
-  strings.set_mouse_sensitivity(Text(localization::mouse_sensitivity[language]));
+  const int l_early = (language >= 0 && language < 14) ? language : 1;
+  static constexpr const char* kGameMouseSpeed[14] = {
+      "游戏鼠标速度", "Game mouse speed", "Скорость игровой мыши", "遊戲滑鼠速度",
+      "ゲームマウス速度", "게임 마우스 속도", "Spielmaus-Tempo", "Vitesse souris jeu",
+      "Velocidad ratón juego", "Velocidade mouse jogo", "Oyun faresi hızı", "מהירות עכבר משחק",
+      "Tốc độ chuột game", "سرعة ماوس الألعاب"};
+  static constexpr const char* kMouseModeTitle[14] = {
+      "鼠标模式", "Mouse mode", "Режим мыши", "滑鼠模式",
+      "マウスモード", "마우스 모드", "Mausmodus", "Mode souris",
+      "Modo de ratón", "Modo do mouse", "Fare modu", "מצב עכבר",
+      "Chế độ chuột", "وضع الماوس"};
+  static constexpr const char* kMouseModeSmart[14] = {
+      "智能", "Smart", "Умный", "智慧", "スマート", "스마트", "Smart",
+      "Auto", "Inteligente", "Inteligente", "Akıllı", "חכם", "Thông minh", "ذكي"};
+  static constexpr const char* kMouseModeController[14] = {
+      "主控", "Controller", "Локальная", "主控", "ローカル", "로컬", "Lokal",
+      "Locale", "Local", "Local", "Yerel", "מקומי", "Cục bộ", "محلي"};
+  static constexpr const char* kMouseModeControlled[14] = {
+      "被控", "Controlled", "Удалённая", "被控", "リモート", "원격", "Remote",
+      "Distante", "Remoto", "Remoto", "Uzak", "מרוחק", "Từ xa", "بعيد"};
+  static constexpr const char* kMouseModeNoticeSmart[14] = {
+      "智能鼠标", "Smart mouse", "Умная мышь", "智慧滑鼠", "スマートマウス", "스마트 마우스",
+      "Smarte Maus", "Souris intelligente", "Ratón inteligente", "Mouse inteligente",
+      "Akıllı fare", "עכבר חכם", "Chuột thông minh", "ماوس ذكي"};
+  static constexpr const char* kMouseModeNoticeController[14] = {
+      "使用主控端鼠标", "Controller mouse", "Мышь клиента", "使用主控端滑鼠",
+      "ローカルマウス", "컨트롤러 마우스", "Lokale Maus", "Souris locale",
+      "Ratón local", "Mouse local", "Yerel fare", "עכבר מקומי",
+      "Chuột máy điều khiển", "ماوس المتحكم"};
+  static constexpr const char* kMouseModeNoticeControlled[14] = {
+      "使用被控端鼠标", "Controlled mouse", "Мышь хоста", "使用被控端滑鼠",
+      "リモートマウス", "원격 마우스", "Entfernte Maus", "Souris distante",
+      "Ratón remoto", "Mouse remoto", "Uzak fare", "עכבר מרוחק",
+      "Chuột máy bị điều khiển", "ماوس الجهاز البعيد"};
+  static constexpr const char* kMouseDescSmart[14] = {
+      "自动切换桌面与游戏鼠标，自绘光标游戏可切主控",
+      "Auto-switches desktop & game mouse; use Controller for custom-cursor games",
+      "Автопереключение обычной и игровой мыши; для игр со своим курсором выберите «Локальная»",
+      "自動切換桌面與遊戲滑鼠，自繪游標遊戲可切主控",
+      "デスクトップとゲーム用マウスを自動切替（独自カーソルゲームはローカル推奨）",
+      "데스크톱과 게임 마우스를 자동 전환 (자체 커서 게임은 로컬 권장)",
+      "Wechselt automatisch zwischen Desktop- & Spielmaus (bei eigenem Cursor: Lokal)",
+      "Bascule auto bureau/jeu ; choisissez Locale pour les jeux à curseur personnalisé",
+      "Cambia automáticamente entre escritorio y juego; usa Local para cursores propios",
+      "Alterna automaticamente desktop e jogo; use Local para cursores próprios",
+      "Masaüstü ve oyun faresini otomatik değiştirir; özel imleçli oyunlarda Yerel seçin",
+      "מחליף אוטומטית בין שולחן עבודה למשחק; למשחקי סמן מותאם בחר מקומי",
+      "Tự động chuyển chuột thường & game; chọn Cục bộ cho game tự vẽ con trỏ",
+      "تبديل تلقائي بين سطح المكتب والألعاب؛ اختر محلي لألعاب المؤشر المخصص"};
+  static constexpr const char* kMouseDescController[14] = {
+      "本地渲染指针，极低延迟跟手",
+      "Local cursor rendering, zero-latency tracking",
+      "Локальный курсор с минимальной задержкой",
+      "本機渲染指標，極低延遲跟手",
+      "ローカル描画カーソルで超低遅延操作",
+      "로컬 커서 렌더링, 초저지연 조작",
+      "Lokaler Mauszeiger ohne Verzögerung",
+      "Curseur rendu localement, suivi ultra-réactif",
+      "Cursor local sin latencia",
+      "Cursor local com latência mínima",
+      "Yerel imleç çizimi, sıfır gecikmeli takip",
+      "סמן מקומי עם תגובה מיידית",
+      "Hiển thị con trỏ cục bộ, phản hồi tức thì",
+      "رسم المؤشر محلياً باستجابة فورية"};
+  static constexpr const char* kMouseDescControlled[14] = {
+      "始终锁定相对鼠标，高游戏兼容性",
+      "Always locked relative mouse for maximum game compatibility",
+      "Всегда заблокированная относительная мышь для игр",
+      "始終鎖定相對滑鼠，高遊戲相容性",
+      "常に相対マウスをロック（高いゲーム互換性）",
+      "항상 상대 마우스 잠금 (최고의 게임 호환성)",
+      "Immer relative Maus sperren für maximale Spielkompatibilität",
+      "Souris relative toujours verrouillée pour une compatibilité jeu maximale",
+      "Ratón relativo siempre bloqueado para máxima compatibilidad en juegos",
+      "Mouse relativo sempre bloqueado para máxima compatibilidade em jogos",
+      "Maksimum oyun uyumluluğu için göreceli fareyi her zaman kilitle",
+      "עכבר יחסי נעול תמיד לתאימות משחקים מרבית",
+      "Luôn khóa chuột tương đối để tương thích game tối đa",
+      "قفل الماوس النسبي دائماً لأقصى توافق مع الألعاب"};
+  static constexpr const char* kMouseLockedBadge[14] = {
+      "已锁定", "Locked", "Заблок.", "已鎖定", "ロック中", "잠금됨", "Gesperrt",
+      "Verrouillé", "Bloqueado", "Bloqueado", "Kilitli", "נעול", "Đã khóa", "مقفل"};
+  static constexpr const char* kMouseUnlockedBadge[14] = {
+      "未锁定", "Unlocked", "Свободна", "未鎖定", "解除中", "잠금 해제", "Frei",
+      "Libre", "Libre", "Livre", "Serbest", "משוחרר", "Đã mở", "مفتوح"};
+  static constexpr const char* kMouseRelUnsupported[14] = {
+      "远端主机暂不支持相对鼠标", "Remote host does not support relative mouse",
+      "Удалённый хост не поддерживает относительную мышь", "遠端主機暫不支援相對滑鼠",
+      "リモートホストは相対マウスに非対応です", "원격 호스트가 상대 마우스를 지원하지 않습니다",
+      "Entfernter Host unterstützt keine relative Maus", "L'hôte distant ne prend pas en charge la souris relative",
+      "El equipo remoto no admite ratón relativo", "O host remoto não suporta mouse relativo",
+      "Uzak ana bilgisayar göreceli fareyi desteklemiyor", "המארח המרוחק אינו תומך בעכבר יחסי",
+      "Máy từ xa chưa hỗ trợ chuột tương đối", "الجهاز البعيد لا يدعم الماوس النسبي"};
+  static constexpr const char* kMouseLockHintTpl[14] = {
+      "游戏鼠标已锁定 · 按 {0} 解锁", "Game mouse locked · Press {0} to unlock",
+      "Игровая мышь заблокирована · Нажмите {0} для выхода", "遊戲滑鼠已鎖定 · 按 {0} 解鎖",
+      "ゲームマウスをロック中 · {0} で解除", "게임 마우스 잠금 · {0} 키로 해제",
+      "Spielmaus gesperrt · {0} zum Entsperren", "Souris jeu verrouillée · {0} pour libérer",
+      "Ratón de juego bloqueado · Pulsa {0} para liberar", "Mouse de jogo bloqueado · Pressione {0} para liberar",
+      "Oyun faresi kilitlendi · Açmak için {0}", "עכבר המשחק ננעל · הקש {0} לשחרור",
+      "Đã khóa chuột game · Nhấn {0} để mở khóa", "تم قفل ماوس الألعاب · اضغط {0} للفتح"};
+  static constexpr const char* kMouseLockHintUnbound[14] = {
+      "游戏鼠标已锁定 · 切换窗口可解锁", "Game mouse locked · Switch windows to unlock",
+      "Игровая мышь заблокирована · Смените окно для выхода", "遊戲滑鼠已鎖定 · 切換視窗可解鎖",
+      "ゲームマウスをロック中 · ウィンドウ切替で解除", "게임 마우스 잠금 · 창 전환으로 해제",
+      "Spielmaus gesperrt · Fenster wechseln zum Entsperren", "Souris jeu verrouillée · Changez de fenêtre pour libérer",
+      "Ratón de juego bloqueado · Cambia de ventana para liberar", "Mouse de jogo bloqueado · Alterne a janela para liberar",
+      "Oyun faresi kilitlendi · Açmak için pencere değiştirin", "עכבר המשחק ננעל · עבור חלון לשחרור",
+      "Đã khóa chuột game · Chuyển cửa sổ để mở khóa", "تم قفل ماوس الألعاب · بدّل النافذة للفتح"};
+  static constexpr const char* kMouseUnlockResumeHint[14] = {
+      "鼠标已解锁 · 点击画面恢复游戏鼠标", "Mouse unlocked · Click video to resume game mouse",
+      "Мышь разблокирована · Нажмите на экран для возврата", "滑鼠已解鎖 · 點擊畫面恢復遊戲滑鼠",
+      "マウス解除中 · 画面クリックでゲームマウス再開", "마우스 잠금 해제됨 · 화면을 클릭해 다시 잠금",
+      "Maus entsperrt · Zum Fortsetzen ins Bild klicken", "Souris libérée · Cliquez sur l'écran pour reprendre",
+      "Ratón liberado · Haz clic en el vídeo para reanudar", "Mouse liberado · Clique na tela para retomar",
+      "Fare serbest · Devam etmek için ekrana tıklayın", "העכבר משוחרר · לחץ על המסך לחידוש",
+      "Đã mở khóa chuột · Nhấp vào màn hình để tiếp tục", "تم فتح الماوس · انقر على الشاشة للاستئناف"};
+
+  strings.set_mouse_mode_title(Text(kMouseModeTitle[l_early]));
+  strings.set_mouse_modes(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(kMouseModeSmart[l_early]),
+                  Text(kMouseModeController[l_early]),
+                  Text(kMouseModeControlled[l_early])}));
+  strings.set_mouse_mode_notices(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(kMouseModeNoticeSmart[l_early]),
+                  Text(kMouseModeNoticeController[l_early]),
+                  Text(kMouseModeNoticeControlled[l_early])}));
+  strings.set_mouse_mode_descriptions(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector{Text(kMouseDescSmart[l_early]),
+                  Text(kMouseDescController[l_early]),
+                  Text(kMouseDescControlled[l_early])}));
+  strings.set_mouse_locked_badge(Text(kMouseLockedBadge[l_early]));
+  strings.set_mouse_unlocked_badge(Text(kMouseUnlockedBadge[l_early]));
+  strings.set_mouse_relative_unsupported(Text(kMouseRelUnsupported[l_early]));
+  const auto lock_shortcut = shortcuts::Label(bindings[shortcuts::ToggleMouseLock]);
+  strings.set_mouse_lock_shortcut(Text(lock_shortcut));
+  if (lock_shortcut.empty()) {
+    strings.set_game_mode_exit_hint(Text(kMouseLockHintUnbound[l_early]));
+  } else {
+    std::string hint = kMouseLockHintTpl[l_early];
+    if (const auto pos = hint.find("{0}"); pos != std::string::npos)
+      hint.replace(pos, 3, lock_shortcut);
+    strings.set_game_mode_exit_hint(Text(hint));
+  }
+  strings.set_mouse_unlocked_resume_hint(Text(kMouseUnlockResumeHint[l_early]));
+  strings.set_mouse_sensitivity(Text(kGameMouseSpeed[l_early]));
   strings.set_wheel_sensitivity(Text(localization::wheel_sensitivity[language]));
   strings.set_keyboard(Text(localization::Literal("键盘", language)));
   auto& mapping = window->template global<ui::MappingStrings>();
@@ -1167,12 +1301,8 @@ inline int ApplyStreamWindowStrings(
   strings.set_shortcuts_section(Text(kShortcutsSection[l]));
   strings.set_view_only_short(Text(kViewOnlyShort[l]));
   strings.set_privacy_short(Text(kPrivacyShort[l]));
-  strings.set_game_mode_short(Text(kGameModeShort[l]));
   strings.set_mic_short(Text(kMicShort[l]));
   strings.set_clipboard_short(Text(kClipboardShort[l]));
-  strings.set_cursor_short(Text(kCursorShort[l]));
-  strings.set_cursor_mode_short(std::make_shared<slint::VectorModel<slint::SharedString>>(
-      std::vector{Text(kCursorLocalShort[l]), Text(kCursorRemoteShort[l]), Text(kCursorHiddenShort[l])}));
   strings.set_display_switch(Text(kDisplaySwitch[l]));
   strings.set_hide_control_bar(Text(kHideControlBar[l]));
   strings.set_hud_show_network_status(Text(kHudShowNetworkStatus[l]));

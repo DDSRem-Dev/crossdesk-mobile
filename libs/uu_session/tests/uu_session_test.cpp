@@ -924,6 +924,137 @@ void TestPinchToSingleFingerPanContinuation() {
   }
 }
 
+void TestSmartMouseAndVirtualMouseStyle() {
+  // 1. VirtualMouseStyle collapses fragmented toggles cleanly
+  {
+    UuSessionFacade f;
+    DeviceMetrics dm;
+    dm.density = 2.0f;
+    dm.container_width_px = 1000;
+    dm.container_height_px = 500;
+    dm.remote_frame_width = 1920;
+    dm.remote_frame_height = 1080;
+    f.UpdateDeviceMetrics(dm);
+    f.Viewport().ToggleQuickZoom(2.0f);
+    f.DrainOutboundCommands();
+
+    f.SetVirtualMouseStyle(VirtualMouseStyle::FreeCursor);
+    REQUIRE(!f.Switches().fixed_mouse_pointer);
+    REQUIRE(!f.Switches().fixed_picture);
+
+    f.SetVirtualMouseStyle(VirtualMouseStyle::CenteredPan);
+    REQUIRE(f.Switches().fixed_mouse_pointer);
+    f.Viewport().SetCursorNormalized(0.5f, 0.5f);
+    const float tx_before = f.Viewport().Snapshot().translation_x_px;
+    f.OnVirtualMouseMove(50.0f, 0.0f);
+    REQUIRE(f.Viewport().Snapshot().translation_x_px < tx_before - 10.0f);
+  }
+
+  // 2. Physical mouse Smart Mouse auto-lock, 120ms debounce, speed scaling,
+  //    host cursor capture 201 command, shortcut unlock, click-to-resume, and
+  //    complete decoupling from keymappingEnabled!
+  {
+    UuSessionFacade f;
+    f.SetHostCapabilities(crossdesk::HostPlatform::Windows, true, true, false, true, false, true);
+    f.SetControlMode(SessionControlMode::NormalTouch, 100);
+    REQUIRE(!f.KeymappingEnabled());
+    f.SetPhysicalMouseConnected(true, 100);
+    f.SetGameMouseSpeedPercent(200);
+    f.DrainOutboundCommands();
+
+    crossdesk::CursorState hidden{};
+    hidden.visible = false;
+    hidden.render_mode = crossdesk::CursorRenderMode::hidden;
+    hidden.hidden_reason = crossdesk::CursorHiddenReason::system_hidden;
+    hidden.position_valid = true;
+    hidden.position_update = true;
+    hidden.x = 0.5f;
+    hidden.y = 0.5f;
+    hidden.display_id = 0;
+
+    f.OnRemoteCursorState(hidden, 0, 1000);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    int64_t next = f.Tick(1119);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    REQUIRE(next == 1120);
+
+    f.Tick(1120);
+    REQUIRE(f.IsPhysicalMouseLocked());
+    auto lock_cmds = f.DrainOutboundCommands();
+    bool saw_lock = false;
+    bool saw_embed_on = false;
+    for (const auto& c : lock_cmds) {
+      if (c.kind == OutboundCommand::Kind::SetPhysicalPointerLock && c.bool_flag) saw_lock = true;
+      if (c.kind == OutboundCommand::Kind::SetHostCursorCapture && c.bool_flag) saw_embed_on = true;
+    }
+    REQUIRE(saw_lock);
+    REQUIRE(saw_embed_on);
+
+    // Relative physical mouse delta applies 200% Game Mouse Speed scaling.
+    f.OnPhysicalMouseMove(1, 5.0f, -3.0f, true);
+    auto move_cmds = f.DrainOutboundCommands();
+    bool saw_scaled_rel = false;
+    for (const auto& c : move_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendRelativeMouse) {
+        AssertNear(c.rel_dx, 10.0f, 0.01f);
+        AssertNear(c.rel_dy, -6.0f, 0.01f);
+        saw_scaled_rel = true;
+      }
+    }
+    REQUIRE(saw_scaled_rel);
+
+    // Hotkey unlocks to SuspendedWaitingClick and turns off host embed_cursor.
+    f.OnToggleMouseLockShortcut(1500);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    REQUIRE(f.SmartMouseLockState() == crossdesk::SmartMouseLockState::SuspendedWaitingClick);
+    auto unlock_cmds = f.DrainOutboundCommands();
+    bool saw_unlock = false;
+    bool saw_embed_off = false;
+    for (const auto& c : unlock_cmds) {
+      if (c.kind == OutboundCommand::Kind::SetPhysicalPointerLock && !c.bool_flag) saw_unlock = true;
+      if (c.kind == OutboundCommand::Kind::SetHostCursorCapture && !c.bool_flag) saw_embed_off = true;
+    }
+    REQUIRE(saw_unlock);
+    REQUIRE(saw_embed_off);
+
+    // Clicking physical mouse while suspended swallows wake click and relocks!
+    f.OnPhysicalMouseButton(1, LedgerMouseButton::Left, true);
+    REQUIRE(f.IsPhysicalMouseLocked());
+    auto wake_cmds = f.DrainOutboundCommands();
+    bool sent_click = false;
+    for (const auto& c : wake_cmds) {
+      if (c.kind == OutboundCommand::Kind::SendWireAction) sent_click = true;
+    }
+    REQUIRE(!sent_click);
+
+    // Opening HUD / control center immediately unlocks safely.
+    f.SetUiBlockingForMouseLock(true, 1700);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    f.DrainOutboundCommands();
+
+    // Closing HUD + tapping video resumes lock.
+    f.SetUiBlockingForMouseLock(false, 1800);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    f.OnVideoAreaTappedForMouseLock(1850);
+    REQUIRE(f.IsPhysicalMouseLocked());
+    f.DrainOutboundCommands();
+
+    // Visible remote cursor immediately unlocks (0ms) and warps cursor to fixPoint.
+    crossdesk::CursorState vis{};
+    vis.visible = true;
+    vis.render_mode = crossdesk::CursorRenderMode::separate;
+    vis.position_valid = true;
+    vis.position_update = true;
+    vis.x = 0.77f;
+    vis.y = 0.23f;
+    vis.display_id = 0;
+    f.OnRemoteCursorState(vis, 0, 2000);
+    REQUIRE(!f.IsPhysicalMouseLocked());
+    AssertNear(f.Viewport().Snapshot().cursor_norm_u, 0.77f, 0.001f);
+    AssertNear(f.Viewport().Snapshot().cursor_norm_v, 0.23f, 0.001f);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -939,6 +1070,7 @@ int main() {
   TestV1712AndV1713ParityOptions();
   TestAdaptiveVideoSizePreservesZoom();
   TestPinchToSingleFingerPanContinuation();
+  TestSmartMouseAndVirtualMouseStyle();
   std::cout << "ALL uu_session C++17 unit tests PASSED!\n";
   return 0;
 }

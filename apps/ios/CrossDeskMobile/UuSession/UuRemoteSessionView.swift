@@ -35,6 +35,11 @@ struct UuRemoteSessionView: View {
                 ZStack(alignment: .topLeading) {
                     // Layer 1 + Layer 2 + Layer 8: Video Surface, Multi-Touch/Pencil, Local Cursor & Virtual Mouse
                     let imeProxyOpen = controller.keyboardPanelVisible && controller.keyboardTabIndex == 0
+                    let sessionUiBlocking = controller.controlCenterVisible || controller.keyboardPanelVisible
+                        || vkModalMode != .none || fileTransferOpen || onboardingOpen
+                        || controller.shortcutEditorOpen || manualClipboardOpen || disconnectConfirmOpen
+                        || UuTerminalController.shared.isPresented || session.privacyScreen.unlockNotice
+                        || session.windowsUnlockPrompt || session.windowsUnlockNotice != nil
                     let canCaptureHwKb = session.isConnected && !session.viewOnly && scenePhase == .active
                         && !UuTerminalController.shared.isPresented
                         && !imeProxyOpen && !controller.controlCenterVisible
@@ -53,6 +58,9 @@ struct UuRemoteSessionView: View {
                     .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
                     .environment(\.layoutDirection, .leftToRight)
                     .environment(\.colorScheme, .dark)
+                    .onValueChange(of: sessionUiBlocking) { blocking in
+                        controller.setUiBlockingForMouseLock(blocking)
+                    }
 
                     // Waiting-for-first-frame / Resolution-matching HUD
                     if !session.hasVideoFrame || session.adjustingResolution {
@@ -166,16 +174,34 @@ struct UuRemoteSessionView: View {
                         .allowsHitTesting(false)
                     }
 
-                    // Top Status Banners: Privacy Protection, Clipboard Auto-Sync & Controller Toast
+                    // Top Status Banners: Privacy Protection, Clipboard Auto-Sync, Mouse Resume Pill & Controller Toast
                     // Offset below NetworkStatusHUD on portrait so narrow screens never collide.
                     let bannerCutout = LGCutoutInsets.resolve(safeInsets: safeInsets, containerSize: containerSize, baseHorizontal: 16)
                     let hudTopOffset: CGFloat = (prefs.showNetworkHud && !isLandscape) ? 34 : 0
-                    topStatusBanners
-                        .padding(.top, max(6, bannerCutout.top - 2) + hudTopOffset)
-                        .padding(.leading, bannerCutout.leading)
-                        .padding(.trailing, bannerCutout.trailing)
-                        .frame(width: containerSize.width, alignment: .top)
-                        .environment(\.colorScheme, .dark)
+                    VStack(spacing: 6) {
+                        topStatusBanners
+                        if controller.hardwareMouseConnected && controller.smartMouseLockState == 3
+                            && !controller.controlCenterVisible && !controller.keyboardPanelVisible
+                            && vkModalMode == .none && !fileTransferOpen && !onboardingOpen {
+                            Button {
+                                controller.onVideoAreaTappedForMouseLock()
+                            } label: {
+                                Text("鼠标已解锁 · 点击画面恢复游戏鼠标")
+                                    .font(LGFonts.micro(11.5, bold: true))
+                                    .foregroundStyle(Color(red: 0.99, green: 0.90, blue: 0.54))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Color.black.opacity(0.72), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(LGColors.amber.opacity(0.45), lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, max(6, bannerCutout.top - 2) + hudTopOffset)
+                    .padding(.leading, bannerCutout.leading)
+                    .padding(.trailing, bannerCutout.trailing)
+                    .frame(width: containerSize.width, alignment: .top)
+                    .environment(\.colorScheme, .dark)
 
                     // Layer 7A: Full-Screen File Transfer & Remote PC Directory Browser
                     if fileTransferOpen {
@@ -236,6 +262,12 @@ struct UuRemoteSessionView: View {
                 }
                 .onValueChange(of: session.remoteCursorPositionRevision) { _ in
                     controller.syncRemoteCursor(session.remoteCursorPosition)
+                }
+                .onValueChange(of: session.remoteCursorStateSnapshot.revision) { _ in
+                    controller.onRemoteCursorState(session.remoteCursorStateSnapshot)
+                }
+                .onValueChange(of: session.supportsCursorCaptureControl) { _ in
+                    controller.syncHostCapabilities()
                 }
                 .onValueChange(of: session.keyboardProfile) { _ in
                     controller.syncKeyboardMappingState()

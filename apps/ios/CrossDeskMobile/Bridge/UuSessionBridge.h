@@ -28,6 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setPointerOptionsWithInvertWheel:(BOOL)invertWheel
                        fixedMousePointer:(BOOL)fixedMousePointer
                             fixedPicture:(BOOL)fixedPicture;
+- (void)setVirtualMouseStyle:(NSInteger)style;
 - (NSString *)syncRemoteCursorU:(float)u v:(float)v;
 - (NSString *)triggerButtonClick:(NSInteger)button
                                u:(float)u
@@ -41,6 +42,33 @@ NS_ASSUME_NONNULL_BEGIN
                            nativeTouch:(BOOL)nativeTouch
                              textInput:(BOOL)textInput
                         windowsService:(BOOL)winService;
+- (void)setHostCapabilitiesForPlatform:(NSString *)platform
+                         relativeMouse:(BOOL)relMouse
+                          preciseWheel:(BOOL)preciseWheel
+                           nativeTouch:(BOOL)nativeTouch
+                             textInput:(BOOL)textInput
+                        windowsService:(BOOL)winService
+                  cursorCaptureControl:(BOOL)cursorCaptureControl;
+
+- (NSString *)setUserMouseMode:(NSInteger)mode nowMs:(int64_t)nowMs;
+- (NSInteger)userMouseMode;
+- (NSInteger)smartMouseLockState;
+- (NSString *)setPhysicalMouseConnected:(BOOL)connected nowMs:(int64_t)nowMs;
+- (void)setGameMouseSpeedPercent:(NSInteger)percent;
+- (NSString *)onRemoteCursorStateVisible:(BOOL)visible
+                              renderMode:(NSInteger)renderMode
+                            hiddenReason:(NSInteger)hiddenReason
+                           positionValid:(BOOL)positionValid
+                          positionUpdate:(BOOL)positionUpdate
+                                       x:(float)x
+                                       y:(float)y
+                               displayId:(NSInteger)displayId
+                         selectedDisplay:(NSInteger)selectedDisplay
+                                   nowMs:(int64_t)nowMs;
+- (NSString *)onPhysicalMouseLockChanged:(BOOL)actuallyLocked nowMs:(int64_t)nowMs;
+- (NSString *)onToggleMouseLockShortcutNowMs:(int64_t)nowMs;
+- (NSString *)setUiBlockingForMouseLock:(BOOL)blocking nowMs:(int64_t)nowMs;
+- (NSString *)onVideoAreaTappedForMouseLockNowMs:(int64_t)nowMs;
 
 - (void)notifyPendingDisplayChange;
 - (NSString *)onRemoteVideoSizeWithWidth:(NSInteger)width height:(NSInteger)height;

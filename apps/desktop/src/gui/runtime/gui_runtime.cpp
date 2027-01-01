@@ -63,6 +63,7 @@ GuiRuntime::GuiRuntime()
             const bool mouse_released = devices_.ReleaseRemoteMouseButtons(id);
             std::lock_guard lock(remote_pointer_input_mutex_);
             last_remote_pointer_input_time_.erase(id);
+            smart_mouse_handoffs_.erase(id);
             return keys_released && mouse_released && touch_released ? InputOutcome::applied
                                                    : InputOutcome::failed;
           },
@@ -165,6 +166,11 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
     }
     if (mouse && action.m.relative && !props->relative_mouse_supported_) continue;
     if (mouse && IsSideButton(action.m.flag) && !props->side_buttons_supported_) continue;
+    if ((keyboard || text) && !releasing) {
+      const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch()).count();
+      props->last_keyboard_activity_ms_.store(now_ms, std::memory_order_relaxed);
+    }
     if (wheel) {
       const bool precise = precise_scroll && props->precise_wheel_supported_;
       const bool vertical = action.m.flag == MouseFlag::wheel_vertical;

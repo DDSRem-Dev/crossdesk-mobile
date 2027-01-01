@@ -40,6 +40,7 @@ struct UuNavAndControlCenterOverlay: View {
             && !session.viewOnly
             && !prefs.keymappingEnabled
             && !controller.keyboardPanelVisible
+            && !controller.hardwareMouseConnected
     }
 
     var body: some View {
@@ -465,23 +466,38 @@ struct UuNavAndControlCenterOverlay: View {
                 }
             }
 
-            // 2. Keymapping Card (UU parity: expands Plan / Edit / Other Settings when ON)
+            // 2. External Physical Mouse Smart Mouse Card (auto-surfaced when BT/USB mouse connected;
+            //    completely decoupled from keymappingEnabled!)
+            if controller.hardwareMouseConnected {
+                physicalMouseSmartCard
+            }
+
+            // 3. Unified 3-Way Touch Control Mode Card (屏幕触控 / 鼠标指针 / 游戏键鼠)
             VStack(alignment: .leading, spacing: 8) {
-                toggleRow(
-                    title: "启用按键映射",
-                    subtitle: prefs.keymappingEnabled ? "" : "开启游戏虚拟按键与轮盘操控",
-                    isOn: Binding(
-                        get: { prefs.keymappingEnabled },
-                        set: { val in
-                            prefs.keymappingEnabled = val
-                            if val && prefs.baseControlMode == UuSessionController.modeRawMultiTouch {
-                                prefs.baseControlMode = UuSessionController.modeNormalTouch
-                            }
-                            controller.syncSettingsFromPrefs()
-                        }
-                    ),
+                Text("操控方式")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                let controlIndex: Int = prefs.keymappingEnabled
+                    ? 2
+                    : (prefs.baseControlMode == UuSessionController.modeNormalPointer ? 1 : 0)
+                segmentedRow(
+                    options: ["屏幕触控", "鼠标指针", "游戏键鼠"],
+                    selectedIndex: controlIndex,
                     disabled: session.viewOnly
-                )
+                ) { idx in
+                    if idx == 2 {
+                        if prefs.baseControlMode == UuSessionController.modeRawMultiTouch {
+                            prefs.baseControlMode = UuSessionController.modeNormalTouch
+                        }
+                        prefs.keymappingEnabled = true
+                    } else {
+                        prefs.keymappingEnabled = false
+                        prefs.baseControlMode = (idx == 1)
+                            ? UuSessionController.modeNormalPointer
+                            : UuSessionController.modeNormalTouch
+                    }
+                    controller.syncSettingsFromPrefs()
+                }
 
                 if prefs.keymappingEnabled && !session.viewOnly {
                     let planName = prefs.activeVkPlanName()
@@ -496,56 +512,42 @@ struct UuNavAndControlCenterOverlay: View {
                         onOpenVkCanvasEditor()
                     }
                     Divider().overlay(UuColors.dividerDark)
-                    navRow(icon: "uu_ic_settings", title: "其他设置", detail: "") {
+                    navRow(icon: "uu_ic_settings", title: "按键映射设置", detail: "") {
                         pushPage(.vkSettings)
                     }
-                }
-            }
-            .padding(11)
-            .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+                } else {
+                    if session.supportsNativeTouch && prefs.baseControlMode != UuSessionController.modeNormalPointer {
+                        toggleRow(
+                            title: "多点触控直通",
+                            subtitle: "将最多 10 指触控直接注入被控系统",
+                            isOn: Binding(
+                                get: { prefs.baseControlMode == UuSessionController.modeRawMultiTouch },
+                                set: { val in
+                                    prefs.baseControlMode = val
+                                        ? UuSessionController.modeRawMultiTouch
+                                        : UuSessionController.modeNormalTouch
+                                    controller.syncSettingsFromPrefs()
+                                }
+                            ),
+                            disabled: session.viewOnly
+                        )
+                    }
 
-            // 3. Touch / Pointer / Virtual Mouse Card
-            VStack(alignment: .leading, spacing: 8) {
-                segmentedRow(
-                    options: ["屏幕触控", "鼠标指针"],
-                    selectedIndex: prefs.baseControlMode == UuSessionController.modeNormalPointer ? 1 : 0,
-                    disabled: session.viewOnly
-                ) { idx in
-                    prefs.baseControlMode = (idx == 1) ? UuSessionController.modeNormalPointer : UuSessionController.modeNormalTouch
-                    if prefs.keymappingEnabled { prefs.keymappingEnabled = false }
-                    controller.syncSettingsFromPrefs()
+                    if !controller.hardwareMouseConnected {
+                        toggleRow(
+                            title: "虚拟鼠标",
+                            subtitle: "悬浮触控板与独立左/中/右键及滚轮条",
+                            isOn: Binding(
+                                get: { prefs.virtualMouseVisible },
+                                set: { val in
+                                    prefs.virtualMouseVisible = val
+                                    if !val { controller.onVirtualMouseHidden() }
+                                }
+                            ),
+                            disabled: session.viewOnly
+                        )
+                    }
                 }
-
-                if session.supportsNativeTouch {
-                    let ntDisabled = session.viewOnly || prefs.keymappingEnabled
-                    toggleRow(
-                        title: "原生多点触控直通",
-                        subtitle: prefs.keymappingEnabled
-                            ? "按键映射与原生多点触控手势存在冲突，无法开启"
-                            : "将最多 10 指触控直接注入被控系统",
-                        isOn: Binding(
-                            get: { prefs.baseControlMode == UuSessionController.modeRawMultiTouch && !prefs.keymappingEnabled },
-                            set: { val in
-                                prefs.baseControlMode = val ? UuSessionController.modeRawMultiTouch : UuSessionController.modeNormalTouch
-                                controller.syncSettingsFromPrefs()
-                            }
-                        ),
-                        disabled: ntDisabled
-                    )
-                }
-
-                toggleRow(
-                    title: "虚拟鼠标",
-                    subtitle: "悬浮触控板与独立左/中/右键及滚轮条",
-                    isOn: Binding(
-                        get: { prefs.virtualMouseVisible },
-                        set: { val in
-                            prefs.virtualMouseVisible = val
-                            if !val { controller.onVirtualMouseHidden() }
-                        }
-                    ),
-                    disabled: session.viewOnly
-                )
             }
             .padding(11)
             .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
@@ -940,8 +942,87 @@ struct UuNavAndControlCenterOverlay: View {
         }
     }
 
+    private var physicalMouseSmartCard: some View {
+        let modeDesc: String = {
+            if prefs.physicalMouseMode == 2 && !session.supportsRelativeMouse {
+                return "远端主机暂不支持相对鼠标"
+            }
+            switch prefs.physicalMouseMode {
+            case 1: return "本地渲染指针，极低延迟跟手"
+            case 2: return "始终锁定相对鼠标，高游戏兼容性"
+            default: return "自动切换桌面与游戏鼠标，自绘光标游戏可切主控"
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("外接鼠标模式")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UuColors.textSecondaryDark)
+                Spacer()
+                if controller.physicalPointerLocked || controller.smartMouseLockState == 3 {
+                    Text(controller.physicalPointerLocked ? "已锁定" : "未锁定")
+                        .font(LGFonts.micro(10, bold: true))
+                        .foregroundStyle(controller.physicalPointerLocked ? LGColors.emerald : LGColors.amber)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(
+                            (controller.physicalPointerLocked ? LGColors.emerald : LGColors.amber).opacity(0.18),
+                            in: Capsule()
+                        )
+                }
+            }
+
+            segmentedRow(
+                options: ["智能鼠标", "主控端", "被控端"],
+                selectedIndex: min(2, max(0, prefs.physicalMouseMode)),
+                disabled: session.viewOnly
+            ) { idx in
+                if idx == 2 && !session.supportsRelativeMouse {
+                    controller.showToast("远端主机暂不支持相对鼠标")
+                    return
+                }
+                controller.setUserMouseMode(idx)
+            }
+
+            Text(modeDesc)
+                .font(.system(size: 11))
+                .foregroundStyle(UuColors.textMutedDark)
+
+            Divider().overlay(UuColors.dividerDark)
+
+            HStack {
+                Text("游戏鼠标速度")
+                    .font(LGFonts.headline(12.5))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(prefs.gameMouseSpeedPercent)%")
+                    .font(LGFonts.mono(12, bold: true))
+                    .monospacedDigit()
+                    .foregroundStyle(UuColors.selectedBorderBlue)
+            }
+            Slider(value: Binding(
+                get: { Double(prefs.gameMouseSpeedPercent) },
+                set: { val in
+                    let pct = Int((val / 10.0).rounded()) * 10
+                    prefs.gameMouseSpeedPercent = min(300, max(20, pct))
+                    controller.syncSettingsFromPrefs()
+                }
+            ), in: 20...300, step: 10)
+
+            Text("快捷键 Ctrl+Option+Return 或轻点悬浮球可解锁鼠标")
+                .font(.system(size: 10.5))
+                .foregroundStyle(UuColors.textMutedDark)
+        }
+        .padding(11)
+        .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))
+    }
+
     private var peripheralsDrawerBody: some View {
         VStack(spacing: 10) {
+            if controller.hardwareMouseConnected {
+                physicalMouseSmartCard
+            }
+
             VStack(alignment: .leading, spacing: 6) {
                 Text("已连接的实体键鼠外设")
                     .font(.system(size: 12, weight: .bold))
@@ -1286,47 +1367,29 @@ struct UuNavAndControlCenterOverlay: View {
                 disabled: false
             )
             Divider().overlay(UuColors.dividerDark)
-            toggleRow(
-                title: "固定虚拟鼠标指针",
-                subtitle: "开启后指针固定在视野中，拖动虚拟鼠标或指针会直接平移画面",
-                isOn: Binding(
-                    get: { prefs.fixedMousePointer },
-                    set: { val in
-                        prefs.fixedMousePointer = val
-                        session.editSessionPreferences { $0.fixedMousePointer = val }
-                        controller.syncSettingsFromPrefs()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("虚拟鼠标交互模式")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                segmentedRow(
+                    options: ["自由光标", "指针居中拖画面"],
+                    selectedIndex: prefs.virtualMouseStyle == 1 ? 1 : 0,
+                    disabled: false
+                ) { idx in
+                    prefs.virtualMouseStyle = idx
+                    session.editSessionPreferences {
+                        $0.fixedMousePointer = (idx == 1)
+                        $0.fixedPicture = false
+                        $0.mouseBarFollowsPointer = false
                     }
-                ),
-                disabled: false
-            )
-            Divider().overlay(UuColors.dividerDark)
-            toggleRow(
-                title: "虚拟鼠标面板跟随光标",
-                subtitle: "开启后虚拟鼠标自动停靠在远程光标旁，关闭后可自由拖动位置",
-                isOn: Binding(
-                    get: { prefs.virtualMouseFollowsPointer },
-                    set: { val in
-                        prefs.virtualMouseFollowsPointer = val
-                        session.editSessionPreferences { $0.mouseBarFollowsPointer = val }
-                        controller.syncSettingsFromPrefs()
-                    }
-                ),
-                disabled: false
-            )
-            Divider().overlay(UuColors.dividerDark)
-            toggleRow(
-                title: "光标贴边时固定画面",
-                subtitle: "开启后光标移至屏幕边缘时不自动平移画布；关闭则自动平移",
-                isOn: Binding(
-                    get: { prefs.fixedPicture },
-                    set: { val in
-                        prefs.fixedPicture = val
-                        session.editSessionPreferences { $0.fixedPicture = val }
-                        controller.syncSettingsFromPrefs()
-                    }
-                ),
-                disabled: false
-            )
+                    controller.syncSettingsFromPrefs()
+                }
+                Text(prefs.virtualMouseStyle == 1
+                     ? "指针保持居中，拖动虚拟鼠标时直接平移放大画面"
+                     : "自由移动光标，画面放大后光标贴边自动平缓跟屏")
+                    .font(.system(size: 11))
+                    .foregroundStyle(UuColors.textMutedDark)
+            }
         }
         .padding(11)
         .background(UuColors.cardDarkBg, in: RoundedRectangle(cornerRadius: 10))

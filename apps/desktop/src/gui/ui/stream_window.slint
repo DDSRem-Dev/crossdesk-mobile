@@ -37,13 +37,21 @@ export global StreamStrings {
     in-out property <string> remote-update: "Update the remote device to the latest version for improved features and performance.";
     in-out property <string> remote-update-dismiss: "Got it";
     in-out property <string> settings: "Settings";
-    in-out property <string> cycle-cursor: "Cycle cursor mode";
-    in-out property <[string]> cursor-modes: ["Local cursor", "Remote cursor", "Hide cursor"];
-    in-out property <[string]> cursor-mode-notices: ["Using the local cursor", "Using the remote cursor", "Cursor hidden"];
-    in-out property <string> game-mode: "Game mode";
-    in-out property <string> exit-game-mode: "Exit game mode";
-    in-out property <string> game-mode-exit-hint: StreamStrings.exit-game-mode;
-    in-out property <string> mouse-sensitivity: "Pointer sensitivity";
+    in-out property <string> mouse-mode-title: "Mouse mode";
+    in-out property <[string]> mouse-modes: ["Smart", "Controller", "Controlled"];
+    in-out property <[string]> mouse-mode-notices: ["Smart mouse", "Controller mouse", "Controlled mouse"];
+    in-out property <[string]> mouse-mode-descriptions: [
+        "Auto-switches desktop & game mouse; use Controller for custom-cursor games",
+        "Local cursor rendering, zero-latency tracking",
+        "Always locked relative mouse for maximum game compatibility",
+    ];
+    in-out property <string> mouse-locked-badge: "Locked";
+    in-out property <string> mouse-unlocked-badge: "Unlocked";
+    in-out property <string> mouse-lock-shortcut: "Ctrl+Alt+Enter";
+    in-out property <string> mouse-relative-unsupported: "Remote host does not support relative mouse";
+    in-out property <string> game-mode-exit-hint: "Game mouse locked · Press Ctrl+Alt+Enter to unlock";
+    in-out property <string> mouse-unlocked-resume-hint: "Mouse unlocked · Click video to resume game mouse";
+    in-out property <string> mouse-sensitivity: "Game mouse speed";
     in-out property <string> wheel-sensitivity: "Scroll sensitivity";
     in-out property <string> keyboard: "Keyboard";
     in-out property <string> invert-wheel: "Reverse scroll direction";
@@ -128,11 +136,8 @@ export global StreamStrings {
     in-out property <string> shortcuts-section: "Shortcuts";
     in-out property <string> view-only-short: "View Only";
     in-out property <string> privacy-short: "Privacy";
-    in-out property <string> game-mode-short: "Game Mouse";
     in-out property <string> mic-short: "Microphone";
     in-out property <string> clipboard-short: "Clipboard";
-    in-out property <string> cursor-short: "Cursor";
-    in-out property <[string]> cursor-mode-short: ["Local", "Remote", "Hidden"];
     in-out property <string> display-switch: "Switch display";
     in-out property <string> hide-control-bar: "Hide toolbar";
     in-out property <string> hud-show-network-status: "Show network status pill";
@@ -1649,32 +1654,53 @@ export component StreamWindow inherits Window {
     in property <[string]> display-full-names: root.displays;
     in-out property <int> selected-display: 0;
     in property <bool> mouse-control-enabled: true;
-    // Matches StreamCursorMode. This selection never changes input capture.
-    in property <int> cursor-mode: 1;
-    private property <[image]> cursor-mode-icons: [
-        @image-url("icons/cursor-local.svg"),
-        @image-url("icons/cursor-remote.svg"),
-        @image-url("icons/cursor-hidden.svg"),
-    ];
-    callback select-cursor-mode(int);
-    private property <bool> cursor-mode-enabled: root.session-connected && root.mouse-control-enabled
+    // Matches crossdesk::UserMouseMode: 0=Smart, 1=Controller, 2=Controlled.
+    in property <int> mouse-mode: 0;
+    callback select-mouse-mode(int);
+    private property <bool> mouse-mode-enabled: root.session-connected && root.mouse-control-enabled
         && !root.view-only && !root.modal-visible;
-    public function show-cursor-mode() {
-        cursor-notice-timer.running = true;
-        cursor-notice-timer.restart();
+    public function show-mouse-mode-notice() {
+        mouse-mode-notice-timer.running = true;
+        mouse-mode-notice-timer.restart();
     }
-    cursor-notice-timer := Timer {
+    mouse-mode-notice-timer := Timer {
         running: false;
         interval: 1400ms;
         triggered => { self.running = false; }
     }
     in property <bool> game-mouse-available;
     in property <bool> game-mouse-active;
-    in property <bool> game-mode-enabled;
-    callback toggle-game-mode;
-    callback capture-game-mouse(length, length);
+    in property <bool> mouse-lock-suspended;
+    public function show-mouse-lock-hint() {
+        mouse-unlock-hint-timer.running = false;
+        mouse-lock-hint-timer.running = true;
+        mouse-lock-hint-timer.restart();
+    }
+    public function show-mouse-unlock-hint() {
+        mouse-lock-hint-timer.running = false;
+        mouse-unlock-hint-timer.running = true;
+        mouse-unlock-hint-timer.restart();
+    }
+    mouse-lock-hint-timer := Timer {
+        running: false;
+        interval: 2500ms;
+        triggered => { self.running = false; }
+    }
+    mouse-unlock-hint-timer := Timer {
+        running: false;
+        interval: 2500ms;
+        triggered => { self.running = false; }
+    }
     changed game-mouse-active => {
-        if root.game-mouse-active { root.control-expanded = false; }
+        if root.game-mouse-active {
+            root.control-expanded = false;
+            mouse-unlock-hint-timer.running = false;
+        } else {
+            mouse-lock-hint-timer.running = false;
+        }
+    }
+    changed mouse-lock-suspended => {
+        if !root.mouse-lock-suspended { mouse-unlock-hint-timer.running = false; }
     }
     in property <bool> view-only;
     in property <bool> session-connected;
@@ -1691,8 +1717,12 @@ export component StreamWindow inherits Window {
     }
     private property <length> mode-notice-y: clamp(video.height * 0.14, 64px, 112px);
     private property <string> mode-notice-text: view-only-notice-timer.running ? StreamStrings.view-only-notice
-        : cursor-notice-timer.running && root.cursor-mode-enabled && root.window-active
-            ? StreamStrings.cursor-mode-notices[root.cursor-mode] : "";
+        : mouse-mode-notice-timer.running && root.mouse-mode-enabled && root.window-active
+            ? StreamStrings.mouse-mode-notices[root.mouse-mode]
+        : mouse-lock-hint-timer.running && root.game-mouse-active && root.window-active && !root.modal-visible
+            ? StreamStrings.game-mode-exit-hint
+        : mouse-unlock-hint-timer.running && root.mouse-lock-suspended && root.window-active && !root.modal-visible
+            ? StreamStrings.mouse-unlocked-resume-hint : "";
     in property <bool> privacy-visible: true;
     in property <bool> privacy-can-toggle: false;
     in property <bool> privacy-active: false;
@@ -1703,7 +1733,7 @@ export component StreamWindow inherits Window {
     // Numeric values mirror crossdesk::RemoteCursorShape and Slint's MouseCursor.
     in property <bool> use-remote-cursor: true;
     private property <MouseCursor> video-mouse-cursor:
-        root.sensitivity-capture-active || !root.remote-cursor-over-frame
+        !root.remote-cursor-over-frame
             || root.native-cursor-active || root.native-cursor-transparent ? MouseCursor.default
         : cursor-bitmap.suppressed || cursor-bitmap.adjusted-pointer || cursor-bitmap.visible
             ? (root.native-cursor-supported ? MouseCursor.default : MouseCursor.none)
@@ -1719,10 +1749,11 @@ export component StreamWindow inherits Window {
     in property <bool> native-cursor-supported: false;
     in property <bool> native-cursor-active: false;
     in property <bool> native-cursor-transparent: false;
-    in property <bool> sensitivity-capture-enabled: false;
-    in property <bool> sensitivity-capture-active: false;
     callback pointer-left-video;
     out property <bool> remote-cursor-over-frame: cursor-bitmap.over-frame;
+    out property <bool> pointer-over-video: pointer.remote-hover-or-grab
+        && root.inside-video-surface(pointer.mouse-x, pointer.mouse-y)
+        && cursor-bitmap.within-frame(pointer.mouse-x, pointer.mouse-y);
     in property <float> remote-cursor-bitmap-scale: 1;
     in property <CursorDisplaySize> remote-cursor-display;
     out property <float> remote-cursor-draw-scale: RemoteCursor.bitmap-scale(
@@ -1731,8 +1762,6 @@ export component StreamWindow inherits Window {
         x: cursor-bitmap.frame-x, y: cursor-bitmap.frame-y,
         width: cursor-bitmap.frame-width, height: cursor-bitmap.frame-height,
     };
-    // With sensitivity adjustment the native cursor can be in a black bar
-    // while the forwarded hotspot is still inside the frame.
     out property <NativeCursorFrame> remote-cursor-frame: {
         x: cursor-bitmap.adjusted-pointer ? 0px : cursor-bitmap.frame-x,
         y: root.video-area-top + (cursor-bitmap.adjusted-pointer ? 0px : cursor-bitmap.frame-y),
@@ -1740,10 +1769,10 @@ export component StreamWindow inherits Window {
         height: cursor-bitmap.adjusted-pointer ? video.height : cursor-bitmap.frame-height,
     };
     out property <bool> native-cursor-wants-transparent: root.native-cursor-supported
-        && !root.sensitivity-capture-active && root.remote-cursor-over-frame
+        && root.remote-cursor-over-frame
         && (cursor-bitmap.suppressed || cursor-bitmap.adjusted-pointer);
     out property <bool> native-cursor-wants-bitmap: root.native-cursor-supported
-        && !root.sensitivity-capture-active && root.remote-cursor-over-frame
+        && root.remote-cursor-over-frame
         && root.use-remote-cursor && root.remote-cursor-use-bitmap
         && !cursor-bitmap.suppressed && !cursor-bitmap.adjusted-pointer;
     callback native-cursor-changed();
@@ -2000,7 +2029,7 @@ export component StreamWindow inherits Window {
     private property <bool> control-center-has-error:
         root.microphone-error || root.clipboard-save-error != "";
     private property <bool> control-center-has-active:
-        root.view-only || root.privacy-active || root.game-mode-enabled || root.microphone-active;
+        root.view-only || root.privacy-active || root.game-mouse-active || root.microphone-active;
     private property <string> hud-latency-short:
         root.stats-connection-latency != "" && root.stats-connection-latency != "—"
             ? root.stats-connection-latency : "";
@@ -2144,9 +2173,9 @@ export component StreamWindow inherits Window {
 
     private property <[string]> shortcuts: ["Ctrl+Alt+Del", "Win+L", "Win"];
     private property <bool> control-center-open: false;
-    private property <length> control-center-width: min(278px, video.width - 12px);
+    private property <length> control-center-width: min(286px, video.width - 12px);
     private property <length> control-center-height:
-        min(28px + 12px + 3 * 58px + 2 * 8px + (root.shortcuts-visible ? 62px : 0px) + 46px + 42px + 24px,
+        min(28px + 12px + 2 * 58px + 8px + 116px + (root.shortcuts-visible ? 62px : 0px) + 46px + 42px + 32px,
             max(120px, video.height - root.control-active-height - root.control-panel-gap - 12px));
     private property <length> control-center-x: clamp(
         root.control-center-button-center-x - root.control-center-width / 2,
@@ -2475,7 +2504,7 @@ export component StreamWindow inherits Window {
         } else if root.window-active && root.mouse-control-enabled && !root.modal-visible {
             // A captured drag can deliver positions outside the window. Keep
             // the button owner and the last remote point until its release.
-            if !root.sensitivity-capture-active && !root.inside-video-surface(x, y) {
+            if !root.inside-video-surface(x, y) {
                 if kind == PointerEventKind.move && root.remote-button-down(PointerEventButton.left) {
                     root.pointer-input(button, kind, x, y);
                 }
@@ -2483,13 +2512,8 @@ export component StreamWindow inherits Window {
                 RemoteCursor.reset();
                 return;
             }
-            let remote-target = root.sensitivity-capture-active || root.remote-pointer-active
+            let remote-target = root.remote-pointer-active
                 || (!root.control-menu-open && !root.is-local-control-area(x, y));
-            if root.game-mode-enabled && remote-target {
-                // Keep the toolbar usable until the pointer enters the game.
-                if !root.game-mouse-active { root.capture-game-mouse(x, y); }
-                return;
-            }
             if kind == PointerEventKind.down && remote-target
                 && button != PointerEventButton.other && !root.awaiting-control-hover {
                 root.native-approach-distance = -1px;
@@ -2502,10 +2526,6 @@ export component StreamWindow inherits Window {
                     root.set-remote-button(button, false);
                 }
             } else if kind == PointerEventKind.move && remote-target {
-                if root.sensitivity-capture-enabled && root.mouse-sensitivity-percent != 100
-                    && !input-focus.has-focus && cursor-bitmap.within-frame(x, y) {
-                    input-focus.focus();
-                }
                 root.awaiting-control-hover = false;
                 if root.approaching-native-control(x, y) { return; }
                 root.pointer-input(button, kind, x, y);
@@ -2515,8 +2535,8 @@ export component StreamWindow inherits Window {
     }
 
     function route-remote-scroll(dx: length, dy: length, x: length, y: length, shift: bool) {
-        if !root.game-mode-enabled && root.window-active && root.mouse-control-enabled && !root.control-menu-open && !root.awaiting-control-hover
-            && (root.sensitivity-capture-active || (root.inside-video-surface(x, y) && !root.is-local-control-area(x, y))) {
+        if !root.game-mouse-active && root.window-active && root.mouse-control-enabled && !root.control-menu-open && !root.awaiting-control-hover
+            && root.inside-video-surface(x, y) && !root.is-local-control-area(x, y) {
             root.native-approach-distance = -1px;
             root.pointer-shift = shift;
             root.scroll-input(dx, dy, x, y);
@@ -2762,7 +2782,7 @@ export component StreamWindow inherits Window {
                         && (root.remote-pointer-active || (self.has-hover && !self.over-local-control));
                     mouse-cursor: root.video-mouse-cursor;
                     changed remote-hover-or-grab => {
-                        if !self.remote-hover-or-grab && !root.sensitivity-capture-active {
+                        if !self.remote-hover-or-grab {
                             root.pointer-left-video();
                             root.clear-control-handoff();
                             RemoteCursor.reset();
@@ -2825,16 +2845,15 @@ export component StreamWindow inherits Window {
                 }
                 out property <bool> over-frame: !root.game-mouse-active && root.show-frame
                     && !root.modal-visible && !root.control-menu-open && !root.control-drag-pending
-                    && (root.sensitivity-capture-active
-                        || (pointer.remote-hover-or-grab && root.inside-video-surface(self.local-x, self.local-y)))
+                    && pointer.remote-hover-or-grab && root.inside-video-surface(self.local-x, self.local-y)
                     && self.within-frame(self.cursor-x, self.cursor-y);
                 out property <bool> suppressed: self.over-frame && root.remote-cursor-suppressed;
                 out property <bool> adjusted-pointer: self.over-frame && RemoteCursor.adjusted;
                 source: root.remote-cursor-image;
                 visible: self.over-frame && root.use-remote-cursor && root.remote-cursor-use-bitmap
-                    && !self.suppressed && (root.sensitivity-capture-active
-                        || (!root.native-cursor-active && (!root.native-cursor-supported
-                            || root.native-cursor-transparent)));
+                    && !self.suppressed
+                    && !root.native-cursor-active && (!root.native-cursor-supported
+                        || root.native-cursor-transparent);
                 x: self.cursor-x - root.remote-cursor-hotspot-x * root.remote-cursor-draw-scale * 1px;
                 y: self.cursor-y - root.remote-cursor-hotspot-y * root.remote-cursor-draw-scale * 1px;
                 width: root.remote-cursor-image-width * root.remote-cursor-draw-scale * 1px;
@@ -2854,8 +2873,8 @@ export component StreamWindow inherits Window {
                 shape: root.remote-cursor-shape; z: 16;
             }
 
-            if cursor-bitmap.adjusted-pointer && (root.sensitivity-capture-active
-                || (!root.native-cursor-active && (!root.native-cursor-supported || root.native-cursor-transparent)))
+            if cursor-bitmap.adjusted-pointer
+                && !root.native-cursor-active && (!root.native-cursor-supported || root.native-cursor-transparent)
                 && !(root.use-remote-cursor && root.remote-cursor-use-bitmap)
                 && !cursor-bitmap.suppressed: AdjustedPointer {
                 // Paint above the toolbar during a remote drag or when just
@@ -3791,7 +3810,7 @@ export component StreamWindow inherits Window {
                         }
                     }
 
-                    // 2x3 Bento Control Grid
+                    // 2x2 Bento Control Grid
                     VerticalLayout {
                         spacing: 8px;
                         // Row 1: View Only + Privacy Screen
@@ -3814,22 +3833,9 @@ export component StreamWindow inherits Window {
                                 clicked => { root.toggle-privacy(); }
                             }
                         }
-                        // Row 2: Game Mouse + Microphone
+                        // Row 2: Microphone + Clipboard
                         HorizontalLayout {
                             spacing: 8px;
-                            HudControlTile {
-                                horizontal-stretch: 1;
-                                icon-image: @image-url("icons/gamepad.svg");
-                                label: StreamStrings.game-mode-short;
-                                selected: root.game-mode-enabled;
-                                enabled: root.game-mouse-available;
-                                muted: !root.game-mouse-available;
-                                clicked => {
-                                    root.close-control-menus();
-                                    input-focus.focus();
-                                    root.toggle-game-mode();
-                                }
-                            }
                             HudControlTile {
                                 horizontal-stretch: 1;
                                 icon-image: root.microphone-active
@@ -3842,10 +3848,6 @@ export component StreamWindow inherits Window {
                                 muted: !root.microphone-visible || root.view-only;
                                 clicked => { root.toggle-microphone(); }
                             }
-                        }
-                        // Row 3: Clipboard + Cursor Mode
-                        HorizontalLayout {
-                            spacing: 8px;
                             HudControlTile {
                                 horizontal-stretch: 1;
                                 icon-image: @image-url("icons/hud-clipboard.svg");
@@ -3856,19 +3858,96 @@ export component StreamWindow inherits Window {
                                 muted: root.view-only || !root.clipboard-globally-enabled;
                                 clicked => { root.toggle-clipboard(); }
                             }
-                            HudControlTile {
-                                horizontal-stretch: 1;
-                                icon-image: root.cursor-mode-icons[root.cursor-mode];
-                                label: StreamStrings.cursor-short;
-                                sub-label: root.cursor-mode >= 0 && root.cursor-mode < StreamStrings.cursor-mode-short.length
-                                    ? StreamStrings.cursor-mode-short[root.cursor-mode] : "";
-                                selected: false;
-                                enabled: root.cursor-mode-enabled;
-                                muted: !root.cursor-mode-enabled;
-                                clicked => {
-                                    root.select-cursor-mode(mod(root.cursor-mode + 1, 3));
+                        }
+                    }
+
+                    // Unified Smart Mouse 3-Mode Selector (Smart / Controller / Controlled)
+                    VerticalLayout {
+                        spacing: 7px;
+                        Rectangle { height: 1px; background: HudTheme.divider; }
+                        HorizontalLayout {
+                            height: 18px;
+                            spacing: 6px;
+                            Text {
+                                text: StreamStrings.mouse-mode-title;
+                                color: HudTheme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            if root.game-mouse-active || root.mouse-lock-suspended: Rectangle {
+                                height: 18px;
+                                width: lock-badge-text.preferred-width + 12px;
+                                border-radius: 9px;
+                                background: root.game-mouse-active ? HudTheme.emerald-fill : HudTheme.amber-fill;
+                                border-width: 1px;
+                                border-color: root.game-mouse-active ? #34d39955 : #fbbf2455;
+                                lock-badge-text := Text {
+                                    text: root.game-mouse-active
+                                        ? (StreamStrings.mouse-lock-shortcut != ""
+                                            ? StreamStrings.mouse-locked-badge + " · " + StreamStrings.mouse-lock-shortcut
+                                            : StreamStrings.mouse-locked-badge)
+                                        : StreamStrings.mouse-unlocked-badge;
+                                    color: root.game-mouse-active ? HudTheme.emerald : HudTheme.amber;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
                                 }
                             }
+                        }
+                        Rectangle {
+                            height: 30px;
+                            background: HudTheme.tile;
+                            border-width: 1px;
+                            border-color: HudTheme.rim-subtle;
+                            border-radius: 8px;
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+                                for mode-label[index] in StreamStrings.mouse-modes: Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 6px;
+                                    private property <bool> opt-enabled: root.mouse-mode-enabled
+                                        && (index != 2 || root.game-mouse-available);
+                                    background: !self.opt-enabled ? transparent
+                                        : root.mouse-mode == index
+                                            ? (mm-touch.pressed ? HudTheme.accent-solid-pressed
+                                                : mm-touch.has-hover ? HudTheme.accent-solid-hover : HudTheme.accent-solid)
+                                        : mm-touch.pressed ? HudTheme.tile-pressed
+                                        : mm-touch.has-hover ? HudTheme.tile-hover : transparent;
+                                    animate background { duration: 110ms; easing: ease-out; }
+                                    Text {
+                                        text: mode-label;
+                                        color: !parent.opt-enabled ? HudTheme.text-muted
+                                            : root.mouse-mode == index ? white : HudTheme.text-secondary;
+                                        font-weight: root.mouse-mode == index ? 600 : 500;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    mm-touch := TouchArea {
+                                        enabled: parent.opt-enabled;
+                                        mouse-cursor: parent.opt-enabled ? MouseCursor.pointer : MouseCursor.default;
+                                        scroll-event(event) => { accept }
+                                        clicked => {
+                                            if parent.opt-enabled {
+                                                root.select-mouse-mode(index);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: !root.game-mouse-available && root.session-connected && !root.view-only && root.mouse-mode == 2
+                                ? StreamStrings.mouse-relative-unsupported
+                                : (root.mouse-mode >= 0 && root.mouse-mode < StreamStrings.mouse-mode-descriptions.length
+                                    ? StreamStrings.mouse-mode-descriptions[root.mouse-mode] : "");
+                            color: HudTheme.text-muted;
+                            font-size: 10px;
+                            wrap: word-wrap;
                         }
                     }
 
@@ -4218,24 +4297,8 @@ export component StreamWindow inherits Window {
                 y: root.mode-notice-y;
                 width: min(parent.width - 32px, self.preferred-width);
                 text: root.mode-notice-text;
-                text-size: 22px;
+                text-size: 16px;
                 z: 17;
-            }
-
-            if root.game-mode-enabled: StreamNotice {
-                visible: self.opacity > 0 && root.window-active && !root.modal-visible && root.mode-notice-text == "";
-                opacity: game-mode-hint-timer.running ? 1 : 0;
-                animate opacity { duration: 300ms; easing: ease-out; }
-                x: (parent.width - self.width) / 2;
-                y: root.mode-notice-y;
-                width: min(parent.width - 32px, self.preferred-width);
-                text: StreamStrings.game-mode-exit-hint;
-                text-size: 22px;
-                z: 11;
-                game-mode-hint-timer := Timer {
-                    interval: 3s;
-                    triggered => { self.running = false; }
-                }
             }
 
             if root.modal-visible: Rectangle {
@@ -4473,7 +4536,7 @@ export component StreamWindow inherits Window {
         }
         }
 
-        if (root.game-mouse-active || root.sensitivity-capture-active) && !root.modal-visible: TouchArea {
+        if root.game-mouse-active && !root.modal-visible: TouchArea {
             width: parent.width;
             height: parent.height;
             z: 201;

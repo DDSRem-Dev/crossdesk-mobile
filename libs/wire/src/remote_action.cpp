@@ -214,6 +214,7 @@ void ResetHostInfo(HostInfo& info) {
   info.supports_file_paste_request = false;
   info.file_clipboard_version = 0;
   info.supports_cursor_image = false;
+  info.supports_cursor_capture_control = false;
   info.supports_remote_terminal = false;
 }
 
@@ -626,6 +627,8 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"supports_file_paste_request", action.i.supports_file_paste_request},
           {"file_clipboard_version", action.i.file_clipboard_version},
           {"supports_cursor_image", action.i.supports_cursor_image}};
+      if (action.i.supports_cursor_capture_control)
+        object["host_info"]["supports_cursor_capture_control"] = true;
       if (action.i.supports_remote_terminal)
         object["host_info"]["supports_remote_terminal"] = true;
       if (action.prefers_ime_keys.has_value())
@@ -654,6 +657,10 @@ std::string RemoteAction::ToJson(const RemoteAction& action) {
           {"term_num", action.terminal_signal.term_num},
           {"signal_code", action.terminal_signal.signal_code},
       };
+      break;
+    }
+    case ControlType::cursor_capture: {
+      object["embed_cursor"] = action.embed_cursor;
       break;
     }
     case ControlType::invalid:
@@ -885,7 +892,7 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.cs.hidden_reason =
             reason >= 0 &&
                     reason <= static_cast<int>(
-                                  CursorHiddenReason::secure_desktop_pending)
+                                  CursorHiddenReason::confined_by_app)
                 ? static_cast<CursorHiddenReason>(reason)
                 : CursorHiddenReason::unspecified;
         output.cs.position_valid =
@@ -1141,6 +1148,8 @@ bool RemoteAction::FromJson(const std::string& json_string,
         output.i.supports_clipboard_images = host_info_object.value("supports_clipboard_images", false);
         output.i.supports_file_paste_request = host_info_object.value("supports_file_paste_request", false);
         output.i.supports_cursor_image = host_info_object.value("supports_cursor_image", false);
+        output.i.supports_cursor_capture_control =
+            host_info_object.value("supports_cursor_capture_control", false);
         output.i.supports_remote_terminal = host_info_object.value("supports_remote_terminal", false);
         const std::string host_name =
             host_info_object.at("host_name").get<std::string>();
@@ -1194,6 +1203,12 @@ bool RemoteAction::FromJson(const std::string& json_string,
             !ReadInteger(sig, "signal_code", 1, 64, sig_code)) return false;
         output.terminal_signal.term_num = static_cast<uint16_t>(term_num);
         output.terminal_signal.signal_code = static_cast<int32_t>(sig_code);
+        break;
+      }
+      case ControlType::cursor_capture: {
+        const auto it = object.find("embed_cursor");
+        if (it == object.end() || !it->is_boolean()) return false;
+        output.embed_cursor = it->get<bool>();
         break;
       }
       default:

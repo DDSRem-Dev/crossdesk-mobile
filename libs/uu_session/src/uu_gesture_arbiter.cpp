@@ -1133,12 +1133,12 @@ void UuGestureArbiter::OnPhysicalMouseMove(int32_t device_id, float x_or_dx, flo
   (void)device_id;
   if (mode_ == SessionControlMode::ViewOnly) return;
   if (is_relative) {
-    if (!viewport.CursorVisible() && host_relative_mouse_) {
+    if ((physical_mouse_locked_ || !viewport.CursorVisible()) && host_relative_mouse_) {
       OutboundCommand rel;
       rel.kind = OutboundCommand::Kind::SendRelativeMouse;
       rel.mouse_flag = static_cast<int>(crossdesk::MouseFlag::move);
-      rel.rel_dx = x_or_dx;
-      rel.rel_dy = y_or_dy;
+      rel.rel_dx = x_or_dx * physical_mouse_speed_gain_;
+      rel.rel_dy = y_or_dy * physical_mouse_speed_gain_;
       out.push_back(std::move(rel));
     } else {
       auto [u, v] = viewport.MoveCursorByScreenDelta(x_or_dx, y_or_dy);
@@ -1169,9 +1169,11 @@ void UuGestureArbiter::OnPhysicalMouseButton(int32_t device_id, LedgerMouseButto
   const int32_t slot = static_cast<int32_t>(button);
   if (is_down) {
     if (mode_ == SessionControlMode::ViewOnly) return;
+    const bool send_relative =
+        (physical_mouse_locked_ || !snap.cursor_visible) && host_relative_mouse_;
     if (auto cmd = ledger.AcquireMouseButton(InputSourceKind::PhysicalMouse, device_id, slot,
                                              button, snap.cursor_norm_u, snap.cursor_norm_v,
-                                             !snap.cursor_visible && host_relative_mouse_)) {
+                                             send_relative)) {
       out.push_back(std::move(*cmd));
     }
   } else {

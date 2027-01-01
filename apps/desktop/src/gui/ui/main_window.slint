@@ -309,6 +309,7 @@ export global UiStrings {
     in-out property <string> terminal-button: "Terminal";
     in-out property <string> terminal-tooltip: "Remote terminal / SSH";
     in-out property <string> toggle-control-bar-shortcut-label: "Show / hide control bar";
+    in-out property <string> toggle-mouse-lock-shortcut-label: "Lock / unlock mouse";
     in-out property <string> open-host-terminal: "Open host terminal";
     in-out property <string> manage-ssh-channel: "Manage SSH channel";
     in-out property <string> share-local-button: "Share";
@@ -4770,6 +4771,7 @@ export component MainWindow inherits Window {
                 gutter: settings-dialog.scrollbar-gutter;
                 session-title: UiStrings.remote-desktop;
                 toggle-control-bar-label: UiStrings.toggle-control-bar-shortcut-label;
+                toggle-mouse-lock-label: UiStrings.toggle-mouse-lock-shortcut-label;
                 privacy-available: root.privacy-setting-available;
                 bindings: root.shortcut-bindings;
                 recording: root.recording-shortcut;

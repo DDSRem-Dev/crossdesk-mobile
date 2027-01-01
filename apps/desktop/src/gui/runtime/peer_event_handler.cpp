@@ -821,6 +821,7 @@ void PeerEventHandler::ProcessConnectionStatus(MiniRtcConnectionStatus status,
       if (status != MiniRtcConnectionConnected &&
           runtime->controller_connection_epochs_.erase(remote_id)) {
         runtime->cursor_image_controllers_.erase(remote_id);
+        runtime->cursor_capture_controllers_.erase(remote_id);
         runtime->controller_displays_.erase(remote_id);
       }
       runtime->connection_status_[remote_id] = status;
@@ -979,6 +980,8 @@ nlohmann::json GuiRuntime::BuildHostInformation(bool advertise_trust,
   action.i.supports_display_input = action.i.supports_display_windows;
   action.i.supports_separate_display_cursor = action.i.supports_display_windows;
   action.i.supports_relative_mouse = HostSupportsRelativeMouse();
+  action.i.supports_cursor_capture_control =
+      !advertise_trust && devices_.SupportsCursorCaptureControl();
   action.i.supports_precise_wheel = ClientPlatform() == HostPlatform::Windows;
   action.i.supports_side_buttons = true;
   action.i.supports_deskhub_preview = true;

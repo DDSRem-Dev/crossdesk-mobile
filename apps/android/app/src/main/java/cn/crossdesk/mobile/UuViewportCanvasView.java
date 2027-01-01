@@ -175,21 +175,26 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         return Build.VERSION.SDK_INT >= 26 && gameMouseCaptureRequested && touchCursorLayer.hasPointerCapture();
     }
 
-    boolean toggleGameMouseCapture(boolean gameModeActive) {
-        if (Build.VERSION.SDK_INT < 26) return false;
-        if (gameMouseCaptureRequested || touchCursorLayer.hasPointerCapture()) {
+    void setPhysicalPointerLock(boolean locked) {
+        if (!locked) {
             releaseGameMouseCapture();
-            return false;
+            return;
         }
-        if (!gameModeActive || pictureInPicture || session.isViewOnly() || !session.supportsRelativeMouse()) {
-            return false;
+        if (Build.VERSION.SDK_INT < 26 || pictureInPicture || session.isViewOnly()
+                || !session.supportsRelativeMouse()) {
+            engine.onPhysicalMouseLockChanged(false);
+            return;
         }
         gameMouseCaptureRequested = true;
         touchCursorLayer.setFocusable(true);
         touchCursorLayer.setFocusableInTouchMode(true);
         touchCursorLayer.requestFocus();
-        touchCursorLayer.requestPointerCapture();
-        return true;
+        if (!touchCursorLayer.hasPointerCapture()) {
+            touchCursorLayer.requestPointerCapture();
+        } else {
+            engine.onPhysicalMouseLockChanged(true);
+        }
+        touchCursorLayer.invalidate();
     }
 
     void releaseGameMouseCapture() {
@@ -199,6 +204,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         }
         touchCursorLayer.setFocusable(false);
         touchCursorLayer.setFocusableInTouchMode(false);
+        touchCursorLayer.invalidate();
     }
 
     void handleHardwareRightButtonBack(int deviceId, boolean down) {
@@ -501,6 +507,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         public boolean onCapturedPointerEvent(MotionEvent event) {
             if (pictureInPicture || session.isViewOnly()) return false;
             int devId = event.getDeviceId();
+            if (hardwarePointerDevice != devId) {
+                hardwarePointerDevice = devId;
+            }
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_MOVE) {
                 float dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
@@ -537,9 +546,9 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         @Override
         public void onPointerCaptureChange(boolean hasCapture) {
             super.onPointerCaptureChange(hasCapture);
-            if (!hasCapture) {
-                gameMouseCaptureRequested = false;
-            }
+            gameMouseCaptureRequested = hasCapture;
+            engine.onPhysicalMouseLockChanged(hasCapture);
+            invalidate();
         }
 
         void onCursorAppearanceChanged() {
@@ -806,6 +815,10 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                 return true;
             }
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_BUTTON_PRESS) {
+                if (engine.getSmartMouseLockState() == 3 && containsInVideoFrame(event.getX(), event.getY())) {
+                    engine.onVideoAreaTappedForMouseLock();
+                    return true;
+                }
                 if (onRemoteFocusInteraction != null) onRemoteFocusInteraction.run();
                 engine.onPhysicalMouseMove(devId, event.getX(), event.getY(), false);
                 syncHardwareButtons(devId, event.getButtonState(),
@@ -1003,6 +1016,10 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         private boolean handleTouchToEngine(MotionEvent event) {
             int masked = event.getActionMasked();
             if (masked == MotionEvent.ACTION_DOWN) {
+                if (engine.getSmartMouseLockState() == 3 && containsInVideoFrame(event.getX(), event.getY())) {
+                    engine.onVideoAreaTappedForMouseLock();
+                    return true;
+                }
                 if (hardwarePointerDevice != NO_MOUSE) {
                     hardwarePointerDevice = NO_MOUSE;
                     updateHardwareIcon();
@@ -1039,6 +1056,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         @Override
         protected void onDraw(Canvas canvas) {
             if (pictureInPicture || hardwarePointerDevice != NO_MOUSE) return;
+            if (isGameMouseCaptured() && session.supportsCursorCaptureControl()) return;
             if (!cursorVisible || cursorShape == 1) return;
             boolean showInMode;
             if (session.isViewOnly()) {

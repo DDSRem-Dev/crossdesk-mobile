@@ -167,6 +167,10 @@ public:
 #endif
   }
   bool SupportsNativeTouch() const { return native_touch_available_; }
+  bool SupportsCursorCaptureControl() const;
+  void MarkCursorCaptureDirty() {
+    cursor_capture_dirty_.store(true, std::memory_order_relaxed);
+  }
   const char* CaptureMethod() const { return capture_method_.load(); }
 #if defined(__linux__) && !defined(__OHOS__)
   bool HasX11Backend() const { return x11_backend_.load(); }

@@ -5051,8 +5051,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (hardware && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
                 && event.hasModifiers(KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON)
                 && event.getRepeatCount() == 0) {
-            if (uuSession != null && uuSession.isKeymappingActive()) {
-                uuSession.toggleGameMouseCapture();
+            if (uuSession != null && uuSession.hasPhysicalMouseConnected()) {
+                uuSession.onToggleMouseLockShortcut();
                 physicalKeyboard.consumeLocally(event);
                 return true;
             }

@@ -136,6 +136,23 @@ final class UuPrefsStore: ObservableObject {
     @Published var fixedPicture: Bool {
         didSet { ud.set(fixedPicture, forKey: "uu.ios.fixed_picture") }
     }
+    /// Unified Virtual Mouse style: 0 = FreeCursor (default), 1 = CenteredPan.
+    @Published var virtualMouseStyle: Int {
+        didSet {
+            ud.set(virtualMouseStyle, forKey: "uu.ios.virtual_mouse_style")
+            fixedMousePointer = (virtualMouseStyle == 1)
+            fixedPicture = false
+            virtualMouseFollowsPointer = false
+        }
+    }
+    /// Unified Smart Mouse mode for external physical mice: 0 = Smart (default), 1 = Controller, 2 = Controlled.
+    @Published var physicalMouseMode: Int {
+        didSet { ud.set(physicalMouseMode, forKey: "uu.ios.physical_mouse_mode") }
+    }
+    /// Relative game mouse speed percentage (20..300, default 100).
+    @Published var gameMouseSpeedPercent: Int {
+        didSet { ud.set(gameMouseSpeedPercent, forKey: "uu.ios.game_mouse_speed_pct") }
+    }
     @Published var adaptiveAntiOcclusion: Bool {
         didSet { ud.set(adaptiveAntiOcclusion, forKey: "uu.ios.anti_occlusion") }
     }
@@ -207,6 +224,13 @@ final class UuPrefsStore: ObservableObject {
         fixedMousePointer = ud.bool(forKey: "uu.ios.fixed_mouse_ptr")
         invertWheel = ud.bool(forKey: "uu.ios.invert_wheel")
         fixedPicture = ud.bool(forKey: "uu.ios.fixed_picture")
+        if let savedStyle = ud.object(forKey: "uu.ios.virtual_mouse_style") as? Int {
+            virtualMouseStyle = (savedStyle == 1) ? 1 : 0
+        } else {
+            virtualMouseStyle = ud.bool(forKey: "uu.ios.fixed_mouse_ptr") ? 1 : 0
+        }
+        physicalMouseMode = min(2, max(0, ud.object(forKey: "uu.ios.physical_mouse_mode") as? Int ?? 0))
+        gameMouseSpeedPercent = min(300, max(20, ud.object(forKey: "uu.ios.game_mouse_speed_pct") as? Int ?? 100))
         adaptiveAntiOcclusion = ud.object(forKey: "uu.ios.anti_occlusion") as? Bool ?? true
         showNetworkHud = ud.bool(forKey: "uu.ios.show_network_hud")
         lockOnDisconnect = ud.bool(forKey: "uu.ios.lock_on_disconnect")
@@ -514,6 +538,8 @@ final class UuSessionController: ObservableObject {
     @Published var vkRuntimeRevision: UInt64 = 0
     @Published var modifierStateRevision: UInt64 = 0
     @Published var hardwareMouseConnected = false
+    @Published var physicalPointerLocked = false
+    @Published var smartMouseLockState = 0
     @Published var connectedPeripheralNames: [String] = []
 
     private weak var session: RemoteSessionModel?
@@ -523,6 +549,7 @@ final class UuSessionController: ObservableObject {
     private var toastClearWork: DispatchWorkItem?
     private let hapticGen = UIImpactFeedbackGenerator(style: .light)
     private var gcObservers: [NSObjectProtocol] = []
+    private var pointerLockObserver: NSObjectProtocol?
 
     nonisolated static func nowMs() -> Int64 {
         Int64(ProcessInfo.processInfo.systemUptime * 1000.0)
@@ -541,6 +568,7 @@ final class UuSessionController: ObservableObject {
         syncKeyboardMappingState()
         loadActivePlanFromPrefs()
         setupGameControllerObservers()
+        setupPointerLockObserver()
     }
 
     func detach() {
@@ -551,6 +579,13 @@ final class UuSessionController: ObservableObject {
             NotificationCenter.default.removeObserver(obs)
         }
         gcObservers.removeAll()
+        if let obs = pointerLockObserver {
+            NotificationCenter.default.removeObserver(obs)
+            pointerLockObserver = nil
+        }
+        UuPointerLockCoordinator.shared.setPrefersLocked(false)
+        physicalPointerLocked = false
+        smartMouseLockState = 0
         dispatchBatch(bridge.onPauseOrBackground(Self.nowMs()))
     }
 
@@ -576,6 +611,20 @@ final class UuSessionController: ObservableObject {
         syncKeyboardMappingState()
         let customActive = !session.keyboardProfile.isEmpty && !(prefs?.keymappingEnabled ?? false)
         var filtered = presses
+        // Intercept Ctrl+Option+Return (aligned with Desktop Ctrl+Alt/Option+Enter)
+        // to toggle physical mouse lock on iPadOS/iOS.
+        for press in presses {
+            guard let key = press.key else { continue }
+            if key.keyCode == .keyboardReturnOrEnter &&
+                key.modifierFlags.contains(.control) &&
+                key.modifierFlags.contains(.alternate) {
+                if down && hardwareMouseConnected {
+                    onToggleMouseLockShortcut()
+                }
+                filtered.remove(press)
+            }
+        }
+        if filtered.isEmpty { return [] }
         if !customActive, let prefs {
             for press in presses {
                 guard let usage = press.key?.keyCode else { continue }
@@ -607,9 +656,12 @@ final class UuSessionController: ObservableObject {
         )
         bridge.setPointerOptionsWithInvertWheel(
             prefs.invertWheel,
-            fixedMousePointer: prefs.fixedMousePointer,
-            fixedPicture: prefs.fixedPicture
+            fixedMousePointer: prefs.virtualMouseStyle == 1,
+            fixedPicture: false
         )
+        bridge.setVirtualMouseStyle(prefs.virtualMouseStyle)
+        bridge.setGameMouseSpeedPercent(prefs.gameMouseSpeedPercent)
+        dispatchBatch(bridge.setUserMouseMode(prefs.physicalMouseMode, nowMs: Self.nowMs()))
         bridge.setPhysicalKeySettingsWithRightCtrlToWin(
             prefs.rightCtrlToWin,
             rightAltToEsc: prefs.rightAltToEsc,
@@ -644,8 +696,53 @@ final class UuSessionController: ObservableObject {
             preciseWheel: session.supportsPreciseWheel,
             nativeTouch: session.supportsNativeTouch,
             textInput: session.supportsTextInput,
-            windowsService: session.isWindowsServiceAvailable
+            windowsService: session.isWindowsServiceAvailable,
+            cursorCaptureControl: session.supportsCursorCaptureControl
         )
+    }
+
+    func setUserMouseMode(_ mode: Int) {
+        let clamped = min(2, max(0, mode))
+        prefs?.physicalMouseMode = clamped
+        dispatchBatch(bridge.setUserMouseMode(clamped, nowMs: Self.nowMs()))
+        pumpTick()
+    }
+
+    func onRemoteCursorState(_ snapshot: RemoteSessionModel.RemoteCursorStateSnapshot) {
+        guard let session else { return }
+        dispatchBatch(bridge.onRemoteCursorStateVisible(
+            snapshot.visible,
+            renderMode: snapshot.renderMode,
+            hiddenReason: snapshot.hiddenReason,
+            positionValid: snapshot.positionValid,
+            positionUpdate: snapshot.positionUpdate,
+            x: snapshot.x,
+            y: snapshot.y,
+            displayId: snapshot.displayIndex,
+            selectedDisplay: session.selectedDisplay,
+            nowMs: Self.nowMs()
+        ))
+        pumpTick()
+    }
+
+    func onPhysicalMouseLockChanged(_ actuallyLocked: Bool) {
+        dispatchBatch(bridge.onPhysicalMouseLockChanged(actuallyLocked, nowMs: Self.nowMs()))
+        pumpTick()
+    }
+
+    func onToggleMouseLockShortcut() {
+        dispatchBatch(bridge.onToggleMouseLockShortcutNowMs(Self.nowMs()))
+        pumpTick()
+    }
+
+    func setUiBlockingForMouseLock(_ blocking: Bool) {
+        dispatchBatch(bridge.setUiBlockingForMouseLock(blocking, nowMs: Self.nowMs()))
+        pumpTick()
+    }
+
+    func onVideoAreaTappedForMouseLock() {
+        dispatchBatch(bridge.onVideoAreaTapped(forMouseLockNowMs: Self.nowMs()))
+        pumpTick()
     }
 
     func loadActivePlanFromPrefs() {
@@ -874,8 +971,42 @@ final class UuSessionController: ObservableObject {
                 if let msg = cmd["message"] as? String {
                     showToast(msg)
                 }
+            case "physical_pointer_lock":
+                let locked = cmd["locked"] as? Bool ?? false
+                let lockState = cmd["lockState"] as? Int ?? 0
+                let userMode = cmd["userMode"] as? Int ?? 0
+                let emitLockToast = cmd["emitLockToast"] as? Bool ?? false
+                let emitUnlockToast = cmd["emitUnlockToast"] as? Bool ?? false
+                physicalPointerLocked = locked
+                smartMouseLockState = lockState
+                if let prefs, prefs.physicalMouseMode != userMode {
+                    prefs.physicalMouseMode = userMode
+                }
+                UuPointerLockCoordinator.shared.setPrefersLocked(locked)
+                if emitLockToast {
+                    showToast("游戏鼠标已锁定 · 按 Ctrl+Option+Return 解锁")
+                } else if emitUnlockToast && lockState == 3 {
+                    showToast("鼠标已解锁 · 点击画面恢复游戏鼠标")
+                }
+            case "host_cursor_capture":
+                let embed = cmd["embedCursor"] as? Bool ?? false
+                session?.sendCursorCapture(embed: embed)
             default:
                 break
+            }
+        }
+    }
+
+    private func setupPointerLockObserver() {
+        pointerLockObserver = NotificationCenter.default.addObserver(
+            forName: UIPointerLockState.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let scene = note.userInfo?[UIPointerLockState.sceneUserInfoKey] as? UIWindowScene
+            let locked = scene?.pointerLockState?.isLocked ?? false
+            Task { @MainActor [weak self] in
+                self?.onPhysicalMouseLockChanged(locked)
             }
         }
     }
@@ -905,6 +1036,7 @@ final class UuSessionController: ObservableObject {
     private func refreshConnectedPeripherals() {
         var names: [String] = []
         let mice = GCMouse.mice()
+        let hadMouse = hardwareMouseConnected
         hardwareMouseConnected = !mice.isEmpty
         for m in mice {
             names.append((m.vendorName ?? "外接鼠标") + " (鼠标)")
@@ -914,14 +1046,22 @@ final class UuSessionController: ObservableObject {
             names.append((kb.vendorName ?? "外接键盘") + " (键盘)")
         }
         connectedPeripheralNames = names
+        dispatchBatch(bridge.setPhysicalMouseConnected(hardwareMouseConnected, nowMs: Self.nowMs()))
+        if hardwareMouseConnected && !hadMouse {
+            // Auto-hide redundant virtual mouse panel when an external physical mouse connects.
+            prefs?.virtualMouseVisible = false
+            onVirtualMouseHidden()
+        }
     }
 
     private func bindGCMouse(_ mouse: GCMouse) {
         guard let input = mouse.mouseInput else { return }
         input.mouseMovedHandler = { [weak self] _, dx, dy in
-            // GCMouse dy is positive-up; screen/desktop dy is positive-down
+            // GCMouse dy is positive-up; screen/desktop dy is positive-down.
+            // Only forward raw GCMouse relative deltas while pointer lock is active
+            // to prevent double motion alongside UIHoverGestureRecognizer in desktop mode.
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.physicalPointerLocked else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(0, deviceId: 1, a: dx, b: -dy, flag: true))
             }
         }
@@ -948,6 +1088,97 @@ final class UuSessionController: ObservableObject {
                 guard let self else { return }
                 self.dispatchBatch(self.bridge.onPhysicalMouseKind(2, deviceId: 1, a: xValue, b: yValue, flag: false))
             }
+        }
+    }
+}
+
+/// Coordinates iPadOS/iOS 14+ `UIViewController.prefersPointerLocked` for the active remote session.
+@MainActor
+final class UuPointerLockCoordinator {
+    static let shared = UuPointerLockCoordinator()
+    private(set) var prefersLocked: Bool = false
+    weak var activeHostController: UuSessionHostingController?
+
+    func setPrefersLocked(_ locked: Bool) {
+        guard prefersLocked != locked else { return }
+        prefersLocked = locked
+        activeHostController?.setNeedsUpdateOfPrefersPointerLocked()
+    }
+}
+
+final class UuSessionHostingController: UIHostingController<AnyView> {
+    override var prefersPointerLocked: Bool {
+        UuPointerLockCoordinator.shared.prefersLocked
+    }
+
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        UuPointerLockCoordinator.shared.activeHostController = self
+        setNeedsUpdateOfPrefersPointerLocked()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if UuPointerLockCoordinator.shared.activeHostController === self {
+            UuPointerLockCoordinator.shared.setPrefersLocked(false)
+            UuPointerLockCoordinator.shared.activeHostController = nil
+        }
+    }
+}
+
+/// Full-screen UIViewController container so UIKit queries `prefersPointerLocked` directly on
+/// the top-most presented session controller (required on iPadOS 14-18+ inside SwiftUI WindowGroup).
+struct UuSessionPointerLockHostView<Content: View>: UIViewControllerRepresentable {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    final class Coordinator {
+        var hostingController: UuSessionHostingController?
+
+        @MainActor
+        func dismissIfNeeded() {
+            UuPointerLockCoordinator.shared.setPrefersLocked(false)
+            if let vc = hostingController, vc.presentingViewController != nil {
+                vc.dismiss(animated: false)
+            }
+            hostingController = nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let anchor = UIViewController()
+        anchor.view.backgroundColor = .black
+        return anchor
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        let wrapped = AnyView(content)
+        if let existing = context.coordinator.hostingController {
+            existing.rootView = wrapped
+        } else {
+            let hosting = UuSessionHostingController(rootView: wrapped)
+            hosting.modalPresentationStyle = .fullScreen
+            hosting.view.backgroundColor = .black
+            context.coordinator.hostingController = hosting
+            DispatchQueue.main.async {
+                guard uiViewController.view.window != nil,
+                      uiViewController.presentedViewController == nil,
+                      context.coordinator.hostingController === hosting else { return }
+                uiViewController.present(hosting, animated: false)
+            }
+        }
+    }
+
+    static func dismantleUIViewController(_ uiViewController: UIViewController, coordinator: Coordinator) {
+        Task { @MainActor in
+            coordinator.dismissIfNeeded()
         }
     }
 }
