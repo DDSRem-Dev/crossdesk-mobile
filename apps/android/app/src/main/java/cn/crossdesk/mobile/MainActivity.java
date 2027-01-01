@@ -35,7 +35,6 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import cn.crossdesk.mobile.VirtualMousePreference.Mode;
 
 import static cn.crossdesk.mobile.MobileUi.*;
 
@@ -110,8 +109,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private View announcementRefresh;
     private String announcementServer="";
     private static final boolean SHOW_WAKE_ON_LAN = false;
-    private static final String FIXED_PICTURE = "fixedPicture";
-    private static final String AUTO_CAPTURE_MOUSE = "autoCaptureMouse";
+    static final String CONTROL_MODE = "controlMode";
+    static final String VIRTUAL_MOUSE_STYLE = "virtualMouseStyle";
+    static final String PHYSICAL_MOUSE_MODE = "physicalMouseMode";
+    static final String GAME_MOUSE_SPEED_PCT = "gameMouseSpeedPct";
     private static final String EDGE_VIDEO = "edgeVideo";
     private static final String AUTO_PICTURE_IN_PICTURE = "autoPictureInPicture";
     private static final String RIGHT_CTRL_AS_WIN = "rightCtrlAsWin", ALT_CAPS_AS_ALT_TAB = "altCapsAsAltTab",
@@ -1721,8 +1722,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return item;
     }
 
+    static int readControlMode(SharedPreferences sp) {
+        if (sp.contains(CONTROL_MODE)) {
+            return Math.max(0, Math.min(2, sp.getInt(CONTROL_MODE, 0)));
+        }
+        if (sp.getBoolean("gameMode", false)) return 2;
+        if (sp.contains("relativeMouse")) return sp.getBoolean("relativeMouse", false) ? 1 : 0;
+        return 0;
+    }
+
+    static int readVirtualMouseStyle(SharedPreferences sp) {
+        if (sp.contains(VIRTUAL_MOUSE_STYLE)) {
+            return sp.getInt(VIRTUAL_MOUSE_STYLE, 0) == 1 ? 1 : 0;
+        }
+        return sp.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false) ? 1 : 0;
+    }
+
+    static int readPhysicalMouseMode(SharedPreferences sp) {
+        return Math.max(0, Math.min(2, sp.getInt(PHYSICAL_MOUSE_MODE, 0)));
+    }
+
+    static int readGameMouseSpeedPct(SharedPreferences sp) {
+        return Math.max(20, Math.min(300, sp.getInt(GAME_MOUSE_SPEED_PCT, 100)));
+    }
+
     private String controlsSummary() {
-        String mode = preferences.getBoolean("relativeMouse", true) ? L10n.tr("触控板") : L10n.tr("直触");
+        int cm = readControlMode(preferences);
+        String mode = cm == 2 ? L10n.tr("游戏键鼠") : cm == 1 ? L10n.tr("鼠标指针") : L10n.tr("屏幕触控");
         RemoteVideoSettings vs = loadVideoDefaults(preferences);
         String q = vs.selection.quality == 0 ? L10n.tr("流畅") : vs.selection.quality == 2 ? L10n.tr("高清") : L10n.tr("均衡");
         return mode + " · " + q + " " + vs.selection.frameRate + "fps";
@@ -3149,14 +3175,21 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (uuSession != null) uuSession.onClipboardSyncChanged();
             }
             @Override public void onOpenManualClipboard() { MainActivity.this.clipboard(); }
-            @Override public void onSyncPointerSettingsToHostDefaults(boolean invertWheel, boolean fixedMousePointer,
-                                                                      boolean followPointer, boolean fixedPicture) {
+            @Override public void onSyncSessionPrefsToHostDefaults(int controlMode, boolean nativeTouch,
+                                                                   boolean virtualMouseVisible, int virtualMouseStyle,
+                                                                   boolean invertWheel, int physicalMouseMode,
+                                                                   int gameMouseSpeedPct) {
                 if (sessionDefaults == null) return;
                 sessionDefaults.edit()
+                        .putInt(CONTROL_MODE, Math.max(0, Math.min(2, controlMode)))
+                        .putBoolean("nativeTouch", controlMode == 0 && nativeTouch)
+                        .putBoolean(VirtualMousePreference.KEY, virtualMouseVisible)
+                        .putInt(VIRTUAL_MOUSE_STYLE, virtualMouseStyle == 1 ? 1 : 0)
+                        .putBoolean(VirtualMousePreference.FIXED_POINTER_KEY, virtualMouseStyle == 1)
+                        .putBoolean(VirtualMousePreference.FOLLOW_POINTER_KEY, false)
                         .putBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, invertWheel)
-                        .putBoolean(VirtualMousePreference.FIXED_POINTER_KEY, fixedMousePointer)
-                        .putBoolean(VirtualMousePreference.FOLLOW_POINTER_KEY, followPointer)
-                        .putBoolean(FIXED_PICTURE, fixedPicture)
+                        .putInt(PHYSICAL_MOUSE_MODE, Math.max(0, Math.min(2, physicalMouseMode)))
+                        .putInt(GAME_MOUSE_SPEED_PCT, Math.max(20, Math.min(300, gameMouseSpeedPct)))
                         .apply();
             }
             @Override public boolean isKeyboardMappingCustom() { return !keyboardProfile.isEmpty(); }
@@ -3382,12 +3415,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     edit.putBoolean("enabled", true);
                     RemoteOrientation.copyDefaults(preferences, edit);
                     SessionControls.copyOrbPlacement(preferences, edit);
-                    for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
-                            VirtualMousePreference.GAME_KEY, VirtualMousePreference.FOLLOW_POINTER_KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
-                            AUTO_CAPTURE_MOUSE, SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.AUTO_KEYBOARD,
-                            "gameMode", "nativeTouch", FIXED_PICTURE, MUTED, CLIPBOARD_SYNC}) {
+                    for (String key : new String[]{VirtualMousePreference.KEY, VirtualMousePreference.INVERT_WHEEL_KEY,
+                            SessionControls.SWAP_MAC_CTRL_CMD_KEY, SessionControls.AUTO_KEYBOARD,
+                            "nativeTouch", MUTED, CLIPBOARD_SYNC}) {
                         if (preferences.contains(key)) edit.putBoolean(key, preferences.getBoolean(key, false));
                     }
+                    edit.putInt(CONTROL_MODE, readControlMode(preferences));
+                    edit.putInt(VIRTUAL_MOUSE_STYLE, readVirtualMouseStyle(preferences));
+                    edit.putInt(PHYSICAL_MOUSE_MODE, readPhysicalMouseMode(preferences));
+                    edit.putInt(GAME_MOUSE_SPEED_PCT, readGameMouseSpeedPct(preferences));
                     for (String key : new String[]{"videoPreference", RemoteVideoSettings.DEFAULT_QUALITY,
                             RemoteVideoSettings.DEFAULT_FRAME_RATE}) {
                         if (preferences.contains(key)) edit.putInt(key, preferences.getInt(key, 0));
@@ -3736,40 +3772,128 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 .setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(key, checked).apply());
     }
 
+    private static String physicalMouseModeDescription(int mode) {
+        return switch (mode) {
+            case 1 -> L10n.tr("始终本地绘制光标，桌面办公零延迟");
+            case 2 -> L10n.tr("始终锁定为相对鼠标，由被控端渲染画面内光标");
+            default -> L10n.tr("桌面用主控端低延迟，进游戏自动锁定被控端");
+        };
+    }
+
+    private static String virtualMouseStyleDescription(int style) {
+        return style == 1
+                ? L10n.tr("指针固定在视野中心，滑动虚拟鼠标直接平移画面")
+                : L10n.tr("自由移动远程光标，光标到达边缘时平滑跟进画面");
+    }
+
     private void sessionSettings(LinearLayout content, SharedPreferences defaults) {
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(defaults);
-        LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(14),dp(14),dp(14),dp(10));boolean relative=defaults.getBoolean("relativeMouse",true);
-        mouse.addView(text(L10n.tr("控制模式"),13,false));
-        ui.gap(mouse,7);
-        mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->defaults.edit().putBoolean("relativeMouse",index==0).apply()));
-        ui.gap(mouse,6);
-        TextView gestureHint=text(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"),12,false);
+        LinearLayout mouse = section(content, L10n.tr("鼠标控制"), MobileUi.SETTINGS_CARD_RADIUS);
+        mouse.setPadding(dp(14), dp(14), dp(14), dp(10));
+
+        // 1. Unified 3-way Control Mode (屏幕触控 / 鼠标指针 / 游戏键鼠)
+        int initControlMode = readControlMode(defaults);
+        mouse.addView(text(L10n.tr("操控方式"), 13, false));
+        ui.gap(mouse, 7);
+        LinearLayout nativeTouchHolder = new LinearLayout(this);
+        nativeTouchHolder.setOrientation(LinearLayout.VERTICAL);
+        LiquidGlass.GlassSwitch nativeTouchSwitch = addModeSwitch(
+                nativeTouchHolder, L10n.tr("原生多点触控直通"), defaults.getBoolean("nativeTouch", false));
+        nativeTouchSwitch.setOnCheckedChangeListener((btn, checked) ->
+                defaults.edit().putBoolean("nativeTouch", checked).apply());
+        nativeTouchHolder.setVisibility(initControlMode == 0 ? View.VISIBLE : View.GONE);
+
+        mouse.addView(segments(
+                new String[]{L10n.tr("屏幕触控"), L10n.tr("鼠标指针"), L10n.tr("游戏键鼠")},
+                initControlMode, true, index -> {
+                    SharedPreferences.Editor ed = defaults.edit().putInt(CONTROL_MODE, index);
+                    if (index != 0) {
+                        ed.putBoolean("nativeTouch", false);
+                        nativeTouchSwitch.setChecked(false, false, false);
+                    }
+                    ed.apply();
+                    nativeTouchHolder.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+                }));
+        ui.gap(mouse, 6);
+        TextView gestureHint = text(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"), 12, false);
         gestureHint.setTextColor(SECONDARY);
         mouse.addView(gestureHint);
-        ui.gap(mouse,12);
-        mouse.addView(text(L10n.tr("虚拟鼠标"),13,false));
-        ui.gap(mouse,7);
-        mouse.addView(segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
-                index->virtualMousePreference.setVisible(index==0)));
+        mouse.addView(nativeTouchHolder, ui.size(-1, -2));
+
+        // 2. External Physical Mouse Smart Mouse Mode + Game Mouse Speed
+        ui.gap(mouse, 10);
+        ui.divider(mouse);
+        ui.gap(mouse, 10);
+        int initPhysMode = readPhysicalMouseMode(defaults);
+        mouse.addView(text(L10n.tr("外接鼠标模式"), 13, false));
+        ui.gap(mouse, 7);
+        TextView physDesc = text(physicalMouseModeDescription(initPhysMode), 12, false);
+        physDesc.setTextColor(SECONDARY);
+        mouse.addView(segments(
+                new String[]{L10n.tr("智能鼠标"), L10n.tr("主控端"), L10n.tr("被控端")},
+                initPhysMode, true, index -> {
+                    defaults.edit().putInt(PHYSICAL_MOUSE_MODE, index).apply();
+                    physDesc.setText(physicalMouseModeDescription(index));
+                }));
         ui.gap(mouse, 6);
-        Mode mode = virtualMousePreference.mode();
-        LiquidGlass.GlassSwitch pin = addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), mode == Mode.PINNED);
-        LiquidGlass.GlassSwitch follow = addModeSwitch(mouse, L10n.tr("虚拟鼠标按键跟随指针"), mode == Mode.FOLLOW);
-        LiquidGlass.GlassSwitch.OnCheckedChangeListener changeMode = (button, checked) -> {
-            LiquidGlass.GlassSwitch other = button == pin ? follow : pin;
-            if (!checked && other.isChecked()) return;
-            if (checked) other.setChecked(false, true, false);
-            virtualMousePreference.setMode(!checked ? Mode.MANUAL : button == pin ? Mode.PINNED : Mode.FOLLOW);
-        };
-        pin.setOnCheckedChangeListener(changeMode);
-        follow.setOnCheckedChangeListener(changeMode);
+        mouse.addView(physDesc);
+
+        ui.gap(mouse, 10);
+        int initSpeed = readGameMouseSpeedPct(defaults);
+        int initSpeedStep = Math.max(0, Math.min(28, Math.round((initSpeed - 20) / 10f)));
+        int snappedSpeed = 20 + initSpeedStep * 10;
+        LinearLayout speedHdr = row();
+        speedHdr.addView(text(L10n.tr("游戏鼠标速度"), 13, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView speedVal = text(snappedSpeed + "%", 13, true);
+        speedVal.setTextColor(ui.blue);
+        speedVal.setFontFeatureSettings("tnum");
+        speedHdr.addView(speedVal);
+        mouse.addView(speedHdr, ui.size(-1, -2));
+        android.widget.SeekBar speedBar = new android.widget.SeekBar(this);
+        speedBar.setMax(28);
+        speedBar.setProgress(initSpeedStep);
+        speedBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                int pct = 20 + progress * 10;
+                speedVal.setText(pct + "%");
+                if (fromUser) defaults.edit().putInt(GAME_MOUSE_SPEED_PCT, pct).apply();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        mouse.addView(speedBar, ui.size(-1, -2));
+
+        // 3. Virtual Mouse Visibility + Unified 2-way Virtual Mouse Interaction Style
+        ui.gap(mouse, 8);
+        ui.divider(mouse);
+        ui.gap(mouse, 10);
+        mouse.addView(text(L10n.tr("虚拟鼠标"), 13, false));
+        ui.gap(mouse, 7);
+        mouse.addView(segments(new String[]{L10n.tr("显示"), L10n.tr("隐藏")},
+                virtualMousePreference.visible() ? 0 : 1, true,
+                index -> virtualMousePreference.setVisible(index == 0)));
+        ui.gap(mouse, 10);
+        int initVmStyle = readVirtualMouseStyle(defaults);
+        mouse.addView(text(L10n.tr("虚拟鼠标交互模式"), 13, false));
+        ui.gap(mouse, 7);
+        TextView vmStyleDesc = text(virtualMouseStyleDescription(initVmStyle), 12, false);
+        vmStyleDesc.setTextColor(SECONDARY);
+        mouse.addView(segments(
+                new String[]{L10n.tr("自由光标"), L10n.tr("指针居中拖画面")},
+                initVmStyle, true, index -> {
+                    defaults.edit()
+                            .putInt(VIRTUAL_MOUSE_STYLE, index)
+                            .putBoolean(VirtualMousePreference.FIXED_POINTER_KEY, index == 1)
+                            .putBoolean(VirtualMousePreference.FOLLOW_POINTER_KEY, false)
+                            .apply();
+                    vmStyleDesc.setText(virtualMouseStyleDescription(index));
+                }));
+        ui.gap(mouse, 6);
+        mouse.addView(vmStyleDesc);
+
+        ui.gap(mouse, 6);
         addModeSwitch(mouse, L10n.tr("翻转滚轮方向"), defaults, VirtualMousePreference.INVERT_WHEEL_KEY, false);
-        addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
-        addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
-        addModeSwitch(mouse, L10n.tr("全屏时自动捕获外接鼠标"), defaults, AUTO_CAPTURE_MOUSE, false);
-        TextView captureHint = text(L10n.tr("捕获后更容易点击桌面边缘，但鼠标速度可能改变。按 Ctrl+Alt+Enter 可切换捕获。"), 12, false);
-        captureHint.setTextColor(SECONDARY);
-        mouse.addView(captureHint);
+
         LinearLayout keyboard = section(content, L10n.tr("键盘"), MobileUi.SETTINGS_CARD_RADIUS);
         keyboard.setPadding(dp(12), dp(12), dp(12), dp(12));
         addModeSwitch(keyboard, L10n.tr("点击输入框自动弹出键盘"), defaults, SessionControls.AUTO_KEYBOARD, false);
@@ -3777,14 +3901,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         clipboard.setPadding(dp(12), dp(12), dp(12), dp(12));
         LiquidGlass.GlassSwitch sync = clipboardSwitch(clipboard, defaults.getBoolean(CLIPBOARD_SYNC, true));
         sync.setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(CLIPBOARD_SYNC, checked).apply());
-        LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
-                L10n.tr("放大后可用三指拖动画面。"));
-        panning.setPadding(dp(14), dp(14), dp(14), dp(14));
-        SegmentedControl edgeMode = segments(new String[]{L10n.tr("自动平移"), L10n.tr("保持原位")},
-                defaults.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
-                index -> defaults.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
-        edgeMode.enableSliding();
-        panning.addView(edgeMode);
         LinearLayout picture = section(content, L10n.tr("画面偏好"), MobileUi.SETTINGS_CARD_RADIUS);
         picture.setPadding(dp(14), dp(14), dp(14), dp(14));
         RemoteVideoSettings videoDefaults = loadVideoDefaults(defaults);

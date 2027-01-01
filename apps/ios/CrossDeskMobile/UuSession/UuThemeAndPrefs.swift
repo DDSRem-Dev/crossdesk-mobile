@@ -124,26 +124,12 @@ final class UuPrefsStore: ObservableObject {
     @Published var persistentModifierLock: Bool {
         didSet { ud.set(persistentModifierLock, forKey: "uu.ios.d5_persistent_mod") }
     }
-    @Published var virtualMouseFollowsPointer: Bool {
-        didSet { ud.set(virtualMouseFollowsPointer, forKey: "uu.ios.mouse_follows_ptr") }
-    }
-    @Published var fixedMousePointer: Bool {
-        didSet { ud.set(fixedMousePointer, forKey: "uu.ios.fixed_mouse_ptr") }
-    }
     @Published var invertWheel: Bool {
         didSet { ud.set(invertWheel, forKey: "uu.ios.invert_wheel") }
     }
-    @Published var fixedPicture: Bool {
-        didSet { ud.set(fixedPicture, forKey: "uu.ios.fixed_picture") }
-    }
     /// Unified Virtual Mouse style: 0 = FreeCursor (default), 1 = CenteredPan.
     @Published var virtualMouseStyle: Int {
-        didSet {
-            ud.set(virtualMouseStyle, forKey: "uu.ios.virtual_mouse_style")
-            fixedMousePointer = (virtualMouseStyle == 1)
-            fixedPicture = false
-            virtualMouseFollowsPointer = false
-        }
+        didSet { ud.set(virtualMouseStyle == 1 ? 1 : 0, forKey: "uu.ios.virtual_mouse_style") }
     }
     /// Unified Smart Mouse mode for external physical mice: 0 = Smart (default), 1 = Controller, 2 = Controlled.
     @Published var physicalMouseMode: Int {
@@ -220,10 +206,7 @@ final class UuPrefsStore: ObservableObject {
         floatingPcKeyboard = ud.bool(forKey: "uu.ios.d5_floating_kb")
         floatingKeyboardScale = min(1.0, max(0.75, ud.object(forKey: "uu.ios.d5_floating_kb_scale") as? Double ?? 0.90))
         persistentModifierLock = ud.bool(forKey: "uu.ios.d5_persistent_mod")
-        virtualMouseFollowsPointer = ud.bool(forKey: "uu.ios.mouse_follows_ptr")
-        fixedMousePointer = ud.bool(forKey: "uu.ios.fixed_mouse_ptr")
         invertWheel = ud.bool(forKey: "uu.ios.invert_wheel")
-        fixedPicture = ud.bool(forKey: "uu.ios.fixed_picture")
         if let savedStyle = ud.object(forKey: "uu.ios.virtual_mouse_style") as? Int {
             virtualMouseStyle = (savedStyle == 1) ? 1 : 0
         } else {
@@ -396,19 +379,24 @@ final class UuPrefsStore: ObservableObject {
     }
 
     func syncFromSessionPreferences(_ preferences: MobileSessionPreferences) {
-        if preferences.nativeTouch {
-            baseControlMode = UuSessionController.modeRawMultiTouch
+        let mode = preferences.unifiedControlMode
+        if mode == 2 {
+            keymappingEnabled = true
+            baseControlMode = UuSessionController.modeNormalTouch
+        } else if mode == 1 {
+            keymappingEnabled = false
+            baseControlMode = UuSessionController.modeNormalPointer
         } else {
-            baseControlMode = (preferences.mouseControlMode == .relative)
-                ? UuSessionController.modeNormalPointer
+            keymappingEnabled = false
+            baseControlMode = preferences.nativeTouch
+                ? UuSessionController.modeRawMultiTouch
                 : UuSessionController.modeNormalTouch
         }
         virtualMouseVisible = preferences.virtualMouseVisible
-        fixedMousePointer = preferences.fixedMousePointer
-        virtualMouseFollowsPointer = preferences.mouseBarFollowsPointer
+        virtualMouseStyle = preferences.virtualMouseStyle
         invertWheel = preferences.invertWheel
-        fixedPicture = preferences.fixedPicture
-        keymappingEnabled = preferences.gameMode
+        physicalMouseMode = preferences.physicalMouseMode
+        gameMouseSpeedPercent = preferences.gameMouseSpeedPercent
     }
 
     func activeVkPlanName() -> String {
@@ -651,7 +639,7 @@ final class UuSessionController: ObservableObject {
             prefs.longPressRightClick,
             floatingKeyboard: prefs.floatingPcKeyboard,
             persistentModifier: prefs.persistentModifierLock,
-            mouseFollow: prefs.virtualMouseFollowsPointer,
+            mouseFollow: false,
             antiOcclusion: prefs.adaptiveAntiOcclusion
         )
         bridge.setPointerOptionsWithInvertWheel(
@@ -847,6 +835,14 @@ final class UuSessionController: ObservableObject {
         dispatchBatch(bridge.onVirtualMouseHidden())
     }
 
+    func setVirtualMouseVisible(_ visible: Bool) {
+        prefs?.virtualMouseVisible = visible
+        session?.editSessionPreferences { $0.virtualMouseVisible = visible }
+        if !visible {
+            onVirtualMouseHidden()
+        }
+    }
+
     func onScreenKey(_ name: String, isDown: Bool, lockGesture: Bool = false) {
         dispatchBatch(bridge.onScreenKey(name, isDown: isDown, lockGesture: lockGesture))
         modifierStateRevision &+= 1
@@ -981,6 +977,7 @@ final class UuSessionController: ObservableObject {
                 smartMouseLockState = lockState
                 if let prefs, prefs.physicalMouseMode != userMode {
                     prefs.physicalMouseMode = userMode
+                    session?.editSessionPreferences { $0.physicalMouseMode = userMode }
                 }
                 UuPointerLockCoordinator.shared.setPrefersLocked(locked)
                 if emitLockToast {
@@ -1128,9 +1125,19 @@ final class UuSessionHostingController: UIHostingController<AnyView> {
     }
 }
 
+final class UuPointerLockAnchorViewController: UIViewController {
+    var onReadyToPresent: (() -> Void)?
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        onReadyToPresent?()
+    }
+}
+
 /// Full-screen UIViewController container so UIKit queries `prefersPointerLocked` directly on
 /// the top-most presented session controller (required on iPadOS 14-18+ inside SwiftUI WindowGroup).
 struct UuSessionPointerLockHostView<Content: View>: UIViewControllerRepresentable {
+    @Environment(\.scenePhase) private var scenePhase
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -1139,39 +1146,73 @@ struct UuSessionPointerLockHostView<Content: View>: UIViewControllerRepresentabl
 
     final class Coordinator {
         var hostingController: UuSessionHostingController?
+        fileprivate weak var anchorController: UuPointerLockAnchorViewController?
+        private var dismissed = false
+        private var retryCount = 0
+
+        @MainActor
+        func presentIfNeeded() {
+            guard !dismissed,
+                  let anchor = anchorController,
+                  let hosting = hostingController,
+                  hosting.presentingViewController == nil,
+                  !hosting.isBeingPresented,
+                  anchor.view.window != nil else { return }
+            if anchor.presentedViewController == nil {
+                retryCount = 0
+                anchor.present(hosting, animated: false)
+            } else if retryCount < 25 {
+                retryCount += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                    self?.presentIfNeeded()
+                }
+            }
+        }
 
         @MainActor
         func dismissIfNeeded() {
+            dismissed = true
             UuPointerLockCoordinator.shared.setPrefersLocked(false)
             if let vc = hostingController, vc.presentingViewController != nil {
                 vc.dismiss(animated: false)
             }
             hostingController = nil
+            anchorController = nil
         }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> UIViewController {
-        let anchor = UIViewController()
+        let anchor = UuPointerLockAnchorViewController()
         anchor.view.backgroundColor = .black
+        context.coordinator.anchorController = anchor
+        anchor.onReadyToPresent = { [weak coordinator = context.coordinator] in
+            Task { @MainActor in
+                coordinator?.presentIfNeeded()
+            }
+        }
         return anchor
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
-        let wrapped = AnyView(content)
+        // Standalone UIHostingController does not inherit WindowGroup's live scenePhase
+        // (defaults to .background), which blocks NativeVideoView frame submission.
+        let wrapped = AnyView(content.environment(\.scenePhase, scenePhase))
         if let existing = context.coordinator.hostingController {
             existing.rootView = wrapped
+            if existing.presentingViewController == nil && !existing.isBeingPresented {
+                DispatchQueue.main.async {
+                    context.coordinator.presentIfNeeded()
+                }
+            }
         } else {
             let hosting = UuSessionHostingController(rootView: wrapped)
             hosting.modalPresentationStyle = .fullScreen
             hosting.view.backgroundColor = .black
             context.coordinator.hostingController = hosting
             DispatchQueue.main.async {
-                guard uiViewController.view.window != nil,
-                      uiViewController.presentedViewController == nil,
-                      context.coordinator.hostingController === hosting else { return }
-                uiViewController.present(hosting, animated: false)
+                context.coordinator.presentIfNeeded()
             }
         }
     }

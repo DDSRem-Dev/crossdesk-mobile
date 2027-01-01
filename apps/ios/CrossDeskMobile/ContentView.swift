@@ -78,13 +78,18 @@ struct ContentView: View {
     var body: some View {
         Group {
             if session.sessionVisible {
-                UuSessionPointerLockHostView {
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    UuSessionPointerLockHostView {
+                        UuRemoteSessionView(session: session)
+                            .modifier(TerminalFullScreenHostModifier(colorScheme: themeMode.scheme))
+                            .preferredColorScheme(themeMode.scheme)
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                } else {
                     UuRemoteSessionView(session: session)
-                        .modifier(TerminalFullScreenHostModifier(colorScheme: themeMode.scheme))
-                        .preferredColorScheme(themeMode.scheme)
+                        .transition(.opacity)
                 }
-                .ignoresSafeArea()
-                .transition(.opacity)
             } else {
                 NavigationStack(path: $navigationPath) {
                     MainHomeShellView(session: session) { destination in
@@ -2555,9 +2560,12 @@ private struct ProfileSettingsHubView: View {
 
     private var controlsSummary: String {
         let prefs = MobileSessionPreferences.global
-        let mode = prefs.mouseControlMode == .absolute
-            ? NSLocalizedString("直触", comment: "")
-            : NSLocalizedString("触控板", comment: "")
+        let mode: String
+        switch prefs.unifiedControlMode {
+        case 2: mode = NSLocalizedString("游戏键鼠", comment: "")
+        case 1: mode = NSLocalizedString("鼠标指针", comment: "")
+        default: mode = NSLocalizedString("屏幕触控", comment: "")
+        }
         let qualityIdx = RemoteVideoSettings.quality(saved: prefs.savedVideoQuality, recommended: session.recommendedVideoQuality)
         let qualityName: String
         switch qualityIdx {
@@ -3570,21 +3578,57 @@ private struct ControlsAndDisplaySettingsView: View {
                 .listRowBackground(MobileTheme.surface)
 
                 Section(NSLocalizedString("鼠标控制", comment: "")) {
-                    Toggle(NSLocalizedString("游戏模式", comment: ""), isOn: profile.gameMode)
-                    Toggle(NSLocalizedString("原生触控", comment: ""), isOn: profile.nativeTouch)
-                    VStack(alignment: .leading) {
-                        Text(NSLocalizedString("控制模式", comment: "")).font(.subheadline)
-                        Picker(NSLocalizedString("控制模式", comment: ""), selection: profile.mouseControlMode) {
-                            ForEach(MouseControlMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
-                            }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(NSLocalizedString("操控方式", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("操控方式", comment: ""), selection: profile.unifiedControlMode) {
+                            Text(NSLocalizedString("屏幕触控", comment: "")).tag(0)
+                            Text(NSLocalizedString("鼠标指针", comment: "")).tag(1)
+                            Text(NSLocalizedString("游戏键鼠", comment: "")).tag(2)
                         }
                         .pickerStyle(.segmented)
                         Text(NSLocalizedString("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。", comment: ""))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    VStack(alignment: .leading) {
+                    if profile.wrappedValue.unifiedControlMode == 0 {
+                        Toggle(NSLocalizedString("多点触控直通", comment: ""), isOn: profile.nativeTouch)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(NSLocalizedString("外接鼠标模式", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("外接鼠标模式", comment: ""), selection: profile.physicalMouseMode) {
+                            Text(NSLocalizedString("智能鼠标", comment: "")).tag(0)
+                            Text(NSLocalizedString("主控端", comment: "")).tag(1)
+                            Text(NSLocalizedString("被控端", comment: "")).tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        let physDesc: String = {
+                            switch profile.wrappedValue.physicalMouseMode {
+                            case 1: return NSLocalizedString("本地渲染指针，极低延迟跟手", comment: "")
+                            case 2: return NSLocalizedString("始终锁定相对鼠标，高游戏兼容性", comment: "")
+                            default: return NSLocalizedString("自动切换桌面与游戏鼠标，自绘光标游戏可切主控", comment: "")
+                            }
+                        }()
+                        Text(physDesc)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(NSLocalizedString("游戏鼠标速度", comment: "")).font(.subheadline)
+                            Spacer()
+                            Text("\(profile.wrappedValue.gameMouseSpeedPercent)%")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(
+                            get: { Double(profile.wrappedValue.gameMouseSpeedPercent) },
+                            set: { val in
+                                let pct = Int((val / 10.0).rounded()) * 10
+                                profile.wrappedValue.gameMouseSpeedPercent = min(300, max(20, pct))
+                            }
+                        ), in: 20...300, step: 10)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(NSLocalizedString("虚拟鼠标", comment: "")).font(.subheadline)
                         Picker(NSLocalizedString("虚拟鼠标", comment: ""), selection: profile.virtualMouseVisible) {
                             Text(NSLocalizedString("显示", comment: "")).tag(true)
@@ -3592,23 +3636,23 @@ private struct ControlsAndDisplaySettingsView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    Toggle(NSLocalizedString("固定虚拟鼠标指针", comment: ""), isOn: profile.fixedMousePointer)
-                    Toggle(NSLocalizedString("虚拟鼠标按键跟随指针", comment: ""), isOn: profile.mouseBarFollowsPointer)
-                    Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
-                }
-                .listRowBackground(MobileTheme.surface)
-
-                let panTitle = NSLocalizedString("光标贴边时画面行为", comment: "")
-                let panHelp = NSLocalizedString("双指滚动远程页面。放大后可用三指拖动画面。", comment: "")
-                Section {
-                    Picker(panTitle, selection: profile.fixedPicture) {
-                        Text(NSLocalizedString("自动平移", comment: "")).tag(false)
-                        Text(NSLocalizedString("保持原位", comment: "")).tag(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(NSLocalizedString("虚拟鼠标交互模式", comment: "")).font(.subheadline)
+                        Picker(NSLocalizedString("虚拟鼠标交互模式", comment: ""), selection: profile.virtualMouseStyle) {
+                            Text(NSLocalizedString("自由光标", comment: "")).tag(0)
+                            Text(NSLocalizedString("指针居中拖画面", comment: "")).tag(1)
+                        }
+                        .pickerStyle(.segmented)
+                        Text(NSLocalizedString(
+                            profile.wrappedValue.virtualMouseStyle == 1
+                                ? "指针保持居中，拖动虚拟鼠标时直接平移放大画面"
+                                : "自由移动光标，画面放大后光标贴边自动平缓跟屏",
+                            comment: ""
+                        ))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityHint(Text(panHelp))
-                } header: {
-                    Text(panTitle).onLongPressGesture { toggleHelp = panHelp }
+                    Toggle(NSLocalizedString("翻转滚轮方向", comment: ""), isOn: profile.invertWheel)
                 }
                 .listRowBackground(MobileTheme.surface)
 

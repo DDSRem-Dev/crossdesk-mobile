@@ -49,7 +49,7 @@ inline constexpr int kPrimary = kCtrl;
 inline constexpr Bindings kDefaults{
     kDefaultFullscreen, kCtrl | kAlt | 0x0D, kPrimary | kShift | 0x1B,
     kCtrl | kShift | 0x09, kCtrl | 0x09, kCtrl | kAlt | 'H', kDefaultPrivacyUnlock,
-    kCtrl | kAlt | 'C', kCtrl | kAlt | 'B'};
+    0, kCtrl | kAlt | 'B'};
 
 struct Settings {
   Bindings bindings = kDefaults;

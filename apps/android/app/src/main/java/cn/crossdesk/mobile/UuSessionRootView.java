@@ -64,8 +64,10 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         boolean isClipboardSyncEnabled();
         void setClipboardSyncEnabled(boolean enabled);
         void onOpenManualClipboard();
-        void onSyncPointerSettingsToHostDefaults(boolean invertWheel, boolean fixedMousePointer,
-                                                 boolean followPointer, boolean fixedPicture);
+        void onSyncSessionPrefsToHostDefaults(int controlMode, boolean nativeTouch,
+                                              boolean virtualMouseVisible, int virtualMouseStyle,
+                                              boolean invertWheel, int physicalMouseMode,
+                                              int gameMouseSpeedPct);
         boolean isKeyboardMappingCustom();
         void onOpenKeyboardMapping();
         boolean onPreImeKeyEvent(KeyEvent event);
@@ -288,6 +290,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             @Override
             public void onControlModeUpdated() {
                 syncControlModeAndKeymapping();
+                syncPrefsToHostDefaults();
             }
 
             @Override
@@ -298,6 +301,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                     navAndDrawer.resetPeripheralRailButtonIndicators();
                 }
                 syncLayerVisibility();
+                syncPrefsToHostDefaults();
                 navAndDrawer.refreshIfOpen();
             }
 
@@ -448,12 +452,14 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
             @Override
             public void onSelectPhysicalMouseMode(int mode) {
                 engine.setUserMouseMode(mode);
+                syncPrefsToHostDefaults();
                 navAndDrawer.refreshIfOpen();
             }
 
             @Override
             public void onGameMouseSpeedChanged(int percent) {
                 engine.setGameMouseSpeedPercent(percent);
+                syncPrefsToHostDefaults();
             }
 
             @Override
@@ -689,6 +695,21 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         mouseResumePill.setVisibility(show ? VISIBLE : GONE);
     }
 
+    private void syncPrefsToHostDefaults() {
+        int baseMode = prefs.baseControlMode();
+        int controlMode = prefs.keymappingEnabled() ? 2
+                : (baseMode == UuNativeEngine.MODE_NORMAL_POINTER ? 1 : 0);
+        boolean nativeTouch = (controlMode == 0 && baseMode == UuNativeEngine.MODE_RAW_MULTI_TOUCH);
+        hostCallbacks.onSyncSessionPrefsToHostDefaults(
+                controlMode,
+                nativeTouch,
+                prefs.virtualMouseVisible(),
+                prefs.virtualMouseStyle(),
+                prefs.invertWheel(),
+                prefs.physicalMouseMode(),
+                prefs.gameMouseSpeedPercent());
+    }
+
     private void syncEnhancementsToEngine() {
         int vmStyle = prefs.virtualMouseStyle();
         engine.setEnhancements(
@@ -704,11 +725,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         engine.setVirtualMouseStyle(vmStyle);
         engine.setGameMouseSpeedPercent(prefs.gameMouseSpeedPercent());
         engine.setUserMouseMode(prefs.physicalMouseMode());
-        hostCallbacks.onSyncPointerSettingsToHostDefaults(
-                prefs.invertWheel(),
-                vmStyle == 1,
-                false,
-                false);
+        syncPrefsToHostDefaults();
     }
 
     private void syncPhysicalKeySettingsToEngine() {
@@ -972,6 +989,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         smartMouseLockState = lockState;
         if (prefs.physicalMouseMode() != userMode) {
             prefs.setPhysicalMouseMode(userMode);
+            syncPrefsToHostDefaults();
         }
         viewportCanvas.setPhysicalPointerLock(locked);
         updateMouseResumePillVisibility();
@@ -1130,6 +1148,7 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
 
     private void onVirtualMouseClosedByUser() {
         prefs.setVirtualMouseVisible(false);
+        syncPrefsToHostDefaults();
         navAndDrawer.resetPeripheralRailButtonIndicators();
         navAndDrawer.refreshIfOpen();
     }

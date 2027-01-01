@@ -129,22 +129,6 @@ final class UuPrefs {
         sp.edit().putBoolean("d5_persistent_modifier_lock", enabled).apply();
     }
 
-    boolean virtualMouseFollowsPointer() {
-        return sp.getBoolean("virtual_mouse_follows_pointer", false);
-    }
-
-    void setVirtualMouseFollowsPointer(boolean enabled) {
-        sp.edit().putBoolean("virtual_mouse_follows_pointer", enabled).apply();
-    }
-
-    boolean fixedMousePointer() {
-        return sp.getBoolean("fixed_mouse_pointer", false);
-    }
-
-    void setFixedMousePointer(boolean enabled) {
-        sp.edit().putBoolean("fixed_mouse_pointer", enabled).apply();
-    }
-
     boolean invertWheel() {
         return sp.getBoolean("invert_wheel", false);
     }
@@ -153,30 +137,17 @@ final class UuPrefs {
         sp.edit().putBoolean("invert_wheel", enabled).apply();
     }
 
-    boolean fixedPicture() {
-        return sp.getBoolean("fixed_picture", false);
-    }
-
-    void setFixedPicture(boolean enabled) {
-        sp.edit().putBoolean("fixed_picture", enabled).apply();
-    }
-
     // Unified Virtual Mouse Style: 0 = FreeCursor (default), 1 = CenteredPan.
     int virtualMouseStyle() {
         if (sp.contains("virtual_mouse_style")) {
             return sp.getInt("virtual_mouse_style", 0) == 1 ? 1 : 0;
         }
-        return fixedMousePointer() ? 1 : 0;
+        return sp.getBoolean("fixed_mouse_pointer", false) ? 1 : 0;
     }
 
     void setVirtualMouseStyle(int style) {
         int clamped = (style == 1) ? 1 : 0;
-        sp.edit()
-                .putInt("virtual_mouse_style", clamped)
-                .putBoolean("fixed_mouse_pointer", clamped == 1)
-                .putBoolean("fixed_picture", false)
-                .putBoolean("virtual_mouse_follows_pointer", false)
-                .apply();
+        sp.edit().putInt("virtual_mouse_style", clamped).apply();
     }
 
     // Unified Smart Mouse Mode for external physical mice: 0=Smart, 1=Controller, 2=Controlled.
@@ -224,32 +195,27 @@ final class UuPrefs {
     void syncFromHostPreferences(SharedPreferences sessionDefaults, SharedPreferences globalPrefs) {
         if (sessionDefaults == null) return;
         SharedPreferences.Editor ed = sp.edit();
-        if (sessionDefaults.contains("nativeTouch") && sessionDefaults.getBoolean("nativeTouch", false)) {
-            ed.putInt("base_control_mode", UuNativeEngine.MODE_RAW_MULTI_TOUCH);
-        } else if (sessionDefaults.contains("relativeMouse")) {
-            ed.putInt("base_control_mode", sessionDefaults.getBoolean("relativeMouse", true)
-                    ? UuNativeEngine.MODE_NORMAL_POINTER : UuNativeEngine.MODE_NORMAL_TOUCH);
+        int controlMode = MainActivity.readControlMode(sessionDefaults);
+        if (controlMode == 2) {
+            ed.putBoolean("keymapping_enabled", true);
+            ed.putInt("base_control_mode", UuNativeEngine.MODE_NORMAL_TOUCH);
+        } else if (controlMode == 1) {
+            ed.putBoolean("keymapping_enabled", false);
+            ed.putInt("base_control_mode", UuNativeEngine.MODE_NORMAL_POINTER);
+        } else {
+            ed.putBoolean("keymapping_enabled", false);
+            ed.putInt("base_control_mode", sessionDefaults.getBoolean("nativeTouch", false)
+                    ? UuNativeEngine.MODE_RAW_MULTI_TOUCH : UuNativeEngine.MODE_NORMAL_TOUCH);
         }
         if (sessionDefaults.contains(VirtualMousePreference.KEY)) {
             ed.putBoolean("virtual_mouse_visible", sessionDefaults.getBoolean(VirtualMousePreference.KEY, false));
         }
-        if (sessionDefaults.contains(VirtualMousePreference.FIXED_POINTER_KEY)) {
-            ed.putBoolean("fixed_mouse_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false));
-        }
-        if (sessionDefaults.contains(VirtualMousePreference.FOLLOW_POINTER_KEY)) {
-            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean(VirtualMousePreference.FOLLOW_POINTER_KEY, false));
-        } else if (sessionDefaults.contains("mouseBarFollowsPointer")) {
-            ed.putBoolean("virtual_mouse_follows_pointer", sessionDefaults.getBoolean("mouseBarFollowsPointer", false));
-        }
+        ed.putInt("virtual_mouse_style", MainActivity.readVirtualMouseStyle(sessionDefaults));
         if (sessionDefaults.contains(VirtualMousePreference.INVERT_WHEEL_KEY)) {
             ed.putBoolean("invert_wheel", sessionDefaults.getBoolean(VirtualMousePreference.INVERT_WHEEL_KEY, false));
         }
-        if (sessionDefaults.contains("fixedPicture")) {
-            ed.putBoolean("fixed_picture", sessionDefaults.getBoolean("fixedPicture", false));
-        }
-        if (sessionDefaults.contains("gameMode")) {
-            ed.putBoolean("keymapping_enabled", sessionDefaults.getBoolean("gameMode", false));
-        }
+        ed.putInt("physical_mouse_mode", MainActivity.readPhysicalMouseMode(sessionDefaults));
+        ed.putInt("game_mouse_speed_pct", MainActivity.readGameMouseSpeedPct(sessionDefaults));
         if (globalPrefs != null) {
             if (globalPrefs.contains("rightCtrlAsWin")) {
                 ed.putBoolean("phys_right_ctrl_to_win", globalPrefs.getBoolean("rightCtrlAsWin", true));

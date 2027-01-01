@@ -213,6 +213,54 @@ struct MobileSessionPreferences: Codable {
     }
     var savedVideoQuality = -1
     var savedVideoRate = 30
+    // Unified Smart Mouse & Control Mode preferences (optional for backward-compatible Codable profiles).
+    private var storedControlMode: Int?
+    private var storedVirtualMouseStyle: Int?
+    private var storedPhysicalMouseMode: Int?
+    private var storedGameMouseSpeedPercent: Int?
+
+    /// Unified 3-way control mode: 0 = 屏幕触控, 1 = 鼠标指针, 2 = 游戏键鼠.
+    var unifiedControlMode: Int {
+        get {
+            if let storedControlMode { return min(2, max(0, storedControlMode)) }
+            if gameMode { return 2 }
+            return mouseControlMode == .relative ? 1 : 0
+        }
+        set {
+            let clamped = min(2, max(0, newValue))
+            storedControlMode = clamped
+            gameMode = (clamped == 2)
+            mouseControlMode = (clamped == 1) ? .relative : .absolute
+            if clamped != 0 { nativeTouch = false }
+        }
+    }
+
+    /// Unified Virtual Mouse style: 0 = 自由光标, 1 = 指针居中拖画面.
+    var virtualMouseStyle: Int {
+        get {
+            if let storedVirtualMouseStyle { return storedVirtualMouseStyle == 1 ? 1 : 0 }
+            return fixedMousePointer ? 1 : 0
+        }
+        set {
+            let clamped = (newValue == 1) ? 1 : 0
+            storedVirtualMouseStyle = clamped
+            storedFixedMousePointer = (clamped == 1)
+            storedMouseBarFollowsPointer = false
+            fixedPicture = false
+        }
+    }
+
+    /// Unified Smart Mouse mode for external physical mice: 0 = 智能鼠标, 1 = 主控端, 2 = 被控端.
+    var physicalMouseMode: Int {
+        get { min(2, max(0, storedPhysicalMouseMode ?? 0)) }
+        set { storedPhysicalMouseMode = min(2, max(0, newValue)) }
+    }
+
+    /// Relative game mouse speed percentage (20...300, default 100).
+    var gameMouseSpeedPercent: Int {
+        get { min(300, max(20, storedGameMouseSpeedPercent ?? 100)) }
+        set { storedGameMouseSpeedPercent = min(300, max(20, newValue)) }
+    }
 
     static var global: Self {
         let defaults = UserDefaults.standard
@@ -224,14 +272,34 @@ struct MobileSessionPreferences: Codable {
             try? decoder.decode(CGPoint.self, from: $0)
         }
         let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
+        let legacyGameMode = defaults.bool(forKey: "crossdesk.mobile.game-mode")
+        let resolvedControlMode: Int
+        if let saved = defaults.object(forKey: "crossdesk.mobile.control-mode") as? Int {
+            resolvedControlMode = min(2, max(0, saved))
+        } else if legacyGameMode {
+            resolvedControlMode = 2
+        } else if defaults.string(forKey: "crossdesk.mobile.mouse-control-mode") != nil {
+            resolvedControlMode = (MouseControlMode.saved == .relative) ? 1 : 0
+        } else {
+            resolvedControlMode = 0
+        }
+        let legacyFixedPtr = defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer")
+        let resolvedVmStyle: Int
+        if let saved = defaults.object(forKey: "crossdesk.mobile.virtual-mouse-style") as? Int {
+            resolvedVmStyle = (saved == 1) ? 1 : 0
+        } else {
+            resolvedVmStyle = legacyFixedPtr ? 1 : 0
+        }
+        let resolvedPhysMode = min(2, max(0, defaults.object(forKey: "crossdesk.mobile.physical-mouse-mode") as? Int ?? 0))
+        let resolvedSpeed = min(300, max(20, defaults.object(forKey: "crossdesk.mobile.game-mouse-speed-pct") as? Int ?? 100))
         return Self(mouseControlMode: .saved,
-                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? false,
                     storedGameMouseVisible: defaults.bool(forKey: "crossdesk.mobile.game-mouse-visible"),
                     statusOrbPlacement: orbPlacement,
                     storedAudioEnabled: defaults.object(forKey: "crossdesk.mobile.audio-enabled") as? Bool,
                     storedClipboardSync: defaults.object(forKey: "crossdesk.mobile.clipboard-sync") as? Bool,
                     manualMouseBarCenter: mouseBarCenter,
-                    storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
+                    storedFixedMousePointer: legacyFixedPtr,
                     storedMouseBarFollowsPointer: defaults.bool(forKey: "crossdesk.mobile.mouse-bar-follows-pointer"),
                     storedInvertWheel: defaults.bool(forKey: "crossdesk.mobile.invert-wheel"),
                     storedSwapCtrlAndCommand: defaults.bool(forKey: "crossdesk.mobile.swap-ctrl-command"),
@@ -239,12 +307,16 @@ struct MobileSessionPreferences: Codable {
                     storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool,
                     storedOrientation: defaults.string(forKey: orientationKey).flatMap(SessionOrientation.init(rawValue:)),
                     fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
-                    gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
+                    gameMode: legacyGameMode,
                     nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
                     storedAutoKeyboard: defaults.bool(forKey: "crossdesk.mobile.auto-keyboard"),
                     videoAdaptationPolicy: .saved,
                     savedVideoQuality: defaults.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1,
-                    savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30)
+                    savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30,
+                    storedControlMode: resolvedControlMode,
+                    storedVirtualMouseStyle: resolvedVmStyle,
+                    storedPhysicalMouseMode: resolvedPhysMode,
+                    storedGameMouseSpeedPercent: resolvedSpeed)
     }
 
     func saveGlobal() {
@@ -271,6 +343,10 @@ struct MobileSessionPreferences: Codable {
         defaults.set(autoKeyboard, forKey: "crossdesk.mobile.auto-keyboard")
         defaults.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality")
         defaults.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate")
+        defaults.set(unifiedControlMode, forKey: "crossdesk.mobile.control-mode")
+        defaults.set(virtualMouseStyle, forKey: "crossdesk.mobile.virtual-mouse-style")
+        defaults.set(physicalMouseMode, forKey: "crossdesk.mobile.physical-mouse-mode")
+        defaults.set(gameMouseSpeedPercent, forKey: "crossdesk.mobile.game-mouse-speed-pct")
     }
 }
 

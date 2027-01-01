@@ -142,9 +142,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         surfaceView.setTranslationX(fLeft);
         surfaceView.setTranslationY(fTop);
 
-        if (virtualMouseCard.getVisibility() == VISIBLE && prefs.virtualMouseFollowsPointer()) {
-            virtualMouseCard.followPointer(cX, cY, getWidth(), getHeight());
-        } else if (virtualMouseCard.getVisibility() == VISIBLE) {
+        if (virtualMouseCard.getVisibility() == VISIBLE) {
             virtualMouseCard.clampToParent(getWidth(), getHeight());
         }
         touchCursorLayer.invalidate();
@@ -227,13 +225,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
         }
         virtualMouseCard.setVisibility(effective ? VISIBLE : GONE);
         if (effective) {
-            post(() -> {
-                if (prefs.virtualMouseFollowsPointer()) {
-                    virtualMouseCard.followPointer(cursorX, cursorY, getWidth(), getHeight());
-                } else {
-                    virtualMouseCard.ensureInitialPlacement(getWidth(), getHeight());
-                }
-            });
+            post(() -> virtualMouseCard.ensureInitialPlacement(getWidth(), getHeight()));
         }
         touchCursorLayer.invalidate();
     }
@@ -1153,7 +1145,7 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
                             float dy = ev.getRawY() - lastRawY;
                             lastRawX = ev.getRawX();
                             lastRawY = ev.getRawY();
-                            if (prefs.virtualMouseFollowsPointer() || prefs.fixedMousePointer()) {
+                            if (prefs.virtualMouseStyle() == 1) {
                                 engine.onVirtualMouseMove(dx, dy);
                             } else {
                                 setTranslationX(getTranslationX() + dx);

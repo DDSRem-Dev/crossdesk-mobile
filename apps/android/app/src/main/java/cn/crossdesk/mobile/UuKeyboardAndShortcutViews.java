@@ -525,7 +525,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             TextView floatBtn = UuTheme.darkPillButton(ctx, L10n.tr("悬浮键盘"), false, () -> {
                 prefs.setFloatingPcKeyboard(true);
                 engine.setEnhancements(prefs.longPressRightClick(), true,
-                        prefs.persistentModifierLock(), prefs.virtualMouseFollowsPointer(),
+                        prefs.persistentModifierLock(), false,
                         prefs.adaptiveAntiOcclusion());
                 renderActivePanel();
                 callbacks.onPanelVisibilityChanged(panelVisible);
@@ -1446,7 +1446,7 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         dockBtn.setOnClickListener(v -> {
             prefs.setFloatingPcKeyboard(false);
             engine.setEnhancements(prefs.longPressRightClick(), false,
-                    prefs.persistentModifierLock(), prefs.virtualMouseFollowsPointer(),
+                    prefs.persistentModifierLock(), false,
                     prefs.adaptiveAntiOcclusion());
             renderActivePanel();
             callbacks.onPanelVisibilityChanged(panelVisible);

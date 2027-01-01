@@ -514,8 +514,7 @@ struct UuVirtualMousePanelView: View {
                     }
                     Button {
                         releaseAllButtons()
-                        prefs.virtualMouseVisible = false
-                        controller.onVirtualMouseHidden()
+                        controller.setVirtualMouseVisible(false)
                     } label: {
                         UuIconView(name: "uu_ic_close", size: 14, tint: UuColors.textSecondaryDark)
                             .frame(width: 30, height: 30)
@@ -528,7 +527,7 @@ struct UuVirtualMousePanelView: View {
                 .gesture(
                     DragGesture(minimumDistance: 2)
                         .onChanged { val in
-                            if prefs.virtualMouseFollowsPointer || prefs.fixedMousePointer {
+                            if prefs.virtualMouseStyle == 1 {
                                 let dx = val.translation.width - headerPrevTranslation.width
                                 let dy = val.translation.height - headerPrevTranslation.height
                                 headerPrevTranslation = val.translation
@@ -683,18 +682,6 @@ struct UuVirtualMousePanelView: View {
         let maxX = max(minX, parent.width - safeInsets.trailing - halfW)
         let minY = safeInsets.top + halfH
         let maxY = max(minY, parent.height - safeInsets.bottom - halfH)
-        if prefs.virtualMouseFollowsPointer {
-            let cx = controller.viewport.cursorX
-            let cy = controller.viewport.cursorY
-            var tx = cx + 16 + halfW
-            var ty = cy + 16 + halfH
-            if tx > maxX { tx = max(minX, cx - 16 - halfW) }
-            if ty > maxY { ty = max(minY, cy - 16 - halfH) }
-            return CGPoint(
-                x: min(max(minX, tx), maxX),
-                y: min(max(minY, ty), maxY)
-            )
-        }
         if let manualPosition {
             return CGPoint(
                 x: min(max(minX, manualPosition.x), maxX),

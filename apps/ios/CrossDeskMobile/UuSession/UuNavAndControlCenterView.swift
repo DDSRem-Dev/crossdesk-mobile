@@ -201,13 +201,12 @@ struct UuNavAndControlCenterOverlay: View {
                 return
             }
             if isVmShowing {
-                prefs.virtualMouseVisible = false
-                controller.onVirtualMouseHidden()
+                controller.setVirtualMouseVisible(false)
             } else {
                 if controller.keyboardPanelVisible {
                     controller.keyboardPanelVisible = false
                 }
-                prefs.virtualMouseVisible = true
+                controller.setVirtualMouseVisible(true)
             }
         }
         let kbItem = NavItem(id: "kb", title: L10n.tr("键盘"), icon: "uu_ic_nav_keyboard", active: controller.keyboardPanelVisible) {
@@ -496,6 +495,7 @@ struct UuNavAndControlCenterOverlay: View {
                             ? UuSessionController.modeNormalPointer
                             : UuSessionController.modeNormalTouch
                     }
+                    session.editSessionPreferences { $0.unifiedControlMode = idx }
                     controller.syncSettingsFromPrefs()
                 }
 
@@ -526,6 +526,7 @@ struct UuNavAndControlCenterOverlay: View {
                                     prefs.baseControlMode = val
                                         ? UuSessionController.modeRawMultiTouch
                                         : UuSessionController.modeNormalTouch
+                                    session.editSessionPreferences { $0.nativeTouch = val }
                                     controller.syncSettingsFromPrefs()
                                 }
                             ),
@@ -541,6 +542,7 @@ struct UuNavAndControlCenterOverlay: View {
                                 get: { prefs.virtualMouseVisible },
                                 set: { val in
                                     prefs.virtualMouseVisible = val
+                                    session.editSessionPreferences { $0.virtualMouseVisible = val }
                                     if !val { controller.onVirtualMouseHidden() }
                                 }
                             ),
@@ -981,6 +983,7 @@ struct UuNavAndControlCenterOverlay: View {
                     controller.showToast(L10n.tr("远端主机暂不支持相对鼠标"))
                     return
                 }
+                session.editSessionPreferences { $0.physicalMouseMode = idx }
                 controller.setUserMouseMode(idx)
             }
 
@@ -1004,7 +1007,9 @@ struct UuNavAndControlCenterOverlay: View {
                 get: { Double(prefs.gameMouseSpeedPercent) },
                 set: { val in
                     let pct = Int((val / 10.0).rounded()) * 10
-                    prefs.gameMouseSpeedPercent = min(300, max(20, pct))
+                    let clamped = min(300, max(20, pct))
+                    prefs.gameMouseSpeedPercent = clamped
+                    session.editSessionPreferences { $0.gameMouseSpeedPercent = clamped }
                     controller.syncSettingsFromPrefs()
                 }
             ), in: 20...300, step: 10)
@@ -1377,11 +1382,7 @@ struct UuNavAndControlCenterOverlay: View {
                     disabled: false
                 ) { idx in
                     prefs.virtualMouseStyle = idx
-                    session.editSessionPreferences {
-                        $0.fixedMousePointer = (idx == 1)
-                        $0.fixedPicture = false
-                        $0.mouseBarFollowsPointer = false
-                    }
+                    session.editSessionPreferences { $0.virtualMouseStyle = idx }
                     controller.syncSettingsFromPrefs()
                 }
                 Text(L10n.tr(prefs.virtualMouseStyle == 1
