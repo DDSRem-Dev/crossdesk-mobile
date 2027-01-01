@@ -58,9 +58,13 @@ def main():
                       (Path(__file__).resolve().parents[1] / "gradle.properties").read_text().splitlines()
                       if "=" in line and not line.lstrip().startswith("#"))
     tag = os.environ.get("CROSSDESK_SOURCE_TAG", "")
-    dev_suffix = os.environ.get("DEV_VERSION_SUFFIX", "")
-    artifact_override = os.environ.get("DEV_ARTIFACT_VERSION", "")
-    if not tag and not dev_suffix and os.environ.get("GITHUB_REF_TYPE") == "tag":
+    dev_suffix = os.environ.get("DEV_VERSION_SUFFIX", "").strip()
+    artifact_override = os.environ.get("DEV_ARTIFACT_VERSION", "").strip()
+    if dev_suffix:
+        # Dev pre-release builds keep the repository's versionCode and use dev_suffix
+        # instead of parsing a vX.Y.Z release tag.
+        tag = ""
+    elif not tag and os.environ.get("GITHUB_REF_TYPE") == "tag":
         ref_name = os.environ["GITHUB_REF_NAME"]
         # Moving aliases such as "latest" are builds, not versioned releases.
         if ref_name.startswith(("v", "android-v")):
