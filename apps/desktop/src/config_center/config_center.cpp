@@ -377,6 +377,8 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetBoolValue(section_, "save_remote_previews", true));
   pause_video_when_minimized_.store(
       ini_->GetBoolValue(section_, "pause_video_when_minimized", true));
+  hud_show_network_status_.store(
+      ini_->GetBoolValue(section_, "hud_show_network_status", false));
   use_remote_cursor_.store(ini_->GetBoolValue(section_, "use_remote_cursor", true));
   clipboard_sync_enabled_.store(ini_->GetBoolValue(section_, "clipboard_sync_enabled", true));
   auto read_devices = [&](const char* key) {
@@ -593,6 +595,8 @@ int ConfigCenter::Save() {
                     save_remote_previews_.load());
   ini_->SetBoolValue(section_, "pause_video_when_minimized",
                     pause_video_when_minimized_.load());
+  ini_->SetBoolValue(section_, "hud_show_network_status",
+                    hud_show_network_status_.load());
   ini_->SetBoolValue(section_, "use_remote_cursor", use_remote_cursor_.load());
   ini_->SetBoolValue(section_, "clipboard_sync_enabled", clipboard_sync_enabled_.load());
   ini_->SetBoolValue(section_, "swap_macos_ctrl_cmd",
@@ -1361,6 +1365,15 @@ int ConfigCenter::SetPauseVideoWhenMinimized(bool enabled) {
 
 bool ConfigCenter::IsPauseVideoWhenMinimized() const {
   return pause_video_when_minimized_.load();
+}
+
+int ConfigCenter::SetHudShowNetworkStatus(bool enabled) {
+  if (hud_show_network_status_.load() == enabled) return 0;
+  if (StoreValues({{"hud_show_network_status", enabled ? "true" : "false"}}) != 0) {
+    return -1;
+  }
+  hud_show_network_status_.store(enabled);
+  return 0;
 }
 
 int ConfigCenter::SetClipboardSyncEnabled(bool enabled) {

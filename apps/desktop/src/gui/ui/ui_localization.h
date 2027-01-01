@@ -1139,6 +1139,11 @@ inline int ApplyStreamWindowStrings(
       "操作バーを完全に隠す", "도구 모음 완전히 숨기기", "Leiste vollständig ausblenden",
       "Masquer totalement la barre", "Ocultar barra por completo", "Ocultar barra completamente",
       "Çubuğu tamamen gizle", "הסתר סרגל לגמרי", "Ẩn hoàn toàn thanh công cụ", "إخفاء الشريط بالكامل"};
+  static constexpr const char* kHudShowNetworkStatus[14] = {
+      "常显网络状态", "Show network status pill", "Всегда показывать статус сети", "常顯網路狀態",
+      "ネットワーク状態を常時表示", "네트워크 상태 항상 표시", "Netzwerkstatus immer anzeigen",
+      "Toujours afficher l'état réseau", "Mostrar estado de red siempre", "Sempre mostrar status da rede",
+      "Ağ durumunu her zaman göster", "הצג תמיד מצב רשת", "Luôn hiển thị trạng thái mạng", "إظهار حالة الشبكة دائمًا"};
   static constexpr const char* kHiddenToastTpl[14] = {
       "操作栏已隐藏 · 按 {0} 重新显示", "Toolbar hidden · Press {0} to show",
       "Панель скрыта · Нажмите {0}, чтобы показать", "操作列已隱藏 · 按 {0} 重新顯示",
@@ -1170,6 +1175,7 @@ inline int ApplyStreamWindowStrings(
       std::vector{Text(kCursorLocalShort[l]), Text(kCursorRemoteShort[l]), Text(kCursorHiddenShort[l])}));
   strings.set_display_switch(Text(kDisplaySwitch[l]));
   strings.set_hide_control_bar(Text(kHideControlBar[l]));
+  strings.set_hud_show_network_status(Text(kHudShowNetworkStatus[l]));
   const auto bar_shortcut = shortcuts::Label(bindings[shortcuts::ToggleControlBar]);
   strings.set_toggle_control_bar_shortcut(Text(bar_shortcut));
   if (bar_shortcut.empty()) {

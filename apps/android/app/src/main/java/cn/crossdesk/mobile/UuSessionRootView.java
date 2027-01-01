@@ -105,7 +105,11 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
     private int safeInsetL = 0, safeInsetT = 0, safeInsetR = 0, safeInsetB = 0;
     private int systemImeHeightPx = 0;
     private boolean systemImeVisible = false;
+    private boolean imeAnimating = false;
     private int keyboardPanelTopPx = 0;
+    private int lastMetricsW = -1, lastMetricsH = -1, lastMetricsRW = -1, lastMetricsRH = -1;
+    private int lastMetricsInL = -1, lastMetricsInT = -1, lastMetricsInR = -1, lastMetricsInB = -1;
+    private int lastMetricsKbTop = -1;
 
     private String hostDisplayName = "";
     private String hostPlatform = "windows";
@@ -718,9 +722,9 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         float density = getResources().getDisplayMetrics().density;
         float slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         int effectiveKbTop = 0;
-        if (keyboardPanelTopPx > 0) {
+        if (keyboardLayer.isPanelVisible()) {
             effectiveKbTop = keyboardPanelTopPx;
-        } else if (systemImeVisible && systemImeHeightPx > 0) {
+        } else if (systemImeVisible && systemImeHeightPx > 0 && !imeAnimating) {
             effectiveKbTop = Math.max(0, h - systemImeHeightPx);
         }
         int inL = safeInsetL, inT = safeInsetT, inR = safeInsetR, inB = safeInsetB;
@@ -739,6 +743,22 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
                 inB = Math.max(0, cutout.getSafeInsetBottom() - Math.max(0, winH - (loc[1] + h)));
             }
         }
+        if (w == lastMetricsW && h == lastMetricsH
+                && remoteWidth == lastMetricsRW && remoteHeight == lastMetricsRH
+                && inL == lastMetricsInL && inT == lastMetricsInT
+                && inR == lastMetricsInR && inB == lastMetricsInB
+                && effectiveKbTop == lastMetricsKbTop) {
+            return;
+        }
+        lastMetricsW = w;
+        lastMetricsH = h;
+        lastMetricsRW = remoteWidth;
+        lastMetricsRH = remoteHeight;
+        lastMetricsInL = inL;
+        lastMetricsInT = inT;
+        lastMetricsInR = inR;
+        lastMetricsInB = inB;
+        lastMetricsKbTop = effectiveKbTop;
         engine.updateMetrics(density, slop, w, h, remoteWidth, remoteHeight, inL, inT, inR, inB, effectiveKbTop);
     }
 
@@ -985,11 +1005,22 @@ final class UuSessionRootView extends FrameLayout implements UuNativeEngine.Obse
         fileTransferLayer.onRemoteFileBrowserEvent(event);
     }
 
+    void setImeAnimating(boolean animating) {
+        this.imeAnimating = animating;
+        keyboardLayer.setImeAnimating(animating);
+    }
+
+    void onSystemImeAnimationProgress(int imeBottomPx) {
+        keyboardLayer.onSystemImeAnimationProgress(Math.max(0, imeBottomPx));
+    }
+
     void onSystemImeInsets(int imeHeightPx, boolean imeVisible) {
         this.systemImeHeightPx = Math.max(0, imeHeightPx);
         this.systemImeVisible = imeVisible;
         keyboardLayer.onSystemImeInsetsChanged(this.systemImeHeightPx, imeVisible);
-        pushMetricsToEngine();
+        if (!imeAnimating) {
+            pushMetricsToEngine();
+        }
     }
 
     void onOrientationChanged(Configuration config) {

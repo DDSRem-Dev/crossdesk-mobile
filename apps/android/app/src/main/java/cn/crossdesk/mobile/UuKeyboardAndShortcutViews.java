@@ -67,7 +67,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
     private String hostPlatform = "windows";
     private int systemImeHeightPx = 0;
     private boolean systemImeVisible = false;
+    private boolean imeAnimating = false;
     private long lastSummonImeMs = 0L;
+    private final Runnable pendingImeFallbackPublish = this::publishOcclusionTop;
 
     // Shortcut Grid & Editor Draft State (preserved across rotation)
     private boolean shortcutEditMode = false;
@@ -113,6 +115,12 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             public boolean edit(int deletions, String text) {
                 if (session.textEdit(deletions, text)) return true;
                 callbacks.onToast(L10n.tr("被控端暂不支持直接输入该字符"));
+                return false;
+            }
+            @Override
+            public boolean multilineText(int deletions, String text) {
+                if (session.textEditMultiline(deletions, text, hostPlatform)) return true;
+                callbacks.onToast(L10n.tr("被控端暂不支持直接输入该多行文本"));
                 return false;
             }
             @Override
@@ -188,6 +196,24 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         if (shortcutEditorModalOpen) renderShortcutEditorModal();
     }
 
+    void setImeAnimating(boolean animating) {
+        if (this.imeAnimating == animating) return;
+        this.imeAnimating = animating;
+        if (!animating && panelVisible) {
+            post(this::publishOcclusionTop);
+        }
+    }
+
+    void onSystemImeAnimationProgress(int imeBottomPx) {
+        if (!panelVisible || activeTab != TAB_IME) return;
+        LayoutParams lp = (LayoutParams) dockedPanel.getLayoutParams();
+        int targetBottom = Math.max(Math.max(0, imeBottomPx), safeB);
+        if (lp != null && lp.bottomMargin != targetBottom) {
+            lp.bottomMargin = targetBottom;
+            dockedPanel.setLayoutParams(lp);
+        }
+    }
+
     void onSystemImeInsetsChanged(int imeHeightPx, boolean imeVisible) {
         int nextH = imeVisible ? Math.max(0, imeHeightPx) : 0;
         boolean wasVisible = this.systemImeVisible || this.systemImeHeightPx > 0;
@@ -204,16 +230,21 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                 }
             }
             if (activeTab == TAB_IME && !wasVisible && nowVisible) {
+                removeCallbacks(pendingImeFallbackPublish);
                 renderActivePanel();
                 return;
             }
             LayoutParams lp = (LayoutParams) dockedPanel.getLayoutParams();
-            int targetBottom = (activeTab == TAB_IME) ? this.systemImeHeightPx : 0;
+            int targetBottom = (activeTab == TAB_IME)
+                    ? Math.max(this.systemImeHeightPx, safeB)
+                    : Math.max(UuTheme.dp(getContext(), 4), safeB);
             if (lp.bottomMargin != targetBottom) {
                 lp.bottomMargin = targetBottom;
                 dockedPanel.setLayoutParams(lp);
             }
-            post(this::publishOcclusionTop);
+            if (!imeAnimating) {
+                post(this::publishOcclusionTop);
+            }
         }
     }
 
@@ -247,6 +278,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
         if (session.isViewOnly()) return;
         this.activeTab = Math.max(0, Math.min(2, tab));
         this.panelVisible = true;
+        if (this.activeTab == TAB_IME) {
+            lastSummonImeMs = android.os.SystemClock.uptimeMillis();
+        }
         renderActivePanel();
         callbacks.onPanelVisibilityChanged(true);
         if (this.activeTab == TAB_IME) {
@@ -256,10 +290,12 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
 
     void hidePanel() {
         if (!panelVisible && !shortcutEditorModalOpen) return;
+        removeCallbacks(pendingImeFallbackPublish);
         panelVisible = false;
         shortcutEditMode = false;
         systemImeVisible = false;
         systemImeHeightPx = 0;
+        imeAnimating = false;
         dockedPanel.setVisibility(GONE);
         floatingKbCard.setVisibility(GONE);
         session.cancelTextFocus();
@@ -318,10 +354,32 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
             callbacks.onKeyboardOcclusionChanged(0);
             return;
         }
-        int topPx = dockedPanel.getTop();
-        if (activeTab == TAB_IME && systemImeHeightPx > 0) {
-            topPx = Math.min(topPx > 0 ? topPx : h, h - systemImeHeightPx - dockedPanel.getHeight());
+        if (activeTab == TAB_IME) {
+            if (imeAnimating) {
+                // Defer viewport relocation until the IME transition settles.
+                return;
+            }
+            if (!systemImeVisible && systemImeHeightPx <= 0) {
+                long elapsed = android.os.SystemClock.uptimeMillis() - lastSummonImeMs;
+                if (elapsed < 650L) {
+                    // Avoid lifting twice (pre-IME hint bar -> settled IME height).
+                    removeCallbacks(pendingImeFallbackPublish);
+                    postDelayed(pendingImeFallbackPublish, 680L - elapsed);
+                    return;
+                }
+            }
+            if (systemImeHeightPx > 0) {
+                // Use the collapsed header height deterministically instead of a stale
+                // pre-collapse dockedPanel.getTop() value.
+                int panelH = (dockedPanel.getChildCount() <= 1 && dockedPanel.getHeight() > 0)
+                        ? dockedPanel.getHeight()
+                        : UuTheme.dp(getContext(), 48);
+                int topPx = Math.max(0, h - Math.max(systemImeHeightPx, safeB) - panelH);
+                callbacks.onKeyboardOcclusionChanged(topPx);
+                return;
+            }
         }
+        int topPx = dockedPanel.getTop();
         callbacks.onKeyboardOcclusionChanged(Math.max(0, topPx));
     }
 
@@ -422,6 +480,9 @@ final class UuKeyboardAndShortcutViews extends FrameLayout {
                 if (activeTab != tabIdx) {
                     shortcutEditMode = false;
                     activeTab = tabIdx;
+                    if (activeTab == TAB_IME) {
+                        lastSummonImeMs = android.os.SystemClock.uptimeMillis();
+                    }
                     renderActivePanel();
                     callbacks.onPanelVisibilityChanged(panelVisible);
                     if (activeTab == TAB_IME) {

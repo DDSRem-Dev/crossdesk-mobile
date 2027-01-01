@@ -968,6 +968,100 @@ final class NativeSession implements AutoCloseable {
         });
         return true;
     }
+
+    /**
+     * Sends multiline IME/clipboard text without triggering bare Enter submissions on each line break:
+     * - Primary: ordered line-by-line text commits separated by Shift+Enter (soft newline).
+     * - Fallback: syncs via remote clipboard + Ctrl/Cmd+V when host lacks Unicode text input or
+     *   the snippet is too large for inline typing (up to 128 KiB).
+     */
+    boolean textEditMultiline(int deletions, String text, String hostPlatform) {
+        if (viewOnly || closed || !connected || deletions < 0 || deletions > 4096 || text == null
+                || text.indexOf('\0') >= 0) {
+            return false;
+        }
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        if (normalized.indexOf('\n') < 0) {
+            return textEdit(deletions, normalized);
+        }
+        byte[] fullBytes = normalized.getBytes(StandardCharsets.UTF_8);
+        String[] lines = normalized.split("\n", -1);
+        boolean unicode = supportsTextInput;
+        boolean asciiOk = unicode;
+        if (!asciiOk) {
+            asciiOk = true;
+            outer:
+            for (String line : lines) {
+                for (int i = 0; i < line.length(); i++) {
+                    if (KeyMap.ascii(line.charAt(i)) == 0) {
+                        asciiOk = false;
+                        break outer;
+                    }
+                }
+            }
+        }
+        boolean canDirectType = fullBytes.length <= 16 * 1024 && lines.length <= 40 && asciiOk;
+        if (canDirectType) {
+            execute(() -> {
+                if (!connected || viewOnly) return;
+                for (int i = 0; i < deletions; i++) {
+                    nKey(handle, 8, true);
+                    nKey(handle, 8, false);
+                }
+                for (int idx = 0; idx < lines.length; idx++) {
+                    String line = lines[idx];
+                    if (!line.isEmpty()) {
+                        if (unicode) {
+                            byte[] lineBytes = line.getBytes(StandardCharsets.UTF_8);
+                            if (lineBytes.length > 0) nText(handle, lineBytes);
+                        } else {
+                            for (int i = 0; i < line.length(); i++) {
+                                int code = KeyMap.ascii(line.charAt(i));
+                                boolean shift = (code & 0x100) != 0;
+                                if (shift) nKey(handle, 16, true);
+                                nKey(handle, code & 255, true);
+                                nKey(handle, code & 255, false);
+                                if (shift) nKey(handle, 16, false);
+                            }
+                        }
+                    }
+                    if (idx < lines.length - 1) {
+                        // Soft newline (Shift+Enter) preserves line breaks without submitting chat/CLI prompts.
+                        nKey(handle, 16, true);
+                        nKey(handle, 13, true);
+                        nKey(handle, 13, false);
+                        nKey(handle, 16, false);
+                    }
+                }
+            });
+            return true;
+        }
+        // Fallback: remote clipboard + paste (Ctrl+V / Cmd+V)
+        if (fullBytes.length == 0 || fullBytes.length > MAX_CLIPBOARD_BYTES) {
+            return false;
+        }
+        final int pasteModifier = "macos".equals(hostPlatform) ? 0x5B : 0x11;
+        execute(() -> {
+            if (!connected || viewOnly) return;
+            for (int i = 0; i < deletions; i++) {
+                nKey(handle, 8, true);
+                nKey(handle, 8, false);
+            }
+            if (!nClipboard(handle, fullBytes)) return;
+            try {
+                Thread.sleep(120L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (!connected || viewOnly) return;
+            nKey(handle, pasteModifier, true);
+            nKey(handle, 0x56, true);
+            nKey(handle, 0x56, false);
+            nKey(handle, pasteModifier, false);
+        });
+        return true;
+    }
     private void updateCapture(JSONObject info) {
         JSONArray outputs = info.optJSONArray("displays");
         int count = outputs == null ? 0 : Math.min(32, outputs.length());

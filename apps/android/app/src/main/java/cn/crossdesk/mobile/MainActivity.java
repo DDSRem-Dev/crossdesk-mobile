@@ -84,6 +84,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private TextView activeTerminalPill;
     private boolean controlsReturnToDevices;
     private FrameLayout homeTabContainer;
+    private boolean homeWideLayout = false;
     private LinearLayout devicesFilterRow;
     private EditText devicesSearchInput, connectPasswordField;
     private MobileUi.Icon devicesViewToggleIcon;
@@ -427,6 +428,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // Enforce edge-to-edge on Android 11–14 to match Android 15+, so aurora
         // fills behind system bars & display cutouts while safeArea insets content.
         if(Build.VERSION.SDK_INT>=30&&Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(false);
+        @SuppressWarnings("deprecation")
+        int desiredSoftMode = sessionPage
+                ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        if ((getWindow().getAttributes().softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) != desiredSoftMode) {
+            getWindow().setSoftInputMode(desiredSoftMode);
+        }
         boolean edge = sessionPage && Build.VERSION.SDK_INT >= 30 && preferences.getBoolean(EDGE_VIDEO, false);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowManager.LayoutParams params = getWindow().getAttributes();
@@ -481,14 +489,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }
                 if(sessionPage){
                     if(uuSession!=null){
-                        boolean extend = edge && !isInMultiWindowMode();
-                        if (extend) {
-                            view.setPadding(0, 0, 0, 0);
-                            uuSession.onSystemSafeInsets(padL, padT, padR, padB);
-                        } else {
-                            view.setPadding(0, 0, 0, 0);
-                            uuSession.onSystemSafeInsets(padL, padT, padR, padB);
+                        // In full-screen immersive sessions, pulling up the soft keyboard
+                        // transiently reveals the system status/navigation bars. Feed only
+                        // stable physical cutout/corner insets to the session viewport so
+                        // transient navbar appearance never relocates or jitters the screen.
+                        android.graphics.Insets stableBars = isInMultiWindowMode()
+                                ? bars
+                                : insets.getInsets(WindowInsets.Type.displayCutout());
+                        int sL = stableBars.left, sT = stableBars.top, sR = stableBars.right, sB = stableBars.bottom;
+                        if (isLand && Build.VERSION.SDK_INT >= 31) {
+                            android.view.RoundedCorner tl = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+                            android.view.RoundedCorner bl = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT);
+                            android.view.RoundedCorner tr = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+                            android.view.RoundedCorner br = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT);
+                            int rL = Math.max(tl != null ? tl.getRadius() : 0, bl != null ? bl.getRadius() : 0);
+                            int rR = Math.max(tr != null ? tr.getRadius() : 0, br != null ? br.getRadius() : 0);
+                            sL = Math.max(sL, Math.round(rL * 0.48f));
+                            sR = Math.max(sR, Math.round(rR * 0.48f));
                         }
+                        view.setPadding(0, 0, 0, 0);
+                        uuSession.onSystemSafeInsets(sL, sT, sR, sB);
                     }else{
                         boolean extend = edge && !isInMultiWindowMode();
                         android.graphics.Insets pad = extend ? insets.getInsets(barTypes) : bars;
@@ -507,18 +527,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 int t=insets.getSystemWindowInsetTop();
                 int r=insets.getSystemWindowInsetRight();
                 int b=insets.getSystemWindowInsetBottom();
+                int cL = 0, cT = 0, cR = 0, cB = 0;
                 if(Build.VERSION.SDK_INT>=28){
                     android.view.DisplayCutout cutout=insets.getDisplayCutout();
                     if(cutout!=null){
-                        l=Math.max(l,cutout.getSafeInsetLeft());
-                        t=Math.max(t,cutout.getSafeInsetTop());
-                        r=Math.max(r,cutout.getSafeInsetRight());
-                        b=Math.max(b,cutout.getSafeInsetBottom());
+                        cL=cutout.getSafeInsetLeft();
+                        cT=cutout.getSafeInsetTop();
+                        cR=cutout.getSafeInsetRight();
+                        cB=cutout.getSafeInsetBottom();
+                        l=Math.max(l,cL);
+                        t=Math.max(t,cT);
+                        r=Math.max(r,cR);
+                        b=Math.max(b,cB);
                     }
                 }
                 if(sessionPage&&uuSession!=null){
                     view.setPadding(0,0,0,0);
-                    uuSession.onSystemSafeInsets(l,t,r,b);
+                    if (isInMultiWindowMode()) {
+                        uuSession.onSystemSafeInsets(l,t,r,b);
+                    } else {
+                        uuSession.onSystemSafeInsets(cL,cT,cR,cB);
+                    }
                 }else{
                     if(sessionPage&&isLand){
                         int minSide=dp(12);
@@ -554,18 +583,40 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void updateSessionKeyboardInsets(View view,WindowInsets insets,int navigationBottom){
         if(android.os.Build.VERSION.SDK_INT<30||view!=safeArea||(controls==null&&uuSession==null)||pictureInPictureUi||isInPictureInPictureMode())return;
         int ime=WindowInsets.Type.ime();
-        int imeHeight=Math.max(0,insets.getInsets(ime).bottom-navigationBottom);
+        int rawImeBottom = Math.max(0, insets.getInsets(ime).bottom);
         boolean imeVis=insets.isVisible(ime);
-        if(controls!=null)controls.keyboardInsets(imeHeight,imeVis,navigationBottom);
-        if(uuSession!=null)uuSession.onSystemImeInsets(imeHeight,imeVis);
+        if(controls!=null){
+            int legacyImeHeight=Math.max(0,rawImeBottom-navigationBottom);
+            controls.keyboardInsets(legacyImeHeight,imeVis,navigationBottom);
+        }
+        // uuSession renders full-bleed (safeArea padding = 0), so IME height must be
+        // measured directly from the screen bottom without subtracting the transient navbar.
+        if(uuSession!=null)uuSession.onSystemImeInsets(rawImeBottom,imeVis);
     }
     private void observeSessionImeAnimation(View view){
         if(android.os.Build.VERSION.SDK_INT<30)return;
         view.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
-            @Override public WindowInsets onProgress(WindowInsets insets,List<WindowInsetsAnimation> running){return insets;}
+            @Override public void onPrepare(WindowInsetsAnimation animation){
+                if((animation.getTypeMask()&WindowInsets.Type.ime())!=0&&view==safeArea&&uuSession!=null
+                        &&!pictureInPictureUi&&!isInPictureInPictureMode()){
+                    uuSession.setImeAnimating(true);
+                }
+            }
+            @Override public WindowInsets onProgress(WindowInsets insets,List<WindowInsetsAnimation> running){
+                if(view==safeArea&&uuSession!=null&&!pictureInPictureUi&&!isInPictureInPictureMode()){
+                    for(WindowInsetsAnimation anim:running){
+                        if((anim.getTypeMask()&WindowInsets.Type.ime())!=0){
+                            uuSession.onSystemImeAnimationProgress(insets.getInsets(WindowInsets.Type.ime()).bottom);
+                            break;
+                        }
+                    }
+                }
+                return insets;
+            }
             @Override public void onEnd(WindowInsetsAnimation animation){
                 if((animation.getTypeMask()&WindowInsets.Type.ime())==0||view!=safeArea||
                         (controls==null&&uuSession==null)||pictureInPictureUi||isInPictureInPictureMode())return;
+                if(uuSession!=null)uuSession.setImeAnimating(false);
                 // Pick up a missed child dispatch now and refresh the root's cached insets next layout.
                 view.requestApplyInsets();
                 WindowInsets insets=view.getRootWindowInsets();
@@ -680,6 +731,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         home("");
     }
 
+    private boolean shouldUseWideHomeLayout(Configuration config) {
+        // Phones lock home to portrait; never pick the tablet sidebar while a landscape
+        // remote session is still asynchronously rotating back to portrait.
+        if (!isTablet() && !isInMultiWindowMode()) return false;
+        Configuration effective = config != null ? config : getResources().getConfiguration();
+        return effective.screenWidthDp >= 820;
+    }
+
     private void home(String message){
         backAction = (homeTab == 0) ? null : () -> selectHomeTab(0);
         updateHomeOrientation();
@@ -690,7 +749,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             recentFilterServer = serverKey();
         }
 
-        boolean wide = getResources().getConfiguration().screenWidthDp >= 820;
+        boolean wide = shouldUseWideHomeLayout(getResources().getConfiguration());
+        homeWideLayout = wide;
         String[] tabTitles = {L10n.tr("设备"), L10n.tr("连接"), L10n.tr("我的")};
         String[] tabIconNames = {"display", "bolt", "user"};
         homeTabButtons = new View[3];
@@ -758,8 +818,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             FrameLayout tabletDetailWrap = new FrameLayout(this);
             tabletDetailWrap.addView(homeTabContainer, new FrameLayout.LayoutParams(-1, -1));
             clipboardShareBannerView = buildClipboardShareBanner();
+            int wideScreenW = dp(getResources().getConfiguration().screenWidthDp);
             FrameLayout.LayoutParams bannerLp = new FrameLayout.LayoutParams(
-                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(260), dp(520)),
+                    Math.min(Math.max(dp(260), wideScreenW - dp(260)), dp(520)),
                     -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             bannerLp.bottomMargin = dp(20);
             tabletDetailWrap.addView(clipboardShareBannerView, bannerLp);
@@ -831,7 +892,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 homeTabIcons[i] = ic;
                 homeTabLabels[i] = lbl;
             }
-            int maxDockW = Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360));
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int phoneAvailW = (!isTablet() && !isInMultiWindowMode())
+                    ? Math.min(dm.widthPixels, dm.heightPixels) : dm.widthPixels;
+            int maxDockW = Math.min(Math.max(dp(240), phoneAvailW - dp(40)), dp(360));
             FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(maxDockW, dp(60), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             dockLp.bottomMargin = dp(12);
             shell.addView(dock, dockLp);
@@ -850,7 +914,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         homeTab = Math.max(0, Math.min(2, tab));
         backAction = (homeTab == 0) ? null : () -> selectHomeTab(0);
         if (root != null) hideKeyboard();
-        boolean wide = getResources().getConfiguration().screenWidthDp >= 820;
+        boolean wide = homeWideLayout;
 
         if (homeTabButtons != null) {
             for (int i = 0; i < 3; i++) {
@@ -3953,7 +4017,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void sendText(String value){sendTextEdit(0,value);}
     private boolean sendTextEdit(int count,String value){
         if(session==null)return false;
-        if(session.textEdit(count,value))return true;
+        String normalized = RemoteKeyboardInput.normalizeLineBreaks(value);
+        if (RemoteKeyboardInput.isMultilineCommit(normalized)) {
+            if (session.textEditMultiline(count, normalized, hostPlatform)) return true;
+        } else if (session.textEdit(count,value)) {
+            return true;
+        }
         toast(L10n.tr("当前远端不支持直接输入此文本，请使用支持文本输入的被控端版本，或通过剪贴板发送"));return false;
     }
     private void sendKeyChord(int code, int... modifiers) {
@@ -5109,6 +5178,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         releaseKeys();
         updateWindowOrientation();
+        if ("home".equals(page) && shouldUseWideHomeLayout(config) != homeWideLayout) {
+            home("");
+        }
         if(safeArea!=null)safeArea.requestApplyInsets();
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();

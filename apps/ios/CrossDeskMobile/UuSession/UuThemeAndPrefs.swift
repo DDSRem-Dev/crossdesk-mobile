@@ -692,6 +692,9 @@ final class UuSessionController: ObservableObject {
 
     func updateKeyboardOcclusionTop(_ topPt: CGFloat) {
         let clamped = max(0, topPt)
+        if abs(clamped - keyboardOcclusionTopPt) <= 0.5 {
+            return
+        }
         keyboardOcclusionTopPt = clamped
         let scale = UIScreen.main.scale
         let px = clamped > 0 ? Int((clamped * scale).rounded()) : 0

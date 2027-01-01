@@ -669,10 +669,35 @@ final class RemoteTextInputView: UITextField, UITextFieldDelegate {
         return resigned
     }
 
+    override func paste(_ sender: Any?) {
+        guard acceptingInput else { return }
+        if let clip = UIPasteboard.general.string {
+            let normalized = clip
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+            if normalized.contains("\n") && normalized != "\n" {
+                _ = synchronizeText()
+                _ = applyEdit?(0, normalized)
+                resetContext()
+                return
+            }
+        }
+        super.paste(sender)
+    }
+
     override func insertText(_ text: String) {
         guard acceptingInput else { return }
-        if (text == "\n" || text == "\r") && markedTextRange == nil {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        if normalized == "\n" && markedTextRange == nil {
             _ = textFieldShouldReturn(self)
+            return
+        }
+        if normalized.contains("\n") && markedTextRange == nil {
+            _ = synchronizeText()
+            _ = applyEdit?(0, normalized)
+            resetContext()
             return
         }
         super.insertText(text)

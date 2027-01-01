@@ -164,6 +164,7 @@ class ConfigCenter {
   int SetDefaultTerminalShell(const std::string& shell);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
+  int SetHudShowNetworkStatus(bool enabled);
   int SetClipboardSyncEnabled(bool enabled);
   int SetDeviceClipboardSyncEnabled(const std::string& device, bool enabled);
   int SetWheelInverted(const std::string& device, bool inverted);
@@ -238,6 +239,7 @@ class ConfigCenter {
   std::string GetDefaultTerminalShell() const;
   bool IsSaveRemotePreviews() const;
   bool IsPauseVideoWhenMinimized() const;
+  bool IsHudShowNetworkStatusEnabled() const { return hud_show_network_status_.load(); }
   // Legacy default for DeskHub and devices without a toolbar preference.
   bool UseRemoteCursor() const { return use_remote_cursor_.load(); }
   bool IsClipboardSyncEnabled() const { return clipboard_sync_enabled_.load(); }
@@ -327,6 +329,7 @@ class ConfigCenter {
   std::string default_terminal_shell_ = "auto";
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
+  std::atomic<bool> hud_show_network_status_{false};
   std::atomic<bool> use_remote_cursor_{true};
   std::atomic<bool> clipboard_sync_enabled_{true};
   std::atomic<bool> swap_macos_ctrl_cmd_{true};

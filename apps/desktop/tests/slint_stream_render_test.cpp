@@ -134,18 +134,29 @@ int main() {
   };
   settle();
   const float top = stream->get_video_area_top();
-  // New sessions start as a top-center collapsed telemetry micro-pill.
-  // Click it to reveal the Obsidian HUD island before toggling network stats.
-  const slint::LogicalPosition pill({
-      stream->get_control_bar_x() + stream->get_control_bar_width() / 2,
-      top + stream->get_control_bar_y() + stream->get_control_bar_height() / 2,
-  });
-  stream->window().dispatch_pointer_move_event(pill);
-  stream->window().dispatch_pointer_press_event(pill, slint::PointerEventButton::Left);
-  stream->window().dispatch_pointer_release_event(pill, slint::PointerEventButton::Left);
-  settle(20);
+  // Default mode: hud-show-network-pill is false, so the collapsed HUD starts
+  // hidden with 100% click-through until the pointer dwells on the top-center hotspot (~450ms).
+  if (stream->get_hud_show_network_pill() || !stream->get_control_bar_auto_hidden()) {
+    std::cerr << "New sessions must default to auto-hidden HUD when network pill is off\n";
+    return 1;
+  }
+  const float hotspot_x = 640.f;
+  const float hotspot_y = 14.f;
+  if (stream->invoke_is_local_control_area(hotspot_x, hotspot_y)) {
+    std::cerr << "Auto-hidden HUD must remain click-through before dwell reveal\n";
+    return 1;
+  }
+  stream->window().dispatch_pointer_move_event(slint::LogicalPosition({hotspot_x, top + hotspot_y}));
+  settle(36); // > 450ms dwell + reveal animation
+  if (!stream->get_control_bar_expanded() || stream->get_control_bar_auto_hidden()) {
+    std::cerr << "Dwelling on the top-center hotspot must reveal and expand the HUD island\n";
+    return 1;
+  }
+  // Enable persistent collapsed network status pill and verify expanded telemetry toggle.
+  stream->set_hud_show_network_pill(true);
+  settle(16);
   if (!stream->get_control_bar_expanded()) {
-    std::cerr << "Clicking the collapsed HUD micro-pill must expand the toolbar\n";
+    std::cerr << "Expanded HUD must stay ready before toggling network stats\n";
     return 1;
   }
   for (bool dragged_right : {false, true}) {
@@ -461,9 +472,10 @@ int main() {
   tick();
   if (red(mx, my)) return 1;
 
-  // Verify complete-hide + hotkey toggle (1A/2A/3A):
-  // Hiding removes local control hit-testing and shows the anti-trap toast;
-  // toggling again reveals the expanded HUD island directly.
+  // Verify complete-hide + hotkey toggle (1A/2A/3A) AND independence from dwell hover:
+  // Hiding via hotkey removes local control hit-testing, shows the anti-trap toast,
+  // and must NEVER reveal when hovering the top-center hotspot even when network pill is off.
+  stream->set_hud_show_network_pill(false);
   stream->invoke_toggle_control_bar_visibility();
   settle(4);
   if (!stream->get_control_bar_hidden() || !stream->get_control_bar_hide_toast_shown()) {
@@ -476,11 +488,17 @@ int main() {
     std::cerr << "Hidden control bar must not block remote clicks at its former bounds\n";
     return 1;
   }
+  stream->window().dispatch_pointer_move_event(slint::LogicalPosition({hotspot_x, top + hotspot_y}));
+  settle(36); // > 450ms dwell must NOT reveal while hotkey complete-hide is active
+  if (!stream->get_control_bar_hidden() || stream->get_control_bar_expanded()) {
+    std::cerr << "Hovering hotspot must NOT reveal the HUD while hotkey complete-hide is active\n";
+    return 1;
+  }
   stream->invoke_toggle_control_bar_visibility();
   settle(16);
   if (stream->get_control_bar_hidden() || !stream->get_control_bar_expanded()) {
     std::cerr << "Toggling back from complete hide must restore the expanded HUD island\n";
     return 1;
   }
-  std::cout << "Stream stats, HUD complete-hide, and cursor retained-buffer rendering passed.\n";
+  std::cout << "Stream stats, HUD auto-hide dwell reveal, hotkey complete-hide, and cursor retained-buffer rendering passed.\n";
 }

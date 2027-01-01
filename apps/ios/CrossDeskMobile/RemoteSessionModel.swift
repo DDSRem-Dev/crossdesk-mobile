@@ -2765,6 +2765,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     /// Corrections and dictation revisions share the ordered keyboard stream.
     func sendSystemTextEdit(deleting count: Int, inserting text: String) -> Bool {
         guard hasNetworkConsent, isConnected, !viewOnly, !privacyScreen.unlockNotice else { return false }
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        if normalized.contains("\n") && normalized != "\n" {
+            return sendSystemMultilineTextEdit(deleting: count, inserting: normalized)
+        }
         guard (0...16 * 1024).contains(count), text.utf8.count <= 16 * 1024, !text.unicodeScalars.contains(where: { $0.value == 0 }) else {
             keyboardInputStatus = NSLocalizedString("单次输入最多 16 KiB，且不能包含空字符", comment: "")
             return false
@@ -2781,8 +2786,66 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             if supportsTextInput {
                 bridge.sendCommittedText(text)
             } else {
-                bridge.sendText(text.replacingOccurrences(of: "\r\n", with: "\n")
-                    .replacingOccurrences(of: "\r", with: "\n"))
+                bridge.sendText(normalized)
+            }
+        }
+        keyboardInputStatus = ""
+        return true
+    }
+
+    /// Sends multiline IME/clipboard commits without turning line breaks into bare Enter submissions:
+    /// - Primary: ordered per-line text commits separated by Shift+Enter (soft newline).
+    /// - Fallback: syncs via remote clipboard + Cmd/Ctrl+V when the host lacks Unicode text input
+    ///   or the snippet is too large for inline typing (up to 128 KiB).
+    func sendSystemMultilineTextEdit(deleting count: Int, inserting text: String) -> Bool {
+        guard hasNetworkConsent, isConnected, !viewOnly, !privacyScreen.unlockNotice else { return false }
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        guard (0...16 * 1024).contains(count), !normalized.unicodeScalars.contains(where: { $0.value == 0 }) else {
+            keyboardInputStatus = NSLocalizedString("单次输入最多 16 KiB，且不能包含空字符", comment: "")
+            return false
+        }
+        if normalized == "\n" && count == 0 {
+            sendKeyStroke(0x0D)
+            keyboardInputStatus = ""
+            return true
+        }
+        if !normalized.contains("\n") {
+            return sendSystemTextEdit(deleting: count, inserting: normalized)
+        }
+        let utf8Count = normalized.utf8.count
+        let lines = normalized.components(separatedBy: "\n")
+        let isASCII = normalized.unicodeScalars.allSatisfy({
+            (0x20...0x7e).contains($0.value) || [9, 10, 13].contains($0.value)
+        })
+        let canDirectType = utf8Count <= 16 * 1024 && lines.count <= 40 && (supportsTextInput || isASCII)
+        if canDirectType {
+            for _ in 0..<count { sendKeyStroke(0x08) }
+            for (index, line) in lines.enumerated() {
+                if !line.isEmpty {
+                    if supportsTextInput {
+                        bridge.sendCommittedText(line)
+                    } else {
+                        bridge.sendText(line)
+                    }
+                }
+                if index < lines.count - 1 {
+                    sendKeyChord(0x0D, modifiers: [0x10])
+                }
+            }
+            keyboardInputStatus = ""
+            return true
+        }
+        guard utf8Count > 0, utf8Count <= 128 * 1024 else {
+            keyboardInputStatus = NSLocalizedString("剪贴板文本超过 128 KiB", comment: "")
+            return false
+        }
+        for _ in 0..<count { sendKeyStroke(0x08) }
+        let pasteModifier: UInt = remotePlatform == .macos ? 0x5B : 0x11
+        bridge.sendClipboardText(normalized) { [weak self] success in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                guard let self, success, self.isConnected, !self.viewOnly else { return }
+                self.sendKeyChord(0x56, modifiers: [pasteModifier])
             }
         }
         keyboardInputStatus = ""

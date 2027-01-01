@@ -177,8 +177,15 @@ void UuViewport::ResetZoom() {
 }
 
 void UuViewport::SetKeyboardOcclusionTop(int keyboard_top_px, bool adaptive_enabled) {
+  const int next_top_px = std::max(0, keyboard_top_px);
+  if (adaptive_enabled == adaptive_anti_occlusion_ &&
+      metrics_.keyboard_occluded_top_px > 0 && next_top_px > 0 &&
+      std::abs(next_top_px - metrics_.keyboard_occluded_top_px) <= 2) {
+    // Ignore <=2px inset rounding jitter while the keyboard is already open.
+    return;
+  }
   adaptive_anti_occlusion_ = adaptive_enabled;
-  metrics_.keyboard_occluded_top_px = std::max(0, keyboard_top_px);
+  metrics_.keyboard_occluded_top_px = next_top_px;
 
   // Restore any previous keyboard lift before computing the new lift.
   if (keyboard_lift_ty_px_ != 0.0f) {

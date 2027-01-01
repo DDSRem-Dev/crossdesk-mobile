@@ -47,8 +47,13 @@ struct UuKeyboardAndShortcutsOverlay: View {
                             imeComposingHint = hint
                         },
                         onCommitDiff: { delCount, inserted in
-                            if inserted == "\n" && delCount == 0 {
+                            let normalized = inserted
+                                .replacingOccurrences(of: "\r\n", with: "\n")
+                                .replacingOccurrences(of: "\r", with: "\n")
+                            if normalized == "\n" && delCount == 0 {
                                 session.sendKeyStroke(0x0D)
+                            } else if normalized.contains("\n") {
+                                _ = session.sendSystemMultilineTextEdit(deleting: delCount, inserting: normalized)
                             } else {
                                 _ = session.sendSystemTextEdit(deleting: delCount, inserting: inserted)
                             }
@@ -171,14 +176,26 @@ struct UuKeyboardAndShortcutsOverlay: View {
             return
         }
         let imeH = (controller.keyboardTabIndex == 0) ? (imeHeightOverride ?? systemImeHeightPt) : 0
-        let fallbackPanelH: CGFloat = {
+        if controller.keyboardTabIndex == 0 && imeH <= 0 {
+            let elapsed = ProcessInfo.processInfo.systemUptime - lastImeSummonTime
+            if elapsed < 0.65 {
+                // Avoid a transient pre-IME jump before keyboardWillChangeFrame delivers the settled height.
+                return
+            }
+        }
+        let panelH: CGFloat = {
+            if controller.keyboardTabIndex == 0 && imeH > 0 {
+                // Deterministic collapsed header height prevents a temporary overshoot
+                // while measuredDockedPanelHeight still holds the pre-IME 96pt hint bar.
+                return imeComposingHint.isEmpty ? 46 : 70
+            }
+            if measuredDockedPanelHeight > 1 { return measuredDockedPanelHeight }
             switch controller.keyboardTabIndex {
-            case 0: return imeH > 0 ? 46 : (96 + safeInsets.bottom)
+            case 0: return 96 + safeInsets.bottom
             case 1: return (isLandscape ? 210 : 268) + safeInsets.bottom
             default: return (isLandscape ? 236 : 276) + safeInsets.bottom
             }
         }()
-        let panelH = measuredDockedPanelHeight > 1 ? measuredDockedPanelHeight : fallbackPanelH
         let totalBottomH = panelH + imeH
         let topPt = max(0, containerSize.height - totalBottomH)
         controller.updateKeyboardOcclusionTop(topPt)
@@ -1279,6 +1296,20 @@ private struct UuScreenKeyCapView: View {
 private final class UuSentinelImeTextView: UITextView {
     weak var session: RemoteSessionModel?
     weak var controller: UuSessionController?
+    var onDirectMultilinePaste: ((String) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        if let clip = UIPasteboard.general.string {
+            let normalized = clip
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+            if normalized.contains("\n") && normalized != "\n" {
+                onDirectMultilinePaste?(normalized)
+                return
+            }
+        }
+        super.paste(sender)
+    }
 
     private func forwardHardwarePresses(_ presses: Set<UIPress>, down: Bool) -> Set<UIPress> {
         guard isFirstResponder, window?.isKeyWindow == true,
@@ -1334,6 +1365,11 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
         let tv = UuSentinelImeTextView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         tv.session = session
         tv.controller = controller
+        let coordinator = context.coordinator
+        tv.onDirectMultilinePaste = { [weak tv] text in
+            coordinator.onCommitDiff(0, text)
+            if let tv { coordinator.resetSentinel(tv) }
+        }
         tv.autocorrectionType = .no
         tv.autocapitalizationType = .none
         tv.smartQuotesType = .no
@@ -1355,6 +1391,11 @@ private struct UuIosSentinelImeBridge: UIViewRepresentable {
         if let imeView = uiView as? UuSentinelImeTextView {
             imeView.session = session
             imeView.controller = controller
+            let coordinator = context.coordinator
+            imeView.onDirectMultilinePaste = { [weak imeView] text in
+                coordinator.onCommitDiff(0, text)
+                if let imeView { coordinator.resetSentinel(imeView) }
+            }
         }
         context.coordinator.onComposingChanged = onComposingChanged
         context.coordinator.onCommitDiff = onCommitDiff

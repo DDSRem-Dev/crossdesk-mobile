@@ -4836,6 +4836,14 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
   };
 #endif
 #endif
+  stream->set_hud_show_network_pill(config_center_->IsHudShowNetworkStatusEnabled());
+  stream->on_toggle_hud_show_network_pill([this](bool enabled) {
+    config_center_->SetHudShowNetworkStatus(enabled);
+    if (!ui_) return;
+    for (auto& [_, other] : ui_->streams) {
+      other.window->set_hud_show_network_pill(enabled);
+    }
+  });
   stream->on_toggle_stats([&view] {
     view.session->net_traffic_stats_button_pressed_ =
         !view.session->net_traffic_stats_button_pressed_;
@@ -8840,6 +8848,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_adaptation_policy_index(props->video_settings_.preference);
   }
   view.ObserveWindowState();
+  stream->set_hud_show_network_pill(config_center_->IsHudShowNetworkStatusEnabled());
   stream->set_stats_visible(props->net_traffic_stats_button_pressed_);
 
   SyncStreamResolution(view, other_controllers);

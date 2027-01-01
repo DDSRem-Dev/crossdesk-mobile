@@ -21,6 +21,19 @@ final class RemoteKeyboardInput extends EditText {
     interface Sender {
         boolean edit(int deletions, String text);
         void key(int code);
+        default boolean multilineText(int deletions, String text) { return edit(deletions, text); }
+    }
+    static String normalizeLineBreaks(CharSequence source) {
+        if (source == null || source.length() == 0) return "";
+        String raw = source.toString();
+        if (raw.indexOf('\r') < 0) return raw;
+        return raw.replace("\r\n", "\n").replace('\r', '\n');
+    }
+    static boolean isSingleBareNewline(String normalized) {
+        return "\n".equals(normalized);
+    }
+    static boolean isMultilineCommit(String normalized) {
+        return normalized != null && normalized.indexOf('\n') >= 0 && !isSingleBareNewline(normalized);
     }
     interface PreImeListener {
         boolean onPreImeKeyEvent(KeyEvent event);
@@ -153,9 +166,48 @@ final class RemoteKeyboardInput extends EditText {
         if (current.equals(sent)) return complete;
         List<String> old=characters(sent),next=characters(current);int prefix=0,offset=0;
         while(prefix<old.size()&&prefix<next.size()&&old.get(prefix).equals(next.get(prefix))){offset+=next.get(prefix).length();prefix++;}
-        if(!sender.edit(old.size()-prefix,current.substring(offset))){resetContext();return false;}
+        int deletions = old.size() - prefix;
+        String insertion = current.substring(offset);
+        String normalizedInsertion = normalizeLineBreaks(insertion);
+        if (isMultilineCommit(normalizedInsertion)) {
+            sender.multilineText(deletions, normalizedInsertion);
+            resetContext();
+            return false;
+        }
+        if (deletions == 0 && isSingleBareNewline(normalizedInsertion)) {
+            sender.key(13);
+            resetContext();
+            return false;
+        }
+        if(!sender.edit(deletions,insertion)){resetContext();return false;}
         sent=current;
         return complete;
+    }
+    private boolean handleMultilineCommit(String normalized) {
+        if (!accepting) return false;
+        // Flush any already-committed prefix before delivering the multiline snippet.
+        synchronize();
+        boolean ok = sender.multilineText(0, normalized);
+        resetContext();
+        return ok;
+    }
+    @Override public boolean onTextContextMenuItem(int id) {
+        if (accepting && (id == android.R.id.paste || id == android.R.id.pasteAsPlainText)) {
+            android.content.ClipboardManager cm = getContext().getSystemService(android.content.ClipboardManager.class);
+            if (cm != null) {
+                try {
+                    String clip = ClipboardSync.text(cm.getPrimaryClip());
+                    String normalized = normalizeLineBreaks(clip);
+                    if (isMultilineCommit(normalized)) {
+                        handleMultilineCommit(normalized);
+                        return true;
+                    }
+                } catch (SecurityException ignored) {
+                    // Fall through to default EditText paste handling.
+                }
+            }
+        }
+        return super.onTextContextMenuItem(id);
     }
     private void enter() {
         if(!accepting)return;
@@ -185,7 +237,17 @@ final class RemoteKeyboardInput extends EditText {
                 return active() && afterImeEdit(super.setComposingRegion(start,end));
             }
             @Override public boolean commitText(CharSequence text,int cursor) {
-                return active() && afterImeEdit(super.commitText(text,cursor));
+                if (!active()) return false;
+                String normalized = normalizeLineBreaks(text);
+                if (isMultilineCommit(normalized)) {
+                    handleMultilineCommit(normalized);
+                    return true;
+                }
+                if (isSingleBareNewline(normalized) && !composing()) {
+                    enter();
+                    return true;
+                }
+                return afterImeEdit(super.commitText(text,cursor));
             }
             @Override public boolean finishComposingText() {
                 return active() && afterImeEdit(super.finishComposingText());
@@ -206,7 +268,17 @@ final class RemoteKeyboardInput extends EditText {
             @Override public void closeConnection(){if(active())super.closeConnection();}
             @android.annotation.SuppressLint("NewApi") // Framework calls these overloads only on API 33+.
             @Override public boolean commitText(CharSequence text,int cursor,android.view.inputmethod.TextAttribute attributes){
-                return active() && afterImeEdit(super.commitText(text,cursor,attributes));
+                if (!active()) return false;
+                String normalized = normalizeLineBreaks(text);
+                if (isMultilineCommit(normalized)) {
+                    handleMultilineCommit(normalized);
+                    return true;
+                }
+                if (isSingleBareNewline(normalized) && !composing()) {
+                    enter();
+                    return true;
+                }
+                return afterImeEdit(super.commitText(text,cursor,attributes));
             }
             @android.annotation.SuppressLint("NewApi") // Framework calls these overloads only on API 33+.
             @Override public boolean setComposingText(CharSequence text,int cursor,android.view.inputmethod.TextAttribute attributes){
@@ -218,7 +290,17 @@ final class RemoteKeyboardInput extends EditText {
             }
             @android.annotation.SuppressLint("NewApi") // Framework calls this overload only on API 34+.
             @Override public boolean replaceText(int start,int end,CharSequence text,int cursor,android.view.inputmethod.TextAttribute attributes){
-                return active() && afterImeEdit(super.replaceText(start,end,text,cursor,attributes));
+                if (!active()) return false;
+                String normalized = normalizeLineBreaks(text);
+                if (isMultilineCommit(normalized)) {
+                    if (start < end && length() > 0) {
+                        // Let super update the local buffer first so synchronize() computes exact deletions.
+                        return afterImeEdit(super.replaceText(start,end,text,cursor,attributes));
+                    }
+                    handleMultilineCommit(normalized);
+                    return true;
+                }
+                return afterImeEdit(super.replaceText(start,end,text,cursor,attributes));
             }
         };
     }

@@ -135,6 +135,7 @@ export global StreamStrings {
     in-out property <[string]> cursor-mode-short: ["Local", "Remote", "Hidden"];
     in-out property <string> display-switch: "Switch display";
     in-out property <string> hide-control-bar: "Hide toolbar";
+    in-out property <string> hud-show-network-status: "Show network status pill";
     in-out property <string> toggle-control-bar-shortcut: "Ctrl+Alt+B";
     in-out property <string> control-bar-hidden-toast: "Toolbar hidden · Press {0} to show";
     in-out property <string> control-bar-hidden-toast-unbound: "Toolbar hidden (shortcut unbound)";
@@ -1826,9 +1827,15 @@ export component StreamWindow inherits Window {
     in property <bool> fullscreen-enabled: false;
     in property <string> fullscreen-shortcut-label;
     in property <string> toggle-control-bar-shortcut-label;
+    in-out property <bool> hud-show-network-pill: false;
+    callback toggle-hud-show-network-pill(bool);
     in-out property <bool> control-completely-hidden: false;
     private property <bool> control-hide-toast-visible: false;
+    private property <bool> control-auto-hidden: !root.control-completely-hidden
+        && !root.hud-show-network-pill && !root.control-visual-expanded
+        && !root.control-dragging && !root.control-drag-pending;
     out property <bool> control-bar-hidden: root.control-completely-hidden;
+    out property <bool> control-bar-auto-hidden: root.control-auto-hidden;
     out property <bool> control-bar-hide-toast-shown: root.control-hide-toast-visible;
     control-hide-toast-timer := Timer {
         interval: 2500ms;
@@ -1845,6 +1852,12 @@ export component StreamWindow inherits Window {
             control-hide-toast-timer.running = false;
             root.control-idle = false;
             root.control-expanded = true;
+            if !root.control-visual-expanded {
+                root.control-animation-enabled = false;
+                root.control-reveal-progress = 0;
+                root.control-visual-expanded = true;
+                control-reveal-timer.running = true;
+            }
         } else {
             root.close-control-menus();
             root.control-expanded = false;
@@ -2013,6 +2026,7 @@ export component StreamWindow inherits Window {
             || minimize-button.has-hover || fullscreen-button.has-hover
             || pin-button.has-hover || close-button.has-hover;
     private property <bool> control-can-idle: !root.control-completely-hidden
+        && !root.control-auto-hidden
         && !root.control-visual-expanded
         && !root.control-drag-pending && !root.control-dragging
         && !root.control-any-hover && !root.fullscreen-transitioning;
@@ -2025,9 +2039,9 @@ export component StreamWindow inherits Window {
         running: root.control-can-idle && !root.control-idle;
         triggered => { root.control-idle = true; }
     }
-    // 180ms hover-to-expand debounce prevents accidental reveals when brushing the top edge.
+    // 180ms hover-to-expand debounce when the collapsed telemetry pill is shown.
     private property <bool> control-hover-arm: !root.control-completely-hidden
-        && !root.control-expanded
+        && root.hud-show-network-pill && !root.control-expanded
         && collapsed-touch.has-hover && root.window-active
         && !root.control-dragging && !root.control-drag-pending
         && !root.modal-visible && !root.game-mouse-active && !root.fullscreen-transitioning;
@@ -2036,6 +2050,40 @@ export component StreamWindow inherits Window {
         running: root.control-hover-arm;
         triggered => {
             if root.control-hover-arm { root.control-expanded = true; }
+        }
+    }
+    // Passive dwell-to-reveal hotspot when collapsed network status pill is turned off.
+    // Clicks/scrolls pass 100% through to remote desktop while hidden; strictly gated by
+    // !control-completely-hidden so hotkey complete-hide remains completely independent.
+    private property <length> hud-hotspot-width: max(136px, root.control-collapsed-width + 16px);
+    private property <length> hud-hotspot-height: max(22px, root.control-collapsed-height);
+    private property <length> hud-hotspot-x: clamp(
+        (video.width - self.hud-hotspot-width) / 2 + root.control-offset-x,
+        8px, max(8px, video.width - self.hud-hotspot-width - 8px));
+    private property <length> hud-hotspot-y: clamp(
+        root.control-pos-y, 6px, max(6px, video.height - self.hud-hotspot-height - 6px));
+    private property <length> hud-hotspot-top: root.hud-hotspot-y <= 16px ? 0px : root.hud-hotspot-y;
+    private property <length> hud-probe-x: RemoteCursor.adjusted ? RemoteCursor.adjusted-x : pointer.mouse-x;
+    private property <length> hud-probe-y: RemoteCursor.adjusted ? RemoteCursor.adjusted-y : pointer.mouse-y;
+    private property <bool> pointer-in-hud-hotspot: pointer.has-hover
+        && self.hud-probe-x >= root.hud-hotspot-x
+        && self.hud-probe-x <= root.hud-hotspot-x + root.hud-hotspot-width
+        && self.hud-probe-y >= root.hud-hotspot-top
+        && self.hud-probe-y <= root.hud-hotspot-y + root.hud-hotspot-height;
+    private property <bool> control-hidden-hover-arm: !root.control-completely-hidden
+        && root.control-auto-hidden && !root.control-expanded
+        && root.pointer-in-hud-hotspot && root.window-active
+        && !root.remote-pointer-active
+        && !root.control-dragging && !root.control-drag-pending
+        && !root.modal-visible && !root.game-mouse-active && !root.fullscreen-transitioning;
+    Timer {
+        interval: 450ms;
+        running: root.control-hidden-hover-arm;
+        triggered => {
+            if root.control-hidden-hover-arm {
+                root.control-idle = false;
+                root.control-expanded = true;
+            }
         }
     }
     // Auto-collapse unpinned HUD 2s after pointer leaves and no panel is open.
@@ -2098,7 +2146,7 @@ export component StreamWindow inherits Window {
     private property <bool> control-center-open: false;
     private property <length> control-center-width: min(278px, video.width - 12px);
     private property <length> control-center-height:
-        min(28px + 12px + 3 * 58px + 2 * 8px + (root.shortcuts-visible ? 62px : 0px) + 42px + 24px,
+        min(28px + 12px + 3 * 58px + 2 * 8px + (root.shortcuts-visible ? 62px : 0px) + 46px + 42px + 24px,
             max(120px, video.height - root.control-active-height - root.control-panel-gap - 12px));
     private property <length> control-center-x: clamp(
         root.control-center-button-center-x - root.control-center-width / 2,
@@ -2527,7 +2575,7 @@ export component StreamWindow inherits Window {
 
     is-local-control-area(pointer-x, pointer-y) => {
         if root.modal-visible { return true; }
-        let over-control = !root.control-completely-hidden
+        let over-control = !root.control-completely-hidden && !root.control-auto-hidden
             && pointer-x >= root.control-surface-x
             && pointer-x <= root.control-surface-x + root.control-surface-width
             && pointer-y >= control.y
@@ -2820,11 +2868,12 @@ export component StreamWindow inherits Window {
             // and expands symmetrically into a grouped dark-glass HUD capsule.
             // Supports complete hide toggled via configurable hotkey (1A/2A/3A).
             control := Rectangle {
-                visible: !root.fullscreen-transitioning && !root.control-completely-hidden;
-                opacity: (root.fullscreen-transitioning || root.control-completely-hidden) ? 0
+                visible: !root.fullscreen-transitioning && !root.control-completely-hidden && !root.control-auto-hidden;
+                opacity: (root.fullscreen-transitioning || root.control-completely-hidden || root.control-auto-hidden) ? 0
+                    : (!root.hud-show-network-pill && root.control-visual-expanded) ? root.control-reveal-progress
                     : (!root.control-visual-expanded && root.control-idle) ? 0.55 : 1;
                 animate opacity {
-                    duration: root.fullscreen-transitioning ? 0ms : 180ms;
+                    duration: (root.fullscreen-transitioning || (!root.hud-show-network-pill && root.control-visual-expanded)) ? 0ms : 180ms;
                     easing: ease-out;
                 }
                 width: root.control-visual-expanded ? root.control-expanded-width : root.control-collapsed-width;
@@ -3866,6 +3915,20 @@ export component StreamWindow inherits Window {
                                         root.send-shortcut(command);
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // HUD Collapsed Network Status Pill Toggle (independent of hotkey complete-hide)
+                    VerticalLayout {
+                        spacing: 7px;
+                        Rectangle { height: 1px; background: HudTheme.divider; }
+                        StreamToggleRow {
+                            label: StreamStrings.hud-show-network-status;
+                            checked: root.hud-show-network-pill;
+                            toggled(checked) => {
+                                root.hud-show-network-pill = checked;
+                                root.toggle-hud-show-network-pill(checked);
                             }
                         }
                     }
