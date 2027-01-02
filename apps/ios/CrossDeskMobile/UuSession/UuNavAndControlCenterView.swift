@@ -1678,6 +1678,7 @@ private struct UuLandscapePeripheralRailView: View {
     @State private var nudgeDownActive = false
     @State private var handleIdleDimmed = false
     @State private var handleIdleWork: DispatchWorkItem?
+    @StateObject private var edgeScroll = UuEdgeAutoScrollDriver()
 
     private let impactLight = UIImpactFeedbackGenerator(style: .light)
     private let selectionFeedback = UISelectionFeedbackGenerator()
@@ -1963,7 +1964,7 @@ private struct UuLandscapePeripheralRailView: View {
             } label: {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(nudgeUpActive ? LGColors.blue : Color.white.opacity(0.76))
+                    .foregroundStyle((nudgeUpActive || edgeScroll.activeDirection < 0) ? LGColors.blue : Color.white.opacity(0.76))
                     .frame(maxWidth: .infinity)
                     .frame(height: 18)
                     .contentShape(Rectangle())
@@ -2028,6 +2029,7 @@ private struct UuLandscapePeripheralRailView: View {
                             if scrollDragLockedMode == 0 && hypot(tx, ty) > 6 {
                                 if tx > 0 && abs(tx) > abs(ty) * 1.7 {
                                     scrollDragLockedMode = 2
+                                    edgeScroll.stop()
                                 } else {
                                     scrollDragLockedMode = 1
                                     selectionFeedback.prepare()
@@ -2037,7 +2039,34 @@ private struct UuLandscapePeripheralRailView: View {
                             if !isScrolling { isScrolling = true }
                             let dy = ty - scrollPrevY
                             scrollPrevY = ty
-                            thumbOffset = max(-maxTravel, min(maxTravel, ty * 0.45))
+
+                            let rawOffset = ty * 0.72
+                            let edgeThreshold = max(6.0, maxTravel * 0.85)
+                            let edgeDir: Int
+                            let overpullPt: CGFloat
+                            if ty <= -8 && (rawOffset <= -edgeThreshold || val.location.y <= 12) {
+                                edgeDir = -1
+                                overpullPt = max(0, max(-rawOffset - edgeThreshold, 12 - val.location.y))
+                                thumbOffset = -maxTravel
+                            } else if ty >= 8 && (rawOffset >= edgeThreshold || val.location.y >= grooveH - 12) {
+                                edgeDir = 1
+                                overpullPt = max(0, max(rawOffset - edgeThreshold, val.location.y - (grooveH - 12)))
+                                thumbOffset = maxTravel
+                            } else {
+                                edgeDir = 0
+                                overpullPt = 0
+                                thumbOffset = max(-maxTravel, min(maxTravel, rawOffset))
+                            }
+                            edgeScroll.update(
+                                direction: edgeDir,
+                                overpullPt: overpullPt,
+                                onScrollStep: { stepPt in
+                                    controller.onVirtualMouseScroll(dyPt: stepPt)
+                                },
+                                onHapticTick: {
+                                    selectionFeedback.selectionChanged()
+                                }
+                            )
                             if dy != 0 {
                                 controller.onVirtualMouseScroll(dyPt: dy)
                                 scrollHapticCarry += abs(dy)
@@ -2049,6 +2078,7 @@ private struct UuLandscapePeripheralRailView: View {
                         }
                         .onEnded { val in
                             let wasSwipeCollapse = scrollDragLockedMode == 2 && val.translation.width > 24
+                            edgeScroll.stop()
                             scrollPrevY = 0
                             scrollHapticCarry = 0
                             scrollDragLockedMode = 0
@@ -2070,7 +2100,7 @@ private struct UuLandscapePeripheralRailView: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(nudgeDownActive ? LGColors.blue : Color.white.opacity(0.76))
+                    .foregroundStyle((nudgeDownActive || edgeScroll.activeDirection > 0) ? LGColors.blue : Color.white.opacity(0.76))
                     .frame(maxWidth: .infinity)
                     .frame(height: 18)
                     .contentShape(Rectangle())
@@ -2146,6 +2176,7 @@ private struct UuLandscapePeripheralRailView: View {
     }
 
     private func releaseActiveButtons() {
+        edgeScroll.stop()
         if rightButtonHeld {
             rightButtonHeld = false
             controller.onVirtualMouseButton(2, isDown: false)
@@ -2154,6 +2185,85 @@ private struct UuLandscapePeripheralRailView: View {
             dragLocked = false
             controller.onVirtualMouseButton(1, isDown: false)
         }
+    }
+}
+
+/// Adaptive continuous auto-scroll driver while a scroll thumb/finger is held at the top or bottom edge.
+@MainActor
+final class UuEdgeAutoScrollDriver: ObservableObject {
+    @Published private(set) var activeDirection: Int = 0 // -1 = top edge, 0 = idle, +1 = bottom edge
+
+    private var direction: Int = 0
+    private var overpullPt: CGFloat = 0
+    private var startUptime: TimeInterval = 0
+    private var tickCount: Int = 0
+    private var workItem: DispatchWorkItem?
+    private var onScrollStep: ((CGFloat) -> Void)?
+    private var onHapticTick: (() -> Void)?
+
+    func update(
+        direction newDir: Int,
+        overpullPt: CGFloat,
+        onScrollStep: @escaping (CGFloat) -> Void,
+        onHapticTick: (() -> Void)? = nil
+    ) {
+        guard newDir != 0 else {
+            stop()
+            return
+        }
+        self.overpullPt = max(0, overpullPt)
+        self.onScrollStep = onScrollStep
+        self.onHapticTick = onHapticTick
+        if direction != newDir {
+            workItem?.cancel()
+            direction = newDir
+            activeDirection = newDir
+            startUptime = ProcessInfo.processInfo.systemUptime
+            tickCount = 0
+            scheduleNext(delaySec: 0.085)
+        }
+    }
+
+    func stop() {
+        workItem?.cancel()
+        workItem = nil
+        direction = 0
+        overpullPt = 0
+        tickCount = 0
+        onScrollStep = nil
+        onHapticTick = nil
+        if activeDirection != 0 {
+            activeDirection = 0
+        }
+    }
+
+    private func scheduleNext(delaySec: TimeInterval) {
+        let item = DispatchWorkItem { [weak self] in
+            self?.performTick()
+        }
+        workItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delaySec, execute: item)
+    }
+
+    private func performTick() {
+        guard direction != 0 else { return }
+        let elapsed = max(0, ProcessInfo.processInfo.systemUptime - startUptime)
+        let ramp = min(1.0, elapsed / 0.65)
+        let pull = min(1.0, Double(overpullPt) / 36.0)
+        let speed = min(1.0, 0.25 + 0.45 * ramp + 0.35 * pull)
+        let deltaPx = 28.0 + 16.0 * speed
+        let dyPt = CGFloat(direction) * CGFloat(deltaPx) / max(1.0, UIScreen.main.scale)
+        onScrollStep?(dyPt)
+        tickCount += 1
+        if tickCount % 3 == 1 {
+            onHapticTick?()
+        }
+        let nextDelay = 0.092 - 0.046 * speed
+        scheduleNext(delaySec: nextDelay)
+    }
+
+    deinit {
+        workItem?.cancel()
     }
 }
 

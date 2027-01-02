@@ -1235,20 +1235,70 @@ final class UuViewportCanvasView extends FrameLayout implements SurfaceHolder.Ca
             };
             wheelStrip.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_SM));
             wheelStrip.setOnTouchListener(new OnTouchListener() {
+                float downY;
                 float prevY;
+                int edgeDir = 0;
+                float edgeOverpullDp = 0f;
+                long edgeStartMs = 0L;
+                final Runnable edgeScrollTick = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (edgeDir == 0 || !wheelStrip.isAttachedToWindow()) return;
+                        long elapsedMs = Math.max(0L, android.os.SystemClock.uptimeMillis() - edgeStartMs);
+                        float ramp = Math.min(1f, elapsedMs / 650f);
+                        float pull = Math.min(1f, edgeOverpullDp / 36f);
+                        float speed = Math.min(1f, 0.25f + 0.45f * ramp + 0.35f * pull);
+                        float deltaPx = 28f + 16f * speed;
+                        engine.onVirtualMouseScroll(edgeDir * deltaPx);
+                        wheelStrip.postDelayed(this, Math.round(92f - 46f * speed));
+                    }
+                };
+                private void stopEdgeScroll() {
+                    wheelStrip.removeCallbacks(edgeScrollTick);
+                    edgeDir = 0;
+                    edgeOverpullDp = 0f;
+                }
                 @SuppressLint("ClickableViewAccessibility")
                 @Override
                 public boolean onTouch(View v, MotionEvent ev) {
                     if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        prevY = ev.getY();
+                        downY = ev.getY();
+                        prevY = downY;
+                        stopEdgeScroll();
                         v.setBackground(LiquidGlass.accentGlassButtonDrawable(ctx, LiquidGlass.ACCENT_BLUE, LiquidGlass.R_SM));
                         return true;
                     } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                        float dy = ev.getY() - prevY;
-                        prevY = ev.getY();
+                        float y = ev.getY();
+                        float dy = y - prevY;
+                        float ty = y - downY;
+                        prevY = y;
+                        float edgeInsetPx = UuTheme.dpF(ctx, 12f);
+                        float minDragPx = UuTheme.dpF(ctx, 8f);
+                        float density = Math.max(1f, ctx.getResources().getDisplayMetrics().density);
+                        int nextDir = 0;
+                        float overpull = 0f;
+                        if (ty <= -minDragPx && y <= edgeInsetPx) {
+                            nextDir = -1;
+                            overpull = Math.max(0f, edgeInsetPx - y) / density;
+                        } else if (ty >= minDragPx && y >= v.getHeight() - edgeInsetPx) {
+                            nextDir = 1;
+                            overpull = Math.max(0f, y - (v.getHeight() - edgeInsetPx)) / density;
+                        }
+                        if (nextDir == 0) {
+                            stopEdgeScroll();
+                        } else {
+                            edgeOverpullDp = overpull;
+                            if (edgeDir != nextDir) {
+                                wheelStrip.removeCallbacks(edgeScrollTick);
+                                edgeDir = nextDir;
+                                edgeStartMs = android.os.SystemClock.uptimeMillis();
+                                wheelStrip.postDelayed(edgeScrollTick, 85L);
+                            }
+                        }
                         if (dy != 0f) engine.onVirtualMouseScroll(dy);
                         return true;
                     } else if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                        stopEdgeScroll();
                         v.setBackground(LiquidGlass.drawerInsetCardDrawable(ctx, LiquidGlass.R_SM));
                         return true;
                     }

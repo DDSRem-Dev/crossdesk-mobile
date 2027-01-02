@@ -486,6 +486,7 @@ struct UuVirtualMousePanelView: View {
     @State private var padMoved = false
     @State private var scrollPrevY: CGFloat = 0
     @State private var heldButtons: [Bool] = [false, false, false]
+    @StateObject private var wheelEdgeScroll = UuEdgeAutoScrollDriver()
 
     var body: some View {
         GeometryReader { geo in
@@ -593,28 +594,60 @@ struct UuVirtualMousePanelView: View {
                                     VStack(spacing: 7) {
                                         ForEach(0..<5, id: \.self) { _ in
                                             Capsule()
-                                                .fill(Color.white.opacity(0.35))
+                                                .fill(wheelEdgeScroll.activeDirection != 0
+                                                      ? LGColors.blue.opacity(0.85)
+                                                      : Color.white.opacity(0.35))
                                                 .frame(width: 10, height: 1.5)
                                         }
                                     }
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: LGRadius.sm, style: .continuous)
-                                        .strokeBorder(LGColors.cardSubtleStroke, lineWidth: 0.6)
+                                        .strokeBorder(
+                                            wheelEdgeScroll.activeDirection != 0
+                                                ? LGColors.blue.opacity(0.65)
+                                                : LGColors.cardSubtleStroke,
+                                            lineWidth: wheelEdgeScroll.activeDirection != 0 ? 0.9 : 0.6
+                                        )
                                 )
                                 .gesture(
                                     DragGesture(minimumDistance: 0)
                                         .onChanged { val in
-                                            let dy = val.translation.height - scrollPrevY
-                                            scrollPrevY = val.translation.height
+                                            let ty = val.translation.height
+                                            let dy = ty - scrollPrevY
+                                            scrollPrevY = ty
+                                            let stripH: CGFloat = 72
+                                            let edgeDir: Int
+                                            let overpullPt: CGFloat
+                                            if ty <= -8 && val.location.y <= 12 {
+                                                edgeDir = -1
+                                                overpullPt = max(0, 12 - val.location.y)
+                                            } else if ty >= 8 && val.location.y >= stripH - 12 {
+                                                edgeDir = 1
+                                                overpullPt = max(0, val.location.y - (stripH - 12))
+                                            } else {
+                                                edgeDir = 0
+                                                overpullPt = 0
+                                            }
+                                            wheelEdgeScroll.update(
+                                                direction: edgeDir,
+                                                overpullPt: overpullPt,
+                                                onScrollStep: { stepPt in
+                                                    controller.onVirtualMouseScroll(dyPt: stepPt)
+                                                }
+                                            )
                                             if dy != 0 {
                                                 controller.onVirtualMouseScroll(dyPt: dy)
                                             }
                                         }
                                         .onEnded { _ in
+                                            wheelEdgeScroll.stop()
                                             scrollPrevY = 0
                                         }
                                 )
+                                .onDisappear {
+                                    wheelEdgeScroll.stop()
+                                }
                         }
                         .frame(height: 72)
 

@@ -1976,6 +1976,7 @@ final class UuNavAndControlCenter extends FrameLayout {
         private DragLockIconView dragBtnIcon = null;
         private TextView dragBtnLabel = null;
         private View microHandleVisual = null;
+        private ScrollGrooveView activeScrollGroove = null;
 
         private final Runnable handleIdleRunnable = () -> {
             if (microHandleVisual != null && prefs.landscapeRightRailCollapsed()) {
@@ -2313,6 +2314,7 @@ final class UuNavAndControlCenter extends FrameLayout {
             // Top single-notch scroll-up nudge button
             FrameLayout upBtn = new FrameLayout(ctx);
             ChevronIconView upIcon = new ChevronIconView(ctx, ChevronIconView.DIR_UP, 0xC4FFFFFF);
+            ChevronIconView downIcon = new ChevronIconView(ctx, ChevronIconView.DIR_DOWN, 0xC4FFFFFF);
             upBtn.addView(upIcon, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
             upBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -2327,7 +2329,11 @@ final class UuNavAndControlCenter extends FrameLayout {
             ScrollGrooveView groove = new ScrollGrooveView(ctx, active -> {
                 caption.setTextColor(active ? SKY_ACCENT : 0xB8FFFFFF);
                 caption.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }, edgeDir -> {
+                upIcon.setTint(edgeDir < 0 ? SKY_ACCENT : 0xC4FFFFFF);
+                downIcon.setTint(edgeDir > 0 ? SKY_ACCENT : 0xC4FFFFFF);
             }, this::collapseRail);
+            activeScrollGroove = groove;
             LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
             int gm = UuTheme.dp(ctx, 3);
@@ -2336,7 +2342,6 @@ final class UuNavAndControlCenter extends FrameLayout {
 
             // Bottom single-notch scroll-down nudge button
             FrameLayout downBtn = new FrameLayout(ctx);
-            ChevronIconView downIcon = new ChevronIconView(ctx, ChevronIconView.DIR_DOWN, 0xC4FFFFFF);
             downBtn.addView(downIcon, new LayoutParams(UuTheme.dp(ctx, 10), UuTheme.dp(ctx, 10), Gravity.CENTER));
             downBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -2423,6 +2428,9 @@ final class UuNavAndControlCenter extends FrameLayout {
         }
 
         void releaseActiveButtons() {
+            if (activeScrollGroove != null) {
+                activeScrollGroove.stopEdgeAutoScroll();
+            }
             if (rightButtonHeld) {
                 rightButtonHeld = false;
                 updateRightButtonVisual();
@@ -2451,9 +2459,10 @@ final class UuNavAndControlCenter extends FrameLayout {
             releaseActiveButtons();
         }
 
-        /** Tactile recessed scroll groove with knurled ticks, glowing thumb pill, and swipe-right collapse. */
+        /** Tactile recessed scroll groove with knurled ticks, glowing thumb pill, edge auto-scroll, and swipe-right collapse. */
         private final class ScrollGrooveView extends View {
             private final java.util.function.Consumer<Boolean> onScrollStateChanged;
+            private final java.util.function.IntConsumer onEdgeScrollDirChanged;
             private final Runnable onSwipeCollapse;
 
             private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2472,10 +2481,35 @@ final class UuNavAndControlCenter extends FrameLayout {
             private int dragLockMode = 0; // 0 = undecided, 1 = vertical scroll, 2 = horizontal collapse
             private ValueAnimator springBackAnim = null;
 
+            private int edgeScrollDir = 0; // -1 = top edge, 0 = idle, +1 = bottom edge
+            private float edgeOverpullDp = 0f;
+            private long edgeStartUptimeMs = 0L;
+            private int edgeTickCount = 0;
+            private final Runnable edgeAutoScrollRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    if (!scrolling || edgeScrollDir == 0) return;
+                    long elapsedMs = Math.max(0L, android.os.SystemClock.uptimeMillis() - edgeStartUptimeMs);
+                    float ramp = Math.min(1f, elapsedMs / 650f);
+                    float pull = Math.min(1f, edgeOverpullDp / 36f);
+                    float speed = Math.min(1f, 0.25f + 0.45f * ramp + 0.35f * pull);
+                    float deltaPx = 28f + 16f * speed;
+                    engine.onVirtualMouseScroll(edgeScrollDir * deltaPx);
+                    edgeTickCount++;
+                    if (edgeTickCount % 3 == 1) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    long nextDelayMs = Math.round(92f - 46f * speed);
+                    handler.postDelayed(this, nextDelayMs);
+                }
+            };
+
             ScrollGrooveView(Context ctx, java.util.function.Consumer<Boolean> onScrollStateChanged,
+                             java.util.function.IntConsumer onEdgeScrollDirChanged,
                              Runnable onSwipeCollapse) {
                 super(ctx);
                 this.onScrollStateChanged = onScrollStateChanged;
+                this.onEdgeScrollDirChanged = onEdgeScrollDirChanged;
                 this.onSwipeCollapse = onSwipeCollapse;
                 bgPaint.setStyle(Paint.Style.FILL);
                 bgPaint.setColor(0x61090E17);
@@ -2485,6 +2519,38 @@ final class UuNavAndControlCenter extends FrameLayout {
                 thumbPaint.setStyle(Paint.Style.FILL);
                 thumbStrokePaint.setStyle(Paint.Style.STROKE);
                 thumbStrokePaint.setStrokeWidth(Math.max(1f, UuTheme.dpF(ctx, 0.6f)));
+            }
+
+            void stopEdgeAutoScroll() {
+                handler.removeCallbacks(edgeAutoScrollRunnable);
+                edgeOverpullDp = 0f;
+                edgeTickCount = 0;
+                if (edgeScrollDir != 0) {
+                    edgeScrollDir = 0;
+                    onEdgeScrollDirChanged.accept(0);
+                }
+            }
+
+            private void updateEdgeAutoScroll(int newDir, float overpullDp) {
+                if (newDir == 0) {
+                    stopEdgeAutoScroll();
+                    return;
+                }
+                edgeOverpullDp = Math.max(0f, overpullDp);
+                if (edgeScrollDir != newDir) {
+                    handler.removeCallbacks(edgeAutoScrollRunnable);
+                    edgeScrollDir = newDir;
+                    edgeStartUptimeMs = android.os.SystemClock.uptimeMillis();
+                    edgeTickCount = 0;
+                    onEdgeScrollDirChanged.accept(newDir);
+                    handler.postDelayed(edgeAutoScrollRunnable, 85L);
+                }
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                super.onDetachedFromWindow();
+                stopEdgeAutoScroll();
             }
 
             @Override
@@ -2575,6 +2641,7 @@ final class UuNavAndControlCenter extends FrameLayout {
                         if (dragLockMode == 0 && Math.hypot(tx, ty) > decidePx) {
                             if (tx > 0f && Math.abs(tx) > Math.abs(ty) * 1.7f) {
                                 dragLockMode = 2;
+                                stopEdgeAutoScroll();
                             } else {
                                 dragLockMode = 1;
                             }
@@ -2589,7 +2656,29 @@ final class UuNavAndControlCenter extends FrameLayout {
                             scrolling = true;
                             onScrollStateChanged.accept(true);
                         }
-                        thumbOffsetPx = ty * 0.45f;
+                        float h = Math.max(UuTheme.dpF(ctx, 44f), getHeight());
+                        float thumbH = Math.min(UuTheme.dpF(ctx, 26f), Math.max(UuTheme.dpF(ctx, 18f), h * 0.24f));
+                        float maxTravel = Math.max(4f, (h - thumbH) * 0.5f - UuTheme.dpF(ctx, 4f));
+                        float edgeThreshold = Math.max(UuTheme.dpF(ctx, 6f), maxTravel * 0.85f);
+                        float edgeInsetPx = UuTheme.dpF(ctx, 12f);
+                        float minDragPx = UuTheme.dpF(ctx, 8f);
+                        float density = Math.max(1f, ctx.getResources().getDisplayMetrics().density);
+                        float rawOffset = ty * 0.72f;
+                        float localY = ev.getY();
+                        int edgeDir = 0;
+                        float overpullDp = 0f;
+                        if (ty <= -minDragPx && (rawOffset <= -edgeThreshold || localY <= edgeInsetPx)) {
+                            edgeDir = -1;
+                            overpullDp = Math.max(0f, Math.max(-rawOffset - edgeThreshold, edgeInsetPx - localY)) / density;
+                            thumbOffsetPx = -maxTravel;
+                        } else if (ty >= minDragPx && (rawOffset >= edgeThreshold || localY >= h - edgeInsetPx)) {
+                            edgeDir = 1;
+                            overpullDp = Math.max(0f, Math.max(rawOffset - edgeThreshold, localY - (h - edgeInsetPx))) / density;
+                            thumbOffsetPx = maxTravel;
+                        } else {
+                            thumbOffsetPx = Math.max(-maxTravel, Math.min(maxTravel, rawOffset));
+                        }
+                        updateEdgeAutoScroll(edgeDir, overpullDp);
                         invalidate();
                         if (dy != 0f) {
                             engine.onVirtualMouseScroll(dy);
@@ -2605,6 +2694,7 @@ final class UuNavAndControlCenter extends FrameLayout {
                         boolean triggerCollapse = (ev.getActionMasked() == MotionEvent.ACTION_UP)
                                 && dragLockMode == 2
                                 && (ev.getRawX() - downX) > collapseSwipePx;
+                        stopEdgeAutoScroll();
                         dragLockMode = 0;
                         hapticCarry = 0f;
                         if (scrolling) {
